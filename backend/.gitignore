@@ -1,0 +1,21 @@
+# Environnement virtuel
+.venv/
+venv/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Environnement
+.env
+
+# IDE
+.idea/
+.vscode/
+
+# Logs
+*.log

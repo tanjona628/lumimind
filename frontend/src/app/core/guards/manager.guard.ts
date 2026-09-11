@@ -8,7 +8,7 @@ export class ManagerGuard {
   private readonly auth = inject(AuthService);
 
   peutActiver(): boolean {
-    if (this.auth.role() === 'manager') {
+    if (this.auth.role() === 'manager' || this.auth.role() === 'superadmin') {
       return true;
     }
     this.router.navigate(['/apprenant']);

@@ -1,2 +1,2 @@
-﻿export type Role = 'manager' | 'apprenant';
+﻿export type Role = 'superadmin' | 'manager' | 'apprenant';
 

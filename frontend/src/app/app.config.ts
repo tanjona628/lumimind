@@ -4,13 +4,15 @@ import { provideHttpClient, withInterceptors } from '@angular/common/http';
 
 import { routes } from './app.routes';
 import { provideClientHydration } from '@angular/platform-browser';
-import { authInterceptor } from './core/auth/auth.interceptor';
+import { provideKeycloakAngular } from './keycloak.config';
+import { includeBearerTokenInterceptor } from 'keycloak-angular';
 
 export const appConfig: ApplicationConfig = {
   providers: [
     provideBrowserGlobalErrorListeners(),
-    provideHttpClient(withInterceptors([authInterceptor])),
+    provideHttpClient(withInterceptors([includeBearerTokenInterceptor])),
     provideRouter(routes),
     provideClientHydration(),
+    provideKeycloakAngular(),
   ],
 };
