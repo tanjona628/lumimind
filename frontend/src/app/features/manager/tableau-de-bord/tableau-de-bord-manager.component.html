@@ -1,2 +1,46 @@
-﻿<div class="tableau-de-bord-manager"></div>
+﻿<div class="tableau-de-bord-manager">
+	<header class="page-header">
+		<div>
+			<p class="eyebrow">ESPACE MANAGER</p>
+			<h1>Pilotez votre activité de formation.</h1>
+			<p class="intro">Retrouvez les contenus à suivre, les validations en attente et les prochaines échéances au même endroit.</p>
+		</div>
+		<a class="primary-action" routerLink="/manager/creation">+ Créer un cours</a>
+	</header>
+
+	<nav class="workspace-nav" aria-label="Navigation manager">
+		<a class="active" routerLink="/manager">Vue d'ensemble</a>
+		<a routerLink="/manager/cours">Cours</a>
+		<a routerLink="/manager/validation-n1">Validations</a>
+		<a routerLink="/manager/planification">Planification</a>
+		<a routerLink="/manager/sondages">Sondages</a>
+	</nav>
+
+	<section class="metrics" aria-label="Indicateurs clés">
+		<article class="metric-card metric-card--accent"><span class="metric-label">Cours actifs</span><strong>24</strong><span class="metric-note">+4 ce mois-ci</span></article>
+		<article class="metric-card"><span class="metric-label">En validation</span><strong>08</strong><span class="metric-note">3 prioritaires</span></article>
+		<article class="metric-card"><span class="metric-label">Apprenants suivis</span><strong>186</strong><span class="metric-note">92% actifs cette semaine</span></article>
+		<article class="metric-card"><span class="metric-label">Taux de complétion</span><strong>78%</strong><span class="metric-note">+6 pts depuis juin</span></article>
+	</section>
+
+	<section class="dashboard-grid">
+		<article class="panel activity-panel">
+			<div class="panel-heading"><div><p class="section-kicker">À traiter</p><h2>Votre activité récente</h2></div><a routerLink="/manager/validation-n1">Tout voir</a></div>
+			<div class="activity-list">
+				<a class="activity-row" routerLink="/manager/validation-n1"><span class="activity-icon activity-icon--orange">VN1</span><span><strong>Fondamentaux de la cybersécurité</strong><small>Validation niveau 1 · il y a 18 min</small></span><span class="status status--orange">À valider</span></a>
+				<a class="activity-row" routerLink="/manager/evaluation-ia"><span class="activity-icon activity-icon--blue">IA</span><span><strong>Évaluation du module marketing</strong><small>Génération des questions · hier</small></span><span class="status status--blue">En cours</span></a>
+				<a class="activity-row" routerLink="/manager/publication"><span class="activity-icon activity-icon--green">PU</span><span><strong>Management hybride</strong><small>Prêt pour publication · lundi</small></span><span class="status status--green">Prêt</span></a>
+			</div>
+		</article>
+
+		<article class="panel calendar-panel">
+			<div class="panel-heading"><div><p class="section-kicker">Cette semaine</p><h2>Prochaines échéances</h2></div><a routerLink="/manager/planification">Agenda</a></div>
+			<div class="deadline-list">
+				<div class="deadline"><span class="date-block"><b>18</b><small>SEP</small></span><span><strong>Comité de validation N2</strong><small>09:30 · Salle Atlas</small></span></div>
+				<div class="deadline"><span class="date-block"><b>20</b><small>SEP</small></span><span><strong>Publication du parcours RH</strong><small>Avant 17:00</small></span></div>
+				<div class="deadline"><span class="date-block"><b>23</b><small>SEP</small></span><span><strong>Sondage de satisfaction</strong><small>Ouverture aux apprenants</small></span></div>
+			</div>
+		</article>
+	</section>
+</div>
 

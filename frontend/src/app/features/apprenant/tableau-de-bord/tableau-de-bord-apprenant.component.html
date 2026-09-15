@@ -1,2 +1,38 @@
-﻿<div class="tableau-de-bord-apprenant"></div>
+﻿<div class="tableau-de-bord-apprenant">
+	<header class="welcome-header">
+		<div>
+			<p class="eyebrow">MON ESPACE D'APPRENTISSAGE</p>
+			<h1>Bonjour, Camille.</h1>
+			<p class="intro">Continuez votre parcours là où vous l'avez laissé. Votre prochaine étape est déjà prête.</p>
+		</div>
+		<div class="streak"><span>07</span><small>jours<br />d'affilée</small></div>
+	</header>
+
+	<nav class="workspace-nav" aria-label="Navigation apprenant">
+		<a class="active" routerLink="/apprenant">Mon parcours</a>
+		<a routerLink="/apprenant/catalogue">Catalogue</a>
+		<a routerLink="/apprenant/sondages">Sondages</a>
+	</nav>
+
+	<section class="continue-panel">
+		<div class="continue-copy"><p class="section-kicker">À reprendre</p><h2>Manager une équipe hybride</h2><p>Module 3 sur 5 · Les rituels qui donnent du rythme</p><div class="progress-line"><span></span></div><small>68% terminé</small></div>
+		<a class="continue-action" routerLink="/apprenant/cours/3">Reprendre le cours <span>→</span></a>
+	</section>
+
+	<section class="dashboard-grid">
+		<article class="panel journey-panel">
+			<div class="panel-heading"><div><p class="section-kicker">Votre progression</p><h2>Parcours en cours</h2></div><a routerLink="/apprenant/catalogue">Explorer</a></div>
+			<div class="course-list">
+				<a class="course-row" routerLink="/apprenant/cours/3"><span class="course-number course-number--green">01</span><span><strong>Manager une équipe hybride</strong><small>5 modules · 68% terminé</small></span><span class="mini-progress"><i class="mini-progress__green"></i></span></a>
+				<a class="course-row" routerLink="/apprenant/cours/2"><span class="course-number course-number--blue">02</span><span><strong>Communication responsable</strong><small>4 modules · 32% terminé</small></span><span class="mini-progress"><i class="mini-progress__blue"></i></span></a>
+				<a class="course-row" routerLink="/apprenant/catalogue"><span class="course-number course-number--yellow">03</span><span><strong>Prendre la parole avec impact</strong><small>6 modules · À commencer</small></span><span class="mini-progress"><i class="mini-progress__empty"></i></span></a>
+			</div>
+		</article>
+
+		<aside class="side-column">
+			<article class="panel next-panel"><p class="section-kicker">Prochaine étape</p><h2>Quiz de validation</h2><p>Testez vos acquis sur les rituels d'équipe.</p><a class="secondary-action" routerLink="/apprenant/quiz/3">Démarrer le quiz <span>→</span></a></article>
+			<article class="panel stats-panel"><div><strong>04</strong><small>cours terminés</small></div><div><strong>12h</strong><small>temps appris</small></div><div><strong>91%</strong><small>score moyen</small></div></article>
+		</aside>
+	</section>
+</div>
 
