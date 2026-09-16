@@ -1,35 +1,42 @@
+// src/app/app.routes.ts
 import { Routes } from '@angular/router';
-import { authRoutes } from './features/auth/auth.routes';
+import { Component } from '@angular/core';
+import { RedirectComponent } from './services/redirect/redirect.service';
+import { roleGuard } from './guards/role.guards';
+import { UserComponent } from './pages/apprenant/apprenant';
+import { ManagerComponent } from './pages/manager/manager';
+
+@Component({
+  selector: 'app-unauthorized',
+  standalone: true,
+  template: `
+    <div style="padding: 2rem; text-align: center;">
+      <h2>Accès non autorisé</h2>
+      <p>Vous n'avez pas les droits nécessaires pour accéder à cette page.</p>
+    </div>
+  `,
+})
+export class UnauthorizedComponent {}
 
 export const routes: Routes = [
-  { path: '', pathMatch: 'full', redirectTo: '/auth' },
+  { path: '', pathMatch: 'full', redirectTo: 'redirect' },
   {
-    path: 'auth',
-    loadComponent: () =>
-      import('./layout/auth-layout/auth-layout.component').then(
-        (m) => m.AuthLayoutComponent
-      ),
-    children: authRoutes,
+    path: 'unauthorized',
+    component: UnauthorizedComponent,
   },
+  { path: 'redirect', component: RedirectComponent },
+  // Espace réservé aux rôles manager et superadmin.
   {
     path: 'manager',
-    loadComponent: () =>
-      import('./layout/app-layout/app-layout.component').then(
-        (m) => m.AppLayoutComponent
-      ),
-    loadChildren: () =>
-      import('./features/manager/manager.routes').then((m) => m.managerRoutes),
+    component: ManagerComponent,
+    canActivate: [roleGuard(['manager', 'superadmin'])],
   },
+
+  // Espace réservé au rôle apprenant.
   {
     path: 'apprenant',
-    loadComponent: () =>
-      import('./layout/app-layout/app-layout.component').then(
-        (m) => m.AppLayoutComponent
-      ),
-    loadChildren: () =>
-      import('./features/apprenant/apprenant.routes').then(
-        (m) => m.apprenantRoutes
-      ),
+    component: UserComponent,
+    canActivate: [roleGuard(['apprenant'])],
   },
-  { path: '**', redirectTo: '/auth' },
+
 ];
