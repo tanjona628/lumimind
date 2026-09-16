@@ -119,7 +119,11 @@ def obtenir_acces_par_groupe(utilisateur: dict) -> dict:
     for groupe in groupes:
         if groupe in GROUPES_ROLES:
             role = GROUPES_ROLES[groupe]
-            route = "/apprenant" if role == "apprenant" else "/manager"
+            route = {
+                "apprenant": "/apprenant",
+                "manager": "/manager",
+                "superadmin": "/superadmin",
+            }[role]
             return {"role": role, "groupe": groupe, "route": route}
 
     raise HTTPException(

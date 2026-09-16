@@ -5,6 +5,7 @@ import { RedirectComponent } from './services/redirect/redirect.service';
 import { roleGuard } from './guards/role.guards';
 import { UserComponent } from './pages/apprenant/apprenant';
 import { ManagerComponent } from './pages/manager/manager';
+import { SuperadminComponent } from './pages/superadmin/superadmin';
 
 @Component({
   selector: 'app-unauthorized',
@@ -25,11 +26,16 @@ export const routes: Routes = [
     component: UnauthorizedComponent,
   },
   { path: 'redirect', component: RedirectComponent },
-  // Espace réservé aux rôles manager et superadmin.
+  {
+    path: 'superadmin',
+    component: SuperadminComponent,
+    canActivate: [roleGuard(['superadmin'])],
+  },
+  // Espace réservé au rôle manager.
   {
     path: 'manager',
     component: ManagerComponent,
-    canActivate: [roleGuard(['manager', 'superadmin'])],
+    canActivate: [roleGuard(['manager'])],
   },
 
   // Espace réservé au rôle apprenant.

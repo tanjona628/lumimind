@@ -10,7 +10,7 @@ from jose import JWTError, jwt
 from app.config import settings
 
 router = APIRouter(prefix="/api/auth", tags=["Authentification"])
-_sessions: dict[str, tuple[dict, float]] = {}
+_sessions: dict[str, tuple[dict, float, str | None]] = {}
 
 
 @router.get("/login")
@@ -68,7 +68,11 @@ async def callback(code: str, state: str, oauth_state: str | None = Cookie(defau
         raise HTTPException(status_code=401, detail="Token Keycloak invalide.") from error
 
     session_id = token_urlsafe(32)
-    _sessions[session_id] = (payload, time() + 3600)
+    _sessions[session_id] = (
+        payload,
+        time() + 3600,
+        result.json().get("id_token"),
+    )
     response = RedirectResponse("http://localhost:4200/redirect")
     response.delete_cookie("oauth_state")
     response.set_cookie("session_id", session_id, httponly=True, samesite="lax")
@@ -79,16 +83,47 @@ async def callback(code: str, state: str, oauth_state: str | None = Cookie(defau
 def current_user(session_id: str | None = Cookie(default=None)):
     if not session_id or session_id not in _sessions:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Session absente.")
-    payload, expires_at = _sessions[session_id]
+    payload, expires_at, _ = _sessions[session_id]
     if expires_at <= time():
         _sessions.pop(session_id, None)
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Session expiree.")
     return payload
 
 
-@router.post("/logout")
-def logout(response: Response, session_id: str | None = Cookie(default=None)):
+def _clear_session(response: Response, session_id: str | None) -> str | None:
     if session_id:
         _sessions.pop(session_id, None)
     response.delete_cookie("session_id")
+    return session_id
+
+
+@router.get("/logout")
+def logout(session_id: str | None = Cookie(default=None)):
+    id_token = None
+    if session_id and session_id in _sessions:
+        _, _, id_token = _sessions[session_id]
+
+    query = urlencode({
+        "client_id": settings.keycloak_client_id,
+        "post_logout_redirect_uri": "http://localhost:4200/",
+    })
+    if id_token:
+        query = urlencode({
+            "client_id": settings.keycloak_client_id,
+            "id_token_hint": id_token,
+            "post_logout_redirect_uri": "http://localhost:4200/",
+        })
+
+    response = RedirectResponse(
+        f"{settings.keycloak_base_url}/realms/{settings.keycloak_realm}"
+        f"/protocol/openid-connect/logout?{query}",
+        headers={"Cache-Control": "no-store"},
+    )
+    _clear_session(response, session_id)
+    return response
+
+
+@router.post("/logout")
+def logout_api(response: Response, session_id: str | None = Cookie(default=None)):
+    _clear_session(response, session_id)
     return {"status": "ok"}

@@ -6,4 +6,4 @@ allow_admin = RoleChecker(["admin"])
 
 @router.get("/data", dependencies=[Depends(allow_admin)])
 def get_admin_data():
-    return {"status": "success", "data": "Données confidentielles de l'espace Admin"}
+    return {"status": "success", "data": "Données confidentielles de l'espace Manager"}

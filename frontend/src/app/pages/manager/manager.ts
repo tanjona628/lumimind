@@ -19,6 +19,7 @@ import { AuthService } from '../../services/auth/auth.service';
       <div *ngIf="authService.isLoggedIn()">
         <p>Vous êtes déjà connecté !</p>
         <a href="/redirect">Accéder à mon espace</a>
+        <button type="button" (click)="authService.logout()">Se déconnecter</button>
       </div>
     </div>
   `,

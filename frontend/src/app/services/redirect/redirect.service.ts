@@ -28,8 +28,9 @@ export class RedirectComponent implements OnInit {
 
     const roles = this.authService.getClientRoles();
 
-    // Le manager est prioritaire si plusieurs rôles sont présents.
-    if (roles.includes('manager') || roles.includes('superadmin')) {
+    if (roles.includes('superadmin')) {
+      this.router.navigate(['/superadmin']);
+    } else if (roles.includes('manager')) {
       this.router.navigate(['/manager']);
     } else if (roles.includes('apprenant')) {
       this.router.navigate(['/apprenant']);

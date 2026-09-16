@@ -9,6 +9,7 @@ import { firstValueFrom } from 'rxjs';
 export class AuthService {
   private readonly API_URL = 'http://localhost:8000/api/auth';
   private utilisateur: Record<string, any> | null = null;
+  private sessionInitialisee = false;
 
   constructor(private http: HttpClient) {}
 
@@ -27,11 +28,26 @@ export class AuthService {
       );
     } catch {
       this.utilisateur = null;
+    } finally {
+      this.sessionInitialisee = true;
     }
   }
 
+  initialisationTerminee(): boolean {
+    return this.sessionInitialisee;
+  }
+
+  estConnecte(): boolean {
+    return this.isLoggedIn();
+  }
+
+  seConnecter(): Promise<void> {
+    this.login();
+    return Promise.resolve();
+  }
+
   logout(): void {
-    this.http.post(`${this.API_URL}/logout`, {}, { withCredentials: true }).subscribe();
+    window.location.href = `${this.API_URL}/logout`;
     this.utilisateur = null;
   }
 
@@ -51,5 +67,13 @@ export class AuthService {
 
   hasRole(role: string): boolean {
     return this.getClientRoles().includes(role);
+  }
+
+  role(): string {
+    const roles = this.getClientRoles();
+    if (roles.includes('superadmin')) return 'superadmin';
+    if (roles.includes('manager')) return 'manager';
+    if (roles.includes('apprenant')) return 'apprenant';
+    return '';
   }
 }
