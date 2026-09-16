@@ -1,31 +1,60 @@
-import { Component, inject } from '@angular/core';
+import { Component } from '@angular/core';
 import { Router } from '@angular/router';
-import { AuthService } from '../../../core/auth/auth.service';
+import { AuthService } from '../../../services/auth/auth.service';
 
 @Component({
   selector: 'app-auth-page',
   standalone: true,
-  templateUrl: './auth-page.component.html',
-  styleUrl: './auth-page.component.scss',
+  template: `
+    <main class="auth-page">
+      <h1>Connexion à LumiMind</h1>
+      <p>Connectez-vous pour accéder à votre espace.</p>
+      <button type="button" (click)="seConnecter()">Se connecter</button>
+      @if (erreur) {
+        <p role="alert">{{ erreur }}</p>
+      }
+    </main>
+  `,
 })
 export class AuthPageComponent {
-  private readonly auth = inject(AuthService);
-  private readonly router = inject(Router);
+  erreur: string | null = null;
 
-  constructor() {
-    const role = this.auth.role();
-    if (role === 'manager' || role === 'superadmin') {
-      void this.router.navigate(['/manager']);
-    } else if (role === 'apprenant') {
-      void this.router.navigate(['/apprenant']);
+  constructor(
+    public authService: AuthService,
+    private router: Router,
+  ) {}
+
+  initialisationTerminee(): boolean {
+    return this.authService.initialisationTerminee();
+  }
+
+  estConnecte(): boolean {
+    return this.authService.estConnecte();
+  }
+
+  async seConnecter(): Promise<void> {
+    try {
+      await this.authService.seConnecter();
+    } catch (error) {
+      this.erreur = 'Impossible de démarrer la connexion Keycloak.';
+      console.error(error);
     }
   }
 
-  seConnecter(): void {
-    void this.auth.seConnecter();
-  }
+  ouvrirMonEspace(): void {
+    const role = this.authService.role();
 
-  get erreur(): string | null {
-    return this.auth.erreur();
+    if (role === 'manager' || role === 'superadmin') {
+      this.router.navigate(['/manager']);
+      return;
+    }
+
+    if (role === 'apprenant') {
+      this.router.navigate(['/apprenant']);
+      return;
+    }
+
+    this.router.navigate(['/redirect']);
   }
 }
+

@@ -82,7 +82,10 @@
             }
           },
           "options": {
-            "proxyConfig": "proxy.config.json"
+            "proxyConfig": "proxy.config.json",
+            "headers": {
+              "Content-Security-Policy": "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; connect-src 'self' http://localhost:8000 http://192.168.12.170 http://localhost:4200 ws://localhost:4200; frame-src 'self' http://192.168.12.170;"
+            }
           },
           "defaultConfiguration": "development"
         },

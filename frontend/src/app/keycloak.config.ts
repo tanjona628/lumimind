@@ -8,7 +8,6 @@ import {
   UserActivityService
 } from 'keycloak-angular';
 
-// Send bearer token according to the validator pattern
 const localhostCondition = createInterceptorCondition<IncludeBearerTokenCondition>({
   urlPattern: /^(http:\/\/localhost:8000)(\/.*)?$/i,
   bearerPrefix: 'Bearer'
@@ -21,14 +20,16 @@ export const provideKeycloakAngular = () =>
       url: 'http://192.168.12.170/keycloak',
       clientId: 'lumimind'
     },
-    ...(typeof window === 'undefined' ? {} : {
-      initOptions: {
-        onLoad: 'login-required' as const,
-        checkLoginIframe: false,
-        silentCheckSsoFallback: false,
-        redirectUri: `${getApplicationOrigin()}/`
-      }
-    }),
+    ...(typeof window === 'undefined'
+      ? {}
+      : {
+          initOptions: {
+            onLoad: 'login-required' as const,
+            checkLoginIframe: false,
+            silentCheckSsoFallback: false,
+            redirectUri: `${window.location.origin}/`,
+          },
+        }),
     features: [
       withAutoRefreshToken({
         onInactivityTimeout: 'logout',
@@ -44,7 +45,3 @@ export const provideKeycloakAngular = () =>
       }
     ]
   });
-
-function getApplicationOrigin(): string {
-  return typeof window   === 'undefined' ? 'http://localhost:4200' : window.location.origin;
-}

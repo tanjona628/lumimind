@@ -1,5 +1,3 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
-
 :root {
   --carbon-black: #252525;
   --celadon: #7ee3a6;
@@ -17,8 +15,8 @@
   --shadow-sm: 0 4px 14px rgba(37, 37, 37, 0.08);
   --shadow-md: 0 12px 30px rgba(37, 37, 37, 0.12);
 
-  --font-m: 'Inter', sans-serif;
-  --font-d: 'Inter', sans-serif;
+  --font-m: sans-serif;
+  --font-d: sans-serif;
   --white: #ffffff;
   --black: var(--carbon-black);
   --green: var(--celadon);
@@ -28,7 +26,6 @@
   --g95: var(--honeydew);
 
   font-family:
-    'Inter',
     system-ui,
     -apple-system,
     BlinkMacSystemFont,
