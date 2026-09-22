@@ -1,0 +1,1423 @@
+﻿<!DOCTYPE html>
+<html lang="fr">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Création assistée par IA — Cours</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link
+        href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap"
+        rel="stylesheet">
+    <style>
+        :root {
+            --black: #242222;
+            --white: #f4f2f3;
+            --g97: #f4f2f3;
+            --g95: #f4f2f3;
+            --g90: #d8d5d6;
+            --g70: #aaa6a7;
+            --g50: #777274;
+            --g30: #4e494a;
+            --g20: #302b2c;
+            --font-d: 'Space Grotesk', sans-serif;
+            --font-b: 'IBM Plex Sans', sans-serif;
+            --font-m: 'IBM Plex Mono', monospace;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: var(--font-b);
+            background: var(--g95);
+            color: var(--black);
+            -webkit-font-smoothing: antialiased;
+        }
+
+        button,
+        input,
+        textarea,
+        select {
+            font-family: inherit;
+        }
+
+        :focus-visible {
+            outline: 2px solid var(--black);
+            outline-offset: 2px;
+        }
+
+        .app {
+            display: grid;
+            grid-template-rows: auto 1fr;
+            height: 100vh;
+        }
+
+        /* ================= TOPBAR ================= */
+        .topbar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 14px 26px;
+            background: var(--white);
+            border-bottom: 1px solid var(--g90);
+        }
+
+        .tb-left {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+        }
+
+        .tb-left .eyebrow {
+            font-family: var(--font-m);
+            font-size: 10.5px;
+            color: var(--g50);
+            text-transform: uppercase;
+            letter-spacing: .07em;
+        }
+
+        .title-input {
+            font-family: var(--font-d);
+            font-size: 18px;
+            font-weight: 600;
+            border: none;
+            background: transparent;
+            padding: 2px 0;
+            border-bottom: 1.5px solid transparent;
+            min-width: 340px;
+        }
+
+        .title-input:hover,
+        .title-input:focus {
+            border-bottom: 1.5px solid var(--g70);
+            outline: none;
+        }
+
+        .status-badge {
+            font-size: 11px;
+            font-family: var(--font-m);
+            text-transform: uppercase;
+            letter-spacing: .05em;
+            border: 1px solid var(--black);
+            padding: 3px 9px;
+        }
+
+        .tb-right {
+            display: flex;
+            align-items: center;
+            gap: 22px;
+        }
+
+        .mini-stats {
+            display: flex;
+            gap: 18px;
+        }
+
+        .mini-stat {
+            text-align: right;
+        }
+
+        .mini-stat .v {
+            font-family: var(--font-m);
+            font-size: 13px;
+            font-weight: 500;
+        }
+
+        .mini-stat .l {
+            font-size: 10px;
+            color: var(--g50);
+            text-transform: uppercase;
+            letter-spacing: .05em;
+        }
+
+        .tb-actions {
+            display: flex;
+            gap: 8px;
+        }
+
+        .btn {
+            font-size: 12.5px;
+            font-weight: 500;
+            padding: 9px 15px;
+            border: 1px solid var(--black);
+            background: var(--white);
+            color: var(--black);
+        }
+
+        .btn.primary {
+            background: var(--black);
+            color: var(--white);
+        }
+
+        .btn.primary:disabled {
+            background: var(--g90);
+            border-color: var(--g90);
+            color: var(--g50);
+        }
+
+        .btn.ghost {
+            border-color: var(--g90);
+            color: var(--g30);
+        }
+
+        .btn.ghost:hover {
+            border-color: var(--black);
+            color: var(--black);
+        }
+
+        .btn.small {
+            padding: 7px 11px;
+            font-size: 11.5px;
+        }
+
+        /* ================= WORKSPACE ================= */
+        .workspace {
+            display: grid;
+            grid-template-columns: 300px 1fr 360px;
+            overflow: hidden;
+        }
+
+        /* ---- LEFT : Cadrage ---- */
+        .panel-cadrage {
+            border-right: 1px solid var(--g90);
+            background: var(--white);
+            padding: 22px 20px;
+            overflow-y: auto;
+        }
+
+        .panel-cadrage h2 {
+            font-family: var(--font-d);
+            font-size: 14px;
+            font-weight: 600;
+            margin-bottom: 3px;
+        }
+
+        .panel-cadrage .sub {
+            font-size: 11.5px;
+            color: var(--g50);
+            margin-bottom: 20px;
+            line-height: 1.5;
+        }
+
+        .block {
+            margin-bottom: 22px;
+        }
+
+        .block-label {
+            font-size: 11px;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: .05em;
+            color: var(--g30);
+            margin-bottom: 10px;
+            display: block;
+        }
+
+        .source-item {
+            display: flex;
+            align-items: center;
+            gap: 9px;
+            padding: 9px 10px;
+            border: 1px solid var(--g90);
+            margin-bottom: 6px;
+            font-size: 12px;
+        }
+
+        .source-item .ext {
+            font-family: var(--font-m);
+            font-size: 9.5px;
+            border: 1px solid var(--g70);
+            padding: 1px 5px;
+            color: var(--g30);
+        }
+
+        .source-item .fname {
+            flex: 1;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .source-add {
+            width: 100%;
+            text-align: left;
+            padding: 9px 10px;
+            border: 1px dashed var(--g70);
+            font-size: 12px;
+            color: var(--g50);
+            background: transparent;
+        }
+
+        .source-add:hover {
+            border-color: var(--black);
+            color: var(--black);
+        }
+
+        .field {
+            margin-bottom: 14px;
+        }
+
+        .field label {
+            display: block;
+            font-size: 11.5px;
+            font-weight: 500;
+            margin-bottom: 6px;
+        }
+
+        .field input,
+        .field textarea {
+            width: 100%;
+            padding: 9px 11px;
+            border: 1px solid var(--g90);
+            font-size: 12.5px;
+            background: var(--white);
+            color: var(--black);
+            resize: vertical;
+        }
+
+        .field input:focus,
+        .field textarea:focus {
+            border-color: var(--black);
+        }
+
+        .field textarea {
+            min-height: 58px;
+            line-height: 1.5;
+        }
+
+        .segmented {
+            display: flex;
+            border: 1px solid var(--g90);
+        }
+
+        .segmented button {
+            flex: 1;
+            padding: 8px 4px;
+            font-size: 11.5px;
+            background: var(--white);
+            border: none;
+            border-right: 1px solid var(--g90);
+            color: var(--g30);
+        }
+
+        .segmented button:last-child {
+            border-right: none;
+        }
+
+        .segmented button.on {
+            background: var(--black);
+            color: var(--white);
+        }
+
+        .gen-btn {
+            width: 100%;
+            padding: 12px;
+            background: var(--black);
+            color: var(--white);
+            border: none;
+            font-size: 12.5px;
+            font-weight: 500;
+            margin-top: 6px;
+        }
+
+        .gen-btn:hover {
+            background: var(--g20);
+        }
+
+        .gen-note {
+            font-size: 10.5px;
+            color: var(--g50);
+            margin-top: 9px;
+            line-height: 1.5;
+        }
+
+        /* ---- CENTER : Arborescence ---- */
+        .panel-tree {
+            background: var(--g97);
+            padding: 24px 26px;
+            overflow-y: auto;
+            border-right: 1px solid var(--g90);
+        }
+
+        .tree-head {
+            display: flex;
+            justify-content: space-between;
+            align-items: baseline;
+            margin-bottom: 18px;
+        }
+
+        .tree-head h2 {
+            font-family: var(--font-d);
+            font-size: 15px;
+            font-weight: 600;
+        }
+
+        .tree-head .sub {
+            font-size: 11px;
+            color: var(--g50);
+            font-family: var(--font-m);
+        }
+
+        .empty-tree {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            height: 70%;
+            color: var(--g50);
+            gap: 14px;
+        }
+
+        .empty-tree .ico {
+            width: 44px;
+            height: 44px;
+            border: 1.5px solid var(--g70);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .empty-tree .ico svg {
+            width: 20px;
+            height: 20px;
+            stroke: var(--g50);
+            fill: none;
+            stroke-width: 1.3;
+        }
+
+        .empty-tree p {
+            font-size: 12.5px;
+            max-width: 230px;
+            line-height: 1.6;
+        }
+
+        .loading-tree {
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 70%;
+            gap: 12px;
+        }
+
+        .loading-tree .step-line {
+            font-family: var(--font-m);
+            font-size: 11.5px;
+            color: var(--g50);
+            opacity: 0;
+            transition: opacity .3s ease;
+        }
+
+        .loading-tree .step-line.on {
+            opacity: 1;
+            color: var(--black);
+        }
+
+        #tree-result {
+            display: none;
+        }
+
+        .module {
+            border: 1px solid var(--g90);
+            background: var(--white);
+            margin-bottom: 12px;
+        }
+
+        .module-head {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 12px 14px;
+            border-bottom: 1px solid var(--g90);
+            cursor: grab;
+        }
+
+        .module-head .drag {
+            color: var(--g70);
+            font-size: 13px;
+            letter-spacing: 2px;
+        }
+
+        .module-head .m-title {
+            font-family: var(--font-d);
+            font-weight: 600;
+            font-size: 13.5px;
+            flex: 1;
+        }
+
+        .module-head .m-code {
+            font-family: var(--font-m);
+            font-size: 10px;
+            color: var(--g50);
+        }
+
+        .lecon-list {
+            padding: 6px 14px 10px 40px;
+        }
+
+        .lecon {
+            display: flex;
+            align-items: center;
+            gap: 9px;
+            padding: 8px 10px;
+            font-size: 12.5px;
+            color: var(--g30);
+            border-left: 2px solid var(--g90);
+            margin-bottom: 3px;
+        }
+
+        .lecon:hover {
+            border-left-color: var(--g50);
+            color: var(--black);
+            cursor: pointer;
+        }
+
+        .lecon.active {
+            border-left-color: var(--black);
+            color: var(--black);
+            background: var(--g95);
+            font-weight: 500;
+        }
+
+        .lecon .l-code {
+            font-family: var(--font-m);
+            font-size: 10px;
+            color: var(--g50);
+        }
+
+        .lecon .l-title {
+            flex: 1;
+        }
+
+        .l-dot {
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            flex-shrink: 0;
+            border: 1.3px solid var(--g70);
+            background: transparent;
+        }
+
+        .lecon[data-status="complete"] .l-dot {
+            background: var(--black);
+            border-color: var(--black);
+        }
+
+        .lecon[data-status="incomplete"] .l-dot {
+            background: transparent;
+            border-color: var(--g70);
+        }
+
+        .add-module {
+            width: 100%;
+            padding: 11px;
+            border: 1px dashed var(--g70);
+            background: transparent;
+            font-size: 12px;
+            color: var(--g50);
+            margin-top: 4px;
+        }
+
+        .add-module:hover {
+            border-color: var(--black);
+            color: var(--black);
+        }
+
+        .tree-actions {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .btn-preview {
+            font-size: 11.5px;
+            font-weight: 500;
+            padding: 6px 12px;
+            border: 1px solid var(--g90);
+            background: var(--white);
+            color: var(--g30);
+        }
+
+        .btn-preview:hover {
+            border-color: var(--black);
+            color: var(--black);
+        }
+
+        /* ---- Éditeur : leçon incomplète ---- */
+        .lesson-incomplete {
+            border: 1px dashed var(--g70);
+            padding: 26px 18px;
+            text-align: center;
+            margin-top: 2px;
+        }
+
+        .lesson-incomplete p {
+            font-size: 12px;
+            color: var(--g50);
+            max-width: 260px;
+            margin: 0 auto 14px;
+            line-height: 1.6;
+        }
+
+        .btn-gen-lesson {
+            padding: 10px 16px;
+            border: 1px solid var(--black);
+            background: var(--black);
+            color: var(--white);
+            font-size: 12px;
+            font-weight: 500;
+        }
+
+        .btn-gen-lesson:hover {
+            background: var(--g20);
+        }
+
+        /* ---- Modal Aperçu ---- */
+        .modal-overlay {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(36, 34, 34, .55);
+            z-index: 50;
+            align-items: flex-start;
+            justify-content: center;
+            padding: 48px 24px;
+            overflow-y: auto;
+        }
+
+        .modal-overlay.open {
+            display: flex;
+        }
+
+        .modal-box {
+            background: var(--white);
+            width: 100%;
+            max-width: 680px;
+            border: 1px solid var(--black);
+            margin-bottom: 48px;
+        }
+
+        .modal-head {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 18px 26px;
+            border-bottom: 1px solid var(--g90);
+        }
+
+        .modal-head .eyebrow {
+            font-family: var(--font-m);
+            font-size: 10.5px;
+            color: var(--g50);
+            text-transform: uppercase;
+            letter-spacing: .06em;
+            margin-bottom: 4px;
+        }
+
+        .modal-head h3 {
+            font-family: var(--font-d);
+            font-size: 17px;
+            font-weight: 600;
+        }
+
+        .modal-close {
+            width: 30px;
+            height: 30px;
+            border: 1px solid var(--g90);
+            background: var(--white);
+            font-size: 14px;
+            color: var(--black);
+            flex-shrink: 0;
+        }
+
+        .modal-close:hover {
+            border-color: var(--black);
+        }
+
+        .modal-body {
+            padding: 26px;
+        }
+
+        .prev-module {
+            margin-bottom: 26px;
+        }
+
+        .prev-module:last-child {
+            margin-bottom: 0;
+        }
+
+        .prev-module h4 {
+            font-family: var(--font-d);
+            font-size: 14px;
+            font-weight: 600;
+            margin-bottom: 12px;
+            padding-bottom: 8px;
+            border-bottom: 1px solid var(--g90);
+        }
+
+        .prev-lecon {
+            margin-bottom: 16px;
+            padding-left: 14px;
+            border-left: 2px solid var(--g90);
+        }
+
+        .prev-lecon.incomplete {
+            border-left-color: var(--g70);
+        }
+
+        .prev-lecon .pl-title {
+            font-size: 13px;
+            font-weight: 500;
+            margin-bottom: 5px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .prev-lecon p {
+            font-size: 12.5px;
+            color: var(--g30);
+            line-height: 1.65;
+            margin-bottom: 6px;
+        }
+
+        .prev-lecon .pl-empty {
+            font-size: 12px;
+            color: var(--g50);
+            font-style: italic;
+        }
+
+        .tag-incomplete {
+            font-family: var(--font-m);
+            font-size: 9px;
+            text-transform: uppercase;
+            letter-spacing: .05em;
+            border: 1px solid var(--g70);
+            color: var(--g50);
+            padding: 1px 6px;
+        }
+
+        /* ---- RIGHT : Éditeur ---- */
+        .panel-editor {
+            background: var(--white);
+            padding: 24px 24px;
+            overflow-y: auto;
+        }
+
+        .editor-empty {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            height: 80%;
+            color: var(--g50);
+            font-size: 12.5px;
+            text-align: center;
+            padding: 0 20px;
+        }
+
+        #editor-content {
+            display: none;
+        }
+
+        .editor-eyebrow {
+            font-family: var(--font-m);
+            font-size: 10.5px;
+            color: var(--g50);
+            text-transform: uppercase;
+            letter-spacing: .06em;
+            margin-bottom: 6px;
+        }
+
+        .editor-title {
+            font-family: var(--font-d);
+            font-size: 16.5px;
+            font-weight: 600;
+            margin-bottom: 16px;
+        }
+
+        .toolbar {
+            display: flex;
+            gap: 4px;
+            border: 1px solid var(--g90);
+            padding: 6px;
+            margin-bottom: 0;
+        }
+
+        .toolbar button {
+            width: 28px;
+            height: 28px;
+            border: none;
+            background: transparent;
+            color: var(--g30);
+            font-size: 12px;
+            font-weight: 600;
+        }
+
+        .toolbar button:hover {
+            background: var(--g95);
+            color: var(--black);
+        }
+
+        .editable {
+            border: 1px solid var(--g90);
+            border-top: none;
+            padding: 16px;
+            min-height: 220px;
+            font-size: 13.5px;
+            line-height: 1.75;
+            color: var(--black);
+        }
+
+        .editable:focus {
+            outline: none;
+            border-color: var(--black);
+        }
+
+        .editable p {
+            margin-bottom: 12px;
+        }
+
+        .visuals-block {
+            margin-top: 22px;
+            border-top: 1px solid var(--g90);
+            padding-top: 18px;
+        }
+
+        .visuals-block .block-label {
+            font-size: 11px;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: .05em;
+            color: var(--g30);
+            margin-bottom: 10px;
+            display: block;
+        }
+
+        .visual-empty {
+            border: 1px dashed var(--g70);
+            padding: 18px;
+            text-align: center;
+            font-size: 11.5px;
+            color: var(--g50);
+            line-height: 1.6;
+            margin-bottom: 10px;
+        }
+
+        .add-visual {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid var(--g90);
+            background: var(--white);
+            font-size: 12px;
+            color: var(--black);
+        }
+
+        .add-visual:hover {
+            border-color: var(--black);
+        }
+
+        /* ---- Édition agrandie (modale) ---- */
+        .toolbar .toolbar-expand {
+            width: auto;
+            padding: 0 10px;
+            margin-left: auto;
+            font-size: 11px;
+            font-weight: 500;
+            white-space: nowrap
+        }
+
+        .editor-modal-box {
+            max-width: 920px
+        }
+
+        .editor-modal-body {
+            padding: 20px 26px 24px
+        }
+
+        .editor-modal-editable {
+            min-height: 52vh;
+            max-height: 52vh;
+            overflow-y: auto;
+            font-size: 14.5px
+        }
+
+        .editor-modal-foot {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+            margin-top: 14px
+        }
+
+        .editor-modal-note {
+            font-size: 11px;
+            color: var(--g50)
+        }
+
+        @media (max-width:1100px) {
+            .workspace {
+                grid-template-columns: 1fr;
+                grid-auto-rows: min-content;
+            }
+
+            .panel-cadrage,
+            .panel-tree,
+            .panel-editor {
+                border-right: none;
+                border-bottom: 1px solid var(--g90);
+            }
+        }
+
+        /* Shared interaction layer */
+        body {
+            background-color: var(--g95);
+            background-image: linear-gradient(rgba(36, 34, 34, .035) 1px, transparent 1px), linear-gradient(90deg, rgba(36, 34, 34, .035) 1px, transparent 1px);
+            background-size: 24px 24px;
+        }
+
+        button,
+        .btn,
+        .nav-item,
+        .course-card,
+        .option,
+        .quiz-opt,
+        .choice,
+        .tab,
+        .seg-btn,
+        .filter-chip {
+            transition: transform .18s ease, border-color .18s ease, background-color .18s ease, color .18s ease, box-shadow .18s ease;
+        }
+
+        button:hover,
+        .btn:hover {
+            transform: translateY(-1px);
+        }
+
+        button:active,
+        .btn:active {
+            transform: translateY(0);
+        }
+
+        .course-card:hover,
+        .panel,
+        .card,
+        .player-box:hover {
+            box-shadow: 0 10px 28px rgba(36, 34, 34, .08);
+        }
+
+        input:focus,
+        textarea:focus,
+        select:focus {
+            border-color: var(--green) !important;
+            box-shadow: 0 0 0 3px rgba(127, 226, 167, .28);
+            outline: none;
+        }
+
+        .btn.primary,
+        .btn.success,
+        button.primary {
+            background: var(--green);
+            color: var(--black);
+            border-color: var(--green);
+            font-weight: 600;
+        }
+
+        .btn.primary:hover,
+        .btn.success:hover,
+        button.primary:hover {
+            background: var(--black);
+            color: var(--white);
+            border-color: var(--black);
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+
+            *,
+            *::before,
+            *::after {
+                animation-duration: .01ms !important;
+                animation-iteration-count: 1 !important;
+                scroll-behavior: auto !important;
+                transition-duration: .01ms !important;
+            }
+        }
+    </style>
+    <link rel="stylesheet" href="manager-sidebar.css">
+<link rel="stylesheet" href="paper-grid.css">
+</head>
+
+<body>
+
+    <div class="app">
+
+        <!-- ================= TOPBAR ================= -->
+        <header class="topbar">
+            <div class="tb-left">
+                <div>
+                    <div class="eyebrow">BF-03 · Création assistée par IA</div>
+                    <input class="title-input" value="Habilitation Sécurité Machine — Ligne de production">
+                </div>
+                <span class="status-badge">Brouillon</span>
+            </div>
+            <div class="tb-right">
+                <div class="mini-stats">
+                    <div class="mini-stat">
+                        <div class="v">2</div>
+                        <div class="l">Concepteurs</div>
+                    </div>
+                    <div class="mini-stat">
+                        <div class="v">0</div>
+                        <div class="l">Vues</div>
+                    </div>
+                    <div class="mini-stat">
+                        <div class="v">—</div>
+                        <div class="l">Réussite</div>
+                    </div>
+                </div>
+                <div class="tb-actions">
+                    <button class="btn ghost small">Archiver</button>
+                    <button class="btn ghost small">Enregistrer le brouillon</button>
+                    <button class="btn primary small" id="submit-n1" disabled>Soumettre — Validation N1</button>
+                </div>
+            </div>
+        </header>
+
+        <!-- ================= WORKSPACE ================= -->
+        <div class="workspace">
+
+            <!-- ---- LEFT : CADRAGE ---- -->
+            <aside class="panel-cadrage">
+                <h2>Sources &amp; cadrage</h2>
+                <div class="sub">Sélectionnez les documents de référence puis définissez le prompt de cadrage pour l'IA.
+                </div>
+
+                <div class="block">
+                    <span class="block-label">Ressources — Banque documentaire</span>
+                    <div class="source-item"><span class="ext">PDF</span><span
+                            class="fname">Procédure_Sécurité_CE_2024.pdf</span></div>
+                    <div class="source-item"><span class="ext">DOCX</span><span
+                            class="fname">Norme_ISO_45001_Extrait.docx</span></div>
+                    <button class="source-add">+ Ajouter une ressource</button>
+                </div>
+
+                <div class="block">
+                    <span class="block-label">Objectifs pédagogiques</span>
+                    <div class="field">
+                        <textarea
+                            id="objectifs">Rendre l'opérateur capable d'identifier les risques machine et d'appliquer la procédure d'habilitation CE avant mise en route.</textarea>
+                    </div>
+                </div>
+
+                <div class="block">
+                    <span class="block-label">Public cible</span>
+                    <div class="field">
+                        <input id="cible" value="Opérateurs de ligne — Production &amp; Qualité">
+                    </div>
+                </div>
+
+                <div class="block">
+                    <span class="block-label">Niveau de détail</span>
+                    <div class="segmented" id="niveau">
+                        <button data-v="Débutant">Débutant</button>
+                        <button class="on" data-v="Intermédiaire">Intermédiaire</button>
+                        <button data-v="Avancé">Avancé</button>
+                    </div>
+                </div>
+
+                <div class="block">
+                    <span class="block-label">Ton</span>
+                    <div class="segmented" id="ton">
+                        <button class="on" data-v="Pédagogique">Pédagogique</button>
+                        <button data-v="Formel">Formel</button>
+                        <button data-v="Direct">Direct</button>
+                    </div>
+                </div>
+
+                <button class="gen-btn" id="generate-btn">Générer l'arborescence avec l'IA</button>
+                <div class="gen-note">Génération de texte uniquement — aucune image n'est produite par l'IA. Les visuels
+                    s'ajoutent manuellement depuis la médiathèque.</div>
+            </aside>
+
+            <!-- ---- CENTER : ARBORESCENCE ---- -->
+            <section class="panel-tree">
+                <div class="tree-head">
+                    <div>
+                        <h2>Arborescence pédagogique</h2>
+                        <span class="sub">3 modules · 6 leçons · 3 rédigées, 3 à compléter</span>
+                    </div>
+                    <div class="tree-actions">
+                        <button class="btn-preview" id="preview-btn">Aperçu du cours</button>
+                    </div>
+                </div>
+
+                <div class="empty-tree" id="empty-tree">
+                    <div class="ico"><svg viewBox="0 0 24 24">
+                            <path d="M4 6h16M4 12h16M4 18h10" />
+                        </svg></div>
+                    <p>Aucune arborescence générée. Complétez le cadrage à gauche puis lancez la génération IA.</p>
+                </div>
+
+                <div class="loading-tree" id="loading-tree">
+                    <div class="step-line" data-i="1">Analyse des sources documentaires…</div>
+                    <div class="step-line" data-i="2">Extraction des concepts clés…</div>
+                    <div class="step-line" data-i="3">Génération de l'arborescence textuelle…</div>
+                </div>
+
+                <div id="tree-result">
+
+                    <div class="module">
+                        <div class="module-head"><span class="drag">⠿⠿</span><span class="m-title">Comprendre les
+                                risques machine</span><span class="m-code">Module 01</span></div>
+                        <div class="lecon-list">
+                            <div class="lecon" data-lecon="1" data-status="complete"><span class="l-dot"></span><span
+                                    class="l-code">1.1</span><span class="l-title">Identifier les zones
+                                    dangereuses</span></div>
+                            <div class="lecon" data-lecon="2" data-status="complete"><span class="l-dot"></span><span
+                                    class="l-code">1.2</span><span class="l-title">Typologie des accidents
+                                    recensés</span></div>
+                        </div>
+                    </div>
+
+                    <div class="module">
+                        <div class="module-head"><span class="drag">⠿⠿</span><span class="m-title">Procédures
+                                d'habilitation CE</span><span class="m-code">Module 02</span></div>
+                        <div class="lecon-list">
+                            <div class="lecon" data-lecon="3" data-status="complete"><span class="l-dot"></span><span
+                                    class="l-code">2.1</span><span class="l-title">Étapes de vérification avant mise en
+                                    route</span></div>
+                            <div class="lecon" data-lecon="4" data-status="incomplete"><span class="l-dot"></span><span
+                                    class="l-code">2.2</span><span class="l-title">Rôles et responsabilités de
+                                    l'opérateur</span></div>
+                        </div>
+                    </div>
+
+                    <div class="module">
+                        <div class="module-head"><span class="drag">⠿⠿</span><span class="m-title">Cas pratiques et mise
+                                en situation</span><span class="m-code">Module 03</span></div>
+                        <div class="lecon-list">
+                            <div class="lecon" data-lecon="5" data-status="incomplete"><span class="l-dot"></span><span
+                                    class="l-code">3.1</span><span class="l-title">Étude de cas — arrêt d'urgence</span>
+                            </div>
+                            <div class="lecon" data-lecon="6" data-status="incomplete"><span class="l-dot"></span><span
+                                    class="l-code">3.2</span><span class="l-title">Synthèse avant passage aux
+                                    évaluations</span></div>
+                        </div>
+                    </div>
+
+                    <button class="add-module">+ Ajouter un module</button>
+                </div>
+            </section>
+
+            <!-- ---- RIGHT : ÉDITEUR ---- -->
+            <aside class="panel-editor">
+                <div class="editor-empty" id="editor-empty">Sélectionnez une leçon dans l'arborescence pour l'éditer.
+                </div>
+
+                <div id="editor-content">
+                    <div class="editor-eyebrow">Leçon 1.1 · Module 01</div>
+                    <div class="editor-title" id="editor-title">Identifier les zones dangereuses</div>
+
+                    <div class="toolbar">
+                        <button title="Titre" data-cmd="h3">H</button>
+                        <button title="Gras" data-cmd="bold"><b>G</b></button>
+                        <button title="Italique" data-cmd="italic"><i>I</i></button>
+                        <button title="Liste" data-cmd="ul">≡</button>
+                        <button title="Citation" data-cmd="quote">"</button>
+                        <button class="toolbar-expand" id="expand-editor-btn" title="Agrandir l'édition">⤢
+                            Agrandir</button>
+                    </div>
+                    <div class="editable" contenteditable="true" id="editable-text">
+                        <p>Une zone dangereuse est toute portion de la ligne de production où un opérateur s'expose à un
+                            risque mécanique, électrique ou thermique lors du fonctionnement de la machine.</p>
+                        <p>Trois familles de zones sont à distinguer : les zones d'accès direct à un organe mobile, les
+                            zones de projection de matière, et les zones de proximité électrique haute tension. Chacune
+                            impose un protocole d'approche distinct.</p>
+                        <p>Avant toute intervention, l'opérateur doit localiser visuellement le balisage réglementaire
+                            et vérifier la mise à l'arrêt effective des organes mobiles.</p>
+                    </div>
+
+                    <div class="lesson-incomplete" id="lesson-incomplete" style="display:none;">
+                        <p>Cette leçon n'a pas encore été rédigée par l'IA. Lancez sa génération individuelle ou
+                            revenez-y après la génération complète.</p>
+                        <button class="btn-gen-lesson" id="gen-lesson-btn">Générer le contenu de cette leçon</button>
+                    </div>
+
+                    <div class="visuals-block" id="visuals-block">
+                        <span class="block-label">Visuels</span>
+                        <div class="visual-empty">Aucun visuel ajouté — la génération d'images n'est pas prise en charge
+                            par le moteur IA (souveraineté des données).</div>
+                        <button class="add-visual">+ Ajouter depuis la médiathèque</button>
+                    </div>
+                </div>
+            </aside>
+
+        </div>
+    </div>
+
+    <!-- ================= MODALE ÉDITION AGRANDIE ================= -->
+    <div class="modal-overlay" id="editor-modal">
+        <div class="modal-box editor-modal-box">
+            <div class="modal-head">
+                <div>
+                    <div class="eyebrow">Édition agrandie</div>
+                    <h3 id="editor-modal-title">Leçon</h3>
+                </div>
+                <button class="modal-close" id="editor-modal-close">✕</button>
+            </div>
+            <div class="modal-body editor-modal-body">
+                <div class="toolbar editor-modal-toolbar">
+                    <button title="Titre" data-cmd="h3">H</button>
+                    <button title="Gras" data-cmd="bold"><b>G</b></button>
+                    <button title="Italique" data-cmd="italic"><i>I</i></button>
+                    <button title="Liste" data-cmd="ul">≡</button>
+                    <button title="Citation" data-cmd="quote">"</button>
+                </div>
+                <div class="editable editor-modal-editable" contenteditable="true" id="editor-modal-text"></div>
+                <div class="editor-modal-foot">
+                    <span class="editor-modal-note">Les modifications sont appliquées à la leçon à la fermeture.</span>
+                    <button class="btn primary small" id="editor-modal-apply">Terminer l'édition ✓</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ================= MODALE APERÇU ================= -->
+    <div class="modal-overlay" id="preview-modal">
+        <div class="modal-box">
+            <div class="modal-head">
+                <div>
+                    <div class="eyebrow">Aperçu — lecture apprenant</div>
+                    <h3>Habilitation Sécurité Machine</h3>
+                </div>
+                <button class="modal-close" id="preview-close">✕</button>
+            </div>
+            <div class="modal-body">
+
+                <div class="prev-module">
+                    <h4>Module 01 · Comprendre les risques machine</h4>
+                    <div class="prev-lecon">
+                        <div class="pl-title">1.1 Identifier les zones dangereuses</div>
+                        <p>Une zone dangereuse est toute portion de la ligne de production où un opérateur s'expose à un
+                            risque mécanique, électrique ou thermique lors du fonctionnement de la machine.</p>
+                    </div>
+                    <div class="prev-lecon">
+                        <div class="pl-title">1.2 Typologie des accidents recensés</div>
+                        <p>Les accidents recensés se répartissent en trois catégories principales : happement d'un
+                            membre, projection de pièce ou de matière, et contact électrique direct lors d'une
+                            intervention non consignée.</p>
+                    </div>
+                </div>
+
+                <div class="prev-module">
+                    <h4>Module 02 · Procédures d'habilitation CE</h4>
+                    <div class="prev-lecon">
+                        <div class="pl-title">2.1 Étapes de vérification avant mise en route</div>
+                        <p>Avant toute mise en route, l'opérateur contrôle successivement l'intégrité des protecteurs,
+                            la présence des arrêts d'urgence et l'absence d'intervention en cours signalée par
+                            consignation.</p>
+                    </div>
+                    <div class="prev-lecon incomplete">
+                        <div class="pl-title">2.2 Rôles et responsabilités de l'opérateur <span class="tag-incomplete">À
+                                compléter</span></div>
+                        <p class="pl-empty">Contenu non encore généré.</p>
+                    </div>
+                </div>
+
+                <div class="prev-module">
+                    <h4>Module 03 · Cas pratiques et mise en situation</h4>
+                    <div class="prev-lecon incomplete">
+                        <div class="pl-title">3.1 Étude de cas — arrêt d'urgence <span class="tag-incomplete">À
+                                compléter</span></div>
+                        <p class="pl-empty">Contenu non encore généré.</p>
+                    </div>
+                    <div class="prev-lecon incomplete">
+                        <div class="pl-title">3.2 Synthèse avant passage aux évaluations <span class="tag-incomplete">À
+                                compléter</span></div>
+                        <p class="pl-empty">Contenu non encore généré.</p>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Segmented controls
+        document.querySelectorAll('.segmented').forEach(seg => {
+            seg.addEventListener('click', e => {
+                const btn = e.target.closest('button');
+                if (!btn) return;
+                seg.querySelectorAll('button').forEach(b => b.classList.remove('on'));
+                btn.classList.add('on');
+            });
+        });
+
+        // Generation sequence
+        const genBtn = document.getElementById('generate-btn');
+        const emptyTree = document.getElementById('empty-tree');
+        const loadingTree = document.getElementById('loading-tree');
+        const treeResult = document.getElementById('tree-result');
+        const submitBtn = document.getElementById('submit-n1');
+
+        genBtn.addEventListener('click', () => {
+            if (treeResult.style.display === 'block') return;
+            emptyTree.style.display = 'none';
+            loadingTree.style.display = 'flex';
+            genBtn.disabled = true;
+            genBtn.textContent = 'Génération en cours…';
+
+            const lines = loadingTree.querySelectorAll('.step-line');
+            lines.forEach((l, i) => {
+                setTimeout(() => l.classList.add('on'), 450 * (i + 1));
+            });
+
+            setTimeout(() => {
+                loadingTree.style.display = 'none';
+                treeResult.style.display = 'block';
+                genBtn.textContent = "Régénérer l'arborescence";
+                genBtn.disabled = false;
+                submitBtn.disabled = false;
+            }, 450 * 3 + 450);
+        });
+
+        // Leçon selection
+        const editorEmpty = document.getElementById('editor-empty');
+        const editorContent = document.getElementById('editor-content');
+        const editorEyebrow = document.querySelector('.editor-eyebrow');
+        const editorTitle = document.getElementById('editor-title');
+        const editableText = document.getElementById('editable-text');
+        const lessonIncomplete = document.getElementById('lesson-incomplete');
+        const visualsBlock = document.getElementById('visuals-block');
+        const genLessonBtn = document.getElementById('gen-lesson-btn');
+
+        const leconData = {
+            1: {
+                module: 'Module 01', title: 'Identifier les zones dangereuses', status: 'complete', content: [
+                    "Une zone dangereuse est toute portion de la ligne de production où un opérateur s'expose à un risque mécanique, électrique ou thermique lors du fonctionnement de la machine.",
+                    "Trois familles de zones sont à distinguer : les zones d'accès direct à un organe mobile, les zones de projection de matière, et les zones de proximité électrique haute tension. Chacune impose un protocole d'approche distinct.",
+                    "Avant toute intervention, l'opérateur doit localiser visuellement le balisage réglementaire et vérifier la mise à l'arrêt effective des organes mobiles."
+                ]
+            },
+            2: {
+                module: 'Module 01', title: 'Typologie des accidents recensés', status: 'complete', content: [
+                    "Les accidents recensés se répartissent en trois catégories principales : happement d'un membre, projection de pièce ou de matière, et contact électrique direct lors d'une intervention non consignée.",
+                    "L'analyse des incidents des trois dernières années montre une concentration des cas autour des phases de redémarrage après maintenance."
+                ]
+            },
+            3: {
+                module: 'Module 02', title: 'Étapes de vérification avant mise en route', status: 'complete', content: [
+                    "Avant toute mise en route, l'opérateur contrôle successivement l'intégrité des protecteurs, la présence des arrêts d'urgence et l'absence d'intervention en cours signalée par consignation.",
+                    "Cette check-list est obligatoire à chaque prise de poste et doit être tracée sur le registre de ligne."
+                ]
+            },
+            4: { module: 'Module 02', title: "Rôles et responsabilités de l'opérateur", status: 'incomplete', content: [] },
+            5: { module: 'Module 03', title: "Étude de cas — arrêt d'urgence", status: 'incomplete', content: [] },
+            6: { module: 'Module 03', title: 'Synthèse avant passage aux évaluations', status: 'incomplete', content: [] }
+        };
+
+        function renderLesson(id, l) {
+            const data = leconData[id];
+            editorEmpty.style.display = 'none';
+            editorContent.style.display = 'block';
+            editorEyebrow.textContent = 'Leçon ' + l.querySelector('.l-code').textContent + ' · ' + data.module;
+            editorTitle.textContent = data.title;
+
+            if (data.status === 'complete') {
+                editableText.innerHTML = data.content.map(p => '<p>' + p + '</p>').join('');
+                editableText.style.display = 'block';
+                lessonIncomplete.style.display = 'none';
+                visualsBlock.style.display = 'block';
+                expandBtn.style.display = '';
+            } else {
+                editableText.style.display = 'none';
+                lessonIncomplete.style.display = 'block';
+                visualsBlock.style.display = 'none';
+                expandBtn.style.display = 'none';
+            }
+        }
+
+        document.addEventListener('click', e => {
+            const l = e.target.closest('.lecon');
+            if (!l) return;
+            document.querySelectorAll('.lecon').forEach(x => x.classList.remove('active'));
+            l.classList.add('active');
+            renderLesson(l.dataset.lecon, l);
+        });
+
+        // Génération individuelle d'une leçon incomplète
+        genLessonBtn.addEventListener('click', () => {
+            const active = document.querySelector('.lecon.active');
+            if (!active) return;
+            const id = active.dataset.lecon;
+            genLessonBtn.textContent = 'Génération en cours…';
+            genLessonBtn.disabled = true;
+            setTimeout(() => {
+                leconData[id].status = 'complete';
+                leconData[id].content = ["Contenu généré par l'IA à partir des sources sélectionnées — à relire et ajuster avant validation."];
+                active.dataset.status = 'complete';
+                genLessonBtn.textContent = 'Générer le contenu de cette leçon';
+                genLessonBtn.disabled = false;
+                renderLesson(id, active);
+            }, 900);
+        });
+
+        // Édition agrandie (modale) + commandes de formatage
+        const expandBtn = document.getElementById('expand-editor-btn');
+        const editorModal = document.getElementById('editor-modal');
+        const editorModalText = document.getElementById('editor-modal-text');
+        const editorModalTitle = document.getElementById('editor-modal-title');
+
+        function execCmd(cmd) {
+            if (cmd === 'h3') document.execCommand('formatBlock', false, 'h3');
+            else if (cmd === 'ul') document.execCommand('insertUnorderedList');
+            else if (cmd === 'quote') document.execCommand('formatBlock', false, 'blockquote');
+            else document.execCommand(cmd);
+        }
+        document.querySelectorAll('.toolbar [data-cmd]').forEach(btn => {
+            btn.addEventListener('click', () => execCmd(btn.dataset.cmd));
+        });
+
+        expandBtn.addEventListener('click', () => {
+            if (editableText.style.display === 'none') return;
+            editorModalTitle.textContent = document.getElementById('editor-title').textContent;
+            editorModalText.innerHTML = editableText.innerHTML;
+            editorModal.classList.add('open');
+            editorModalText.focus();
+        });
+        document.getElementById('editor-modal-close').addEventListener('click', () => editorModal.classList.remove('open'));
+        editorModal.addEventListener('click', e => { if (e.target === editorModal) editorModal.classList.remove('open'); });
+        document.getElementById('editor-modal-apply').addEventListener('click', () => {
+            editableText.innerHTML = editorModalText.innerHTML;
+            editorModal.classList.remove('open');
+        });
+
+        // Modale Aperçu
+        const previewBtn = document.getElementById('preview-btn');
+        const previewModal = document.getElementById('preview-modal');
+        const previewClose = document.getElementById('preview-close');
+        previewBtn.addEventListener('click', () => previewModal.classList.add('open'));
+        previewClose.addEventListener('click', () => previewModal.classList.remove('open'));
+        previewModal.addEventListener('click', e => { if (e.target === previewModal) previewModal.classList.remove('open'); });
+    </script>
+
+    <script>
+        submitBtn.addEventListener('click', () => {
+            const publishedCourse = {
+                title: document.querySelector('.title-input').value,
+                status: 'Publié',
+                publishedAt: new Date().toISOString()
+            };
+            localStorage.setItem('lpfPublishedCourse', JSON.stringify(publishedCourse));
+            alert('Le cours a été enregistré et publié.');
+            window.location.href = 'dashboard_manager.html';
+        });
+    </script>
+    <script src="manager-sidebar.js"></script>
+</body>
+
+</html>

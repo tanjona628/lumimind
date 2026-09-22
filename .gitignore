@@ -11,3 +11,6 @@ backend/*.pyc
 # Fichiers système et logs
 .DS_Store
 *.log
+
+#Fichier Infisical
+backend/.infisical.json

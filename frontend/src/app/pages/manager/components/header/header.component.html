@@ -1,0 +1,13 @@
+<header class="flex min-h-[62px] items-center justify-between border-b border-[#d9d8d3] bg-[#f5f4f0]/80 px-[16px] sm:px-[28px]">
+  <div class="flex items-center gap-[10px]">
+    <button type="button" class="flex h-[34px] items-center gap-[6px] rounded-[8px] border border-[#d9d8d3] bg-white/60 px-[9px] text-[0.62rem] font-bold text-[#242222] transition hover:border-ink hover:bg-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-ink" [attr.aria-expanded]="panneauOuvert" [attr.aria-label]="panneauOuvert ? 'Fermer le panneau' : 'Ouvrir le panneau'" (click)="toggleSidebar.emit()"><span class="text-[1rem] leading-none">☰</span></button>
+    <div>
+      <span class="block text-[0.57rem] uppercase tracking-[0.12em] text-[#8d8b89]">ESPACE DE PILOTAGE</span>
+      <strong class="mt-[4px] block text-[0.86rem]">{{ title }}</strong>
+    </div>
+  </div>
+
+  <button type="button" class="ml-auto rounded-[7px] border border-[#d9d8d3] bg-white/60 px-[11px] py-[7px] text-[0.62rem] font-bold text-[#242222] transition hover:border-ink hover:bg-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-ink" (click)="logout.emit()">
+    <span class="mr-[5px]">↪</span> Déconnexion
+  </button>
+</header>

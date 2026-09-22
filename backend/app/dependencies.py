@@ -1,23 +1,55 @@
-from typing import List
+import time
+from typing import Any, List
+
+import httpx
 from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
-from jose import jwt, JWTError
+from jose import JWTError, jwk, jwt
 from app.config import settings
 
 oauth2_scheme = OAuth2PasswordBearer(
     tokenUrl=f"{settings.keycloak_base_url}/realms/{settings.keycloak_realm}/protocol/openid-connect/token"
 )
 
-def decode_access_token(token: str = Depends(oauth2_scheme)) -> dict:
+_jwks_cache: dict[str, Any] = {"keys": None, "expires_at": 0.0}
+
+
+async def _get_jwks() -> list[dict[str, Any]]:
+    if _jwks_cache["keys"] and _jwks_cache["expires_at"] > time.time():
+        return _jwks_cache["keys"]
+
     try:
+        async with httpx.AsyncClient(timeout=5.0, trust_env=False) as client:
+            response = await client.get(settings.keycloak_jwks_url)
+            response.raise_for_status()
+            keys = response.json()["keys"]
+    except (httpx.HTTPError, KeyError, TypeError, ValueError) as error:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Impossible de récupérer les clés de signature Keycloak.",
+        ) from error
+
+    _jwks_cache.update({"keys": keys, "expires_at": time.time() + 300})
+    return keys
+
+
+async def decode_access_token(token: str = Depends(oauth2_scheme)) -> dict:
+    try:
+        header = jwt.get_unverified_header(token)
+        key_data = next(key for key in await _get_jwks() if key.get("kid") == header.get("kid"))
         payload = jwt.decode(
-            token, key="", algorithms=["RS256"], options={"verify_signature": False}
+            token,
+            key=jwk.construct(key_data),
+            algorithms=["RS256"],
+            issuer=settings.keycloak_issuer,
+            audience=settings.keycloak_client_id,
         )
         return payload
-    except JWTError:
+    except (JWTError, StopIteration, KeyError, TypeError, ValueError):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Jeton invalide ou expiré."
+            detail="Jeton invalide ou expiré.",
+            headers={"WWW-Authenticate": "Bearer"},
         )
 
 def get_client_roles(payload: dict = Depends(decode_access_token)) -> list[str]:
@@ -25,11 +57,18 @@ def get_client_roles(payload: dict = Depends(decode_access_token)) -> list[str]:
     client_data = resource_access.get(settings.keycloak_client_id, {})
     return client_data.get("roles", [])
 
+
+def get_roles(payload: dict = Depends(decode_access_token)) -> list[str]:
+    resource_access = payload.get("resource_access", {})
+    client_data = resource_access.get(settings.keycloak_client_id, {})
+    roles = client_data.get("roles", [])
+    return roles if isinstance(roles, list) else []
+
 class RoleChecker:
     def __init__(self, allowed_roles: List[str]):
         self.allowed_roles = allowed_roles
 
-    def __call__(self, roles: list[str] = Depends(get_client_roles)):
+    def __call__(self, roles: list[str] = Depends(get_roles)):
         if not any(role in roles for role in self.allowed_roles):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,

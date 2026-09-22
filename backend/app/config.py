@@ -2,9 +2,9 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Parametres(BaseSettings):
-    """Configuration de l'application chargee depuis .env"""
+    """Configuration de l'application fournie par l'environnement Infisical."""
 
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+    model_config = SettingsConfigDict(extra="ignore")
 
     debug: bool = True
     database_url: str = "sqlite:///./lumimind.db"
@@ -12,10 +12,10 @@ class Parametres(BaseSettings):
     keycloak_url: str = "http://192.168.12.170/keycloak"
     keycloak_realm: str = "luminess"
     keycloak_client_id: str = "lumimind"
+    keycloak_client_secret: str = ""
     keycloak_group_apprenant: str = "/apprenant"
     keycloak_group_manager: str = "/manager"
     keycloak_group_superadmin: str = "/superadmin"
-    keycloak_client_secret: str = ""
 
     @property
     def cors_origins(self) -> list[str]:
@@ -31,7 +31,15 @@ class Parametres(BaseSettings):
 
     @property
     def keycloak_admin_client_secret(self) -> str:
-        return ""
+        return self.keycloak_client_secret
+
+    @property
+    def keycloak_issuer(self) -> str:
+        return f"{self.keycloak_base_url}/realms/{self.keycloak_realm}"
+
+    @property
+    def keycloak_jwks_url(self) -> str:
+        return f"{self.keycloak_issuer}/protocol/openid-connect/certs"
 
 
 parametres = Parametres()

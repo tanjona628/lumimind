@@ -10,7 +10,7 @@ async def get_admin_token() -> str:
     if _admin_token_cache["token"] and _admin_token_cache["expires_at"] > current_time + 10:
         return _admin_token_cache["token"]
 
-    url = f"{settings.keycloak_base_url}/realms/{settings.keycloak_realm}/protocol/openid-connect/token"
+    url = f"{settings.keycloak_issuer}/protocol/openid-connect/token"
     payload = {
         "grant_type": "client_credentials",
         "client_id": settings.keycloak_admin_client_id,

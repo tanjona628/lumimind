@@ -1,31 +1,31 @@
 // src/app/services/auth.service.ts
 import { Injectable } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
-import { firstValueFrom } from 'rxjs';
+import Keycloak from 'keycloak-js';
 
 @Injectable({
   providedIn: 'root',
 })
 export class AuthService {
-  private readonly API_URL = 'http://localhost:8000/api/auth';
   private utilisateur: Record<string, any> | null = null;
   private sessionInitialisee = false;
 
-  constructor(private http: HttpClient) {}
+  constructor(private keycloak: Keycloak) {}
 
   isLoggedIn(): boolean {
     return this.utilisateur !== null;
   }
 
   login(): void {
-    window.location.href = `${this.API_URL}/login`;
+    void this.keycloak.login({ redirectUri: `${window.location.origin}/redirect` });
   }
 
   async initialiserSession(): Promise<void> {
     try {
-      this.utilisateur = await firstValueFrom(
-        this.http.get<Record<string, any>>(`${this.API_URL}/me`, { withCredentials: true }),
-      );
+      if (!this.keycloak.authenticated) {
+        this.utilisateur = null;
+      } else {
+        this.utilisateur = (await this.keycloak.loadUserProfile()) as unknown as Record<string, any>;
+      }
     } catch {
       this.utilisateur = null;
     } finally {
@@ -47,26 +47,36 @@ export class AuthService {
   }
 
   logout(): void {
-    window.location.href = `${this.API_URL}/logout`;
+    void this.keycloak.logout({ redirectUri: window.location.origin });
     this.utilisateur = null;
   }
 
   getClientRoles(): string[] {
-    const clientRoles = this.utilisateur?.['resource_access']?.['lumimind']?.['roles'] ?? [];
-    const realmRoles = this.utilisateur?.['realm_access']?.['roles'] ?? [];
-    const groups = this.utilisateur?.['groups'] ?? [];
-    const groupRoles = groups.map((group: string) => {
-      if (group === '/manager') return 'manager';
-      if (group === '/apprenant') return 'apprenant';
-      if (group === '/superadmin') return 'superadmin';
-      return '';
-    });
-
-    return [...new Set([...clientRoles, ...realmRoles, ...groupRoles].filter(Boolean))];
+    return this.keycloak.resourceAccess?.['lumimind']?.roles ?? [];
   }
 
   hasRole(role: string): boolean {
     return this.getClientRoles().includes(role);
+  }
+
+  getDisplayName(): string {
+    const user = this.utilisateur ?? {};
+    const fullName = [
+      user['firstName'] ?? user['given_name'],
+      user['lastName'] ?? user['family_name'],
+    ].filter(Boolean).join(' ').trim();
+    return user['name'] || fullName || user['preferred_username'] || user['username'] || 'Manager';
+  }
+
+  getFirstName(): string {
+    const user = this.utilisateur ?? {};
+    return user['firstName'] || user['given_name'] || this.getDisplayName().split(' ')[0] || 'Manager';
+  }
+
+  getMatricule(): string {
+    const user = this.utilisateur ?? {};
+    const matricule = user?.['preferred_username'] ?? user?.['username'];
+    return Array.isArray(matricule) ? String(matricule[0] ?? '') : String(matricule ?? 'Non renseigne');
   }
 
   role(): string {

@@ -14,10 +14,9 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-from app.routers import auth, manager as admin, user
+from app.routers import manager as admin, user
 app.include_router(admin.router)
 app.include_router(user.router)
-app.include_router(auth.router)
 
 @app.get("/api/sante")
 def health_check():

@@ -1,0 +1,76 @@
+<aside
+  [class.panneau-ferme]="!panneauOuvert"
+  class="fixed left-0 top-0 z-50 flex h-full w-[252px] min-h-screen flex-col bg-[#242222] px-[15px] pb-[18px] pt-[25px] text-[#eeefea] shadow-[10px_0_30px_rgba(36,34,34,0.08)] transition-[width,padding,transform] duration-200 md:static md:translate-x-0 md:shadow-none"
+  [class.translate-x-0]="sidebarOuvert" [class.-translate-x-full]="!sidebarOuvert">
+  <div class="flex items-center gap-[11px] px-[10px] pb-[38px]">
+    <div
+      class="grid h-[38px] w-[38px] place-items-center rounded-[10px] bg-[#91e7b1] text-[0.72rem] font-extrabold text-[#242222] shadow-[0_6px_16px_rgba(145,231,177,0.16)]">
+      LM</div>
+    <div>
+      <strong class="block text-base tracking-[-0.04em]">LumiMind</strong>
+      <span class="mt-[3px] block text-[0.58rem] uppercase tracking-[0.08em] text-[#969696]">Espace manager</span>
+    </div>
+  </div>
+
+  <div class="px-[11px] pb-[10px] text-[0.58rem] uppercase tracking-[0.13em] text-[#737272]">Pilotage</div>
+
+  <nav class="grid gap-[3px]" aria-label="Navigation manager">
+    @for (menu of menus; track menu.label) {
+    <button type="button"
+      class="group flex w-full items-center gap-[11px] rounded-[8px] px-[11px] py-[11px] text-left text-[0.73rem] text-white transition duration-200 hover:translate-x-[2px] hover:bg-[#91e7b1] hover:text-[#242222] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#91e7b1]"
+      [attr.aria-expanded]="menu.children ? menusOuverts.has(menu.label) : null"
+      [style.color]="menuActif === menu.label || menu.children?.includes(menuActif) ? '#242222' : '#ffffff'"
+      [class.bg-[#91e7b1]]="menuActif === menu.label || menu.children?.includes(menuActif)"
+      [class.text-[#242222]]="menuActif === menu.label || menu.children?.includes(menuActif)"
+      [class.font-extrabold]="menuActif === menu.label || menu.children?.includes(menuActif)"
+      (click)="menu.children ? menuToggled.emit(menu.label) : menuSelected.emit(menu.label)">
+      <span
+        class="grid h-[23px] w-[23px] place-items-center rounded-[6px] bg-white/[0.06] text-[0.8rem] text-[#91e7b1] transition group-hover:bg-[#91e7b1] group-hover:text-[#242222]"
+        [style.color]="menuActif === menu.label || menu.children?.includes(menuActif) ? '#242222' : null"
+        [class.bg-[#242222]]="menuActif === menu.label || menu.children?.includes(menuActif)"
+        [class.text-[#242222]]="menuActif === menu.label || menu.children?.includes(menuActif)">{{ menu.icon }}</span>
+      <span>{{ menu.label }}</span>
+      @if (menu.children) {
+      <span
+        class="ml-auto grid h-[24px] w-[24px] place-items-center rounded-[6px] bg-white/[0.06] transition group-hover:bg-[#91e7b1]"
+        [class.bg-[#242222]]="menuActif === menu.label || menu.children?.includes(menuActif)">
+        <span
+          class="h-[7px] w-[7px] rotate-45 border-b-2 border-r-2 border-[#91e7b1] transition-transform duration-200 group-hover:border-[#242222]"
+          [style.borderColor]="menuActif === menu.label || menu.children?.includes(menuActif) ? '#242222' : null"
+          [class.rotate-[225deg]]="menusOuverts.has(menu.label)"
+          [class.border-[#242222]]="menuActif === menu.label || menu.children?.includes(menuActif)"></span>
+      </span>
+      }
+    </button>
+    @if (menu.children && menusOuverts.has(menu.label)) {
+    <div class="ml-[42px] grid gap-[2px] border-l border-[#494747] pl-[11px]">
+      @for (child of menu.children; track child) {
+      <button type="button"
+        class="flex items-center gap-[8px] rounded-r-[6px] px-[8px] py-[7px] text-left text-[0.68rem] text-white transition hover:bg-[#91e7b1] hover:text-[#242222] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#91e7b1]"
+        [class.bg-white/[0.06]]="menuActif === child" [class.text-[#91e7b1]]="menuActif === child"
+        (click)="menuSelected.emit(child)">
+        <span class="h-[5px] w-[5px] rounded-full border border-[#6b9e7c] transition group-hover:border-[#242222]"
+          [class.bg-[#91e7b1]]="menuActif === child"></span>
+        <span>{{ child }}</span>
+      </button>
+      }
+    </div>
+    }
+    }
+  </nav>
+
+  <div class="mt-auto pt-[18px]">
+    <div class="flex items-center gap-[9px] -translate-y-[25px]">
+      <!-- <div
+        class="grid h-[30px] w-[30px] place-items-center rounded-full bg-[#91e7b1] text-[0.7rem] font-extrabold text-[#242222]">
+        {{ userDisplayName.charAt(0).toUpperCase() }}
+      </div> -->
+      <div
+        class="relative flex flex-col pt-[10px] before:absolute before:-left-[54px] before:top-0 before:h-px before:w-[calc(140%+54px)] before:bg-white/10">
+        <strong class="text-[0.82rem] text-white">{{ userDisplayName }}</strong>
+        <span class="mt-[3px] block font-mono text-[0.58rem] text-[#858383]">{{ userMatricule }}</span>
+        <span class="mt-[3px] block text-[0.55rem] text-[#858383]">Manager</span>
+      </div>
+    </div>
+  </div>
+</aside>

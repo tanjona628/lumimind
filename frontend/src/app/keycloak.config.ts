@@ -7,18 +7,22 @@ import {
   AutoRefreshTokenService,
   UserActivityService
 } from 'keycloak-angular';
+import { environment } from '../environments/env.dev';
 
-const localhostCondition = createInterceptorCondition<IncludeBearerTokenCondition>({
-  urlPattern: /^(http:\/\/localhost:8000)(\/.*)?$/i,
+const apiCondition = createInterceptorCondition<IncludeBearerTokenCondition>({
+  urlPattern: new RegExp(
+    `^${environment.apiUrl.replace(/[.*+?^${}()|[\\]\\]/g, '\\$&')}(\\/.*)?$`,
+    'i'
+  ),
   bearerPrefix: 'Bearer'
 });
 
 export const provideKeycloakAngular = () =>
   provideKeycloak({
     config: {
-      realm: 'luminess',
-      url: 'http://192.168.12.170/keycloak',
-      clientId: 'lumimind'
+      realm: environment.keycloak.realm,
+      url: environment.keycloak.url,
+      clientId: environment.keycloak.clientId
     },
     ...(typeof window === 'undefined'
       ? {}
@@ -41,7 +45,7 @@ export const provideKeycloakAngular = () =>
       UserActivityService,
       {
         provide: INCLUDE_BEARER_TOKEN_INTERCEPTOR_CONFIG,
-        useValue: [localhostCondition]
+        useValue: [apiCondition]
       }
     ]
   });

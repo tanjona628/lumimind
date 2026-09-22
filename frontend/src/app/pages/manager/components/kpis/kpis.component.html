@@ -1,0 +1,18 @@
+<section class="mb-[12px] grid grid-cols-1 gap-[9px] sm:grid-cols-2 lg:grid-cols-4" aria-label="Indicateurs manager">
+  @for (item of items; track item.label) {
+    <article class="min-h-[114px] border border-[#d9d8d3] bg-white/70 p-[15px_16px] transition duration-200 hover:-translate-y-[3px] hover:shadow-[0_12px_24px_rgba(36,34,34,0.08)]">
+      <span class="mb-[12px] block text-[0.6rem] uppercase tracking-[0.12em] text-[#777676]">{{ item.label }}</span>
+      <strong class="block text-[1.8rem] tracking-[-0.07em] text-[#242222]">{{ item.value }}</strong>
+      <p class="mt-[8px] text-[0.65rem] text-[#777676]">
+        @if (item.label === 'Satisfaction moyenne') {
+          {{ item.note }}
+        } @else if (item.label === 'Contenus publiés' || item.label === 'Taux de complétion') {
+          <b class="bg-[#91e7b1] px-[4px] py-[2px] font-mono text-[0.6rem] text-[#242222]">{{ item.note.split(' ')[0] }}</b>
+          <span>{{ item.note.slice(item.note.indexOf(' ') + 1) }}</span>
+        } @else {
+          {{ item.note }}
+        }
+      </p>
+    </article>
+  }
+</section>

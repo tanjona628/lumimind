@@ -1,10 +1,10 @@
 :host {
-  display: flex;
+  display: block;
   box-sizing: border-box;
-  min-height: 100dvh;
-  align-items: center;
-  justify-content: center;
-  padding: 48px 24px;
+  width: 100%;
+  min-height: 100vh;
+  margin: 0;
+  padding: 0;
   background: var(--color-bg);
 }
 

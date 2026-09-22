@@ -1,1 +1,37 @@
-<p>manager works!</p>
+<div class="flex h-screen w-screen overflow-hidden bg-paper text-ink">
+  <button
+    type="button"
+    aria-label="Fermer le panneau"
+    class="fixed inset-0 z-40 hidden bg-black/40"
+    [class.block]="sidebarOuvert"
+    (click)="toggleSidebar()"
+  ></button>
+
+  <app-manager-sidebar
+    [menus]="menus"
+    [menuActif]="menuActif"
+    [sidebarOuvert]="sidebarOuvert"
+    [panneauOuvert]="panneauOuvert"
+    [menusOuverts]="menusOuverts"
+    [userDisplayName]="userDisplayName"
+    [userMatricule]="userMatricule"
+    (menuSelected)="selectionnerMenu($event)"
+    (menuToggled)="toggleMenu($event)"
+  />
+
+  <main class="flex min-w-0 min-h-0 flex-1 flex-col">
+    <app-manager-header
+      [panneauOuvert]="panneauOuvert"
+      (toggleSidebar)="togglePanneau()"
+      (logout)="logout()"
+    />
+
+    @if (creationCoursOuverte) {
+      <app-creation-cours />
+    } @else if (menuActif === 'Paramétrage') {
+      <app-manager-parametrage />
+    } @else {
+      <app-manager-cours (creationDemandee)="commencerCreationCours()" />
+    }
+  </main>
+</div>

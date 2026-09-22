@@ -19,9 +19,27 @@ python -m venv .venv
 .venv\Scripts\activate        # Windows
 python -m pip install -r requirements.txt
 
-cp .env.example .env           # adapter la config
+infisical login                # une seule fois, si nécessaire
+infisical init                 # associer ce dossier au projet Infisical
+python app.py                  # secrets injectés automatiquement
+```
 
-uvicorn app.main:app --reload
+Le script utilise l'environnement Infisical `dev` par défaut. Ajoutez-y ces clés
+backend avant le premier lancement : `DEBUG`, `DATABASE_URL`, `SECRET_KEY`,
+`ACCESS_TOKEN_EXPIRE_MINUTES`, `ORIGINES_CORS`, `KEYCLOAK_URL`,
+`KEYCLOAK_REALM`, `KEYCLOAK_CLIENT_ID`, `KEYCLOAK_CLIENT_SECRET`,
+`KEYCLOAK_GROUP_APPRENANT`, `KEYCLOAK_GROUP_MANAGER` et
+`KEYCLOAK_GROUP_SUPERADMIN`. Les valeurs du fichier `.env` local ne sont plus
+chargées par l'application.
+
+Pour choisir un autre environnement, définissez `INFISICAL_ENV`. Si le projet
+n'est pas associé par `.infisical.json`, définissez aussi
+`INFISICAL_PROJECT_ID`.
+
+```powershell
+$env:INFISICAL_ENV = "dev"
+$env:INFISICAL_PROJECT_ID = "<project-id>"
+python app.py
 ```
 
 ## Documentation API

@@ -1,0 +1,10 @@
+@media (min-width: 768px) {
+  :host ::ng-deep aside.panneau-ferme {
+    width: 0;
+    padding-left: 0;
+    padding-right: 0;
+    overflow: hidden;
+    border: 0;
+    box-shadow: none;
+  }
+}

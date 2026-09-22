@@ -1,0 +1,42 @@
+:host {
+  display: block;
+  min-width: 0;
+}
+
+:host ::ng-deep .tiptap-content {
+  min-height: 310px;
+  padding: 18px;
+  color: #242222;
+  font-size: 0.78rem;
+  line-height: 1.75;
+  outline: none;
+}
+
+:host ::ng-deep .tiptap-content p {
+  margin: 0 0 12px;
+}
+
+:host ::ng-deep .tiptap-content h2,
+:host ::ng-deep .tiptap-content h3 {
+  margin: 18px 0 8px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+:host ::ng-deep .tiptap-content ul,
+:host ::ng-deep .tiptap-content ol {
+  margin: 0 0 12px;
+  padding-left: 22px;
+}
+
+:host ::ng-deep .tiptap-content blockquote {
+  margin: 16px 0;
+  border-left: 3px solid #91e7b1;
+  padding-left: 14px;
+  color: #777676;
+}
+
+:host ::ng-deep .tiptap-content a {
+  color: #4f8d68;
+  text-decoration: underline;
+}
