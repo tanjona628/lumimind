@@ -19,7 +19,7 @@ def main() -> int:
     # Evite une boucle si le script est rappelé sous Infisical
     if os.getenv("INFISICAL_LOADED") == "true":
         import uvicorn
-        uvicorn.run("app.main:app", host="0.0.0.0", port=8000, reload=True)
+        uvicorn.run("app.main:app", host="0.0.0.0", port=8000, reload=False)
         return 0
 
     infisical_command = [

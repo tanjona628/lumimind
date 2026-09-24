@@ -36,14 +36,23 @@ async def _get_jwks() -> list[dict[str, Any]]:
 async def decode_access_token(token: str = Depends(oauth2_scheme)) -> dict:
     try:
         header = jwt.get_unverified_header(token)
-        key_data = next(key for key in await _get_jwks() if key.get("kid") == header.get("kid"))
+        key_data = next(
+            key for key in await _get_jwks() if key.get("kid") == header.get("kid")
+        )
         payload = jwt.decode(
             token,
             key=jwk.construct(key_data),
             algorithms=["RS256"],
             issuer=settings.keycloak_issuer,
-            audience=settings.keycloak_client_id,
+            options={"verify_aud": False},
         )
+        audience = payload.get("aud", [])
+        audience = audience if isinstance(audience, list) else [audience]
+        if (
+            settings.keycloak_client_id not in audience
+            and payload.get("azp") != settings.keycloak_client_id
+        ):
+            raise JWTError("Audience ou client autorise absent du token.")
         return payload
     except (JWTError, StopIteration, KeyError, TypeError, ValueError):
         raise HTTPException(
@@ -51,6 +60,7 @@ async def decode_access_token(token: str = Depends(oauth2_scheme)) -> dict:
             detail="Jeton invalide ou expiré.",
             headers={"WWW-Authenticate": "Bearer"},
         )
+
 
 def get_client_roles(payload: dict = Depends(decode_access_token)) -> list[str]:
     resource_access = payload.get("resource_access", {})
@@ -61,8 +71,11 @@ def get_client_roles(payload: dict = Depends(decode_access_token)) -> list[str]:
 def get_roles(payload: dict = Depends(decode_access_token)) -> list[str]:
     resource_access = payload.get("resource_access", {})
     client_data = resource_access.get(settings.keycloak_client_id, {})
-    roles = client_data.get("roles", [])
-    return roles if isinstance(roles, list) else []
+    client_roles = client_data.get("roles", [])
+    realm_roles = payload.get("realm_access", {}).get("roles", [])
+    roles = client_roles + realm_roles
+    return list(dict.fromkeys(role for role in roles if isinstance(role, str)))
+
 
 class RoleChecker:
     def __init__(self, allowed_roles: List[str]):
@@ -72,6 +85,6 @@ class RoleChecker:
         if not any(role in roles for role in self.allowed_roles):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail="Accès interdit pour ce rôle."
+                detail="Accès interdit pour ce rôle.",
             )
         return True

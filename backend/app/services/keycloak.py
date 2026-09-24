@@ -5,9 +5,13 @@ from app.config import settings
 
 _admin_token_cache = {"token": None, "expires_at": 0}
 
+
 async def get_admin_token() -> str:
     current_time = time.time()
-    if _admin_token_cache["token"] and _admin_token_cache["expires_at"] > current_time + 10:
+    if (
+        _admin_token_cache["token"]
+        and _admin_token_cache["expires_at"] > current_time + 10
+    ):
         return _admin_token_cache["token"]
 
     url = f"{settings.keycloak_issuer}/protocol/openid-connect/token"
@@ -28,8 +32,9 @@ async def get_admin_token() -> str:
         except httpx.HTTPError:
             raise HTTPException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                detail="Erreur de communication avec Keycloak Admin."
+                detail="Erreur de communication avec Keycloak Admin.",
             )
+
 
 async def fetch_user_client_roles_rest(user_id: str, client_uuid: str) -> list[str]:
     admin_token = await get_admin_token()

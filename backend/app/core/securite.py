@@ -4,6 +4,7 @@ from app.dependencies import decode_access_token
 
 CLIENT_ID = parametres.keycloak_client_id
 
+
 # --------------------------------------------------------------------------
 # 2. Extraction des rôles SPECIFIQUES au CLIENT
 # --------------------------------------------------------------------------
@@ -15,6 +16,7 @@ def get_client_roles(payload: dict, client_id: str = CLIENT_ID) -> list[str]:
     resource_access = payload.get("resource_access", {})
     client_data = resource_access.get(client_id, {})
     return client_data.get("roles", [])
+
 
 GROUPES_ROLES = {
     parametres.keycloak_group_apprenant: "apprenant",

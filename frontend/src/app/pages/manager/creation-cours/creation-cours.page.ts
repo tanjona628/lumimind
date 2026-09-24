@@ -1,9 +1,10 @@
-import { Component } from '@angular/core';
+import { Component, Input } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ArborescenceComponent } from './components/arborescence/arborescence.component';
 import { CadrageComponent } from './components/cadrage/cadrage.component';
 import { EditeurCoursComponent } from './components/editeur/editeur.component';
 import { LeconCours, ModuleCours } from './creation-cours.models';
+import { ApiService, ParametrageOption } from '../../../services/api/api.services';
 
 @Component({
   selector: 'app-creation-cours',
@@ -12,6 +13,7 @@ import { LeconCours, ModuleCours } from './creation-cours.models';
   templateUrl: './creation-cours.page.html',
 })
 export class CreationCoursPage {
+  @Input() classificationPlpf = { processus: '', ligne: '', plan: '', fonction: '' };
   titre = 'Habilitation Sécurité Machine';
   objectifs =
     "Rendre l'opérateur capable d'identifier les risques machine et d'appliquer la procédure d'habilitation CE avant mise en route.";
@@ -22,6 +24,81 @@ export class CreationCoursPage {
   selectionCode = '1.1';
   generationEnCours = false;
   arborescenceGeneree = false;
+  processus = '';
+  ligneProduction = '';
+  plan = '';
+  fonction = '';
+  processusOptions: ParametrageOption[] = [];
+  lignesProduction: ParametrageOption[] = [];
+  plans: ParametrageOption[] = [];
+  fonctions: ParametrageOption[] = [];
+  chargementPlpf: 'processus' | 'ligne' | 'plan' | 'fonction' | null = null;
+
+  constructor(private readonly api: ApiService) {
+    this.chargementPlpf = 'processus';
+    this.api.getProcessus().subscribe({
+      next: (options) => (this.processusOptions = options),
+      complete: () => (this.chargementPlpf = null),
+    });
+  }
+
+  choisirProcessus(): void {
+    this.ligneProduction = '';
+    this.plan = '';
+    this.fonction = '';
+    this.lignesProduction = [];
+    this.plans = [];
+    this.fonctions = [];
+    if (this.processus) {
+      this.chargementPlpf = 'ligne';
+      this.api.getLignesProduction(this.processus).subscribe({
+        next: (options) => (this.lignesProduction = options),
+        complete: () => (this.chargementPlpf = null),
+      });
+    }
+  }
+
+  choisirLigne(): void {
+    this.plan = '';
+    this.fonction = '';
+    this.plans = [];
+    this.fonctions = [];
+    if (this.ligneProduction) {
+      this.chargementPlpf = 'plan';
+      this.api.getPlans(this.ligneProduction).subscribe({
+        next: (options) => (this.plans = options),
+        complete: () => (this.chargementPlpf = null),
+      });
+    }
+  }
+
+  choisirPlan(): void {
+    this.fonction = '';
+    this.fonctions = [];
+    if (this.plan) {
+      this.chargementPlpf = 'fonction';
+      this.api.getFonctions(this.plan).subscribe({
+        next: (options) => (this.fonctions = options),
+        complete: () => (this.chargementPlpf = null),
+      });
+    }
+  }
+
+  get processusSelectionne(): ParametrageOption | undefined {
+    return this.processusOptions.find((option) => String(option.id) === this.processus);
+  }
+
+  get ligneSelectionnee(): ParametrageOption | undefined {
+    return this.lignesProduction.find((option) => String(option.id) === this.ligneProduction);
+  }
+
+  get planSelectionne(): ParametrageOption | undefined {
+    return this.plans.find((option) => String(option.id) === this.plan);
+  }
+
+  get fonctionSelectionnee(): ParametrageOption | undefined {
+    return this.fonctions.find((option) => String(option.id) === this.fonction);
+  }
 
   modules: ModuleCours[] = [
     {
