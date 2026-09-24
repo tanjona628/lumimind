@@ -24,6 +24,26 @@ infisical init                 # associer ce dossier au projet Infisical
 python app.py                  # secrets injectés automatiquement
 ```
 
+## Migrations de base de données
+
+Les modèles SQLAlchemy sont dans `app/models/entities.py` et Alembic gère les
+migrations. Depuis le dossier `backend/` :
+
+```powershell
+$env:DATABASE_URL = "postgresql+psycopg2://USER:PASSWORD@HOST:5432/lumimind"
+& .\.venv\Scripts\python.exe -m alembic upgrade head
+```
+
+Après une modification des modèles :
+
+```powershell
+& .\.venv\Scripts\python.exe -m alembic revision --autogenerate -m "description de la modification"
+& .\.venv\Scripts\python.exe -m alembic upgrade head
+```
+
+La commande `upgrade head` ne supprime pas les tables existantes. Elle applique
+les migrations manquantes sur la base indiquée par `DATABASE_URL`.
+
 Le script utilise l'environnement Infisical `dev` par défaut. Ajoutez-y ces clés
 backend avant le premier lancement : `DEBUG`, `DATABASE_URL`, `SECRET_KEY`,
 `ACCESS_TOKEN_EXPIRE_MINUTES`, `ORIGINES_CORS`, `KEYCLOAK_URL`,

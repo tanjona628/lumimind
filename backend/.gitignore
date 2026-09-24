@@ -13,6 +13,7 @@ htmlcov/
 
 # Environnement
 .env
+*.db
 
 # IDE
 .idea/
