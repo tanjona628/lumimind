@@ -1,36 +1,66 @@
 <aside class="border-t border-line bg-white/80 p-[16px] lg:overflow-y-auto lg:border-l lg:border-t-0">
-  <h2 class="m-0 text-[0.84rem] font-bold">Sources &amp; cadrage</h2>
-  <p class="mt-[5px] text-[0.62rem] text-muted">Définissez le contexte utilisé pour générer le cours.</p>
-  <div class="mt-[18px] border border-[#91e7b1] bg-[#e4f8eb]/55 p-[11px]">
-    <p class="m-0 text-[0.66rem] font-bold text-ink">Demander une structure à l’IA</p>
-    <p class="mt-[5px] text-[0.58rem] leading-5 text-muted">Décrivez le résultat attendu. L’IA proposera les modules et les leçons à relire.</p>
-    <textarea [ngModel]="demandeIa" (ngModelChange)="demandeIaChange.emit($event)" aria-label="Demande de structure à l’IA"
-      class="mt-[9px] min-h-[104px] w-full border border-line bg-white p-[9px] text-[0.64rem] leading-5 outline-none"></textarea>
+  <!-- En-tête -->
+  <h2 class="m-0 text-[14px] font-bold tracking-[-0.01em]">Sources &amp; cadrage</h2>
+  <p class="mt-[4px] text-[12.5px] text-muted">Définissez le contexte utilisé pour générer le cours.</p>
+
+  <!-- Demande IA -->
+  <div class="mt-[18px] rounded-cardSm border border-mint bg-mintSoft p-[12px]">
+    <p class="m-0 text-[12.5px] font-bold text-ink">Demander une structure à l’IA</p>
+    <p class="mt-[4px] text-[12px] leading-[1.55] text-muted">
+      Décrivez le résultat attendu. L’IA proposera les modules et les leçons à relire.
+    </p>
+    <textarea
+      [ngModel]="demandeIa"
+      (ngModelChange)="demandeIaChange.emit($event)"
+      aria-label="Demande de structure à l’IA"
+      class="mt-[10px] min-h-[104px] w-full rounded-cardSm border border-lineStrong bg-white p-[10px] text-[12.5px] leading-5 outline-none transition focus:border-mint focus:shadow-[0_0_0_3px_rgba(175,236,200,0.45)]">
+    </textarea>
   </div>
-  <div class="mt-[18px]"><label class="mb-[8px] block text-[0.6rem] font-bold uppercase text-muted">Ressources</label>
-    <div class="mb-[6px] border border-line px-[8px] py-[8px] text-[0.61rem]">PDF · Procédure_Sécurité_CE_2024.pdf</div>
-    <div class="mb-[7px] border border-line px-[8px] py-[8px] text-[0.61rem]">DOCX · Norme_ISO_45001_Extrait.docx</div>
-    <button type="button"
-      class="w-full border border-dashed border-muted bg-transparent px-[8px] py-[8px] text-left text-[0.61rem] text-muted">＋
-      Ajouter une ressource</button>
-  </div><label class="mt-[18px] block text-[0.6rem] font-bold uppercase text-muted" for="objectifs">Objectifs
-    pédagogiques</label><textarea id="objectifs" [ngModel]="objectifs" (ngModelChange)="objectifsChange.emit($event)"
-    class="mt-[8px] min-h-[86px] w-full border border-line bg-transparent p-[9px] text-[0.66rem] leading-5 outline-none"></textarea><label
-    class="mt-[15px] block text-[0.6rem] font-bold uppercase text-muted" for="public-cible">Public cible</label><input
-    id="public-cible" [ngModel]="publicCible" (ngModelChange)="publicCibleChange.emit($event)"
-    class="mt-[8px] w-full border border-line bg-transparent p-[9px] text-[0.66rem] outline-none" /><span
-    class="mt-[18px] block text-[0.6rem] font-bold uppercase text-muted">Niveau</span>
-  <div class="mt-[8px] grid grid-cols-3 border border-line">@for (option of ['Débutant', 'Intermédiaire', 'Avancé'];
-    track option) {<button type="button" class="border-r border-line px-[3px] py-[8px] text-[0.56rem] last:border-r-0"
-      [class.bg-ink]="niveau === option" [class.text-white]="niveau === option" (click)="niveauChange.emit(option)">{{
-      option }}</button>}</div><span class="mt-[18px] block text-[0.6rem] font-bold uppercase text-muted">Ton</span>
-  <div class="mt-[8px] grid grid-cols-3 border border-line">@for (option of ['Pédagogique', 'Formel', 'Direct']; track
-    option) {<button type="button" class="border-r border-line px-[3px] py-[8px] text-[0.56rem] last:border-r-0"
-      [class.bg-ink]="ton === option" [class.text-white]="ton === option" (click)="tonChange.emit(option)">{{ option
-      }}</button>}</div><button type="button"
-    class="mt-[20px] w-full bg-ink px-[12px] py-[12px] text-[0.66rem] font-bold text-white disabled:opacity-60"
-    [disabled]="generationEnCours" (click)="generationDemandee.emit()">{{ generationEnCours ? 'Génération en cours...' :
-    arborescenceGeneree ? 'Régénérer l’arborescence' : 'Générer l’arborescence avec l’IA' }}</button>
-  <p class="mt-[8px] text-[0.56rem] text-muted">Génération de texte uniquement. Les visuels sont ajoutés manuellement.
+
+  <!-- Niveau -->
+  <span class="mt-[18px] block text-[11px] font-bold uppercase tracking-[0.08em] text-muted">Niveau</span>
+  <div class="mt-[8px] grid grid-cols-3 gap-[2px] rounded-cardSm border border-line bg-surface2 p-[3px]">
+    @for (option of ['Débutant', 'Intermédiaire', 'Avancé']; track option) {
+      <button
+        type="button"
+        class="rounded-[9px] px-[3px] py-[8px] text-[11.5px] font-semibold text-muted transition"
+        [class.bg-ink]="niveau === option"
+        [class.text-white]="niveau === option"
+        [class.bg-white]="niveau !== option"
+        [class.text-ink]="niveau !== option"
+        (click)="niveauChange.emit(option)">
+        {{ option }}
+      </button>
+    }
+  </div>
+
+  <!-- Ton -->
+  <span class="mt-[18px] block text-[11px] font-bold uppercase tracking-[0.08em] text-muted">Ton</span>
+  <div class="mt-[8px] grid grid-cols-3 gap-[2px] rounded-cardSm border border-line bg-surface2 p-[3px]">
+    @for (option of ['Pédagogique', 'Formel', 'Direct']; track option) {
+      <button
+        type="button"
+        class="rounded-[9px] px-[3px] py-[8px] text-[11.5px] font-semibold text-muted transition"
+        [class.bg-ink]="ton === option"
+        [class.text-white]="ton === option"
+        [class.bg-white]="ton !== option"
+        [class.text-ink]="ton !== option"
+        (click)="tonChange.emit(option)">
+        {{ option }}
+      </button>
+    }
+  </div>
+
+  <!-- Bouton de génération -->
+  <button
+    type="button"
+    class="mt-[20px] w-full rounded-cardSm bg-[#1E1E1E] px-[16px] py-[11px] text-[13px] font-bold text-white shadow-sm2 transition hover:-translate-y-[1px] hover:bg-[#2E2E2E] disabled:opacity-60"
+    [disabled]="generationEnCours"
+    (click)="generationDemandee.emit()">
+    {{ generationEnCours ? 'Génération en cours...' : arborescenceGeneree ? 'Régénérer l’arborescence' : 'Générer l’arborescence avec l’IA' }}
+  </button>
+
+  <p class="mt-[8px] text-[11.5px] text-muted">
+    Génération de texte uniquement. Les visuels sont ajoutés manuellement.
   </p>
 </aside>

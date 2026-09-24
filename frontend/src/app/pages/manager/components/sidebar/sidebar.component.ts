@@ -5,6 +5,11 @@ import { Component, EventEmitter, Input, Output } from '@angular/core';
   standalone: true,
   templateUrl: './sidebar.component.html',
   styles: [`
+    /* Application forcée du gris foncé */
+    aside {
+      background-color: #1e1e1e !important;
+    }
+
     @media (min-width: 768px) {
       :host ::ng-deep aside.panneau-ferme {
         width: 0;

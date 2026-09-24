@@ -5,7 +5,8 @@
   min-height: 100vh;
   margin: 0;
   padding: 0;
-  background: var(--color-bg);
+  background: #f6f8f7;
+  --color-sidebar-bg: #1e1e1e;
 }
 
 * {
@@ -20,7 +21,7 @@ body {
   margin: 0;
   min-width: 320px;
   min-height: 100vh;
-  background: var(--color-bg);
+  background: #f6f8f7;
 }
 
 button,
@@ -35,7 +36,7 @@ button {
   border-radius: 0.625rem;
   padding: 0.75rem 1rem;
   color: #fff;
-  background: var(--color-primary);
+  background: #1e1e1e;
   cursor: pointer;
   font-weight: 600;
   transition:
@@ -45,8 +46,8 @@ button {
 }
 
 button:hover {
-  background: var(--color-primary-dark);
-  box-shadow: var(--shadow-sm);
+  background: #2e2e2e;
+  box-shadow: 0 1px 2px rgba(30, 30, 30, 0.04), 0 1px 1px rgba(30, 30, 30, 0.03);
   transform: translateY(-1px);
 }
 
@@ -55,12 +56,12 @@ a:focus-visible,
 input:focus-visible,
 textarea:focus-visible,
 select:focus-visible {
-  outline: 3px solid rgba(99, 91, 255, 0.3);
+  outline: 3px solid rgba(175, 236, 200, 0.45);
   outline-offset: 2px;
 }
 
 a {
-  color: var(--color-primary);
+  color: #1e1e1e;
   text-decoration: none;
 }
 
@@ -72,11 +73,11 @@ input,
 textarea,
 select {
   width: 100%;
-  border: 1px solid var(--color-border);
+  border: 1px solid rgba(30, 30, 30, 0.16);
   border-radius: 0.625rem;
   padding: 0.75rem 0.875rem;
-  color: var(--color-text);
-  background: var(--color-surface);
+  color: #1e1e1e;
+  background: #ffffff;
   transition:
     border-color 0.2s ease,
     box-shadow 0.2s ease;
@@ -85,21 +86,21 @@ select {
 input:focus,
 textarea:focus,
 select:focus {
-  border-color: var(--color-primary);
-  box-shadow: 0 0 0 3px rgba(99, 91, 255, 0.12);
+  border-color: #afecc8;
+  box-shadow: 0 0 0 3px rgba(175, 236, 200, 0.45);
   outline: none;
 }
 
 ::placeholder {
-  color: #9ca3af;
+  color: rgba(30, 30, 30, 0.38);
 }
 
 .card {
-  border: 1px solid var(--color-border);
-  border-radius: 1rem;
+  border: 1px solid rgba(30, 30, 30, 0.09);
+  border-radius: 14px;
   padding: 1.5rem;
-  background: var(--color-surface);
-  box-shadow: var(--shadow-sm);
+  background: #ffffff;
+  box-shadow: 0 1px 2px rgba(30, 30, 30, 0.04), 0 1px 1px rgba(30, 30, 30, 0.03);
 }
 
 @media (max-width: 640px) {

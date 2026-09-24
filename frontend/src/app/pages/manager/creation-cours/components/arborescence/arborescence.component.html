@@ -1,25 +1,28 @@
 <aside class="border-b border-line bg-white/80 p-[16px] lg:order-3 lg:overflow-y-auto lg:border-b-0 lg:border-l">
   <div class="mb-[18px]">
-    <h2 class="m-0 text-[0.84rem] font-bold">Arborescence</h2>
-    <p class="mt-[5px] text-[0.62rem] text-muted">{{ modules.length }} modules · {{ modules[0]?.lecons?.length + modules[1]?.lecons?.length + modules[2]?.lecons?.length }} leçons</p>
+    <h2 class="m-0 text-[14px] font-bold tracking-[-0.01em]">Arborescence</h2>
+    <p class="mt-[4px] text-[12.5px] text-muted">{{ modules.length }} modules · {{ modules[0]?.lecons?.length + modules[1]?.lecons?.length + modules[2]?.lecons?.length }} leçons</p>
   </div>
 
   @if (!arborescenceGeneree) {
-    <div class="mb-[16px] border border-dashed border-line px-[12px] py-[18px] text-center text-[0.62rem] text-muted">L’arborescence sera générée à partir du cadrage IA.</div>
+    <div class="mb-[16px] rounded-cardSm border border-dashed border-lineStrong px-[12px] py-[18px] text-center text-[12.5px] text-muted">L’arborescence sera générée à partir du cadrage IA.</div>
   }
 
   @for (module of modules; track module.code) {
-    <section class="mb-[14px] border border-line bg-white">
-      <div class="flex gap-[8px] border-b border-line px-[10px] py-[9px]"><span class="font-mono text-[0.52rem] text-muted">{{ module.code }}</span><h3 class="m-0 text-[0.65rem] font-bold">{{ module.titre }}</h3></div>
-      <div class="p-[5px]">
+    <section class="mb-[14px] overflow-hidden rounded-cardSm border border-line bg-white">
+      <div class="flex gap-[8px] border-b border-line bg-surface2 px-[12px] py-[10px]"><span class="font-mono text-[11px] text-muted">{{ module.code }}</span><h3 class="m-0 text-[12.5px] font-bold">{{ module.titre }}</h3></div>
+      <div class="p-[6px]">
         @for (lecon of module.lecons; track lecon.code) {
-          <button type="button" class="flex w-full items-center gap-[7px] border-l-2 px-[7px] py-[7px] text-left text-[0.62rem] hover:bg-black/[0.03]" [class.border-ink]="selectionCode === lecon.code" [class.border-line]="selectionCode !== lecon.code" (click)="leconSelectionnee.emit(lecon.code)">
-            <span class="h-[6px] w-[6px] shrink-0 rounded-full border" [class.border-ink]="lecon.complete" [class.bg-ink]="lecon.complete" [class.border-line]="!lecon.complete"></span><span class="font-mono text-[0.52rem]">{{ lecon.code }}</span><span class="min-w-0 flex-1">{{ lecon.titre }}</span>
+          <button type="button" class="flex w-full items-center gap-[8px] rounded-[7px] border-l-2 px-[8px] py-[8px] text-left text-[12.5px] transition hover:bg-black/[0.03]"
+            [class.border-ink]="selectionCode === lecon.code"
+            [class.border-line]="selectionCode !== lecon.code"
+            (click)="leconSelectionnee.emit(lecon.code)">
+            <span class="h-[6px] w-[6px] shrink-0 rounded-full border" [class.border-ink]="lecon.complete" [class.bg-ink]="lecon.complete" [class.border-muted]="!lecon.complete"></span><span class="font-mono text-[11px] text-muted">{{ lecon.code }}</span><span class="min-w-0 flex-1">{{ lecon.titre }}</span>
           </button>
         }
       </div>
     </section>
   }
 
-  <button type="button" class="w-full border border-dashed border-line bg-transparent px-[10px] py-[9px] text-left text-[0.62rem] text-muted hover:border-ink hover:text-ink">＋ Ajouter un module</button>
+  <button type="button" class="w-full rounded-cardSm border border-dashed border-lineStrong bg-transparent px-[12px] py-[10px] text-left text-[12.5px] font-semibold text-muted transition hover:border-ink hover:text-ink">＋ Ajouter un module</button>
 </aside>
