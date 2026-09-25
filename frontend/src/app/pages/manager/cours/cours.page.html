@@ -36,39 +36,23 @@
 
     @if (selectedCourse) {
       <section class="overflow-hidden rounded-[28px] border border-[#e6ece7] bg-white shadow-[0_18px_32px_-24px_rgba(30,30,30,0.28)]">
-        <div class="relative h-[220px] overflow-hidden bg-[#eef0ef]">
-          <img
-            [src]="selectedCourse.image"
-            [alt]="'Illustration du cours ' + selectedCourse.titre"
-            class="h-full w-full object-cover"
-          />
+        <div
+          class="relative h-[220px] overflow-hidden bg-[linear-gradient(135deg,#dfece3_0%,#a9c5b1_100%)]"
+          [style.background-image]="'linear-gradient(135deg, rgba(31,41,35,0.10), rgba(17,24,19,0.45)), url(\'' + selectedCourse.image + '\')'"
+        >
           <div class="absolute inset-0 bg-gradient-to-t from-black/60 via-black/15 to-transparent"></div>
+          <div class="absolute left-[22px] top-[18px] flex items-center gap-[10px] rounded-[12px] border border-white/35 bg-white/15 px-[10px] py-[7px] text-white backdrop-blur-sm">
+            <img src="/assets/favicon.jpg" alt="Lumimind" class="h-[18px] w-[18px] rounded-[6px] object-cover" />
+          </div>
           <div class="absolute inset-x-0 bottom-0 p-[22px]">
-            <button
-              type="button"
-              class="mb-[12px] inline-flex items-center rounded-[10px] border border-white/40 bg-white/10 px-[10px] py-[6px] text-[11px] font-bold uppercase tracking-[0.08em] text-white backdrop-blur-sm"
-              (click)="fermerDetail()"
-            >
-              ← Retour
-            </button>
-            <div class="flex flex-wrap items-center gap-[8px]">
-              <span class="rounded-[10px] bg-white/90 px-[9px] py-[5px] text-[10px] font-bold uppercase tracking-[0.08em] text-[#1E1E1E]">
-                {{ selectedCourse.categorie }}
-              </span>
-              <span class="rounded-[10px] bg-[#1E1E1E]/75 px-[9px] py-[5px] text-[10px] font-bold uppercase tracking-[0.08em] text-white">
-                {{ selectedCourse.duree }}
-              </span>
+            <div class="max-w-[92%] px-[10px] py-[8px]">
+              <div class="text-[clamp(2.4rem,4vw,5rem)] font-black leading-[0.88] tracking-[-0.07em] text-white">{{ selectedCourse.titre }}</div>
             </div>
           </div>
         </div>
 
         <div class="p-[22px] sm:p-[26px]">
-          <div class="flex flex-col gap-[12px] border-b border-[#edf1ef] pb-[18px] lg:flex-row lg:items-end lg:justify-between">
-            <div>
-              <h2 class="m-0 text-[clamp(2rem,3vw,3.2rem)] font-black leading-[0.95] tracking-[-0.06em] text-[#1E1E1E]">{{ selectedCourse.titre }}</h2>
-              <p class="mt-[10px] max-w-[720px] text-[14px] leading-[1.7] text-[#1E1E1E]/68">{{ selectedCourse.description }}</p>
-            </div>
-
+          <div class="flex justify-end border-b border-[#edf1ef] pb-[18px]">
             <button
               type="button"
               class="inline-flex items-center justify-center rounded-[14px] bg-[#1E1E1E] px-[18px] py-[11px] text-[13px] font-bold text-white shadow-[0_12px_20px_-14px_rgba(30,30,30,0.8)] transition hover:bg-[#2a2a2a]"
@@ -129,20 +113,26 @@
     } @else if (coursFiltres.length) {
       <div class="grid grid-cols-1 gap-[20px] md:grid-cols-2 xl:grid-cols-3">
         @for (cours of coursFiltres; track cours.id) {
-          <article class="group overflow-hidden rounded-[22px] border border-[#e6ece7] bg-white shadow-[0_14px_28px_-22px_rgba(30,30,30,0.28)] transition-all duration-250 hover:-translate-y-[3px] hover:shadow-[0_20px_34px_-22px_rgba(30,30,30,0.35)]">
-            <div class="relative h-[190px] overflow-hidden bg-[#eef0ef]">
-              <img
-                [src]="cours.image"
-                [alt]="'Illustration du cours ' + cours.titre"
-                class="h-full w-full object-cover transition duration-500 group-hover:scale-[1.04]"
-              />
-              <div class="absolute inset-0 bg-gradient-to-t from-black/45 via-transparent to-transparent"></div>
-              <span class="absolute left-[12px] top-[12px] rounded-[10px] bg-white/90 px-[9px] py-[4px] text-[10.5px] font-bold uppercase tracking-[0.08em] text-[#1E1E1E] shadow-sm">
-                {{ cours.categorie }}
-              </span>
-              <span class="absolute bottom-[12px] right-[12px] rounded-[10px] bg-[#1E1E1E]/85 px-[9px] py-[4px] text-[10.5px] font-bold text-white shadow-sm">
-                {{ cours.duree }}
-              </span>
+          <article
+            class="group cursor-pointer overflow-hidden rounded-[22px] border border-[#e6ece7] bg-white shadow-[0_14px_28px_-22px_rgba(30,30,30,0.28)] transition-all duration-250 hover:-translate-y-[3px] hover:shadow-[0_20px_34px_-22px_rgba(30,30,30,0.35)]"
+            (click)="ouvrirCours(cours)"
+            tabindex="0"
+            (keydown.enter)="ouvrirCours(cours)"
+            (keydown.space)="ouvrirCours(cours)"
+          >
+            <div
+              class="relative h-[190px] overflow-hidden bg-[linear-gradient(135deg,#dfece3_0%,#a9c5b1_100%)] transition duration-500 group-hover:scale-[1.02]"
+              [style.background-image]="'linear-gradient(135deg, rgba(26,33,29,0.15), rgba(14,18,16,0.45)), url(\'' + cours.image + '\')'"
+            >
+              <div class="absolute inset-0 bg-gradient-to-t from-black/50 via-black/15 to-transparent"></div>
+              <div class="absolute left-[12px] top-[12px] flex items-center gap-[8px] rounded-[10px] border border-white/30 bg-white/15 px-[8px] py-[5px] text-white backdrop-blur-sm">
+                <img src="/assets/favicon.jpg" alt="Lumimind" class="h-[15px] w-[15px] rounded-[5px] object-cover" />
+              </div>
+              <div class="absolute inset-x-0 bottom-0 p-[12px]">
+                <div class="max-w-[92%] text-[clamp(1.15rem,2vw,2.2rem)] font-black leading-[0.9] tracking-[-0.05em] text-white">
+                  {{ cours.titre }}
+                </div>
+              </div>
             </div>
 
             <div class="p-[18px]">

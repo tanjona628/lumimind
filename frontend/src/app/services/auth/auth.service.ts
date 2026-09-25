@@ -1,6 +1,7 @@
 // src/app/services/auth.service.ts
 import { Injectable } from '@angular/core';
 import Keycloak from 'keycloak-js';
+import { environment } from '../../../environments/env.dev';
 
 @Injectable({
   providedIn: 'root',
@@ -25,13 +26,6 @@ export class AuthService {
 
     const storedDemoMode = localStorage.getItem('lumimind_demo_mode');
     if (storedDemoMode === '1') {
-      return true;
-    }
-
-    const host = window.location.hostname;
-    const isLocalNetworkHost = host === 'localhost' || host === '127.0.0.1' || host.startsWith('192.168.') || host.startsWith('10.') || host.startsWith('172.');
-    if (isLocalNetworkHost) {
-      localStorage.setItem('lumimind_demo_mode', '1');
       return true;
     }
 
@@ -92,15 +86,43 @@ export class AuthService {
     return Promise.resolve();
   }
 
-  logout(): void {
+  private redirigerVersKeycloakLogin(): void {
+    try {
+      sessionStorage.clear();
+      localStorage.removeItem('lumimind_demo_mode');
+      localStorage.clear();
+    } catch {
+      // ignore storage errors during forced logout
+    }
+
     if (this.isLocalDemoEnvironment()) {
       this.utilisateur = null;
-      localStorage.removeItem('lumimind_demo_mode');
+      this.sessionInitialisee = false;
+      window.location.href = `${window.location.origin}/redirect`;
       return;
     }
 
-    void this.keycloak.logout({ redirectUri: window.location.origin });
+    if (this.keycloak && this.keycloak.authenticated) {
+      void this.keycloak.logout({ redirectUri: `${window.location.origin}/redirect` });
+      return;
+    }
+
+    const authUrl = `${environment.keycloak.url}/realms/${environment.keycloak.realm}/protocol/openid-connect/auth`;
+    const params = new URLSearchParams({
+      client_id: environment.keycloak.clientId,
+      redirect_uri: `${window.location.origin}/redirect`,
+      response_mode: 'fragment',
+      response_type: 'code',
+      scope: 'openid',
+    });
+
+    window.location.href = `${authUrl}?${params.toString()}`;
+  }
+
+  logout(): void {
     this.utilisateur = null;
+    this.sessionInitialisee = false;
+    this.redirigerVersKeycloakLogin();
   }
 
   getClientRoles(): string[] {

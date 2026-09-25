@@ -2,6 +2,7 @@ import { Component } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { AuthService } from '../../services/auth/auth.service';
 import { ApiService, ParametrageOption } from '../../services/api/api.services';
+import { environment } from '../../../environments/env.dev';
 import { ManagerHeaderComponent } from './components/header/header.component';
 import { ManagerSidebarComponent } from './components/sidebar/sidebar.component';
 import { CoursPage } from './cours/cours.page';
@@ -198,6 +199,15 @@ export class ManagerComponent {
     this.sidebarOuvert = this.panneauOuvert;
   }
 
+  retour(): void {
+    if (window.history.length > 1) {
+      window.history.back();
+      return;
+    }
+
+    this.selectionnerMenu('Cours & Formations');
+  }
+
   get userDisplayName(): string {
     return this.authService.getDisplayName();
   }
@@ -211,6 +221,11 @@ export class ManagerComponent {
   }
 
   logout(): void {
+    const confirme = window.confirm('Voulez-vous vraiment vous déconnecter ?');
+    if (!confirme) {
+      return;
+    }
+
     this.authService.logout();
   }
 }

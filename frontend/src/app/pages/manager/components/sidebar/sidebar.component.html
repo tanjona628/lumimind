@@ -84,5 +84,18 @@
       <span class="mt-[3px] block font-mono text-[0.58rem] tracking-[0.09em] text-[#1E1E1E]/60">{{ userMatricule }}</span>
       <span class="mt-[2px] block text-[11px] text-[#1E1E1E]/60">Manager</span>
     </div>
+
+    <button
+      type="button"
+      class="mt-[14px] inline-flex w-full items-center justify-center gap-[8px] rounded-[12px] border border-[#d5e8db] bg-[linear-gradient(135deg,#f7faf8_0%,#edf7f0_100%)] px-[14px] py-[10px] text-[12.5px] font-bold tracking-[-0.02em] text-[#1E1E1E] shadow-[0_14px_26px_-18px_rgba(9,74,55,0.45)] transition-all duration-200 hover:-translate-y-[1px] hover:border-[#b9d7c2] hover:shadow-[0_18px_30px_-20px_rgba(9,74,55,0.52)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#AFECC8]"
+      (click)="logout.emit()"
+    >
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="h-[15px] w-[15px]">
+        <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
+        <path d="m16 17 5-5-5-5"></path>
+        <path d="M21 12H9"></path>
+      </svg>
+      <span>Déconnexion</span>
+    </button>
   </div>
 </aside>

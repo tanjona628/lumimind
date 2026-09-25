@@ -10,5 +10,6 @@ export class ManagerHeaderComponent {
   @Input() panneauOuvert = true;
 
   @Output() toggleSidebar = new EventEmitter<void>();
+  @Output() back = new EventEmitter<void>();
   @Output() logout = new EventEmitter<void>();
 }

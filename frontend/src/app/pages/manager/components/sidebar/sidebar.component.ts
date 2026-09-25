@@ -33,4 +33,5 @@ export class ManagerSidebarComponent {
 
   @Output() menuSelected = new EventEmitter<string>();
   @Output() menuToggled = new EventEmitter<string>();
+  @Output() logout = new EventEmitter<void>();
 }
