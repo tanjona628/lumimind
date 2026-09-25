@@ -52,6 +52,47 @@ export class ApiService {
   getGedDownloadUrl(documentId: string, versionId: string): string {
     return `${this.API_URL}/ged/documents/${documentId}/versions/${versionId}/download`;
   }
+
+  // Course-related API methods
+  getCourses(skip: number = 0, limit: number = 100): Observable<Course[]> {
+    return this.http.get<Course[]>(`${this.API_URL}/courses`, { params: { skip, limit } });
+  }
+
+  getMyCourses(skip: number = 0, limit: number = 100): Observable<Course[]> {
+    return this.http.get<Course[]>(`${this.API_URL}/courses/my-courses`, { params: { skip, limit } });
+  }
+
+  getCourse(courseId: string): Observable<Course> {
+    return this.http.get<Course>(`${this.API_URL}/courses/${courseId}`);
+  }
+
+  createCourse(courseData: CourseCreate): Observable<Course> {
+    return this.http.post<Course>(`${this.API_URL}/courses`, courseData);
+  }
+
+  updateCourse(courseId: string, courseData: Partial<Course>): Observable<Course> {
+    return this.http.put<Course>(`${this.API_URL}/courses/${courseId}`, courseData);
+  }
+
+  deleteCourse(courseId: string): Observable<{ message: string }> {
+    return this.http.delete<{ message: string }>(`${this.API_URL}/courses/${courseId}`);
+  }
+
+  getLessons(courseId: string): Observable<Lesson[]> {
+    return this.http.get<Lesson[]>(`${this.API_URL}/courses/${courseId}/lessons`);
+  }
+
+  addLesson(courseId: string, lessonData: LessonCreate): Observable<Lesson> {
+    return this.http.post<Lesson>(`${this.API_URL}/courses/${courseId}/lessons`, lessonData);
+  }
+
+  updateLesson(courseId: string, lessonId: string, lessonData: Partial<Lesson>): Observable<Lesson> {
+    return this.http.put<Lesson>(`${this.API_URL}/courses/${courseId}/lessons/${lessonId}`, lessonData);
+  }
+
+  deleteLesson(courseId: string, lessonId: string): Observable<{ message: string }> {
+    return this.http.delete<{ message: string }>(`${this.API_URL}/courses/${courseId}/lessons/${lessonId}`);
+  }
 }
 
 export interface ParametrageOption {
@@ -92,4 +133,54 @@ export interface GedHistoryEntry {
   user_id: string;
   date: string;
   details: string;
+}
+
+// Course-related interfaces
+export interface Course {
+  id: string;
+  titre: string;
+  description?: string;
+  objectifs?: string;
+  public_cible?: string;
+  niveau?: string;
+  ton?: string;
+  processus_id: string;
+  ligne_id: string;
+  plan_id: string;
+  fonction_id: string;
+  statut: string;
+  cree_par: string;
+  cree_le: string;
+}
+
+export interface CourseCreate {
+  processus_id: string;
+  ligne_id: string;
+  plan_id: string;
+  fonction_id: string;
+  titre: string;
+  description?: string;
+  objectifs?: string;
+  public_cible?: string;
+  niveau?: string;
+  ton?: string;
+  cree_par?: string;
+}
+
+export interface Lesson {
+  id: string;
+  cours_id: string;
+  titre: string;
+  ordre: number;
+  contenu_texte?: string;
+  duree_estimee?: number;
+  statut: string;
+}
+
+export interface LessonCreate {
+  cours_id: string;
+  titre: string;
+  ordre: number;
+  contenu_texte?: string;
+  duree_estimee?: number;
 }

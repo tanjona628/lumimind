@@ -1,33 +1,24 @@
-<div class="flex min-h-0 flex-1 flex-col overflow-hidden bg-paper text-ink">
+<div class="flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-paper text-ink">
   <header
-    class="flex shrink-0 flex-col gap-[12px] border-b border-line bg-white px-[16px] py-[14px] lg:flex-row lg:items-center lg:justify-between lg:px-[24px]">
-    <div>
-      <p class="m-0 text-[10.5px] font-bold uppercase tracking-[0.1em] text-muted">BF-03 · Création assistée par IA</p>
-      <div class="mt-[6px] flex flex-wrap items-center gap-[10px]"><input [(ngModel)]="titre"
+    class="flex shrink-0 items-center justify-between gap-[10px] border-b border-line bg-white px-[16px] py-[8px] lg:px-[24px]">
+    <div class="flex min-w-0 items-center gap-[12px]">
+      <p class="m-0 hidden text-[9px] font-bold uppercase tracking-[0.1em] text-muted xl:block">BF-03 · Création IA</p>
+      <div class="flex min-w-0 items-center gap-[9px]"><input [(ngModel)]="titre"
           aria-label="Titre du cours"
-          class="min-w-[240px] border-b border-transparent bg-transparent text-[15px] font-extrabold tracking-[-0.01em] outline-none focus:border-mint" /><span
-          class="rounded-[99px] bg-surface3 px-[9px] py-[3px] text-[11px] font-bold text-muted">Brouillon</span></div>
-      <div class="mt-[12px] flex max-w-[760px] items-center justify-between gap-[10px] border border-line bg-paper/70 px-[10px] py-[8px]">
-        <div class="min-w-0">
-          <span class="block font-mono text-[0.52rem] uppercase tracking-[0.1em] text-muted">Indexation PLPF</span>
-          <span class="block truncate text-[0.58rem] text-ink">{{ classificationPlpf.processus || 'Classification non définie' }}<span class="text-muted">{{ classificationPlpf.ligne ? ' · ' + classificationPlpf.ligne : '' }}{{ classificationPlpf.plan ? ' · ' + classificationPlpf.plan : '' }}{{ classificationPlpf.fonction ? ' · ' + classificationPlpf.fonction : '' }}</span></span>
-        </div>
-      </div>
+          class="min-w-0 max-w-[260px] border-b border-transparent bg-transparent text-[14px] font-extrabold tracking-[-0.01em] outline-none focus:border-mint" /><span
+          class="shrink-0 rounded-[99px] bg-surface3 px-[8px] py-[3px] text-[10px] font-bold text-muted">Brouillon</span></div>
     </div>
-    <div class="flex items-center gap-[10px]"><span class="font-mono text-[12px] text-muted">{{ nombreLeconsCompletes }}/{{
+    <div class="flex items-center gap-[8px]"><span class="hidden font-mono text-[11px] text-muted sm:inline">{{ nombreLeconsCompletes }}/{{
         nombreLecons }} leçons</span><button type="button"
-        class="rounded-cardSm border border-lineStrong bg-white px-[14px] py-[8px] text-[12.5px] font-bold text-ink transition hover:bg-surface2">Enregistrer</button><button
-        type="button" class="rounded-cardSm bg-mint px-[14px] py-[8px] text-[12.5px] font-bold text-[#1E1E1E] shadow-sm2 transition hover:bg-mintHover">Soumettre · N1</button></div>
+        class="rounded-cardSm border border-lineStrong bg-white px-[11px] py-[7px] text-[11px] font-bold text-ink transition hover:bg-surface2" (click)="sauvegarderCours()">Enregistrer</button></div>
   </header>
-  <div
-    class="grid min-h-0 flex-1 grid-cols-1 overflow-y-auto lg:grid-cols-[285px_minmax(0,1fr)_245px] lg:overflow-hidden">
-    <app-cadrage-cours [objectifs]="objectifs" [publicCible]="publicCible" [demandeIa]="demandeIa"
-      [niveau]="niveau" [ton]="ton" [generationEnCours]="generationEnCours" [arborescenceGeneree]="arborescenceGeneree"
-      (objectifsChange)="objectifs = $event" (publicCibleChange)="publicCible = $event" (demandeIaChange)="demandeIa = $event"
-      (niveauChange)="niveau = $event" (tonChange)="ton = $event" (generationDemandee)="genererArborescence()" />
-    <app-editeur-cours [lecon]="leconSelectionnee" [selectionCode]="selectionCode"
+
+  <div class="grid h-full min-h-0 flex-1 grid-cols-1 overflow-y-auto lg:grid-cols-[300px_minmax(0,1fr)] lg:overflow-hidden">
+    <app-arborescence-cours class="block h-full min-h-0 border-r border-line bg-surface2" [modules]="modules"
+      [selectionCode]="selectionCode" [arborescenceGeneree]="arborescenceGeneree"
+      (leconSelectionnee)="selectionnerLecon($event)" />
+
+    <app-editeur-cours class="block h-full min-h-0" [lecon]="leconSelectionnee" [selectionCode]="selectionCode"
       (contenuChange)="mettreAJourContenu($event)" (generationDemandee)="genererLecon()" />
-    <app-arborescence-cours [modules]="modules" [selectionCode]="selectionCode"
-      [arborescenceGeneree]="arborescenceGeneree" (leconSelectionnee)="selectionnerLecon($event)" />
   </div>
 </div>

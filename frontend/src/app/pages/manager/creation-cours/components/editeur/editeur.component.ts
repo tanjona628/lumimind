@@ -1,65 +1,47 @@
-import { AfterViewInit, Component, ElementRef, EventEmitter, Inject, Input, OnChanges, OnDestroy, Output, PLATFORM_ID, SimpleChanges, ViewChild } from '@angular/core';
-import { isPlatformBrowser } from '@angular/common';
-import { Editor } from '@tiptap/core';
-import StarterKit from '@tiptap/starter-kit';
-import Link from '@tiptap/extension-link';
+import { CommonModule, isPlatformBrowser } from '@angular/common';
+import { Component, EventEmitter, Inject, Input, Output, PLATFORM_ID } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { EditorComponent, TINYMCE_SCRIPT_SRC } from '@tinymce/tinymce-angular';
 import { LeconCours } from '../../creation-cours.models';
 
 @Component({
   selector: 'app-editeur-cours',
   standalone: true,
+  imports: [CommonModule, FormsModule, EditorComponent],
+  providers: [{ provide: TINYMCE_SCRIPT_SRC, useValue: 'https://cdn.jsdelivr.net/npm/tinymce@8.9.2/tinymce.min.js' }],
   templateUrl: './editeur.component.html',
   styleUrl: './editeur.component.scss',
 })
-export class EditeurCoursComponent implements AfterViewInit, OnChanges, OnDestroy {
+export class EditeurCoursComponent {
   @Input() lecon?: LeconCours;
   @Input() selectionCode = '';
+
   @Output() contenuChange = new EventEmitter<string>();
   @Output() generationDemandee = new EventEmitter<void>();
 
-  @ViewChild('editorElement') editorElement?: ElementRef<HTMLDivElement>;
-  private editor?: Editor;
+  readonly editorConfig = {
+    plugins: 'lists link image table code help wordcount',
+    toolbar: 'undo redo | bold italic underline | bullist numlist | link image | code',
+    skin: 'oxide',
+    content_css: 'default',
+    base_url: 'https://cdn.jsdelivr.net/npm/tinymce@8.9.2',
+    suffix: '.min',
+    height: 520,
+    menubar: false,
+    statusbar: true,
+  } satisfies EditorComponent['init'];
 
-  constructor(@Inject(PLATFORM_ID) private readonly platformId: object) {}
+  readonly isBrowser: boolean;
 
-  ngAfterViewInit(): void {
-    if (!isPlatformBrowser(this.platformId) || !this.editorElement) {
-      return;
-    }
-
-    this.editor = new Editor({
-      element: this.editorElement.nativeElement,
-      extensions: [StarterKit, Link.configure({ openOnClick: false })],
-      content: this.lecon?.contenu ?? '',
-      onUpdate: ({ editor }) => this.contenuChange.emit(editor.getHTML()),
-      editorProps: {
-        attributes: { class: 'tiptap-content' },
-      },
-    });
+  constructor(@Inject(PLATFORM_ID) platformId: object) {
+    this.isBrowser = isPlatformBrowser(platformId);
   }
 
-  ngOnChanges(changes: SimpleChanges): void {
-    if (changes['lecon'] && this.editor) {
-      this.editor.commands.setContent(this.lecon?.contenu ?? '', { emitUpdate: false });
-    }
+  onEditorChange(contenu: string): void {
+    this.contenuChange.emit(contenu);
   }
 
-  executerCommande(commande: string): void {
-    if (!this.editor) {
-      return;
-    }
-
-    const chain = this.editor.chain().focus();
-    if (commande === 'bold') chain.toggleBold().run();
-    if (commande === 'italic') chain.toggleItalic().run();
-    if (commande === 'bulletList') chain.toggleBulletList().run();
-    if (commande === 'orderedList') chain.toggleOrderedList().run();
-    if (commande === 'blockquote') chain.toggleBlockquote().run();
-    if (commande === 'undo') chain.undo().run();
-    if (commande === 'redo') chain.redo().run();
-  }
-
-  ngOnDestroy(): void {
-    this.editor?.destroy();
+  demanderGeneration(): void {
+    this.generationDemandee.emit();
   }
 }

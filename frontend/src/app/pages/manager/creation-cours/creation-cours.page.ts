@@ -1,18 +1,26 @@
-import { Component, Input } from '@angular/core';
+import { Component, Input, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ArborescenceComponent } from './components/arborescence/arborescence.component';
-import { CadrageComponent } from './components/cadrage/cadrage.component';
 import { EditeurCoursComponent } from './components/editeur/editeur.component';
 import { LeconCours, ModuleCours } from './creation-cours.models';
-import { ApiService, ParametrageOption } from '../../../services/api/api.services';
+import { ApiService, ParametrageOption, CourseCreate, LessonCreate } from '../../../services/api/api.services';
 
 @Component({
   selector: 'app-creation-cours',
   standalone: true,
-  imports: [FormsModule, ArborescenceComponent, EditeurCoursComponent, CadrageComponent],
+  imports: [FormsModule, ArborescenceComponent, EditeurCoursComponent],
   templateUrl: './creation-cours.page.html',
+  styles: [
+    `
+      :host {
+        display: block;
+        width: 100%;
+        height: 100%;
+      }
+    `,
+  ],
 })
-export class CreationCoursPage {
+export class CreationCoursPage implements OnInit {
   @Input() classificationPlpf = { processus: '', ligne: '', plan: '', fonction: '' };
   titre = 'Habilitation Sécurité Machine';
   objectifs =
@@ -22,7 +30,6 @@ export class CreationCoursPage {
   ton = 'Pédagogique';
   demandeIa = 'Construis une progression pratique avec des exemples terrain, une vérification des acquis à la fin de chaque module et un niveau adapté aux opérateurs débutants.';
   selectionCode = '1.1';
-  generationEnCours = false;
   arborescenceGeneree = false;
   processus = '';
   ligneProduction = '';
@@ -41,6 +48,8 @@ export class CreationCoursPage {
       complete: () => (this.chargementPlpf = null),
     });
   }
+
+  ngOnInit(): void {}
 
   choisirProcessus(): void {
     this.ligneProduction = '';
@@ -176,13 +185,67 @@ export class CreationCoursPage {
       lecon.complete = true;
     }
   }
-  genererArborescence(): void {
-    if (!this.generationEnCours) {
-      this.generationEnCours = true;
-      setTimeout(() => {
-        this.generationEnCours = false;
-        this.arborescenceGeneree = true;
-      }, 900);
+  // Integration with backend course API
+  sauvegarderCours(): void {
+    if (!this.processus || !this.ligneProduction || !this.plan || !this.fonction) {
+      alert('Veuillez sélectionner tous les paramètres PLPF avant de sauvegarder.');
+      return;
     }
+
+    const courseData: CourseCreate = {
+      processus_id: this.processus,
+      ligne_id: this.ligneProduction,
+      plan_id: this.plan,
+      fonction_id: this.fonction,
+      titre: this.titre,
+      description: this.objectifs,
+      objectifs: this.objectifs,
+      public_cible: this.publicCible,
+      niveau: this.niveau,
+      ton: this.ton,
+    };
+
+    this.api.createCourse(courseData).subscribe({
+      next: (course) => {
+        console.log('Cours créé avec succès:', course);
+        this.sauvegarderLecons(course.id);
+      },
+      error: (error) => {
+        console.error('Erreur lors de la création du cours:', error);
+        alert('Erreur lors de la création du cours. Veuillez réessayer.');
+      },
+    });
+  }
+
+  sauvegarderLecons(courseId: string): void {
+    let leconIndex = 0;
+    const totalLecons = this.nombreLecons;
+
+    this.modules.forEach((module) => {
+      module.lecons.forEach((lecon) => {
+        if (lecon.complete && lecon.contenu) {
+          leconIndex++;
+          const lessonData: LessonCreate = {
+            cours_id: courseId,
+            titre: lecon.titre,
+            ordre: leconIndex,
+            contenu_texte: lecon.contenu,
+            duree_estimee: 15, // Durée estimée par défaut en minutes
+          };
+
+          this.api.addLesson(courseId, lessonData).subscribe({
+            next: (lesson) => {
+              console.log(`Leçon ${lecon.titre} créée avec succès:`, lesson);
+              if (leconIndex === totalLecons) {
+                alert('Cours et leçons sauvegardés avec succès!');
+              }
+            },
+            error: (error) => {
+              console.error(`Erreur lors de la création de la leçon ${lecon.titre}:`, error);
+            },
+          });
+        }
+      });
+    });
   }
 }

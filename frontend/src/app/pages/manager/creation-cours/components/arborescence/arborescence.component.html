@@ -1,28 +1,72 @@
-<aside class="border-b border-line bg-white/80 p-[16px] lg:order-3 lg:overflow-y-auto lg:border-b-0 lg:border-l">
-  <div class="mb-[18px]">
-    <h2 class="m-0 text-[14px] font-bold tracking-[-0.01em]">Arborescence</h2>
-    <p class="mt-[4px] text-[12.5px] text-muted">{{ modules.length }} modules · {{ modules[0]?.lecons?.length + modules[1]?.lecons?.length + modules[2]?.lecons?.length }} leçons</p>
+<aside class="explorer-shell">
+  <div class="explorer-header">
+    <h2 class="explorer-title">Arborescence</h2>
+    <span class="explorer-badge">{{ modules.length }} modules</span>
   </div>
 
   @if (!arborescenceGeneree) {
-    <div class="mb-[16px] rounded-cardSm border border-dashed border-lineStrong px-[12px] py-[18px] text-center text-[12.5px] text-muted">L’arborescence sera générée à partir du cadrage IA.</div>
-  }
+    <div class="explorer-body">
+      <div class="tree">
+        @for (module of modules; track module.code) {
+          <div>
+            <button type="button" class="tree-row module-row" [class.selected]="selectionCode.startsWith(module.code)" (click)="toggleModule(module.code)">
+              <span class="tree-chevron">{{ modulesOuverts.has(module.code) ? '▾' : '▸' }}</span>
+              <span class="tree-icon">📁</span>
+              <span class="tree-label">{{ module.titre }}</span>
+              <span class="tree-count">{{ module.lecons.length }}</span>
+            </button>
 
-  @for (module of modules; track module.code) {
-    <section class="mb-[14px] overflow-hidden rounded-cardSm border border-line bg-white">
-      <div class="flex gap-[8px] border-b border-line bg-surface2 px-[12px] py-[10px]"><span class="font-mono text-[11px] text-muted">{{ module.code }}</span><h3 class="m-0 text-[12.5px] font-bold">{{ module.titre }}</h3></div>
-      <div class="p-[6px]">
-        @for (lecon of module.lecons; track lecon.code) {
-          <button type="button" class="flex w-full items-center gap-[8px] rounded-[7px] border-l-2 px-[8px] py-[8px] text-left text-[12.5px] transition hover:bg-black/[0.03]"
-            [class.border-ink]="selectionCode === lecon.code"
-            [class.border-line]="selectionCode !== lecon.code"
-            (click)="leconSelectionnee.emit(lecon.code)">
-            <span class="h-[6px] w-[6px] shrink-0 rounded-full border" [class.border-ink]="lecon.complete" [class.bg-ink]="lecon.complete" [class.border-muted]="!lecon.complete"></span><span class="font-mono text-[11px] text-muted">{{ lecon.code }}</span><span class="min-w-0 flex-1">{{ lecon.titre }}</span>
-          </button>
+            @if (modulesOuverts.has(module.code)) {
+              <div class="tree-children">
+                @for (lecon of module.lecons; track lecon.code) {
+                  <button
+                    type="button"
+                    class="tree-row lesson-row"
+                    [class.selected]="selectionCode === lecon.code"
+                    (click)="leconSelectionnee.emit(lecon.code)">
+                    <span class="tree-icon">{{ lecon.complete ? '◉' : '◌' }}</span>
+                    <span class="tree-label">{{ lecon.titre }}</span>
+                  </button>
+                }
+              </div>
+            }
+          </div>
         }
       </div>
-    </section>
+    </div>
+  } @else {
+    <div class="explorer-body">
+      <div class="tree">
+        @for (module of modules; track module.code) {
+          <div>
+            <button type="button" class="tree-row module-row" [class.selected]="selectionCode.startsWith(module.code)" (click)="toggleModule(module.code)">
+              <span class="tree-chevron">{{ modulesOuverts.has(module.code) ? '▾' : '▸' }}</span>
+              <span class="tree-icon">📁</span>
+              <span class="tree-label">{{ module.titre }}</span>
+              <span class="tree-count">{{ module.lecons.length }}</span>
+            </button>
+
+            @if (modulesOuverts.has(module.code)) {
+              <div class="tree-children">
+                @for (lecon of module.lecons; track lecon.code) {
+                  <button
+                    type="button"
+                    class="tree-row lesson-row"
+                    [class.selected]="selectionCode === lecon.code"
+                    (click)="leconSelectionnee.emit(lecon.code)">
+                    <span class="tree-icon">{{ lecon.complete ? '◉' : '◌' }}</span>
+                    <span class="tree-label">{{ lecon.titre }}</span>
+                  </button>
+                }
+              </div>
+            }
+          </div>
+        }
+      </div>
+    </div>
   }
 
-  <button type="button" class="w-full rounded-cardSm border border-dashed border-lineStrong bg-transparent px-[12px] py-[10px] text-left text-[12.5px] font-semibold text-muted transition hover:border-ink hover:text-ink">＋ Ajouter un module</button>
+  <div class="explorer-footer">
+    <button type="button" class="add-module">＋ Ajouter un module</button>
+  </div>
 </aside>

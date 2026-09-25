@@ -1,42 +1,29 @@
 :host {
   display: block;
-  min-width: 0;
+  height: 100%;
 }
 
-:host ::ng-deep .tiptap-content {
-  min-height: 310px;
-  padding: 18px;
-  color: #1e1e1e;
-  font-size: 0.78rem;
-  line-height: 1.75;
-  outline: none;
+.editor-shell {
+  height: 100%;
+  min-height: 420px;
 }
 
-:host ::ng-deep .tiptap-content p {
-  margin: 0 0 12px;
+.editor-shell editor {
+  display: block;
+  width: 100%;
+  height: 100%;
 }
 
-:host ::ng-deep .tiptap-content h2,
-:host ::ng-deep .tiptap-content h3 {
-  margin: 18px 0 8px;
-  font-weight: 700;
-  line-height: 1.3;
+.empty-title {
+  margin: 0 0 8px;
+  font-size: 1.05rem;
+  font-weight: 800;
+  color: #0f172a;
 }
 
-:host ::ng-deep .tiptap-content ul,
-:host ::ng-deep .tiptap-content ol {
-  margin: 0 0 12px;
-  padding-left: 22px;
+.empty-copy {
+  margin: 0 0 18px;
+  color: #475569;
+  line-height: 1.6;
 }
 
-:host ::ng-deep .tiptap-content blockquote {
-  margin: 16px 0;
-  border-left: 3px solid #afecc8;
-  padding-left: 14px;
-  color: rgba(30, 30, 30, 0.55);
-}
-
-:host ::ng-deep .tiptap-content a {
-  color: #3d8f63;
-  text-decoration: underline;
-}
