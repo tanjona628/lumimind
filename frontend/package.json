@@ -30,6 +30,7 @@
     "@tiptap/extension-placeholder": "^3.31.3",
     "@tiptap/extension-youtube": "^3.31.3",
     "@tiptap/starter-kit": "^3.31.3",
+    "@uploadcare/file-uploader": "^1.34.0",
     "express": "^5.1.0",
     "keycloak-angular": "^22.0.0",
     "keycloak-js": "^26.2.4",

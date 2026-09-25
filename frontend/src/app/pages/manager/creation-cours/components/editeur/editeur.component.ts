@@ -1,47 +1,41 @@
-import { CommonModule, isPlatformBrowser } from '@angular/common';
-import { Component, EventEmitter, Inject, Input, Output, PLATFORM_ID } from '@angular/core';
+import { Component } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { EditorComponent, TINYMCE_SCRIPT_SRC } from '@tinymce/tinymce-angular';
-import { LeconCours } from '../../creation-cours.models';
+import { EditorModule } from '@tinymce/tinymce-angular';
 
 @Component({
   selector: 'app-editeur-cours',
   standalone: true,
-  imports: [CommonModule, FormsModule, EditorComponent],
-  providers: [{ provide: TINYMCE_SCRIPT_SRC, useValue: 'https://cdn.jsdelivr.net/npm/tinymce@8.9.2/tinymce.min.js' }],
+  imports: [FormsModule, EditorModule],
   templateUrl: './editeur.component.html',
-  styleUrl: './editeur.component.scss',
+  styleUrls: ['./editeur.component.scss'],
 })
-export class EditeurCoursComponent {
-  @Input() lecon?: LeconCours;
-  @Input() selectionCode = '';
+export class EditeurComponent {
+  // Variable liée au contenu du cours
+  contenuCours: string = '<p>Saisissez le contenu de votre cours ici...</p>';
 
-  @Output() contenuChange = new EventEmitter<string>();
-  @Output() generationDemandee = new EventEmitter<void>();
-
-  readonly editorConfig = {
-    plugins: 'lists link image table code help wordcount',
-    toolbar: 'undo redo | bold italic underline | bullist numlist | link image | code',
-    skin: 'oxide',
-    content_css: 'default',
-    base_url: 'https://cdn.jsdelivr.net/npm/tinymce@8.9.2',
+  // Configuration de TinyMCE
+  tinyMceConfig = {
+    height: 880,
+    min_height: 600,
+    menubar: true,
+    base_url: '/tinymce',
     suffix: '.min',
-    height: 520,
-    menubar: false,
-    statusbar: true,
-  } satisfies EditorComponent['init'];
+    uploadcarePublicKey: "",
+    plugins: [
+      'advlist', 'autolink', 'lists', 'link', 'image', 'charmap', 'preview',
+      'anchor', 'searchreplace', 'visualblocks', 'code', 'fullscreen',
+      'insertdatetime', 'media', 'table', 'code', 'help', 'wordcount'
+    ],
+    toolbar:
+      'undo redo | blocks | bold italic backcolor | ' +
+      'alignleft aligncenter alignright alignjustify | ' +
+      'bullist numlist outdent indent | removeformat | help',
+    content_style: 'body { font-family:Helvetica,Arial,sans-serif; font-size:14px }',
 
-  readonly isBrowser: boolean;
+  };
 
-  constructor(@Inject(PLATFORM_ID) platformId: object) {
-    this.isBrowser = isPlatformBrowser(platformId);
-  }
-
-  onEditorChange(contenu: string): void {
-    this.contenuChange.emit(contenu);
-  }
-
-  demanderGeneration(): void {
-    this.generationDemandee.emit();
+  sauvegarderCours(): void {
+    console.log('Contenu à enregistrer :', this.contenuCours);
+    // Envoyez contenuCours à votre service backend / API
   }
 }

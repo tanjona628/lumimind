@@ -1,14 +1,14 @@
 import { Component, Input, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ArborescenceComponent } from './components/arborescence/arborescence.component';
-import { EditeurCoursComponent } from './components/editeur/editeur.component';
+import { EditeurComponent } from './components/editeur/editeur.component';
 import { LeconCours, ModuleCours } from './creation-cours.models';
 import { ApiService, ParametrageOption, CourseCreate, LessonCreate } from '../../../services/api/api.services';
 
 @Component({
   selector: 'app-creation-cours',
   standalone: true,
-  imports: [FormsModule, ArborescenceComponent, EditeurCoursComponent],
+  imports: [FormsModule, ArborescenceComponent, EditeurComponent],
   templateUrl: './creation-cours.page.html',
   styles: [
     `

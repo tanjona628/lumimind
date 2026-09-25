@@ -1,31 +1,13 @@
-<div class="flex h-full min-h-0 flex-col bg-white">
-  <div class="flex shrink-0 items-center justify-between gap-3 border-b border-line bg-white px-4 py-3">
-    <div>
-      <p class="m-0 text-[10px] font-bold uppercase tracking-[0.1em] text-muted">Leçon sélectionnée</p>
-      <h3 class="m-0 mt-1 text-base font-bold text-ink">{{ lecon?.titre ?? 'Aucune leçon sélectionnée' }}</h3>
-    </div>
+<div class="container-editeur">
 
-    <button
-      type="button"
-      class="rounded-cardSm border border-mint bg-mint px-3 py-2 text-xs font-bold text-ink transition hover:bg-mint/90 disabled:cursor-not-allowed disabled:opacity-50"
-    >
-      Générer avec l’IA
-    </button>
+  <div class="editor-shell">
+    <editor
+      [(ngModel)]="contenuCours"
+      [init]="tinyMceConfig"
+    ></editor>
   </div>
 
-  <div class="editor-shell min-h-0 flex-1 overflow-hidden p-3">
-    <editor
-      *ngIf="isBrowser"
-      [init]="editorConfig"
-      [ngModel]="lecon?.contenu ?? ''"
-      (ngModelChange)="onEditorChange($event)"
-      [disabled]="!lecon"
-      licenseKey="gpl"
-    ></editor>
-
-    <div *ngIf="!isBrowser" class="flex h-full min-h-[280px] items-center justify-center rounded-md border border-dashed border-line bg-surface2 text-sm text-muted">
-      Chargement de l’éditeur...
-    </div>
+  <div class="actions">
+    <button (click)="sauvegarderCours()">Enregistrer le cours</button>
   </div>
 </div>
-

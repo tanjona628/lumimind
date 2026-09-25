@@ -42,6 +42,9 @@
             ],
             "styles": ["src/styles.scss"],
             "server": "src/main.server.ts",
+            "scripts": [
+              "node_modules/tinymce/tinymce.min.js"
+            ],
             "outputMode": "server",
             "security": {
               "allowedHosts": []
