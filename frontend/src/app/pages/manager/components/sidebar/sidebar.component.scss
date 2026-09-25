@@ -1,3 +1,65 @@
+:host {
+  display: block;
+}
+
+.sidebar-shell {
+  border: 1px solid rgba(255, 255, 255, 0.36);
+  background: linear-gradient(180deg, #bfeecf 0%, #c8efd2 100%);
+  backdrop-filter: blur(4px);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.26), 12px 0 30px -18px rgba(21, 72, 47, 0.28);
+}
+
+.brand-panel {
+  min-height: 58px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.22), rgba(255, 255, 255, 0.1));
+}
+
+.brand-wordmark {
+  letter-spacing: 0.2em;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.3);
+}
+
+.nav-stack {
+  padding-inline: 2px;
+}
+
+.nav-item {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  border: 1px solid transparent;
+}
+
+.nav-item {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  border: 1px solid transparent;
+}
+
+.nav-item:hover {
+  box-shadow: 0 10px 24px -18px rgba(30, 30, 30, 0.35), inset 0 0 0 1px rgba(255, 255, 255, 0.18);
+}
+
+.nav-icon,
+.chevron-wrap {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
+.submenu {
+  padding-top: 2px;
+}
+
+.sub-item {
+  min-height: 34px;
+}
+
+.profile-card {
+  border-color: rgba(30, 30, 30, 0.12);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.22), rgba(255, 255, 255, 0.12));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 10px 24px -18px rgba(30, 30, 30, 0.35);
+}
+
 @media (min-width: 768px) {
   :host ::ng-deep aside.panneau-ferme {
     width: 0;

@@ -1,78 +1,74 @@
 <aside
   [class.panneau-ferme]="!panneauOuvert"
-  class="fixed left-0 top-0 z-50 flex h-full w-[264px] min-h-screen flex-col bg-[#1E1E1E] px-[15px] pb-[18px] pt-[25px] text-white shadow-[10px_0_40px_-12px_rgba(30,30,30,0.35)] transition-[width,padding,transform] duration-200 md:static md:translate-x-0 md:shadow-none"
+  class="sidebar-shell fixed left-0 top-0 z-50 flex h-full w-[264px] min-h-screen flex-col bg-[#C8EFD2] px-[15px] pb-[18px] pt-[25px] text-[#1E1E1E] shadow-[10px_0_40px_-12px_rgba(30,30,30,0.35)] transition-[width,padding,transform] duration-200 md:static md:translate-x-0 md:shadow-none"
   [class.translate-x-0]="sidebarOuvert"
-  [class.-translate-x-full]="!sidebarOuvert">
-
-  <!-- En-tête du logo -->
-  <div class="flex items-center gap-[12px] px-[10px] pb-[26px]">
-    <div class="grid h-[38px] w-[38px] place-items-center rounded-[11px] bg-[#AFECC8] text-[0.72rem] font-extrabold text-[#1E1E1E] shadow-sm2">
-      LM
-    </div>
-    <div>
-      <strong class="block text-[15px] font-extrabold tracking-[-0.02em]">LumiMind</strong>
-      <span class="mt-[2px] block text-[11px] font-semibold uppercase tracking-[0.09em] text-white/55">Espace manager</span>
+  [class.-translate-x-full]="!sidebarOuvert"
+>
+  <!-- Bloc du logo + identité de l'application -->
+  <div class="brand-panel flex items-center rounded-[16px] border border-white/35 bg-white/18 px-[12px] py-[14px] shadow-[0_10px_30px_-18px_rgba(30,30,30,0.45)] backdrop-blur-[2px]">
+    <div class="flex items-center gap-[8px]">
+      <span class="brand-wordmark text-[1.18rem] font-black uppercase tracking-[0.2em] text-[#1E1E1E] drop-shadow-[0_1px_0_rgba(255,255,255,0.4)]">LUMIMIND</span>
     </div>
   </div>
 
-  <!-- Titre de section -->
-  <div class="px-[11px] pb-[10px] text-[10.5px] font-bold uppercase tracking-[0.09em] text-white/40">
+  <div class="mt-[18px] px-[8px] pb-[10px] text-[10.5px] font-bold uppercase tracking-[0.14em] text-[#1E1E1E]/65">
     Pilotage
   </div>
 
-  <!-- Navigation principale -->
-  <nav class="grid gap-[2px]" aria-label="Navigation manager">
+  <nav class="nav-stack grid gap-[7px]" aria-label="Navigation manager">
     @for (menu of menus; track menu.label) {
       <button
         type="button"
-        class="group relative flex w-full items-center gap-[12px] rounded-[10px] px-[10px] py-[9px] text-left text-[13.5px] font-semibold text-white/55 transition duration-150 hover:bg-white/[0.09] hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#AFECC8]"
+        class="nav-item group relative flex w-full items-center gap-[12px] rounded-[12px] px-[10px] py-[9px] text-left text-[13px] font-semibold text-[#1E1E1E]/72 transition-all duration-200 hover:-translate-y-[1px] hover:bg-white/25 hover:text-[#1E1E1E] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E1E1E]"
         [attr.aria-expanded]="menu.children ? menusOuverts.has(menu.label) : null"
         [style.color]="menuActif === menu.label || menu.children?.includes(menuActif) ? '#1E1E1E' : null"
-        [class.bg-[#AFECC8]]="menuActif === menu.label || menu.children?.includes(menuActif)"
+        [class.bg-[#EEF9F1]]="menuActif === menu.label || menu.children?.includes(menuActif)"
         [class.text-[#1E1E1E]]="menuActif === menu.label || menu.children?.includes(menuActif)"
         [class.font-extrabold]="menuActif === menu.label || menu.children?.includes(menuActif)"
-        (click)="menu.children ? menuToggled.emit(menu.label) : menuSelected.emit(menu.label)">
-
-        <!-- Icône du menu -->
+        [class.shadow-[0_8px_18px_-14px_rgba(30,30,30,0.38)]]="menuActif === menu.label || menu.children?.includes(menuActif)"
+        (click)="menu.children ? menuToggled.emit(menu.label) : menuSelected.emit(menu.label)"
+      >
         <span
-          class="grid h-[24px] w-[24px] shrink-0 place-items-center rounded-[7px] bg-white/[0.06] text-[0.8rem] text-[#AFECC8] transition group-hover:bg-[#AFECC8] group-hover:text-[#1E1E1E]"
-          [style.color]="menuActif === menu.label || menu.children?.includes(menuActif) ? '#AFECC8' : null"
-          [class.bg-[#1E1E1E]]="menuActif === menu.label || menu.children?.includes(menuActif)"
-          [class.text-[#AFECC8]]="menuActif === menu.label || menu.children?.includes(menuActif)">
+          class="nav-icon grid h-[24px] w-[24px] shrink-0 place-items-center rounded-[8px] bg-white/35 text-[0.8rem] text-[#1E1E1E] transition-all duration-200 group-hover:bg-white/65"
+          [style.color]="menuActif === menu.label || menu.children?.includes(menuActif) ? '#1E1E1E' : null"
+          [class.bg-[#F8FCF8]]="menuActif === menu.label || menu.children?.includes(menuActif)"
+          [class.text-[#1E1E1E]]="menuActif === menu.label || menu.children?.includes(menuActif)"
+        >
           {{ menu.icon }}
         </span>
 
-        <!-- Libellé du menu -->
         <span class="flex-1">{{ menu.label }}</span>
 
-        <!-- Indicateur de sous-menu (flèche) -->
         @if (menu.children) {
           <span
-            class="grid h-[24px] w-[24px] place-items-center rounded-[7px] bg-white/[0.06] transition group-hover:bg-[#AFECC8]"
-            [class.bg-[#1E1E1E]]="menuActif === menu.label || menu.children?.includes(menuActif)">
+            class="chevron-wrap grid h-[24px] w-[24px] place-items-center rounded-[8px] bg-white/35 transition-all duration-200 group-hover:bg-white/65"
+            [class.bg-[#F8FCF8]]="menuActif === menu.label || menu.children?.includes(menuActif)"
+          >
             <span
-              class="h-[7px] w-[7px] rotate-45 border-b-2 border-r-2 border-[#AFECC8] transition-transform duration-200 group-hover:border-[#1E1E1E]"
-              [style.borderColor]="menuActif === menu.label || menu.children?.includes(menuActif) ? '#AFECC8' : null"
+              class="h-[7px] w-[7px] rotate-45 border-b-2 border-r-2 border-[#1E1E1E] transition-transform duration-200"
+              [style.borderColor]="menuActif === menu.label || menu.children?.includes(menuActif) ? '#1E1E1E' : null"
               [class.rotate-[225deg]]="menusOuverts.has(menu.label)"
-              [class.border-[#AFECC8]]="menuActif === menu.label || menu.children?.includes(menuActif)">
+            >
             </span>
           </span>
         }
       </button>
 
-      <!-- Sous-menus -->
       @if (menu.children && menusOuverts.has(menu.label)) {
-        <div class="ml-[42px] grid gap-[2px] border-l border-white/[0.12] pl-[11px]">
+        <div class="submenu ml-[42px] grid gap-[4px] border-l border-[#edf5ef] pl-[11px]">
           @for (child of menu.children; track child) {
             <button
               type="button"
-              class="flex items-center gap-[8px] rounded-r-[7px] px-[8px] py-[7px] text-left text-[12.5px] text-white/55 transition hover:bg-[#AFECC8] hover:text-[#1E1E1E] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#AFECC8]"
-              [class.bg-white/[0.06]]="menuActif === child"
-              [class.text-[#AFECC8]]="menuActif === child"
-              (click)="menuSelected.emit(child)">
+              class="sub-item flex items-center gap-[8px] rounded-r-[9px] px-[8px] py-[7px] text-left text-[12.5px] text-[#1E1E1E]/70 transition-all duration-200 hover:bg-white/30 hover:text-[#1E1E1E] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#1E1E1E]"
+              [class.bg-[#F4FBF5]]="menuActif === child"
+              [class.text-[#1E1E1E]]="menuActif === child"
+              [class.font-semibold]="menuActif === child"
+              (click)="menuSelected.emit(child)"
+            >
               <span
-                class="h-[5px] w-[5px] shrink-0 rounded-full border border-white/40 transition group-hover:border-[#1E1E1E]"
-                [class.bg-[#AFECC8]]="menuActif === child">
+                class="h-[5px] w-[5px] shrink-0 rounded-full border border-[#1E1E1E]/40 transition-all duration-200"
+                [class.bg-[#1E1E1E]]="menuActif === child"
+              >
               </span>
               <span>{{ child }}</span>
             </button>
@@ -82,12 +78,11 @@
     }
   </nav>
 
-  <!-- Profil / Pied de sidebar -->
   <div class="mt-auto pt-[18px]">
-    <div class="rounded-[12px] border border-white/[0.12] bg-white/[0.09] p-[12px]">
-      <strong class="block text-[12.5px] text-white">{{ userDisplayName }}</strong>
-      <span class="mt-[3px] block font-mono text-[0.58rem] text-white/40">{{ userMatricule }}</span>
-      <span class="mt-[2px] block text-[11px] text-white/40">Manager</span>
+    <div class="profile-card rounded-[14px] border border-[#1E1E1E]/12 bg-white/28 p-[12px] shadow-[0_12px_24px_-18px_rgba(30,30,30,0.35)] backdrop-blur-[1px]">
+      <strong class="block text-[12.5px] font-bold tracking-[0.02em] text-[#1E1E1E]">{{ userDisplayName }}</strong>
+      <span class="mt-[3px] block font-mono text-[0.58rem] tracking-[0.09em] text-[#1E1E1E]/60">{{ userMatricule }}</span>
+      <span class="mt-[2px] block text-[11px] text-[#1E1E1E]/60">Manager</span>
     </div>
   </div>
 </aside>

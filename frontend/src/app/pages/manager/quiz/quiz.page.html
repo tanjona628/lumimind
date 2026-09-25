@@ -1,0 +1,102 @@
+<section class="flex min-h-0 flex-1 flex-col overflow-y-auto bg-[#f6f8f6] px-[18px] py-[26px] sm:px-[30px] lg:px-[38px]">
+  <div class="mx-auto w-full max-w-[1220px]">
+    <header class="mb-[24px] flex flex-col gap-[18px] rounded-[26px] border border-[#e6ece7] bg-gradient-to-br from-white via-[#fbfdfb] to-[#f3faf4] p-[22px] shadow-[0_16px_36px_-28px_rgba(30,30,30,0.33)] sm:flex-row sm:items-end sm:justify-between">
+      <div>
+        <h1 class="mt-[8px] text-[clamp(2.2rem,3.2vw,3.8rem)] font-black tracking-[-0.06em] text-[#1E1E1E]">Banque de Quiz</h1>
+      </div>
+
+      <button
+        type="button"
+        class="inline-flex items-center justify-center gap-[8px] rounded-[14px] border border-[#a7dcb5] bg-[#CFF4D5] px-[18px] py-[11px] text-[0.78rem] font-bold text-[#1E1E1E] shadow-[0_12px_24px_-16px_rgba(45,122,82,0.55)] transition-all duration-200 hover:-translate-y-[1px] hover:shadow-[0_18px_28px_-18px_rgba(45,122,82,0.58)]"
+      >
+        <span class="text-[1rem] leading-none">＋</span>
+        Nouveau quiz
+      </button>
+    </header>
+
+    <div class="mb-[22px] flex flex-col gap-[14px] rounded-[20px] border border-[#e6ece7] bg-white p-[16px] shadow-[0_12px_24px_-20px_rgba(30,30,30,0.2)] lg:flex-row lg:items-center lg:justify-between">
+      <div class="flex flex-wrap gap-[8px]">
+        @for (filtre of filtres; track filtre) {
+          <button
+            type="button"
+            class="chip rounded-[12px] border px-[12px] py-[7px] text-[0.66rem] font-bold uppercase tracking-[0.08em]"
+            [class.is-active]="filtreActif === filtre"
+            [class.border-[#dfe9e1]]="filtreActif !== filtre"
+            [class.bg-white]="filtreActif !== filtre"
+            [class.text-[#4c5d56]]="filtreActif !== filtre"
+            (click)="setFiltre(filtre)"
+          >
+            {{ filtre }}
+          </button>
+        }
+      </div>
+
+      <label class="relative block w-full max-w-[320px]">
+        <span class="sr-only">Recherche</span>
+        <input
+          [(ngModel)]="recherche"
+          type="search"
+          placeholder="Rechercher un quiz"
+          class="w-full rounded-[12px] border border-[#dfe9e1] bg-[#f7faf8] px-[12px] py-[10px] text-[0.74rem] text-[#1E1E1E] placeholder:text-[#607269] focus:border-[#9fd9b4] focus:outline-none focus:ring-4 focus:ring-[#afecc8]/25"
+        />
+      </label>
+    </div>
+
+    <div class="qa-grid grid gap-[18px]">
+      @for (quiz of quizsFiltres; track quiz.id) {
+        <article class="quiz-card overflow-hidden rounded-[24px] border border-[#e6ece7] bg-white shadow-[0_12px_28px_-22px_rgba(30,30,30,0.28)]">
+          <div class="p-[18px]">
+            <div class="flex items-start justify-between gap-[12px]">
+              <div class="min-w-0 flex-1">
+                <div class="mb-[12px] inline-flex items-center gap-[8px] rounded-[10px] border border-[#dfe9e1] bg-[#f8faf8] px-[9px] py-[5px] text-[0.58rem] font-bold uppercase tracking-[0.08em] text-[#435a4b]">
+                  <span class="h-[6px] w-[6px] rounded-full bg-[#6bbd8a]"></span>
+                  {{ quiz.categorie }}
+                </div>
+                <h2 class="m-0 text-[1.15rem] font-bold leading-[1.3] tracking-[-0.04em] text-[#1E1E1E]">{{ quiz.titre }}</h2>
+              </div>
+
+              <span class="rounded-full px-[8px] py-[5px] text-[0.57rem] font-bold uppercase tracking-[0.08em]" [ngClass]="getStatutClass(quiz.statut)">
+                {{ quiz.statut }}
+              </span>
+            </div>
+
+            <div class="mt-[16px] flex items-center gap-[10px]">
+              <span class="rounded-[10px] px-[8px] py-[5px] text-[0.58rem] font-bold text-[#1E1E1E]" [ngClass]="quiz.accent">
+                {{ quiz.niveau }}
+              </span>
+              <span class="text-[0.63rem] font-medium text-[#5d6d68]">{{ quiz.questions }} questions</span>
+            </div>
+
+            <div class="mt-[18px] grid grid-cols-3 gap-[8px]">
+              <div class="rounded-[12px] border border-[#edf1ef] bg-[#fafcfb] p-[9px] text-center">
+                <div class="text-[0.52rem] uppercase tracking-[0.08em] text-[#6a7a73]">Durée</div>
+                <div class="mt-[4px] text-[0.76rem] font-bold text-[#1E1E1E]">{{ quiz.duree }}</div>
+              </div>
+              <div class="rounded-[12px] border border-[#edf1ef] bg-[#fafcfb] p-[9px] text-center">
+                <div class="text-[0.52rem] uppercase tracking-[0.08em] text-[#6a7a73]">Participants</div>
+                <div class="mt-[4px] text-[0.76rem] font-bold text-[#1E1E1E]">{{ quiz.participants }}</div>
+              </div>
+              <div class="rounded-[12px] border border-[#edf1ef] bg-[#fafcfb] p-[9px] text-center">
+                <div class="text-[0.52rem] uppercase tracking-[0.08em] text-[#6a7a73]">Score</div>
+                <div class="mt-[4px] text-[0.76rem] font-bold text-[#1E1E1E]">{{ quiz.scoreMoyen }}%</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="flex items-center justify-between gap-[10px] border-t border-[#edf1ef] bg-[#fbfcfb] px-[18px] py-[14px]">
+            <span class="text-[0.61rem] text-[#607269]">Mis à jour {{ quiz.dernierMiseAJour }}</span>
+            <button type="button" class="rounded-[10px] border border-[#dfe9e1] bg-white px-[12px] py-[8px] text-[0.62rem] font-bold uppercase tracking-[0.08em] text-[#1E1E1E] transition hover:border-[#9fd9b4] hover:bg-[#f4faf5]">
+              Ouvrir
+            </button>
+          </div>
+        </article>
+      }
+    </div>
+
+    @if (quizsFiltres.length === 0) {
+      <div class="mt-[22px] rounded-[20px] border border-dashed border-[#d7ddd8] bg-white/70 px-[18px] py-[48px] text-center text-[0.75rem] text-[#51615c]">
+        Aucun quiz ne correspond à votre recherche.
+      </div>
+    }
+  </div>
+</section>

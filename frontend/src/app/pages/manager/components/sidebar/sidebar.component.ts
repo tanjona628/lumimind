@@ -5,9 +5,9 @@ import { Component, EventEmitter, Input, Output } from '@angular/core';
   standalone: true,
   templateUrl: './sidebar.component.html',
   styles: [`
-    /* Application forcée du gris foncé */
+    /* Palette Luminess - fond sidebar */
     aside {
-      background-color: #1e1e1e !important;
+      background-color: #afecc8 !important;
     }
 
     @media (min-width: 768px) {

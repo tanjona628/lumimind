@@ -8,12 +8,8 @@ import { AuthService } from '../../services/auth/auth.service';
   template: `
     <div class="flex min-h-screen items-center justify-center bg-[#F6F8F7] p-[20px]">
       <div class="w-full max-w-[440px] rounded-card border border-line bg-white p-[24px] shadow-lg2">
-        <div class="mb-[16px] flex items-center gap-[12px]">
-          <span class="grid h-[38px] w-[38px] place-items-center rounded-[11px] bg-[#AFECC8] font-extrabold text-[#1E1E1E]">LM</span>
-          <div>
-            <strong class="block text-[15px] font-extrabold tracking-[-0.02em]">LumiMind</strong>
-            <span class="text-[11px] font-semibold uppercase tracking-[0.09em] text-muted">Espace apprenant</span>
-          </div>
+        <div class="mb-[16px] flex items-center justify-center">
+          <img src="/assets/groupe_luminess_logo1.jpg" alt="Lumimind" class="h-[44px] w-auto max-w-[240px] object-contain" />
         </div>
         <h1 class="m-0 text-[20px] font-extrabold tracking-[-0.02em]">Espace Utilisateur</h1>
         <p class="mt-[6px] text-[13px] text-muted">Bienvenue dans votre espace utilisateur.</p>

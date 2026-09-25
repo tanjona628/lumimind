@@ -7,11 +7,13 @@ import { ManagerSidebarComponent } from './components/sidebar/sidebar.component'
 import { CoursPage } from './cours/cours.page';
 import { CreationCoursPage } from './creation-cours/creation-cours.page';
 import { GedPage } from './ged/ged.page';
+import { QuizPage } from './quiz/quiz.page';
+import { SondagePage } from './sondage/sondage.page';
 
 @Component({
   selector: 'app-manager',
   standalone: true,
-  imports: [FormsModule, ManagerHeaderComponent, ManagerSidebarComponent, CoursPage, CreationCoursPage, GedPage],
+  imports: [FormsModule, ManagerHeaderComponent, ManagerSidebarComponent, CoursPage, CreationCoursPage, GedPage, QuizPage, SondagePage],
   templateUrl: './manager.html',
   styles: [`
     .creation-modal-backdrop {
@@ -50,14 +52,19 @@ import { GedPage } from './ged/ged.page';
   `],
 })
 export class ManagerComponent {
+  // Gestion de l'état de la sidebar et des panneaux de navigation.
   sidebarOuvert = false;
   panneauOuvert = true;
+
+  // Sous-menus visibles par défaut dans le manager.
   menusOuverts = new Set([
     'Contenus',
     'Validations (N1 / N2)',
     'Sessions & Diffusion',
     'Suivi & Rapports',
   ]);
+
+  // Contenu actif affiché dans le dashboard manager.
   menuActif = 'Cours & Formations';
   creationCoursOuverte = false;
   popupCreationOuvert = false;

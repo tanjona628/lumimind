@@ -10,15 +10,119 @@ import { ApiService, GedDocument, GedHistoryEntry, ParametrageOption } from '../
   templateUrl: './ged.page.html',
   styles: [`
     section[role='dialog'] { animation: ged-modal-in 180ms ease-out both; }
-    section[role='dialog'] > div:first-child { margin: -20px -20px 0; padding: 18px 20px 15px; background: #242222; color: #eeefea; }
-    section[role='dialog'] > div:first-child p, section[role='dialog'] > div:first-child h2 { color: inherit; }
-    section[role='dialog'] label { display: flex; min-width: 0; flex-direction: column; gap: 7px; font-size: 0.6rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #777676; }
-    section[role='dialog'] input:not([type='file']), section[role='dialog'] select, section[role='dialog'] textarea { margin: 0; min-height: 44px; width: 100%; border-color: #d9d8d3; border-radius: 0; background: #fff; padding: 10px 11px; font-size: 0.7rem; font-weight: 400; letter-spacing: normal; text-transform: none; color: #242222; }
-    section[role='dialog'] textarea { min-height: 78px; resize: vertical; }
-    section[role='dialog'] input:focus, section[role='dialog'] select:focus, section[role='dialog'] textarea:focus { border-color: #242222; box-shadow: 0 0 0 3px rgba(36, 34, 34, 0.08); outline: none; }
-    section[role='dialog'] input[type='file'] { min-height: 78px; width: 100%; border: 1px dashed #91e7b1; border-radius: 0; background: #e4f8eb; padding: 25px 12px; font-size: 0.65rem; font-weight: 400; letter-spacing: normal; text-transform: none; color: #242222; cursor: pointer; }
-    section[role='dialog'] > div:last-child { margin: 22px -20px -20px; padding: 14px 20px; background: #f5f4f0; }
-    @keyframes ged-modal-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+    section[role='dialog'] > div:first-child {
+      margin: -20px -20px 0;
+      padding: 24px 24px 18px;
+      background: #1f1f1f;
+      color: #eef2ee;
+      border-bottom: 1px solid #dfe9e1;
+    }
+    section[role='dialog'] > div:first-child p,
+    section[role='dialog'] > div:first-child h2 { color: inherit; }
+    section[role='dialog'] label {
+      display: flex;
+      min-width: 0;
+      flex-direction: column;
+      gap: 8px;
+      font-size: 0.62rem;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: #44524c;
+    }
+    section[role='dialog'] input:not([type='file']),
+    section[role='dialog'] select,
+    section[role='dialog'] textarea {
+      margin: 0;
+      min-height: 48px;
+      width: 100%;
+      border: 1px solid #dfe9e1;
+      border-radius: 12px;
+      background: #fff;
+      padding: 12px 14px;
+      font-size: 0.82rem;
+      font-weight: 500;
+      letter-spacing: normal;
+      text-transform: none;
+      color: #1e1e1e;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.7);
+      transition: border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+    section[role='dialog'] textarea {
+      min-height: 82px;
+      resize: vertical;
+    }
+    section[role='dialog'] input:focus,
+    section[role='dialog'] select:focus,
+    section[role='dialog'] textarea:focus {
+      border-color: #8fc8a0;
+      box-shadow: 0 0 0 4px rgba(175, 236, 200, 0.25);
+      outline: none;
+    }
+    section[role='dialog'] .file-upload-field {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      min-width: 0;
+      margin-top: 6px;
+    }
+    section[role='dialog'] .file-upload-trigger {
+      display: inline-flex;
+      width: fit-content;
+      align-items: center;
+      gap: 10px;
+      min-height: 46px;
+      border: 1px solid #dfe9e1;
+      border-radius: 999px;
+      background: linear-gradient(135deg, #fbfffc 0%, #edfdf1 100%);
+      padding: 10px 16px;
+      font-size: 0.66rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: #1d1d1d;
+      box-shadow: 0 10px 18px rgba(63, 92, 76, 0.08);
+      cursor: pointer;
+      transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+    }
+    section[role='dialog'] .file-upload-trigger:hover {
+      transform: translateY(-1px);
+      border-color: #8fc8a0;
+      box-shadow: 0 12px 22px rgba(63, 92, 76, 0.12);
+    }
+    section[role='dialog'] .file-upload-plus {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, #1d1d1d 0%, #2e6d4d 100%);
+      color: #fff;
+      font-size: 1.1rem;
+      line-height: 0;
+      font-weight: 700;
+      text-align: center;
+      padding: 0;
+      margin: 0;
+      transform: translateY(-0.5px);
+    }
+    section[role='dialog'] .file-upload-meta {
+      font-size: 0.62rem;
+      line-height: 1.5;
+      color: #597165;
+      word-break: break-word;
+    }
+    section[role='dialog'] > div:last-child {
+      margin: 26px -20px -20px;
+      padding: 18px 20px 20px;
+      background: #f6f9f7;
+      border-top: 1px solid #dfe9e1;
+    }
+    @keyframes ged-modal-in {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
     @media (prefers-reduced-motion: reduce) { section[role='dialog'] { animation: none; } }
   `],
 })
