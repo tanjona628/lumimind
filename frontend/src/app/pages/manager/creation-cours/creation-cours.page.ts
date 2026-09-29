@@ -31,6 +31,9 @@ export class CreationCoursPage implements OnInit {
   demandeIa = 'Construis une progression pratique avec des exemples terrain, une vérification des acquis à la fin de chaque module et un niveau adapté aux opérateurs débutants.';
   selectionCode = '1.1';
   arborescenceGeneree = false;
+  documentSelection: File | null = null;
+  editorOuvert = false;
+  iaOuvert = false;
   processus = '';
   ligneProduction = '';
   plan = '';
@@ -153,6 +156,34 @@ export class CreationCoursPage implements OnInit {
       ],
     },
   ];
+
+  ouvrirEditeur(): void {
+    this.editorOuvert = true;
+    this.iaOuvert = false;
+  }
+
+  ouvrirInterfaceIa(): void {
+    this.iaOuvert = true;
+    this.editorOuvert = false;
+  }
+
+  onDocumentSelected(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+
+    if (!file) {
+      return;
+    }
+
+    this.documentSelection = file;
+    this.editorOuvert = false;
+    this.iaOuvert = false;
+    console.log('Document sélectionné dans le projet :', file.name, file.type || 'Type non détecté');
+  }
+
+  get documentSelectionNom(): string {
+    return this.documentSelection?.name ?? 'Aucun document';
+  }
 
   get leconSelectionnee(): LeconCours | undefined {
     return this.modules

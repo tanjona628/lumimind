@@ -54,7 +54,7 @@ interface SondageCard {
 export class SondagePage {
   recherche = '';
   filtreActif = 'Tous';
-  filtres = ['Tous', 'Actif', 'Brouillon', 'Archivé'];
+  filtres = ['Tous', 'Sécurité', 'Qualité', 'Habilitation', 'Performance', 'Logistique', 'Production', 'RH & Environnement'];
 
   readonly sondages: SondageCard[] = [
     {
@@ -172,10 +172,27 @@ export class SondagePage {
   get sondagesFiltres(): SondageCard[] {
     const terme = this.recherche.trim().toLowerCase();
     return this.sondages.filter((sondage) => {
-      const matchFiltre = this.filtreActif === 'Tous' || sondage.statut === this.filtreActif;
+      const branche = this.getBranche(sondage.categorie);
+      const matchFiltre = this.filtreActif === 'Tous' || branche === this.filtreActif;
       const matchRecherche = !terme || `${sondage.titre} ${sondage.categorie}`.toLowerCase().includes(terme);
       return matchFiltre && matchRecherche;
     });
+  }
+
+  getBranche(categorie: string): string {
+    const map: Record<string, string> = {
+      Sécurité: 'Sécurité',
+      Qualité: 'Qualité',
+      Onboarding: 'Habilitation',
+      Pilotage: 'Production',
+      Production: 'Production',
+      Formation: 'Habilitation',
+      RH: 'RH & Environnement',
+      Environnement: 'RH & Environnement',
+      Digital: 'Production',
+    };
+
+    return map[categorie] ?? 'Production';
   }
 
   setFiltre(filtre: string): void {

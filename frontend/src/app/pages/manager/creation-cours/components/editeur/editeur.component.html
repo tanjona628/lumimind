@@ -1,4 +1,19 @@
 <div class="container-editeur">
+  @if (chargementDocument) {
+    <div class="mb-[14px] rounded-[12px] border border-[#dfe9e1] bg-[#f4faf6] px-[14px] py-[10px] text-[0.74rem] text-[#294d38]">
+      Chargement du document...
+    </div>
+  } @else if (erreurLectureDocument) {
+    <div class="mb-[14px] rounded-[12px] border border-red-200 bg-red-50 px-[14px] py-[10px] text-[0.74rem] text-red-700">
+      {{ erreurLectureDocument }}
+    </div>
+  }
+
+  @if (documentSelection) {
+    <div class="mb-[14px] rounded-[12px] border border-[#dfe9e1] bg-[#f4faf6] px-[14px] py-[10px] text-[0.74rem] text-[#294d38]">
+      Document sélectionné : <strong>{{ documentSelection.name }}</strong>
+    </div>
+  }
 
   <div class="editor-shell">
     <editor

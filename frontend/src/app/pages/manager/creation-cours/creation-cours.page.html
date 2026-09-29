@@ -1,11 +1,107 @@
 <div class="flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-paper text-ink">
-
   <div
     class="grid h-full min-h-0 flex-1 grid-cols-1 overflow-y-auto lg:grid-cols-[300px_minmax(0,1fr)] lg:overflow-hidden">
     <app-arborescence-cours class="block h-full min-h-0 border-r border-line bg-surface2" [modules]="modules"
       [selectionCode]="selectionCode" [arborescenceGeneree]="arborescenceGeneree"
       (leconSelectionnee)="selectionnerLecon($event)" />
 
-    <app-editeur-cours class="block h-full min-h-0 overflow-hidden" />
+    <div class="flex h-full min-h-0 flex-col overflow-hidden">
+      <section class="border-b border-line bg-white px-[22px] py-[18px] shadow-[0_12px_26px_-20px_rgba(30,30,30,0.18)]">
+        <div class="flex flex-col gap-[16px] lg:flex-row lg:items-center lg:justify-between">
+          <div>
+            <p class="m-0 text-[0.62rem] font-bold uppercase tracking-[0.18em] text-[#5d8f6d]">Ajout du document</p>
+            <h2 class="mt-[6px] text-[1.8rem] font-semibold leading-[1.1] tracking-[-0.04em] text-[#1E1E1E]">Ajouter un document</h2>
+          </div>
+        </div>
+
+        <div class="mt-[18px] rounded-[18px] border border-dashed border-[#cdd9d0] bg-[#f9fbfa] p-[22px]">
+            <input #documentInput type="file" accept=".txt,.md,.csv,text/plain,text/markdown,text/csv" class="hidden" (change)="onDocumentSelected($event)" />
+
+            @if (documentSelection) {
+              <div class="flex flex-col gap-[14px] rounded-[14px] border border-[#dfe9e1] bg-white px-[18px] py-[20px]">
+                <div class="flex items-center justify-between gap-[12px]">
+                  <div>
+                    <p class="m-0 text-[0.7rem] font-bold uppercase tracking-[0.08em] text-[#5d8f6d]">Document sélectionné</p>
+                    <p class="mt-[6px] text-[0.82rem] font-semibold text-[#1E1E1E]">{{ documentSelectionNom }}</p>
+                  </div>
+                  <button
+                    type="button"
+                    class="inline-flex items-center justify-center rounded-[10px] border border-[#dfe9e1] bg-[#f5f7f6] px-[12px] py-[8px] text-[0.68rem] font-bold text-[#1E1E1E]"
+                    (click)="documentInput.click()"
+                  >
+                    Remplacer
+                  </button>
+                </div>
+              </div>
+            } @else {
+              <div class="flex flex-col items-center justify-center gap-[14px] rounded-[14px] border border-[#e2e8e3] bg-white px-[20px] py-[28px] text-center">
+                <button
+                  type="button"
+                  class="flex h-[52px] w-[52px] items-center justify-center rounded-full bg-[#eaf8ef] text-[1.6rem] text-[#1d6d3f] transition hover:bg-[#dff7e5]"
+                  (click)="documentInput.click()"
+                  aria-label="Ajouter un document local"
+                >
+                  ＋
+                </button>
+                <div>
+                  <p class="m-0 text-[0.82rem] font-semibold text-[#1E1E1E]">Glissez votre document ici</p>
+                  <p class="mt-[4px] text-[0.72rem] text-[#5a695f]">Fichier TXT, MD ou CSV depuis votre ordinateur</p>
+                </div>
+                <button
+                  type="button"
+                  class="inline-flex items-center justify-center rounded-[12px] border border-[#a7dcb5] bg-[#CFF4D5] px-[18px] py-[10px] text-[0.76rem] font-bold text-[#1E1E1E]"
+                  (click)="documentInput.click()"
+                >
+                  Choisir un fichier
+                </button>
+              </div>
+            }
+        </div>
+
+        <div class="mt-[18px] flex flex-wrap gap-[12px]">
+          <button
+            type="button"
+            class="inline-flex items-center justify-center rounded-[12px] border border-[#a7dcb5] bg-[#CFF4D5] px-[18px] py-[10px] text-[0.76rem] font-bold text-[#1E1E1E] disabled:cursor-not-allowed disabled:opacity-50"
+            [disabled]="!documentSelection"
+            (click)="ouvrirEditeur()"
+          >
+            Modifier
+          </button>
+
+          <button
+            type="button"
+            class="inline-flex items-center justify-center rounded-[12px] border border-[#d9e3dd] bg-white px-[18px] py-[10px] text-[0.76rem] font-bold text-[#1E1E1E] disabled:cursor-not-allowed disabled:opacity-50"
+            [disabled]="!documentSelection"
+            (click)="ouvrirInterfaceIa()"
+          >
+            Modifier avec l'IA
+          </button>
+        </div>
+      </section>
+
+      @if (editorOuvert) {
+        <app-editeur-cours
+          [documentSelection]="documentSelection"
+          (contenuSauvegarde)="mettreAJourContenu($event)"
+          class="block h-full min-h-0 overflow-hidden"
+        />
+      } @else if (iaOuvert) {
+        <div class="flex h-full min-h-0 flex-1 items-center justify-center bg-[#f6f8f6] p-[28px]">
+          <div class="w-full max-w-[540px] rounded-[24px] border border-[#e4eae6] bg-white p-[28px] shadow-[0_16px_30px_-22px_rgba(30,30,30,0.2)]">
+            <p class="m-0 text-[0.62rem] font-bold uppercase tracking-[0.18em] text-[#5d8f6d]">IA locale</p>
+            <h3 class="mt-[10px] text-[1.7rem] font-semibold tracking-[-0.04em] text-[#1E1E1E]">Interface simple</h3>
+            <p class="mt-[10px] text-[0.8rem] leading-[1.8] text-[#53615c]">
+              Vous pouvez ensuite connecter votre IA locale pour générer ou reformuler le contenu de ce cours.
+            </p>
+
+            <div class="mt-[18px] rounded-[14px] bg-[#f3f8f4] p-[16px] text-[0.78rem] text-[#335941]">
+              La logique d’intégration locale sera ajoutée ici dans votre prochain branchement IA.
+            </div>
+          </div>
+        </div>
+      } @else {
+        <div class="flex h-full min-h-0 flex-1 bg-[#f6f8f6]"></div>
+      }
+    </div>
   </div>
 </div>

@@ -24,6 +24,9 @@ type CoursDetail = Cours & {
 export class CoursPage {
   @Output() creationDemandee = new EventEmitter<void>();
 
+  filtreActif = 'Tous';
+  readonly filtres = ['Tous', 'Sécurité', 'Qualité', 'Habilitation', 'Performance', 'Logistique', 'Production', 'RH & Environnement'];
+
   selectedCourse: CoursDetail | null = null;
 
   readonly cours: CoursDetail[] = [
@@ -191,13 +194,41 @@ export class CoursPage {
         'https://images.unsplash.com/photo-1552664730-d307ca884978?auto=format&fit=crop&w=900&q=85',
     },
   ];
-  coursFiltres = this.cours;
+  get coursFiltres(): CoursDetail[] {
+    const recherche = this.recherche.trim().toLowerCase();
+    return this.cours.filter((cours) => {
+      const branche = this.getBranche(cours.categorie);
+      const matchFiltre = this.filtreActif === 'Tous' || branche === this.filtreActif;
+      const matchRecherche = !recherche || `${cours.titre} ${cours.description} ${cours.categorie}`.toLowerCase().includes(recherche);
+      return matchFiltre && matchRecherche;
+    });
+  }
+
+  recherche = '';
+
+  setFiltre(filtre: string): void {
+    this.filtreActif = filtre;
+    this.selectedCourse = null;
+  }
+
+  getBranche(categorie: string): string {
+    const map: Record<string, string> = {
+      Sécurité: 'Sécurité',
+      Qualité: 'Qualité',
+      Habilitation: 'Habilitation',
+      Performance: 'Performance',
+      Logistique: 'Logistique',
+      Production: 'Production',
+      RH: 'RH & Environnement',
+      Environnement: 'RH & Environnement',
+      Outils: 'Production',
+    };
+
+    return map[categorie] ?? 'Production';
+  }
 
   rechercherCours(texte: string): void {
-    const recherche = texte.trim().toLowerCase();
-    this.coursFiltres = this.cours.filter((cours) =>
-      `${cours.titre} ${cours.description} ${cours.categorie}`.toLowerCase().includes(recherche),
-    );
+    this.recherche = texte.trim();
   }
 
   ouvrirCours(cours: (typeof this.cours)[number]): void {

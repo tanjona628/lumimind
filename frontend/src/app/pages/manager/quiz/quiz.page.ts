@@ -56,7 +56,7 @@ interface QuizCard {
 export class QuizPage {
   recherche = '';
   filtreActif = 'Tous';
-  filtres = ['Tous', 'Publié', 'Brouillon', 'À valider'];
+  filtres = ['Tous', 'Sécurité', 'Qualité', 'Habilitation', 'Performance', 'Logistique', 'Production', 'RH & Environnement'];
 
   readonly quizs: QuizCard[] = [
     {
@@ -194,10 +194,26 @@ export class QuizPage {
   get quizsFiltres(): QuizCard[] {
     const terme = this.recherche.trim().toLowerCase();
     return this.quizs.filter((quiz) => {
-      const matchFiltre = this.filtreActif === 'Tous' || quiz.statut === this.filtreActif;
+      const branche = this.getBranche(quiz.categorie);
+      const matchFiltre = this.filtreActif === 'Tous' || branche === this.filtreActif;
       const matchRecherche = !terme || `${quiz.titre} ${quiz.categorie} ${quiz.niveau}`.toLowerCase().includes(terme);
       return matchFiltre && matchRecherche;
     });
+  }
+
+  getBranche(categorie: string): string {
+    const map: Record<string, string> = {
+      Sécurité: 'Sécurité',
+      Qualité: 'Qualité',
+      Compétences: 'Habilitation',
+      Onboarding: 'Habilitation',
+      Maintenance: 'Production',
+      Environnement: 'RH & Environnement',
+      Digital: 'Production',
+      Pilotage: 'Production',
+    };
+
+    return map[categorie] ?? 'Production';
   }
 
   setFiltre(filtre: string): void {
