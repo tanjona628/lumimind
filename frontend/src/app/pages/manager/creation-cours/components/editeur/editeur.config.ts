@@ -47,9 +47,14 @@ export function creerConfigTinyMce(filePickerHandler: FilePickerHandler) {
       'bullist numlist outdent indent | link image media | removeformat | help',
     file_picker_types: 'image media',
     file_picker_callback: filePickerHandler,
+    object_resizing: 'img',
+    image_dimensions: true,
+    image_advtab: true,
+    image_toolbar: 'alignleft aligncenter alignright | imageoptions',
     content_security_policy:
       "default-src 'self'; img-src 'self' data: blob: http: https:; media-src 'self' data: blob: http: https:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self' data:;",
-    content_style: 'body { font-family:Helvetica,Arial,sans-serif; font-size:14px }',
+    content_style:
+      'body { font-family:Helvetica,Arial,sans-serif; font-size:14px } img { max-width:100%; height:auto; }',
   };
 }
 

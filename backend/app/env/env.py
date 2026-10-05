@@ -17,6 +17,9 @@ class Parametres(BaseSettings):
     keycloak_group_apprenant: str = "/apprenant"
     keycloak_group_manager: str = "/manager"
     keycloak_group_superadmin: str = "/superadmin"
+    onlyoffice_url: str = "http://localhost:8082"
+    onlyoffice_backend_url: str = "http://host.docker.internal:8000"
+    onlyoffice_jwt_secret: str = ""
 
     @property
     def cors_origins(self) -> list[str]:

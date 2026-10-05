@@ -124,6 +124,13 @@ def test_ged_stocke_les_photos_dans_media(ged_client: TestClient):
     assert (config.MEDIA_ROOT / f"{media_id}.png").read_bytes() == b"png test content"
     assert not (config.STORAGE_ROOT / f"{media_id}.png").exists()
 
+    app.dependency_overrides[get_roles] = lambda: []
     fetched = ged_client.get(f"/api/ged/media/{media_id}")
     assert fetched.status_code == 200
     assert fetched.content == b"png test content"
+
+    denied_upload = ged_client.post(
+        "/api/ged/media",
+        files={"file": ("another.png", b"png test content", "image/png")},
+    )
+    assert denied_upload.status_code == 403

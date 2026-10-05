@@ -1,6 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-
-import { fournirAuthDeTest } from '../../core/auth/fournir-auth-de-test';
+import { of } from 'rxjs';
+import { ApiService } from '../../services/api/api.services';
+import { AuthService } from '../../services/auth/auth.service';
 import { ManagerComponent } from './manager';
 
 describe('Manager', () => {
@@ -10,7 +11,18 @@ describe('Manager', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       imports: [ManagerComponent],
-      providers: [fournirAuthDeTest()],
+      providers: [
+        {
+          provide: AuthService,
+          useValue: {
+            getDisplayName: () => '',
+            getFirstName: () => '',
+            getMatricule: () => '',
+            logout: () => {},
+          },
+        },
+        { provide: ApiService, useValue: { getProcessus: () => of([]) } },
+      ],
     }).compileComponents();
 
     fixture = TestBed.createComponent(ManagerComponent);

@@ -1,13 +1,10 @@
+import { CommonModule } from '@angular/common';
 import { ChangeDetectorRef, Component, OnInit } from '@angular/core';
+import { FormsModule } from '@angular/forms';
 
 import { GedApiService } from '../../../core/api/ged-api.service';
 import { GedDocument, GedHistoryEntry } from '../../../core/models/ged.model';
 import { ParametrageOption } from '../../../core/models/parametrage.model';
-import { GedDetailDialogComponent } from './components/ged-detail-dialog/ged-detail-dialog.component';
-import { GedFiltersComponent } from './components/ged-filters/ged-filters.component';
-import { GedHistoryDialogComponent } from './components/ged-history-dialog/ged-history-dialog.component';
-import { GedTableComponent } from './components/ged-table/ged-table.component';
-import { GedUploadDialogComponent } from './components/ged-upload-dialog/ged-upload-dialog.component';
 import {
   FILTRES_VIDES,
   FiltresGed,
@@ -21,11 +18,8 @@ const TAILLE_PAGE = 50;
   selector: 'app-manager-ged',
   standalone: true,
   imports: [
-    GedFiltersComponent,
-    GedTableComponent,
-    GedDetailDialogComponent,
-    GedHistoryDialogComponent,
-    GedUploadDialogComponent,
+    CommonModule,
+    FormsModule,
   ],
   templateUrl: './ged.page.html',
 })
@@ -43,6 +37,22 @@ export class GedPage implements OnInit {
 
   uploadOuvert = false;
   uploadVersion = false;
+  erreur = '';
+  recherche = '';
+  popupOuvert = false;
+  versionnement = false;
+  titre = '';
+  description = '';
+  fichier: File | null = null;
+  processus = '';
+  ligneProduction = '';
+  plan = '';
+  fonction = '';
+  commentaire = '';
+  chargement = false;
+  lignesProduction: ParametrageOption[] = [];
+  plans: ParametrageOption[] = [];
+  fonctions: ParametrageOption[] = [];
 
   constructor(
     private readonly api: GedApiService,
@@ -111,6 +121,46 @@ export class GedPage implements OnInit {
     );
   }
 
+  get lignesProductionOptions(): ParametrageOption[] {
+    return this.processus
+      ? optionsPlpf(
+          this.documents.filter(
+            (document) =>
+              (!this.processus || document.processus_id === this.processus) &&
+              (!this.ligneProduction || document.ligne_id === this.ligneProduction),
+          ),
+          'ligne',
+        )
+      : [];
+  }
+
+  get plansDisponibles(): ParametrageOption[] {
+    return this.ligneProduction
+      ? optionsPlpf(
+          this.documents.filter(
+            (document) =>
+              (!this.processus || document.processus_id === this.processus) &&
+              (!this.ligneProduction || document.ligne_id === this.ligneProduction),
+          ),
+          'plan',
+        )
+      : [];
+  }
+
+  get fonctionsDisponibles(): ParametrageOption[] {
+    return this.plan
+      ? optionsPlpf(
+          this.documents.filter(
+            (document) =>
+              (!this.processus || document.processus_id === this.processus) &&
+              (!this.ligneProduction || document.ligne_id === this.ligneProduction) &&
+              (!this.plan || document.plan_id === this.plan),
+          ),
+          'fonction',
+        )
+      : [];
+  }
+
   chargerDocuments(): void {
     this.api.getDocuments().subscribe({
       next: (documents) => {
@@ -158,13 +208,108 @@ export class GedPage implements OnInit {
 
   ouvrirUpload(): void {
     this.uploadVersion = false;
+    this.popupOuvert = true;
     this.uploadOuvert = true;
+    this.versionnement = false;
+    this.erreur = '';
   }
 
   ouvrirVersion(document: GedDocument): void {
     this.documentSelectionne = document;
     this.uploadVersion = true;
+    this.popupOuvert = true;
     this.uploadOuvert = true;
+    this.versionnement = true;
+    this.erreur = '';
+  }
+
+  fermerPopup(): void {
+    this.popupOuvert = false;
+    this.uploadOuvert = false;
+    this.versionnement = false;
+    this.titre = '';
+    this.description = '';
+    this.commentaire = '';
+    this.fichier = null;
+    this.processus = '';
+    this.ligneProduction = '';
+    this.plan = '';
+    this.fonction = '';
+    this.lignesProduction = [];
+    this.plans = [];
+    this.fonctions = [];
+  }
+
+  choisirFichier(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    this.fichier = input.files?.[0] ?? null;
+  }
+
+  choisirProcessus(): void {
+    this.ligneProduction = '';
+    this.plan = '';
+    this.fonction = '';
+    this.lignesProduction = this.processus ? this.lignesProductionOptions : [];
+    this.plans = [];
+    this.fonctions = [];
+  }
+
+  choisirLigne(): void {
+    this.plan = '';
+    this.fonction = '';
+    this.plans = this.ligneProduction ? this.plansDisponibles : [];
+    this.fonctions = [];
+  }
+
+  choisirPlan(): void {
+    this.fonction = '';
+    this.fonctions = this.plan ? this.fonctionsDisponibles : [];
+  }
+
+  soumettre(): void {
+    if (!this.fichier && !this.documentSelectionne) {
+      this.erreur = 'Sélectionnez un fichier à téléverser.';
+      return;
+    }
+
+    if (!this.documentSelectionne && (!this.titre || !this.processus)) {
+      this.erreur = 'Saisissez un titre et le processus du document.';
+      return;
+    }
+
+    this.chargement = true;
+    this.erreur = '';
+
+    const payload = new FormData();
+    if (this.documentSelectionne) {
+      payload.append('commentaire', this.commentaire);
+    } else {
+      payload.append('titre', this.titre);
+      payload.append('description', this.description);
+      payload.append('processus_id', this.processus);
+      payload.append('ligne_id', this.ligneProduction || '');
+      payload.append('plan_id', this.plan || '');
+      payload.append('fonction_id', this.fonction || '');
+    }
+    if (this.fichier) {
+      payload.append('file', this.fichier);
+    }
+
+    const task = this.documentSelectionne
+      ? this.api.uploadDocumentVersion(this.documentSelectionne.id, payload)
+      : this.api.uploadDocument(payload);
+
+    task.subscribe({
+      next: (document) => {
+        this.chargement = false;
+        this.documentEnregistre(document);
+        this.fermerPopup();
+      },
+      error: () => {
+        this.chargement = false;
+        this.erreur = 'Le téléversement a échoué. Vérifiez le fichier et réessayez.';
+      },
+    });
   }
 
   documentEnregistre(document: GedDocument): void {

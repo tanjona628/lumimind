@@ -4,8 +4,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import settings
-from app.routers import courses, ged, manager as admin, parametrage, user
-
+from app.routers import courses, document_editor, ged, manager, parametrage, quizzes, surveys, user
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
@@ -23,13 +22,18 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-app.include_router(admin.router)
-app.include_router(user.router)
-app.include_router(parametrage.router)
-app.include_router(ged.router)
-app.include_router(courses.router)
-
+for router in (
+    manager.router,
+    user.router,
+    parametrage.router,
+    courses.router,
+    quizzes.router,
+    surveys.router,
+    ged.router,
+    document_editor.router,
+):
+    app.include_router(router)
 
 @app.get("/api/sante")
-def health_check():
+def health_check() -> dict[str, str]:
     return {"statut": "ok"}

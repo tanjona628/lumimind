@@ -1,4 +1,5 @@
 <div class="flex h-screen w-screen overflow-hidden bg-paper text-ink">
+  <!-- Voile de fermeture du menu latéral sur petit écran. -->
   <button
     type="button"
     aria-label="Fermer le panneau"
@@ -7,20 +8,22 @@
     (click)="toggleSidebar()"
   ></button>
 
+  <!-- Navigation principale et identité de l’utilisateur manager. -->
   <app-manager-sidebar
     [menus]="menus"
     [menuActif]="menuActif"
     [sidebarOuvert]="sidebarOuvert"
     [panneauOuvert]="panneauOuvert"
     [menusOuverts]="menusOuverts"
-    [userDisplayName]="authService.getDisplayName()"
-    [userMatricule]="authService.getMatricule()"
+    [userDisplayName]="userDisplayName"
+    [userMatricule]="userMatricule"
     (menuSelected)="selectionnerMenu($event)"
     (menuToggled)="toggleMenu($event)"
     (logout)="logout()"
   />
 
   <div class="flex min-w-0 flex-1 flex-col overflow-hidden">
+    <!-- En-tête manager et contenu de la section active. -->
     <app-manager-header
       [panneauOuvert]="panneauOuvert"
       (toggleSidebar)="togglePanneau()"
@@ -28,12 +31,19 @@
     />
 
     <main class="flex min-w-0 min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden">
+      <!-- Routage local entre les vues métier du manager. -->
       @if (creationCoursOuverte) {
-        <app-creation-cours [selection]="selectionPlpf" [metadonnees]="metadonneesCours" />
+        <app-creation-cours
+          [classificationPlpf]="classificationPlpf"
+          [classificationIds]="classificationIds"
+          [metadonnees]="metadonneesCours"
+        />
       } @else if (menuActif === 'Banque Documentaire') {
         <app-manager-ged />
+      } @else if (menuActif === 'Banque de Quiz' && generationQuizOuverte) {
+        <app-quiz-generation />
       } @else if (menuActif === 'Banque de Quiz') {
-        <app-manager-quiz />
+        <app-manager-quiz (generationDemandee)="commencerGenerationQuiz()" />
       } @else if (menuActif === 'Sondages') {
         <app-manager-sondage />
       } @else {
@@ -42,12 +52,239 @@
     </main>
   </div>
 
-  @if (etapeCreation === 'plpf') {
-    <app-creation-plpf-dialog
-      (fermer)="annulerCreationCours()"
-      (valider)="soumettreClassification($event)"
-    />
-  } @else if (etapeCreation === 'metadonnees' && selectionPlpf) {
+  <!-- Modale de classification PLPF avant la création d’un cours. -->
+  @if (popupCreationOuvert) {
+    <div
+      class="creation-modal-backdrop fixed inset-0 z-[80] flex items-center justify-center bg-[#1E1E1E]/35 px-[16px] py-[24px]"
+      (click)="fermerPopupCreation()"
+    >
+      <section
+        class="creation-modal-panel w-full max-w-[760px] rounded-[22px] border border-[#dfe9e1] bg-[#f6f9f7] p-[24px] shadow-[0_28px_80px_rgba(30,30,30,0.12)] ring-1 ring-white/60"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="creation-plpf-title"
+        (click)="$event.stopPropagation()"
+      >
+        <div
+          class="flex items-start justify-between gap-[16px] border-b border-[#dfe9e1] pb-[18px]"
+        >
+          <div>
+            <p
+              class="m-0 font-mono text-[0.58rem] font-semibold uppercase tracking-[0.18em] text-[#5d8f6d]"
+            >
+              Nouveau cours
+            </p>
+            <h2
+              id="creation-plpf-title"
+              class="mt-[8px] text-[1.8rem] font-semibold leading-[1.1] tracking-[-0.04em] text-[#1E1E1E]"
+            >
+              Définir la classification PLPF
+            </h2>
+          </div>
+          <button
+            type="button"
+            aria-label="Fermer"
+            class="flex h-[34px] w-[34px] items-center justify-center rounded-[10px] border border-[#dfe9e1] bg-white text-[1.3rem] leading-none text-[#4f5e57] transition hover:border-[#b9d7c2] hover:bg-[#f1faf3] hover:text-[#1E1E1E]"
+            (click)="fermerPopupCreation()"
+          >
+            ×
+          </button>
+        </div>
+
+        <p class="mt-[16px] text-[0.75rem] leading-6 text-[#4d5a54]">
+          Ces informations permettent d’indexer le cours dans la bonne branche métier.
+        </p>
+
+        <div class="mt-[22px] grid gap-[16px] sm:grid-cols-2">
+          <label
+            class="flex min-w-0 min-h-[88px] flex-col text-[0.62rem] font-bold uppercase tracking-[0.12em] text-[#44524c]"
+          >
+            Processus
+            <details #processusDropdown class="relative mt-[8px]">
+              <summary
+                class="creation-modal-field flex w-full cursor-pointer list-none items-center justify-between rounded-[6px] border border-[#dfe9e1] bg-white px-[12px] py-[10px] text-[0.82rem] font-normal normal-case tracking-normal text-[#1E1E1E]"
+              >
+                {{ processusSelectionne?.label || 'Sélectionner un processus' }}
+                <span aria-hidden="true">⌄</span>
+              </summary>
+              <div
+                class="absolute left-0 top-full z-[100] mt-[4px] max-h-[220px] w-full overflow-y-auto rounded-[6px] border border-[#dfe9e1] bg-white py-[4px] shadow-lg"
+              >
+                <button
+                  type="button"
+                  class="block w-full rounded-none border-0 px-[12px] py-[9px] text-left text-[0.82rem] font-normal text-[#1E1E1E] shadow-none hover:bg-[#f1faf3]"
+                  (click)="processus = ''; choisirProcessus(); processusDropdown.open = false"
+                >
+                  Sélectionner un processus
+                </button>
+                @for (option of processusOptions; track option.id) {
+                  <button
+                    type="button"
+                    class="block w-full rounded-none border-0 px-[12px] py-[9px] text-left text-[0.82rem] font-normal text-[#1E1E1E] shadow-none hover:bg-[#f1faf3]"
+                    (click)="processus = option.id.toString(); choisirProcessus(); processusDropdown.open = false"
+                  >
+                    {{ option.label }}
+                  </button>
+                }
+              </div>
+            </details>
+          </label>
+
+          @if (processusEstProduction) {
+            <label
+              class="flex min-w-0 min-h-[88px] flex-col text-[0.62rem] font-bold uppercase tracking-[0.12em] text-[#44524c]"
+            >
+              Ligne de production
+              <details #ligneDropdown class="relative mt-[8px]">
+                <summary
+                  class="creation-modal-field flex w-full cursor-pointer list-none items-center justify-between rounded-[6px] border border-[#dfe9e1] bg-white px-[12px] py-[10px] text-[0.82rem] font-normal normal-case tracking-normal text-[#1E1E1E]"
+                >
+                  {{ ligneSelectionnee?.label || 'Sélectionner une ligne' }}
+                  <span aria-hidden="true">⌄</span>
+                </summary>
+                <div
+                  class="absolute left-0 top-full z-[100] mt-[4px] max-h-[220px] w-full overflow-y-auto rounded-[6px] border border-[#dfe9e1] bg-white py-[4px] shadow-lg"
+                >
+                  <button
+                    type="button"
+                    class="block w-full rounded-none border-0 px-[12px] py-[9px] text-left text-[0.82rem] font-normal text-[#1E1E1E] shadow-none hover:bg-[#f1faf3]"
+                    (click)="ligneProduction = ''; choisirLigne(); ligneDropdown.open = false"
+                  >
+                    Sélectionner une ligne
+                  </button>
+                  @for (option of lignesProduction; track option.id) {
+                    <button
+                      type="button"
+                      class="block w-full rounded-none border-0 px-[12px] py-[9px] text-left text-[0.82rem] font-normal text-[#1E1E1E] shadow-none hover:bg-[#f1faf3]"
+                      (click)="ligneProduction = option.id.toString(); choisirLigne(); ligneDropdown.open = false"
+                    >
+                      {{ option.label }}
+                    </button>
+                  } @empty {
+                    <span class="block px-[12px] py-[9px] text-[0.78rem] text-[#7b857f]">
+                      Aucune ligne disponible
+                    </span>
+                  }
+                </div>
+              </details>
+            </label>
+
+            <label
+              class="flex min-w-0 min-h-[88px] flex-col text-[0.62rem] font-bold uppercase tracking-[0.12em] text-[#44524c]"
+            >
+              Plan
+              <details
+                #planDropdown
+                class="relative mt-[8px]"
+                [class.pointer-events-none]="!ligneProduction"
+                [class.opacity-50]="!ligneProduction"
+              >
+                <summary
+                  class="creation-modal-field flex w-full cursor-pointer list-none items-center justify-between rounded-[6px] border border-[#dfe9e1] bg-white px-[12px] py-[10px] text-[0.82rem] font-normal normal-case tracking-normal text-[#1E1E1E]"
+                >
+                  {{ planSelectionne?.label || 'Sélectionner un plan' }}
+                  <span aria-hidden="true">⌄</span>
+                </summary>
+                <div
+                  class="absolute left-0 top-full z-[100] mt-[4px] max-h-[220px] w-full overflow-y-auto rounded-[6px] border border-[#dfe9e1] bg-white py-[4px] shadow-lg"
+                >
+                  <button
+                    type="button"
+                    class="block w-full rounded-none border-0 px-[12px] py-[9px] text-left text-[0.82rem] font-normal text-[#1E1E1E] shadow-none hover:bg-[#f1faf3]"
+                    (click)="plan = ''; choisirPlan(); planDropdown.open = false"
+                  >
+                    Sélectionner un plan
+                  </button>
+                  @for (option of plans; track option.id) {
+                    <button
+                      type="button"
+                      class="block w-full rounded-none border-0 px-[12px] py-[9px] text-left text-[0.82rem] font-normal text-[#1E1E1E] shadow-none hover:bg-[#f1faf3]"
+                      (click)="plan = option.id.toString(); choisirPlan(); planDropdown.open = false"
+                    >
+                      {{ option.label }}
+                    </button>
+                  } @empty {
+                    <span class="block px-[12px] py-[9px] text-[0.78rem] text-[#7b857f]">
+                      Aucun plan disponible
+                    </span>
+                  }
+                </div>
+              </details>
+            </label>
+
+            <label
+              class="flex min-w-0 min-h-[88px] flex-col text-[0.62rem] font-bold uppercase tracking-[0.12em] text-[#44524c]"
+            >
+              Fonction
+              <details
+                #fonctionDropdown
+                class="relative mt-[8px]"
+                [class.pointer-events-none]="!plan"
+                [class.opacity-50]="!plan"
+              >
+                <summary
+                  class="creation-modal-field flex w-full cursor-pointer list-none items-center justify-between rounded-[6px] border border-[#dfe9e1] bg-white px-[12px] py-[10px] text-[0.82rem] font-normal normal-case tracking-normal text-[#1E1E1E]"
+                >
+                  {{ fonctionSelectionnee?.label || 'Sélectionner une fonction' }}
+                  <span aria-hidden="true">⌄</span>
+                </summary>
+                <div
+                  class="absolute left-0 top-full z-[100] mt-[4px] max-h-[220px] w-full overflow-y-auto rounded-[6px] border border-[#dfe9e1] bg-white py-[4px] shadow-lg"
+                >
+                  <button
+                    type="button"
+                    class="block w-full rounded-none border-0 px-[12px] py-[9px] text-left text-[0.82rem] font-normal text-[#1E1E1E] shadow-none hover:bg-[#f1faf3]"
+                    (click)="fonction = ''; fonctionDropdown.open = false"
+                  >
+                    Sélectionner une fonction
+                  </button>
+                  @for (option of fonctions; track option.id) {
+                    <button
+                      type="button"
+                      class="block w-full rounded-none border-0 px-[12px] py-[9px] text-left text-[0.82rem] font-normal text-[#1E1E1E] shadow-none hover:bg-[#f1faf3]"
+                      (click)="fonction = option.id.toString(); fonctionDropdown.open = false"
+                    >
+                      {{ option.label }}
+                    </button>
+                  } @empty {
+                    <span class="block px-[12px] py-[9px] text-[0.78rem] text-[#7b857f]">
+                      Aucune fonction disponible
+                    </span>
+                  }
+                </div>
+              </details>
+            </label>
+          } @else if (processus) {
+            <p class="sm:col-span-2 m-0 text-[0.78rem] text-[#4d5a54]">
+              Vous pourrez compléter le contexte PLPF dans le formulaire du cours.
+            </p>
+          }
+        </div>
+
+        <div class="mt-[26px] flex justify-end gap-[10px] border-t border-[#dfe9e1] pt-[18px]">
+          <button
+            type="button"
+            class="rounded-[12px] border border-[#dfe9e1] bg-white px-[18px] py-[10px] text-[0.76rem] font-semibold text-[#364640] transition hover:border-[#b9d7c2] hover:bg-[#f4faf5]"
+            (click)="fermerPopupCreation()"
+          >
+            Annuler
+          </button>
+          <button
+            type="button"
+            class="rounded-[12px] bg-[#1E1E1E] px-[18px] py-[10px] text-[0.76rem] font-bold text-white shadow-[0_14px_22px_rgba(30,30,30,0.18)] transition hover:bg-[#2a2a2a] disabled:cursor-not-allowed disabled:bg-[#88918d] disabled:shadow-none"
+            [disabled]="
+              !processus || (processusEstProduction && (!ligneProduction || !plan || !fonction))
+            "
+            (click)="soumettreClassification()"
+          >
+            Soumettre et créer le cours
+          </button>
+        </div>
+      </section>
+    </div>
+  }
+
+  @if (popupMetadonneesOuvert && selectionPlpf) {
     <app-creation-metadata-dialog
       [selection]="selectionPlpf"
       (retour)="revenirAuPlpf()"

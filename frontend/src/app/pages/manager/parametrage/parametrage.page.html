@@ -1,15 +1,28 @@
 <section class="flex-1 overflow-y-auto bg-paper px-[20px] py-[28px] sm:px-[32px] lg:px-[38px]">
   <div class="mx-auto max-w-[980px]">
+    <!-- Présentation du contexte de paramétrage. -->
     <div class="mb-[24px]">
-      <p class="m-0 text-[11px] font-semibold uppercase tracking-[0.12em] text-muted">Configuration manager</p>
+      <p class="m-0 text-[11px] font-semibold uppercase tracking-[0.12em] text-muted">
+        Configuration manager
+      </p>
       <h1 class="mt-[4px] text-[22px] font-extrabold tracking-[-0.02em] text-ink">Paramétrage</h1>
-      <p class="mt-[4px] max-w-[560px] text-[13px] leading-[1.55] text-muted">Définissez le contexte opérationnel utilisé pour organiser les cours et les parcours de formation.</p>
+      <p class="mt-[4px] max-w-[560px] text-[13px] leading-[1.55] text-muted">
+        Définissez le contexte opérationnel utilisé pour organiser les cours et les parcours de
+        formation.
+      </p>
     </div>
 
+    <!-- Sélection en cascade : processus, ligne, plan puis fonction. -->
     <div class="grid gap-[16px] md:grid-cols-2">
       <label class="field rounded-card border border-line bg-white p-[18px] shadow-sm2">
-        <span class="block text-[11px] font-bold uppercase tracking-[0.08em] text-muted">01 · Processus</span>
-        <select [(ngModel)]="processus" (ngModelChange)="choisirProcessus()" class="mt-[12px] w-full rounded-cardSm border border-lineStrong bg-paper px-[13px] py-[10px] text-[13px] text-ink outline-none transition focus:border-mint focus:shadow-[0_0_0_3px_rgba(175,236,200,0.45)]">
+        <span class="block text-[11px] font-bold uppercase tracking-[0.08em] text-muted"
+          >01 · Processus</span
+        >
+        <select
+          [(ngModel)]="processus"
+          (ngModelChange)="choisirProcessus()"
+          class="mt-[12px] w-full rounded-cardSm border border-lineStrong bg-paper px-[13px] py-[10px] text-[13px] text-ink outline-none transition focus:border-mint focus:shadow-[0_0_0_3px_rgba(175,236,200,0.45)]"
+        >
           <option value="">Sélectionner un processus</option>
           @for (option of processusOptions; track option) {
             <option [value]="option">{{ option }}</option>
@@ -18,8 +31,15 @@
       </label>
 
       <label class="field rounded-card border border-line bg-white p-[18px] shadow-sm2">
-        <span class="block text-[11px] font-bold uppercase tracking-[0.08em] text-muted">02 · Ligne de production</span>
-        <select [(ngModel)]="ligneProduction" (ngModelChange)="choisirLigne()" [disabled]="!processus" class="mt-[12px] w-full rounded-cardSm border border-lineStrong bg-paper px-[13px] py-[10px] text-[13px] text-ink outline-none transition focus:border-mint focus:shadow-[0_0_0_3px_rgba(175,236,200,0.45)] disabled:cursor-not-allowed disabled:opacity-45">
+        <span class="block text-[11px] font-bold uppercase tracking-[0.08em] text-muted"
+          >02 · Ligne de production</span
+        >
+        <select
+          [(ngModel)]="ligneProduction"
+          (ngModelChange)="choisirLigne()"
+          [disabled]="!processus"
+          class="mt-[12px] w-full rounded-cardSm border border-lineStrong bg-paper px-[13px] py-[10px] text-[13px] text-ink outline-none transition focus:border-mint focus:shadow-[0_0_0_3px_rgba(175,236,200,0.45)] disabled:cursor-not-allowed disabled:opacity-45"
+        >
           <option value="">Sélectionner une ligne</option>
           @for (option of lignesProduction; track option) {
             <option [value]="option">{{ option }}</option>
@@ -28,8 +48,15 @@
       </label>
 
       <label class="field rounded-card border border-line bg-white p-[18px] shadow-sm2">
-        <span class="block text-[11px] font-bold uppercase tracking-[0.08em] text-muted">03 · Plan</span>
-        <select [(ngModel)]="plan" (ngModelChange)="choisirPlan()" [disabled]="!ligneProduction" class="mt-[12px] w-full rounded-cardSm border border-lineStrong bg-paper px-[13px] py-[10px] text-[13px] text-ink outline-none transition focus:border-mint focus:shadow-[0_0_0_3px_rgba(175,236,200,0.45)] disabled:cursor-not-allowed disabled:opacity-45">
+        <span class="block text-[11px] font-bold uppercase tracking-[0.08em] text-muted"
+          >03 · Plan</span
+        >
+        <select
+          [(ngModel)]="plan"
+          (ngModelChange)="choisirPlan()"
+          [disabled]="!ligneProduction"
+          class="mt-[12px] w-full rounded-cardSm border border-lineStrong bg-paper px-[13px] py-[10px] text-[13px] text-ink outline-none transition focus:border-mint focus:shadow-[0_0_0_3px_rgba(175,236,200,0.45)] disabled:cursor-not-allowed disabled:opacity-45"
+        >
           <option value="">Sélectionner un plan</option>
           @for (option of plans; track option) {
             <option [value]="option">{{ option }}</option>
@@ -38,8 +65,14 @@
       </label>
 
       <label class="field rounded-card border border-line bg-white p-[18px] shadow-sm2">
-        <span class="block text-[11px] font-bold uppercase tracking-[0.08em] text-muted">04 · Fonction</span>
-        <select [(ngModel)]="fonction" [disabled]="!plan" class="mt-[12px] w-full rounded-cardSm border border-lineStrong bg-paper px-[13px] py-[10px] text-[13px] text-ink outline-none transition focus:border-mint focus:shadow-[0_0_0_3px_rgba(175,236,200,0.45)] disabled:cursor-not-allowed disabled:opacity-45">
+        <span class="block text-[11px] font-bold uppercase tracking-[0.08em] text-muted"
+          >04 · Fonction</span
+        >
+        <select
+          [(ngModel)]="fonction"
+          [disabled]="!plan"
+          class="mt-[12px] w-full rounded-cardSm border border-lineStrong bg-paper px-[13px] py-[10px] text-[13px] text-ink outline-none transition focus:border-mint focus:shadow-[0_0_0_3px_rgba(175,236,200,0.45)] disabled:cursor-not-allowed disabled:opacity-45"
+        >
           <option value="">Sélectionner une fonction</option>
           @for (option of fonctions; track option) {
             <option [value]="option">{{ option }}</option>
@@ -48,9 +81,15 @@
       </label>
     </div>
 
-    <div class="mt-[18px] flex items-center gap-[12px] rounded-card border border-dashed border-lineStrong bg-white/50 px-[16px] py-[14px] text-[13px] text-muted">
+    <!-- Résumé du contexte complet ou instruction de sélection. -->
+    <div
+      class="mt-[18px] flex items-center gap-[12px] rounded-card border border-dashed border-lineStrong bg-white/50 px-[16px] py-[14px] text-[13px] text-muted"
+    >
       @if (processus && ligneProduction && plan && fonction) {
-        Contexte sélectionné : <strong class="text-ink">{{ processus }} · {{ ligneProduction }} · {{ plan }} · {{ fonction }}</strong>
+        Contexte sélectionné :
+        <strong class="text-ink"
+          >{{ processus }} · {{ ligneProduction }} · {{ plan }} · {{ fonction }}</strong
+        >
       } @else {
         Sélectionnez les quatre éléments pour compléter le contexte de formation.
       }

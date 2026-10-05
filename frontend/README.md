@@ -1,59 +1,41 @@
 # Frontend
 
-This project was generated using [Angular CLI](https://github.com/angular/angular-cli) version 22.1.3.
+## Commandes
 
-## Development server
-
-To start a local development server, run:
+Depuis `frontend/` :
 
 ```bash
-ng serve
+npm install
+npm start
+npm run build
+npm test
 ```
 
-Once the server is running, open your browser and navigate to `http://localhost:4200/`. The application will automatically reload whenever you modify any of the source files.
+L’application locale est servie sur `http://localhost:4200/`. La configuration de l’URL API se trouve dans `src/environments/`.
 
-## Code scaffolding
+## Parcours du code
 
-Angular CLI includes powerful code scaffolding tools. To generate a new component, run:
+| Besoin | Emplacement |
+| --- | --- |
+| Routes, rôles et gardes | `src/app/app.routes.ts`, `src/app/guards/` |
+| Écrans de l’apprenant, du manager et du superadmin | `src/app/pages/` |
+| Coquilles et navigation des espaces | `src/app/layout/` |
+| Requêtes HTTP et contrats TypeScript | `src/app/services/api/api.services.ts` |
+| Authentification et redirection | `src/app/services/auth/`, `src/app/services/redirect/` |
+| Modèles partagés entre les écrans | `src/app/models/` |
+| Composants et utilitaires réutilisables | `src/app/shared/`, `src/app/core/` |
 
-```bash
-ng generate component component-name
-```
+## Suivre un appel API
 
-For a complete list of available schematics (such as `components`, `directives`, or `pipes`), run:
+1. Partir de la page concernée dans `src/app/pages/`.
+2. Repérer l’appel `ApiService` dans le fichier TypeScript de la page.
+3. Suivre la méthode correspondante dans `src/app/services/api/api.services.ts`.
+4. Retrouver l’endpoint FastAPI dans `backend/app/routers/`.
 
-```bash
-ng generate --help
-```
+## Repères dans les templates HTML
 
-## Building
+Les pages manager utilisent des commentaires HTML courts avant les grandes zones : en-tête, filtres, formulaire, résultats, états vides et modales. Ils indiquent la responsabilité d’un bloc ou d’une branche `@if`, sans commenter chaque élément. Conserver cette convention lors de l’ajout d’une section.
 
-To build the project run:
+## Vérifications
 
-```bash
-ng build
-```
-
-This will compile your project and store the build artifacts in the `dist/` directory. By default, the production build optimizes your application for performance and speed.
-
-## Running unit tests
-
-To execute unit tests with the [Vitest](https://vitest.dev/) test runner, use the following command:
-
-```bash
-ng test
-```
-
-## Running end-to-end tests
-
-For end-to-end (e2e) testing, run:
-
-```bash
-ng e2e
-```
-
-Angular CLI does not come with an end-to-end testing framework by default. You can choose one that suits your needs.
-
-## Additional Resources
-
-For more information on using the Angular CLI, including detailed command references, visit the [Angular CLI Overview and Command Reference](https://angular.dev/tools/cli) page.
+`npm run build` effectue la compilation Angular. `npm test` lance les tests unitaires configurés par le projet.

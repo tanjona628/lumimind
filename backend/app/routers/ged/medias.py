@@ -13,10 +13,14 @@ from app.dependencies import RoleChecker
 from app.routers.ged import config
 from app.routers.ged.storage import save_upload, validate_upload
 
-router = APIRouter(dependencies=[Depends(RoleChecker(["manager", "superadmin"]))])
+router = APIRouter()
 
 
-@router.post("/media", status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/media",
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(RoleChecker(["manager", "superadmin"]))],
+)
 async def upload_media(
     request: Request,
     file: UploadFile = File(...),

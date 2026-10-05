@@ -1,16 +1,34 @@
 from app.models.base_model import TimestampMixin, uuid_value
-from app.models.cours import Course, CourseGeneration, CourseValidation, Lesson
-from app.models.evaluation import AnswerChoice, AttemptAnswer, EvaluationAttempt, Question
-from app.models.formation import Enrollment, Notification, Progression, TrainingSession
-from app.models.ged import (
+from app.models.entities import (
+    AnswerChoice,
+    AttemptAnswer,
+    Course,
     CourseDocument,
+    CourseGeneration,
+    CourseValidation,
     Document,
     DocumentHistory,
     DocumentVersion,
+    Enrollment,
+    EvaluationAttempt,
+    Fonction,
+    LearnerProfile,
+    Lesson,
     LessonDocument,
+    LigneProduction,
+    ManagerProfile,
+    Notification,
+    Plan,
+    Processus,
+    Progression,
+    Question,
+    Quiz,
+    Role,
+    Survey,
+    TrainingSession,
+    User,
+    UserRole,
 )
-from app.models.plpf import Fonction, LigneProduction, Plan, Processus
-from app.models.utilisateur import LearnerProfile, ManagerProfile, Role, User, UserRole
 
 __all__ = [
     "AnswerChoice",
@@ -35,7 +53,9 @@ __all__ = [
     "Processus",
     "Progression",
     "Question",
+    "Quiz",
     "Role",
+    "Survey",
     "TimestampMixin",
     "TrainingSession",
     "User",

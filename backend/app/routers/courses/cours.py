@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from app.core.base import obtenir_session
+from app.core.gpao import obtenir_session_gpao_optionnelle
 from app.models.utilisateur import User
 from app.routers.courses.dependencies import allow_manager, allow_user, current_user
 from app.schemas.cours import CourseCreate, CourseRead
@@ -20,11 +21,14 @@ router = APIRouter(dependencies=[Depends(allow_user)])
 def create_course(
     course_data: CourseCreate,
     db: Session = Depends(obtenir_session),
+    gpao: Session | None = Depends(obtenir_session_gpao_optionnelle),
     user: User = Depends(current_user),
 ):
     course_data.cree_par = user.id
     try:
-        return CourseRead.model_validate(CourseService.create_course(db, course_data))
+        return CourseRead.model_validate(
+            CourseService.create_course(db, course_data, gpao)
+        )
     except ValueError as error:
         raise HTTPException(status_code=400, detail=str(error)) from error
 

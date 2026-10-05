@@ -90,3 +90,76 @@ def test_creation_cours_refuse_un_plpf_inconnu(cours_client: TestClient):
 
     assert created.status_code == 400
     assert "Fonction" in created.json()["detail"]
+
+
+def test_creation_cours_resout_les_identifiants_sources_gpao(cours_client: TestClient):
+    created = cours_client.post(
+        "/api/courses",
+        json={
+            "titre": "Cours avec identifiants GPAO",
+            "processus_id": "p",
+            "ligne_id": "l",
+            "plan_id": "pl",
+            "fonction_id": "f",
+        },
+    )
+
+    assert created.status_code == 201, created.text
+    course = created.json()
+    assert course["processus_id"] == "processus-local"
+    assert course["ligne_id"] == "ligne-locale"
+    assert course["plan_id"] == "plan-local"
+    assert course["fonction_id"] == "fonction-locale"
+
+
+def test_creation_cours_enregistre_modules_et_lecons(cours_client: TestClient):
+    created = cours_client.post(
+        "/api/courses",
+        json={
+            "titre": "Cours structuré",
+            "description": "Description du cours",
+            "objectifs": "Objectif pédagogique",
+            "public_cible": "Opérateurs",
+            **PLPF_LOCAL,
+            "modules": [
+                {
+                    "titre": "Module sécurité",
+                    "ordre": 1,
+                    "lecons": [
+                        {
+                            "titre": "Identifier les risques",
+                            "contenu_texte": "Contenu réel de la leçon",
+                            "duree_estimee": 15,
+                        }
+                    ],
+                },
+                {
+                    "titre": "Module intervention",
+                    "ordre": 2,
+                    "lecons": [
+                        {
+                            "titre": "Préparer une intervention",
+                            "contenu_texte": "Contenu du second module",
+                            "duree_estimee": 15,
+                        }
+                    ],
+                },
+            ],
+        },
+    )
+
+    assert created.status_code == 201, created.text
+    created_course = created.json()
+    assert created_course["description"] == "Description du cours"
+    assert created_course["objectifs"] == "Objectif pédagogique"
+    assert created_course["public_cible"] == "Opérateurs"
+    assert "modules" in created_course, created.text
+    assert created_course["modules"][0]["titre"] == "Module sécurité"
+    assert created_course["modules"][0]["lecons"][0]["titre"] == "Identifier les risques"
+    assert created_course["modules"][0]["lecons"][0]["module_id"] == created_course["modules"][0]["id"]
+    assert created_course["modules"][1]["lecons"][0]["ordre"] == 1
+    assert created_course["modules"][1]["lecons"][0]["module_id"] == created_course["modules"][1]["id"]
+
+    fetched = cours_client.get(f"/api/courses/{created_course['id']}")
+    assert fetched.status_code == 200, fetched.text
+    assert fetched.json()["modules"][0]["lecons"][0]["contenu_texte"] == "Contenu réel de la leçon"

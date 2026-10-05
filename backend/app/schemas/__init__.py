@@ -1,25 +1,7 @@
-from app.schemas.base import ApiModel, PlpfIds
-from app.schemas.cours import (
-    CourseCreate,
-    CourseRead,
-    LessonCreate,
-    LessonRead,
-    ValidationCreate,
-)
-from app.schemas.formation import EnrollmentCreate, ProgressionUpdate, SessionCreate
-from app.schemas.ged import DocumentVersionRead, HistoryRead
+"""Schemas Pydantic du backend.
 
-__all__ = [
-    "ApiModel",
-    "CourseCreate",
-    "CourseRead",
-    "DocumentVersionRead",
-    "EnrollmentCreate",
-    "HistoryRead",
-    "LessonCreate",
-    "LessonRead",
-    "PlpfIds",
-    "ProgressionUpdate",
-    "SessionCreate",
-    "ValidationCreate",
-]
+Les contrats actifs sont regroupes dans ``entities.py``. Les anciens exports
+metier ont ete retires car les modules correspondants ne sont plus presents.
+"""
+
+__all__: list[str] = []

@@ -30,3 +30,15 @@ def obtenir_session_gpao() -> Generator[Session, None, None]:
         yield session
     finally:
         session.close()
+
+
+def obtenir_session_gpao_optionnelle() -> Generator[Session | None, None, None]:
+    if SessionGpao is None:
+        yield None
+        return
+
+    session = SessionGpao()
+    try:
+        yield session
+    finally:
+        session.close()
