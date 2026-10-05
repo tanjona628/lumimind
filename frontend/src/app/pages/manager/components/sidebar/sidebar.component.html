@@ -5,13 +5,21 @@
   [class.-translate-x-full]="!sidebarOuvert"
 >
   <!-- Bloc du logo + identité de l'application -->
-  <div class="brand-panel flex items-center rounded-[16px] border border-white/35 bg-white/18 px-[12px] py-[14px] shadow-[0_10px_30px_-18px_rgba(30,30,30,0.45)] backdrop-blur-[2px]">
+  <div
+    class="brand-panel flex items-center rounded-[16px] border border-white/35 bg-white/18 px-[12px] py-[14px] shadow-[0_10px_30px_-18px_rgba(30,30,30,0.45)] backdrop-blur-[2px]"
+  >
     <div class="flex items-center gap-[8px]">
-      <span class="brand-wordmark text-[1.18rem] font-black uppercase tracking-[0.2em] text-[#1E1E1E] drop-shadow-[0_1px_0_rgba(255,255,255,0.4)]">LUMIMIND</span>
+      <span
+        class="brand-wordmark text-[1.18rem] font-black uppercase tracking-[0.2em] text-[#1E1E1E] drop-shadow-[0_1px_0_rgba(255,255,255,0.4)]"
+        >LUMIMIND</span
+      >
     </div>
   </div>
 
-  <div class="mt-[18px] px-[8px] pb-[10px] text-[10.5px] font-bold uppercase tracking-[0.14em] text-[#1E1E1E]/65">
+  <!-- Regroupement des liens métier et sous-menus. -->
+  <div
+    class="mt-[18px] px-[8px] pb-[10px] text-[10.5px] font-bold uppercase tracking-[0.14em] text-[#1E1E1E]/65"
+  >
     Pilotage
   </div>
 
@@ -21,16 +29,22 @@
         type="button"
         class="nav-item group relative flex w-full items-center gap-[12px] rounded-[12px] px-[10px] py-[9px] text-left text-[13px] font-semibold text-[#1E1E1E]/72 transition-all duration-200 hover:-translate-y-[1px] hover:bg-white/25 hover:text-[#1E1E1E] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E1E1E]"
         [attr.aria-expanded]="menu.children ? menusOuverts.has(menu.label) : null"
-        [style.color]="menuActif === menu.label || menu.children?.includes(menuActif) ? '#1E1E1E' : null"
+        [style.color]="
+          menuActif === menu.label || menu.children?.includes(menuActif) ? '#1E1E1E' : null
+        "
         [class.bg-[#EEF9F1]]="menuActif === menu.label || menu.children?.includes(menuActif)"
         [class.text-[#1E1E1E]]="menuActif === menu.label || menu.children?.includes(menuActif)"
         [class.font-extrabold]="menuActif === menu.label || menu.children?.includes(menuActif)"
-        [class.shadow-[0_8px_18px_-14px_rgba(30,30,30,0.38)]]="menuActif === menu.label || menu.children?.includes(menuActif)"
+        [class.shadow-[0_8px_18px_-14px_rgba(30,30,30,0.38)]]="
+          menuActif === menu.label || menu.children?.includes(menuActif)
+        "
         (click)="menu.children ? menuToggled.emit(menu.label) : menuSelected.emit(menu.label)"
       >
         <span
           class="nav-icon grid h-[24px] w-[24px] shrink-0 place-items-center rounded-[8px] bg-white/35 text-[0.8rem] text-[#1E1E1E] transition-all duration-200 group-hover:bg-white/65"
-          [style.color]="menuActif === menu.label || menu.children?.includes(menuActif) ? '#1E1E1E' : null"
+          [style.color]="
+            menuActif === menu.label || menu.children?.includes(menuActif) ? '#1E1E1E' : null
+          "
           [class.bg-[#F8FCF8]]="menuActif === menu.label || menu.children?.includes(menuActif)"
           [class.text-[#1E1E1E]]="menuActif === menu.label || menu.children?.includes(menuActif)"
         >
@@ -46,7 +60,9 @@
           >
             <span
               class="h-[7px] w-[7px] rotate-45 border-b-2 border-r-2 border-[#1E1E1E] transition-transform duration-200"
-              [style.borderColor]="menuActif === menu.label || menu.children?.includes(menuActif) ? '#1E1E1E' : null"
+              [style.borderColor]="
+                menuActif === menu.label || menu.children?.includes(menuActif) ? '#1E1E1E' : null
+              "
               [class.rotate-[225deg]]="menusOuverts.has(menu.label)"
             >
             </span>
@@ -78,10 +94,17 @@
     }
   </nav>
 
+  <!-- Profil connecté et action de déconnexion. -->
   <div class="mt-auto pt-[18px]">
-    <div class="profile-card rounded-[14px] border border-[#1E1E1E]/12 bg-white/28 p-[12px] shadow-[0_12px_24px_-18px_rgba(30,30,30,0.35)] backdrop-blur-[1px]">
-      <strong class="block text-[12.5px] font-bold tracking-[0.02em] text-[#1E1E1E]">{{ userDisplayName }}</strong>
-      <span class="mt-[3px] block font-mono text-[0.58rem] tracking-[0.09em] text-[#1E1E1E]/60">{{ userMatricule }}</span>
+    <div
+      class="profile-card rounded-[14px] border border-[#1E1E1E]/12 bg-white/28 p-[12px] shadow-[0_12px_24px_-18px_rgba(30,30,30,0.35)] backdrop-blur-[1px]"
+    >
+      <strong class="block text-[12.5px] font-bold tracking-[0.02em] text-[#1E1E1E]">{{
+        userDisplayName
+      }}</strong>
+      <span class="mt-[3px] block font-mono text-[0.58rem] tracking-[0.09em] text-[#1E1E1E]/60">{{
+        userMatricule
+      }}</span>
       <span class="mt-[2px] block text-[11px] text-[#1E1E1E]/60">Manager</span>
     </div>
 
@@ -90,7 +113,15 @@
       class="mt-[14px] inline-flex w-full items-center justify-center gap-[8px] rounded-[12px] border border-[#d5e8db] bg-[linear-gradient(135deg,#f7faf8_0%,#edf7f0_100%)] px-[14px] py-[10px] text-[12.5px] font-bold tracking-[-0.02em] text-[#1E1E1E] shadow-[0_14px_26px_-18px_rgba(9,74,55,0.45)] transition-all duration-200 hover:-translate-y-[1px] hover:border-[#b9d7c2] hover:shadow-[0_18px_30px_-20px_rgba(9,74,55,0.52)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#AFECC8]"
       (click)="logout.emit()"
     >
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="h-[15px] w-[15px]">
+      <svg
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.8"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        class="h-[15px] w-[15px]"
+      >
         <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
         <path d="m16 17 5-5-5-5"></path>
         <path d="M21 12H9"></path>

@@ -1,11 +1,19 @@
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+
 from app.config import settings
-from app.routers import ged, manager as admin, parametrage, user
+from app.routers import courses, document_editor, ged, manager, parametrage, quizzes, surveys, user
 
-app = FastAPI(title="LUMINESS API")
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    parametrage.precharger_tables()
+    yield
 
-# Configuration CORS pour Angular
+
+app = FastAPI(title="LUMINESS API", lifespan=lifespan)
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins,
@@ -14,19 +22,18 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-from app.routers import manager as admin, user
-
-app.include_router(admin.router)
-app.include_router(user.router)
-app.include_router(parametrage.router)
-app.include_router(ged.router)
-
-
-@app.on_event("startup")
-def precharger_parametrage() -> None:
-    parametrage.precharger_tables()
-
+for router in (
+    manager.router,
+    user.router,
+    parametrage.router,
+    courses.router,
+    quizzes.router,
+    surveys.router,
+    ged.router,
+    document_editor.router,
+):
+    app.include_router(router)
 
 @app.get("/api/sante")
-def health_check():
+def health_check() -> dict[str, str]:
     return {"statut": "ok"}

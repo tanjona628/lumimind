@@ -1,29 +1,30 @@
 <header
-  class="sticky top-0 z-30 flex h-[72px] w-full shrink-0 items-center justify-between gap-[16px] border-b border-line bg-white/95 px-[16px] shadow-[0_8px_20px_-18px_rgba(30,30,30,0.35)] backdrop-blur-sm sm:px-[28px]">
+  class="sticky top-0 z-30 flex h-[72px] w-full shrink-0 items-center justify-between gap-[16px] border-b border-line bg-white/95 px-[16px] shadow-[0_8px_20px_-18px_rgba(30,30,30,0.35)] backdrop-blur-sm sm:px-[28px]"
+>
+  <!-- Commandes d’ouverture du panneau et de retour. -->
   <div class="flex items-center gap-[14px]">
     <button
       type="button"
       class="inline-flex h-[38px] w-[38px] items-center justify-center rounded-[10px] border border-[#AFECC8] bg-[#AFECC8] text-[1rem] font-bold text-[#1E1E1E] shadow-[0_6px_16px_-10px_rgba(45,122,82,0.45)] transition hover:bg-[#94ddaf] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#AFECC8]"
       [attr.aria-expanded]="panneauOuvert"
       [attr.aria-label]="panneauOuvert ? 'Fermer le panneau' : 'Ouvrir le panneau'"
-      (click)="toggleSidebar.emit()">
+      (click)="toggleSidebar.emit()"
+    >
       <span aria-hidden="true" class="leading-none">☰</span>
     </button>
-
-    <div class="flex items-center gap-[10px] rounded-[10px] bg-transparent px-[8px] py-[4px]">
-      <img
-        src="/assets/Logo_Luminess.svg"
-        alt="Logo Lumimind"
-        class="h-[58px] w-auto max-w-[300px] object-contain" />
-    </div>
   </div>
 
   <button
     type="button"
     class="ml-auto inline-flex items-center gap-[8px] rounded-[12px] border border-[#dfe9e1] bg-[linear-gradient(135deg,#f7faf8_0%,#edf7f0_100%)] px-[12px] py-[8px] text-[12.5px] font-bold tracking-[-0.02em] text-[#1E1E1E] shadow-[0_14px_26px_-18px_rgba(9,74,55,0.55)] transition-all duration-200 hover:-translate-y-[1px] hover:border-[#b9d7c2] hover:shadow-[0_18px_30px_-20px_rgba(9,74,55,0.58)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#AFECC8]"
     aria-label="Retour"
-    (click)="back.emit()">
-    <span class="flex h-[22px] w-[22px] items-center justify-center rounded-[8px] bg-[#dff4e6] text-[0.9rem] text-[#1E1E1E] shadow-[inset_0_1px_0_rgba(255,255,255,0.7)]" aria-hidden="true">←</span>
+    (click)="back.emit()"
+  >
+    <span
+      class="flex h-[22px] w-[22px] items-center justify-center rounded-[8px] bg-[#dff4e6] text-[0.9rem] text-[#1E1E1E] shadow-[inset_0_1px_0_rgba(255,255,255,0.7)]"
+      aria-hidden="true"
+      >←</span
+    >
     <span>Retour</span>
   </button>
 </header>

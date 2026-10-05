@@ -115,9 +115,9 @@ class Course(Base):
     niveau: Mapped[str | None] = mapped_column(String(50))
     ton: Mapped[str | None] = mapped_column(String(50))
     processus_id: Mapped[str] = mapped_column(ForeignKey("processus.id", ondelete="RESTRICT"), nullable=False)
-    ligne_id: Mapped[str] = mapped_column(ForeignKey("lignes_production.id", ondelete="RESTRICT"), nullable=False)
-    plan_id: Mapped[str] = mapped_column(ForeignKey("plans.id", ondelete="RESTRICT"), nullable=False)
-    fonction_id: Mapped[str] = mapped_column(ForeignKey("fonctions.id", ondelete="RESTRICT"), nullable=False)
+    ligne_id: Mapped[str | None] = mapped_column(ForeignKey("lignes_production.id", ondelete="RESTRICT"), nullable=True)
+    plan_id: Mapped[str | None] = mapped_column(ForeignKey("plans.id", ondelete="RESTRICT"), nullable=True)
+    fonction_id: Mapped[str | None] = mapped_column(ForeignKey("fonctions.id", ondelete="RESTRICT"), nullable=True)
     statut: Mapped[str] = mapped_column(String(40), default="BROUILLON", nullable=False)
     cree_par: Mapped[str] = mapped_column(ForeignKey("utilisateurs.id", ondelete="RESTRICT"), nullable=False)
     cree_le: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
@@ -267,6 +267,43 @@ class Question(Base):
     enonce: Mapped[str] = mapped_column(Text, nullable=False)
     type_question: Mapped[str] = mapped_column(String(40), nullable=False)
     ordre: Mapped[int] = mapped_column(Integer, nullable=False)
+
+
+class Quiz(Base):
+    __tablename__ = "quiz"
+    __table_args__ = (CheckConstraint("statut IN ('BROUILLON','PUBLIE','ARCHIVE')", name="ck_quiz_statut"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uuid_value)
+    titre: Mapped[str] = mapped_column(String(255), nullable=False)
+    description: Mapped[str | None] = mapped_column(Text)
+    cours_id: Mapped[str | None] = mapped_column(ForeignKey("cours.id", ondelete="RESTRICT"))
+    lecon_id: Mapped[str | None] = mapped_column(ForeignKey("lecons.id", ondelete="RESTRICT"))
+    document_id: Mapped[str | None] = mapped_column(ForeignKey("documents.id", ondelete="RESTRICT"))
+    questions: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list, nullable=False)
+    settings: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+    niveau: Mapped[str] = mapped_column(String(30), default="INTERMEDIAIRE", nullable=False)
+    langue: Mapped[str] = mapped_column(String(10), default="fr", nullable=False)
+    duree_minutes: Mapped[int | None] = mapped_column(Integer)
+    statut: Mapped[str] = mapped_column(String(20), default="BROUILLON", nullable=False)
+    cree_par: Mapped[str] = mapped_column(ForeignKey("utilisateurs.id", ondelete="RESTRICT"), nullable=False)
+    cree_le: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class Survey(Base):
+    __tablename__ = "sondages"
+    __table_args__ = (
+        CheckConstraint("statut IN ('BROUILLON','PUBLIE','ARCHIVE')", name="ck_sondages_statut"),
+    )
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uuid_value)
+    titre: Mapped[str] = mapped_column(String(255), nullable=False)
+    description: Mapped[str | None] = mapped_column(Text)
+    settings: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+    questions: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list, nullable=False)
+    statut: Mapped[str] = mapped_column(String(20), default="BROUILLON", nullable=False)
+    cree_par: Mapped[str] = mapped_column(ForeignKey("utilisateurs.id", ondelete="RESTRICT"), nullable=False)
+    cree_le: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    mis_a_jour_le: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
+    )
 
 
 class AnswerChoice(Base):

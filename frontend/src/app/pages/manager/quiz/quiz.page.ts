@@ -1,231 +1,625 @@
 import { CommonModule } from '@angular/common';
-import { Component } from '@angular/core';
+import { Component, EventEmitter, Output } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-
-interface QuizCard {
-  id: string;
-  titre: string;
-  categorie: string;
-  statut: 'Publié' | 'Brouillon' | 'À valider';
-  niveau: 'Débutant' | 'Intermédiaire' | 'Avancé';
-  questions: number;
-  duree: string;
-  dernierMiseAJour: string;
-  participants: number;
-  scoreMoyen: number;
-  accent: string;
-}
+import {
+  AssessmentDraftPayload,
+  AssessmentQuestionDraft,
+  AssessmentQuestionType,
+  ApiService,
+  Course,
+  GedDocument,
+  ParametrageOption,
+  Quiz,
+  QuizEditorSettings,
+} from '../../../services/api/api.services';
 
 @Component({
   selector: 'app-manager-quiz',
   standalone: true,
   imports: [CommonModule, FormsModule],
   templateUrl: './quiz.page.html',
-  styles: [`
-    :host {
-      display: block;
-      width: 100%;
-    }
+  styles: [
+    `
+      :host {
+        display: block;
+        width: 100%;
+      }
 
-    .qa-grid {
-      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-    }
+      .qa-grid {
+        grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      }
 
-    .chip {
-      transition: all 180ms ease;
-    }
+      .chip {
+        transition: all 180ms ease;
+      }
 
-    .chip.is-active {
-      background: linear-gradient(180deg, rgba(175, 236, 200, 0.48), rgba(175, 236, 200, 0.2));
-      border-color: rgba(117, 180, 134, 0.9);
-      color: #1e1e1e;
-      box-shadow: 0 10px 22px -18px rgba(45, 122, 82, 0.52);
-    }
+      .chip.is-active {
+        background: linear-gradient(180deg, rgba(175, 236, 200, 0.48), rgba(175, 236, 200, 0.2));
+        border-color: rgba(117, 180, 134, 0.9);
+        color: #1e1e1e;
+        box-shadow: 0 10px 22px -18px rgba(45, 122, 82, 0.52);
+      }
 
-    .quiz-card {
-      transition: transform 180ms ease, box-shadow 180ms ease, border-color 180ms ease;
-    }
+      .quiz-card {
+        transition:
+          transform 180ms ease,
+          box-shadow 180ms ease,
+          border-color 180ms ease;
+      }
 
-    .quiz-card:hover {
-      transform: translateY(-3px);
-      box-shadow: 0 20px 34px -24px rgba(30, 30, 30, 0.32);
-      border-color: rgba(146, 196, 164, 0.9);
-    }
-  `],
+      .quiz-card:hover {
+        transform: translateY(-3px);
+        box-shadow: 0 20px 34px -24px rgba(30, 30, 30, 0.32);
+        border-color: rgba(146, 196, 164, 0.9);
+      }
+    `,
+  ],
 })
 export class QuizPage {
+  @Output() generationDemandee = new EventEmitter<void>();
+
+  constructor(private readonly api: ApiService) {
+    this.api.getDocumentsGed().subscribe({
+      next: (documents) => (this.documents = documents),
+      error: () => (this.erreurChargement = 'Impossible de charger les documents sources.'),
+    });
+    this.api.getMyCourses().subscribe({
+      next: (courses) => (this.cours = courses),
+      error: () => (this.erreurChargement = 'Impossible de charger les cours.'),
+    });
+    this.api.getProcessus().subscribe({
+      next: (options) => (this.processusOptions = options),
+      error: () => (this.erreurChargement = 'Impossible de charger les catégories.'),
+    });
+    this.chargerQuiz();
+  }
+
+  documents: GedDocument[] = [];
+  cours: Course[] = [];
+  quizs: Quiz[] = [];
+  quizSelectionne: Quiz | null = null;
+  editeurOuvert = false;
+  quizIdEnCours: string | null = null;
+  actionQuizEnCours: string | null = null;
+  chargementQuiz = true;
+  erreur = '';
+  erreurChargement = '';
+  message = '';
+  sauvegardeEnCours = false;
+  ongletEditeur: 'questions' | 'parametres' = 'questions';
+  afficherApercuJson = false;
+  quizSettings: QuizEditorSettings = this.nouveauxParametresQuiz();
+  questions: AssessmentQuestionDraft[] = [];
+  processusOptions: ParametrageOption[] = [];
   recherche = '';
   filtreActif = 'Tous';
-  filtres = ['Tous', 'Sécurité', 'Qualité', 'Habilitation', 'Performance', 'Logistique', 'Production', 'RH & Environnement'];
-
-  readonly quizs: QuizCard[] = [
-    {
-      id: 'q-102',
-      titre: 'Diagnostic sécurité des process',
-      categorie: 'Sécurité',
-      statut: 'Publié',
-      niveau: 'Intermédiaire',
-      questions: 18,
-      duree: '12 min',
-      dernierMiseAJour: 'Il y a 2 jours',
-      participants: 248,
-      scoreMoyen: 86,
-      accent: 'bg-[#DFF7E5]',
-    },
-    {
-      id: 'q-208',
-      titre: 'Formation qualité et conformité',
-      categorie: 'Qualité',
-      statut: 'À valider',
-      niveau: 'Avancé',
-      questions: 24,
-      duree: '18 min',
-      dernierMiseAJour: 'Hier',
-      participants: 134,
-      scoreMoyen: 79,
-      accent: 'bg-[#EAF6EE]',
-    },
-    {
-      id: 'q-320',
-      titre: 'Evaluation des compétences terrain',
-      categorie: 'Compétences',
-      statut: 'Brouillon',
-      niveau: 'Débutant',
-      questions: 12,
-      duree: '8 min',
-      dernierMiseAJour: 'Il y a 5 jours',
-      participants: 52,
-      scoreMoyen: 71,
-      accent: 'bg-[#F3F7F3]',
-    },
-    {
-      id: 'q-445',
-      titre: 'Quiz onboarding employé',
-      categorie: 'Onboarding',
-      statut: 'Publié',
-      niveau: 'Débutant',
-      questions: 9,
-      duree: '6 min',
-      dernierMiseAJour: 'Cette semaine',
-      participants: 312,
-      scoreMoyen: 91,
-      accent: 'bg-[#E6F9EA]',
-    },
-    {
-      id: 'q-510',
-      titre: 'Vérification des procédures de maintenance',
-      categorie: 'Maintenance',
-      statut: 'Publié',
-      niveau: 'Avancé',
-      questions: 20,
-      duree: '15 min',
-      dernierMiseAJour: 'Il y a 4 jours',
-      participants: 198,
-      scoreMoyen: 83,
-      accent: 'bg-[#E2F3F1]',
-    },
-    {
-      id: 'q-620',
-      titre: 'Test de compréhension de la culture qualité',
-      categorie: 'Qualité',
-      statut: 'À valider',
-      niveau: 'Intermédiaire',
-      questions: 14,
-      duree: '10 min',
-      dernierMiseAJour: 'Cette semaine',
-      participants: 110,
-      scoreMoyen: 76,
-      accent: 'bg-[#F5F0E3]',
-    },
-    {
-      id: 'q-730',
-      titre: 'Connaissance des risques environnementaux',
-      categorie: 'Environnement',
-      statut: 'Brouillon',
-      niveau: 'Débutant',
-      questions: 11,
-      duree: '7 min',
-      dernierMiseAJour: 'Il y a 8 jours',
-      participants: 48,
-      scoreMoyen: 69,
-      accent: 'bg-[#EDF3EF]',
-    },
-    {
-      id: 'q-845',
-      titre: 'Synthèse des compétences de terrain',
-      categorie: 'Compétences',
-      statut: 'Publié',
-      niveau: 'Intermédiaire',
-      questions: 16,
-      duree: '11 min',
-      dernierMiseAJour: 'Hier',
-      participants: 267,
-      scoreMoyen: 88,
-      accent: 'bg-[#DCF6E4]',
-    },
-    {
-      id: 'q-910',
-      titre: 'Quiz de sensibilisation au numérique',
-      categorie: 'Digital',
-      statut: 'Publié',
-      niveau: 'Débutant',
-      questions: 8,
-      duree: '5 min',
-      dernierMiseAJour: 'Il y a 1 jour',
-      participants: 180,
-      scoreMoyen: 90,
-      accent: 'bg-[#E3F7EC]',
-    },
-    {
-      id: 'q-1020',
-      titre: 'Évaluation de la gestion des priorités',
-      categorie: 'Pilotage',
-      statut: 'Brouillon',
-      niveau: 'Avancé',
-      questions: 19,
-      duree: '14 min',
-      dernierMiseAJour: 'Il y a 6 jours',
-      participants: 63,
-      scoreMoyen: 74,
-      accent: 'bg-[#F2F7F1]',
-    },
+  readonly typesQuestion: Array<{ value: AssessmentQuestionType; label: string }> = [
+    { value: 'SINGLE_CHOICE', label: 'Choix unique' },
+    { value: 'MULTIPLE_CHOICE', label: 'Choix multiples' },
+    { value: 'TRUE_FALSE', label: 'Vrai / faux' },
+    { value: 'SHORT_TEXT', label: 'Réponse courte' },
+    { value: 'LONG_TEXT', label: 'Réponse développée' },
+    { value: 'NUMERIC', label: 'Réponse numérique' },
+    { value: 'RATING', label: 'Échelle de notation' },
+    { value: 'NPS', label: 'Recommandation (NPS)' },
+    { value: 'DATE', label: 'Date' },
+    { value: 'DROPDOWN', label: 'Liste déroulante' },
+    { value: 'RANKING', label: 'Classement' },
+    { value: 'MATRIX', label: 'Matrice' },
   ];
 
-  get quizsFiltres(): QuizCard[] {
+  get filtres(): string[] {
+    return ['Tous', 'Cours', 'Autres', ...this.processusOptions.map((option) => option.label)];
+  }
+
+  chargerQuiz(): void {
+    this.chargementQuiz = true;
+    this.erreurChargement = '';
+    this.api.getQuizzes().subscribe({
+      next: (quizs) => (this.quizs = quizs),
+      error: (error) => {
+        this.erreurChargement =
+          error.error?.detail ?? 'Impossible de charger les quiz enregistrés.';
+        this.chargementQuiz = false;
+      },
+      complete: () => (this.chargementQuiz = false),
+    });
+  }
+
+  private nouveauxParametresQuiz(): QuizEditorSettings {
+    return {
+      title: '',
+      description: '',
+      documentId: '',
+      courseId: '',
+      language: 'fr',
+      difficulty: 'INTERMEDIAIRE',
+      durationMinutes: 20,
+      attemptsAllowed: 1,
+      passingGrade: 50,
+      gradingMethod: 'HIGHEST',
+      shuffleQuestions: false,
+      shuffleAnswers: true,
+      oneQuestionPerPage: false,
+      showFeedback: true,
+      availableFrom: '',
+      availableUntil: '',
+    };
+  }
+
+  private questionVide(type: AssessmentQuestionType = 'SINGLE_CHOICE'): AssessmentQuestionDraft {
+    const id = `question-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const options =
+      type === 'TRUE_FALSE'
+        ? [
+            { id: `${id}-true`, label: 'Vrai', score: 1 },
+            { id: `${id}-false`, label: 'Faux', score: 0 },
+          ]
+        : type === 'SINGLE_CHOICE' ||
+            type === 'MULTIPLE_CHOICE' ||
+            type === 'DROPDOWN' ||
+            type === 'RANKING'
+          ? [
+              { id: `${id}-a`, label: '', score: 0 },
+              { id: `${id}-b`, label: '', score: 0 },
+            ]
+          : [];
+    return {
+      id,
+      type,
+      title: '',
+      description: '',
+      required: true,
+      points: 1,
+      options,
+      matrixRows:
+        type === 'MATRIX'
+          ? [
+              { id: `${id}-row-a`, label: '' },
+              { id: `${id}-row-b`, label: '' },
+            ]
+          : [],
+      matrixColumns:
+        type === 'MATRIX'
+          ? [
+              { id: `${id}-column-a`, label: '' },
+              { id: `${id}-column-b`, label: '' },
+            ]
+          : [],
+      correctOptionIds: [],
+      correctAnswer: '',
+      feedbackCorrect: '',
+      feedbackIncorrect: '',
+      minimum: type === 'RATING' ? 1 : type === 'NPS' || type === 'NUMERIC' ? 0 : undefined,
+      maximum:
+        type === 'RATING' ? 5 : type === 'NPS' ? 10 : type === 'NUMERIC' ? 100 : undefined,
+      showIfQuestionId: '',
+      showIfValue: '',
+    };
+  }
+
+  nouveauQuiz(): void {
+    this.editeurOuvert = true;
+    this.erreur = '';
+    this.message = '';
+    this.afficherApercuJson = false;
+    this.ongletEditeur = 'questions';
+    this.quizIdEnCours = null;
+    this.quizSettings = this.nouveauxParametresQuiz();
+    this.questions = [this.questionVide()];
+  }
+
+  modifierQuiz(quiz: Quiz): void {
+    if (quiz.statut !== 'BROUILLON') return;
+    const typeLegacy: Record<string, AssessmentQuestionType> = {
+      QCM: 'SINGLE_CHOICE',
+      VRAI_FAUX: 'TRUE_FALSE',
+      REPONSE_COURTE: 'SHORT_TEXT',
+    };
+    const questions = quiz.questions.map((question, index): AssessmentQuestionDraft | null => {
+      const type = question.type ?? typeLegacy[question.type_question];
+      if (!type || !this.typesQuestion.some((item) => item.value === type)) return null;
+      const options =
+        question.type && question.options
+          ? question.options.map((option) => ({ ...option }))
+          : question.propositions.map((label, optionIndex) => ({
+              id: `${question.id ?? `legacy-${index}`}-option-${optionIndex}`,
+              label,
+              score: 0,
+            }));
+      const legacyCorrect = Array.isArray(question.reponse_correcte)
+        ? question.reponse_correcte
+        : question.reponse_correcte
+          ? [question.reponse_correcte]
+          : [];
+      return {
+        id: question.id ?? `legacy-question-${index}`,
+        type,
+        title: question.title ?? question.enonce,
+        description: question.description ?? '',
+        required: question.required ?? true,
+        points: question.points,
+        options,
+        matrixRows: question.matrixRows?.map((item) => ({ ...item })) ?? [],
+        matrixColumns: question.matrixColumns?.map((item) => ({ ...item })) ?? [],
+        correctOptionIds:
+          question.correctOptionIds ??
+          options.filter((option) => legacyCorrect.includes(option.label)).map((option) => option.id),
+        correctAnswer:
+          question.correctAnswer ??
+          (type === 'SHORT_TEXT' && typeof question.reponse_correcte === 'string'
+            ? question.reponse_correcte
+            : ''),
+        feedbackCorrect: question.feedbackCorrect ?? '',
+        feedbackIncorrect: question.feedbackIncorrect ?? '',
+        minimum: question.minimum,
+        maximum: question.maximum,
+        showIfQuestionId: question.showIfQuestionId ?? '',
+        showIfValue: question.showIfValue ?? '',
+      };
+    });
+    if (questions.some((question) => question === null)) {
+      this.erreur = 'Ce quiz contient un ancien type de question qui ne peut pas être modifié ici.';
+      return;
+    }
+
+    const settings = quiz.settings ?? {};
+    this.quizIdEnCours = quiz.id;
+    this.quizSettings = {
+      ...this.nouveauxParametresQuiz(),
+      ...settings,
+      title: settings.title ?? quiz.titre,
+      description: settings.description ?? quiz.description ?? '',
+      documentId: settings.documentId ?? quiz.document_id ?? '',
+      courseId: settings.courseId ?? quiz.cours_id ?? '',
+      language: settings.language ?? quiz.langue,
+      difficulty: settings.difficulty ?? quiz.niveau,
+      durationMinutes: settings.durationMinutes ?? quiz.duree_minutes ?? null,
+    };
+    this.questions = questions.filter(
+      (question): question is AssessmentQuestionDraft => question !== null,
+    );
+    this.quizSelectionne = null;
+    this.editeurOuvert = true;
+    this.erreur = '';
+    this.message = '';
+    this.afficherApercuJson = false;
+    this.ongletEditeur = 'questions';
+  }
+
+  ajouterQuestion(type: AssessmentQuestionType = 'SINGLE_CHOICE'): void {
+    this.questions.push(this.questionVide(type));
+  }
+
+  chargerExempleQuiz(): void {
+    this.quizSettings = {
+      ...this.nouveauxParametresQuiz(),
+      title: 'Sécurité machine — vérification des acquis',
+      description:
+        'Évaluation de fin de module. Lisez chaque question et choisissez la réponse qui correspond à la procédure de consignation.',
+      documentId: this.documents[0]?.id ?? '',
+      courseId: this.documents.length ? '' : (this.cours[0]?.id ?? ''),
+      durationMinutes: 10,
+      attemptsAllowed: 2,
+      passingGrade: 80,
+      gradingMethod: 'HIGHEST',
+      shuffleQuestions: true,
+    };
+    const first = this.questionVide('SINGLE_CHOICE');
+    first.title = 'Avant d’intervenir sur une machine, quelle action doit être réalisée en premier ?';
+    first.description = 'Référez-vous à la procédure de consignation.';
+    first.options = [
+      { id: `${first.id}-a`, label: 'Arrêter, isoler et consigner les énergies', score: 1 },
+      { id: `${first.id}-b`, label: 'Demander à un collègue de surveiller la machine', score: 0 },
+      { id: `${first.id}-c`, label: 'Retirer uniquement la pièce à remplacer', score: 0 },
+    ];
+    first.correctOptionIds = [`${first.id}-a`];
+    first.feedbackCorrect = 'Exact. Les énergies doivent être maîtrisées avant toute intervention.';
+    first.feedbackIncorrect = 'Consultez la procédure de consignation avant d’intervenir.';
+    const second = this.questionVide('TRUE_FALSE');
+    second.title = 'Un arrêt d’urgence remplace une consignation avant maintenance.';
+    second.correctOptionIds = [`${second.id}-false`];
+    second.points = 2;
+    const third = this.questionVide('SHORT_TEXT');
+    third.title = 'Quel dispositif personnel permet de signaler une consignation individuelle ?';
+    third.correctAnswer = 'Cadenas personnel';
+    this.questions = [first, second, third];
+    this.erreur = '';
+  }
+
+  supprimerQuestion(index: number): void {
+    this.questions.splice(index, 1);
+  }
+
+  changerTypeQuestion(question: AssessmentQuestionDraft): void {
+    const replacement = this.questionVide(question.type);
+    question.options = replacement.options;
+    question.matrixRows = replacement.matrixRows;
+    question.matrixColumns = replacement.matrixColumns;
+    question.correctOptionIds = [];
+    question.correctAnswer = '';
+    question.minimum = replacement.minimum;
+    question.maximum = replacement.maximum;
+  }
+
+  ajouterElementMatrice(question: AssessmentQuestionDraft, axis: 'row' | 'column'): void {
+    const items = axis === 'row' ? question.matrixRows : question.matrixColumns;
+    items.push({ id: `${question.id}-${axis}-${Date.now()}`, label: '' });
+  }
+
+  supprimerElementMatrice(
+    question: AssessmentQuestionDraft,
+    axis: 'row' | 'column',
+    index: number,
+  ): void {
+    const items = axis === 'row' ? question.matrixRows : question.matrixColumns;
+    items.splice(index, 1);
+  }
+
+  deplacerOption(question: AssessmentQuestionDraft, index: number, direction: -1 | 1): void {
+    const destination = index + direction;
+    if (destination < 0 || destination >= question.options.length) return;
+    [question.options[index], question.options[destination]] = [
+      question.options[destination],
+      question.options[index],
+    ];
+  }
+
+  ajouterOption(question: AssessmentQuestionDraft): void {
+    question.options.push({
+      id: `${question.id}-option-${Date.now()}`,
+      label: '',
+      score: 0,
+    });
+  }
+
+  supprimerOption(question: AssessmentQuestionDraft, index: number): void {
+    const [removed] = question.options.splice(index, 1);
+    question.correctOptionIds = question.correctOptionIds.filter((id) => id !== removed?.id);
+  }
+
+  basculerBonneReponse(question: AssessmentQuestionDraft, optionId: string): void {
+    if (question.correctOptionIds.includes(optionId)) {
+      question.correctOptionIds = question.correctOptionIds.filter((id) => id !== optionId);
+    } else if (
+      question.type === 'SINGLE_CHOICE' ||
+      question.type === 'TRUE_FALSE' ||
+      question.type === 'DROPDOWN'
+    ) {
+      question.correctOptionIds = [optionId];
+    } else {
+      question.correctOptionIds = [...question.correctOptionIds, optionId];
+    }
+  }
+
+  deplacerQuestion(index: number, direction: -1 | 1): void {
+    const destination = index + direction;
+    if (destination < 0 || destination >= this.questions.length) return;
+    [this.questions[index], this.questions[destination]] = [
+      this.questions[destination],
+      this.questions[index],
+    ];
+  }
+
+  get payloadQuiz(): AssessmentDraftPayload<QuizEditorSettings> {
+    return {
+      schemaVersion: '1.0',
+      standard: 'LUMIMIND_ASSESSMENT_V1',
+      kind: 'QUIZ',
+      settings: { ...this.quizSettings },
+      questions: this.questions.map((question) => ({
+        ...question,
+        options: question.options.map((option) => ({ ...option })),
+        matrixRows: question.matrixRows.map((option) => ({ ...option })),
+        matrixColumns: question.matrixColumns.map((option) => ({ ...option })),
+        correctOptionIds: [...question.correctOptionIds],
+      })),
+    };
+  }
+
+  preparerBrouillon(): void {
+    this.message = '';
+    if (
+      !this.quizSettings.title.trim() ||
+      (!this.quizSettings.documentId && !this.quizSettings.courseId) ||
+      this.questions.length === 0 ||
+      this.questions.some((question) => !question.title.trim())
+    ) {
+      this.erreur =
+        'Renseignez un titre, une source (document ou cours), au moins une question et chaque énoncé.';
+      return;
+    }
+    if (
+      this.quizSettings.availableFrom &&
+      this.quizSettings.availableUntil &&
+      this.quizSettings.availableFrom > this.quizSettings.availableUntil
+    ) {
+      this.erreur = 'La date de fin doit être postérieure à la date de début.';
+      this.ongletEditeur = 'parametres';
+      return;
+    }
+    const questionAvecChoixIncomplets = this.questions.some((question) => {
+      const choixObligatoires =
+        question.type === 'SINGLE_CHOICE' ||
+        question.type === 'MULTIPLE_CHOICE' ||
+        question.type === 'TRUE_FALSE' ||
+        question.type === 'DROPDOWN';
+      if (
+        (choixObligatoires &&
+          (question.options.length < 2 ||
+            question.options.some((option) => !option.label.trim()) ||
+            question.correctOptionIds.length === 0)) ||
+        (question.type === 'RANKING' &&
+          (question.options.length < 2 || question.options.some((option) => !option.label.trim()))) ||
+        (question.type === 'MATRIX' &&
+          (question.matrixRows.length < 2 ||
+            question.matrixColumns.length < 2 ||
+            [...question.matrixRows, ...question.matrixColumns].some((item) => !item.label.trim()))) ||
+        (['RATING', 'NPS', 'NUMERIC'].includes(question.type) &&
+          (question.minimum === undefined ||
+            question.maximum === undefined ||
+            question.minimum >= question.maximum)) ||
+        (['SHORT_TEXT', 'NUMERIC'].includes(question.type) && !question.correctAnswer.trim()) ||
+        (question.type === 'NPS' && (question.minimum !== 0 || question.maximum !== 10))
+      ) {
+        return true;
+      }
+      return false;
+    });
+    if (questionAvecChoixIncomplets) {
+      this.erreur =
+        'Complétez les choix et indiquez au moins une bonne réponse pour chaque question à choix.';
+      this.ongletEditeur = 'questions';
+      return;
+    }
+    if (
+      this.questions.some(
+        (question, index) =>
+          question.showIfQuestionId &&
+          (!this.questions.slice(0, index).some((previous) => previous.id === question.showIfQuestionId) ||
+            !question.showIfValue.trim()),
+      )
+    ) {
+      this.erreur = 'Chaque règle conditionnelle doit cibler une question précédente et une réponse.';
+      this.ongletEditeur = 'questions';
+      return;
+    }
+    this.sauvegardeEnCours = true;
+    this.erreur = '';
+    const save = this.quizIdEnCours
+      ? this.api.updateQuiz(this.quizIdEnCours, this.payloadQuiz)
+      : this.api.createAssessmentQuiz(this.payloadQuiz);
+    save.subscribe({
+      next: (quiz) => {
+        this.quizs = [quiz, ...this.quizs.filter((item) => item.id !== quiz.id)];
+        this.sauvegardeEnCours = false;
+        this.editeurOuvert = false;
+        this.afficherApercuJson = false;
+        this.quizIdEnCours = quiz.id;
+        this.message = 'Le quiz a été enregistré en brouillon.';
+      },
+      error: (error) => {
+        this.sauvegardeEnCours = false;
+        this.erreur = error.error?.detail ?? 'Impossible d’enregistrer le brouillon du quiz.';
+      },
+    });
+  }
+
+  telechargerPayload(): void {
+    const blob = new Blob([JSON.stringify(this.payloadQuiz, null, 2)], {
+      type: 'application/json',
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'quiz-lumimind.json';
+    link.click();
+    URL.revokeObjectURL(url);
+  }
+
+  get quizsFiltres(): Quiz[] {
     const terme = this.recherche.trim().toLowerCase();
     return this.quizs.filter((quiz) => {
-      const branche = this.getBranche(quiz.categorie);
+      const branche = this.getCategorie(quiz);
       const matchFiltre = this.filtreActif === 'Tous' || branche === this.filtreActif;
-      const matchRecherche = !terme || `${quiz.titre} ${quiz.categorie} ${quiz.niveau}`.toLowerCase().includes(terme);
+      const matchRecherche =
+        !terme ||
+        `${quiz.titre} ${quiz.description ?? ''} ${branche} ${this.libelleNiveau(quiz.niveau)}`
+          .toLowerCase()
+          .includes(terme);
       return matchFiltre && matchRecherche;
     });
   }
 
-  getBranche(categorie: string): string {
-    const map: Record<string, string> = {
-      Sécurité: 'Sécurité',
-      Qualité: 'Qualité',
-      Compétences: 'Habilitation',
-      Onboarding: 'Habilitation',
-      Maintenance: 'Production',
-      Environnement: 'RH & Environnement',
-      Digital: 'Production',
-      Pilotage: 'Production',
-    };
+  getCategorie(quiz: Quiz): string {
+    if (quiz.document_id) {
+      const document = this.documents.find((item) => item.id === quiz.document_id);
+      const processus = this.processusOptions.find(
+        (item) => String(item.id) === document?.processus_id,
+      );
+      return processus?.label ?? 'Autres';
+    }
+    return quiz.cours_id || quiz.lecon_id ? 'Cours' : 'Autres';
+  }
 
-    return map[categorie] ?? 'Production';
+  libelleNiveau(niveau: string): string {
+    const libelles: Record<string, string> = {
+      FACILE: 'Facile',
+      DEBUTANT: 'Débutant',
+      INTERMEDIAIRE: 'Intermédiaire',
+      MOYEN: 'Intermédiaire',
+      DIFFICILE: 'Difficile',
+      AVANCE: 'Avancé',
+    };
+    return libelles[niveau.toUpperCase()] ?? niveau;
+  }
+
+  libelleStatut(statut: string): string {
+    const libelles: Record<string, string> = {
+      PUBLIE: 'Publié',
+      BROUILLON: 'Brouillon',
+      ARCHIVE: 'Archivé',
+    };
+    return libelles[statut.toUpperCase()] ?? statut;
+  }
+
+  sourceQuiz(quiz: Quiz): string {
+    if (quiz.document_id) {
+      return (
+        this.documents.find((document) => document.id === quiz.document_id)?.titre ?? 'Document'
+      );
+    }
+    return quiz.cours_id ? 'Cours associé' : quiz.lecon_id ? 'Leçon associée' : 'Aucune source';
+  }
+
+  ouvrirQuiz(quiz: Quiz): void {
+    this.quizSelectionne = quiz;
+  }
+
+  publierQuiz(quiz: Quiz): void {
+    this.actionQuizEnCours = quiz.id;
+    this.erreur = '';
+    this.message = '';
+    this.api.publishQuiz(quiz.id).subscribe({
+      next: (published) => {
+        this.quizs = this.quizs.map((item) => (item.id === published.id ? published : item));
+        this.quizSelectionne = published;
+        this.message = 'Le quiz est publié.';
+        this.actionQuizEnCours = null;
+      },
+      error: (error) => {
+        this.erreur = error.error?.detail ?? 'Impossible de publier le quiz.';
+        this.actionQuizEnCours = null;
+      },
+    });
+  }
+
+  fermerQuiz(): void {
+    this.quizSelectionne = null;
+  }
+
+  libelleTypeQuestion(type: string): string {
+    const libelles: Record<string, string> = {
+      QCM: 'Choix multiple',
+      VRAI_FAUX: 'Vrai ou faux',
+      REPONSE_COURTE: 'Réponse courte',
+    };
+    return libelles[type] ?? type;
+  }
+
+  libelleReponse(reponse: string | string[] | null | undefined): string {
+    if (Array.isArray(reponse)) return reponse.join(', ');
+    return reponse || 'Non renseignée';
   }
 
   setFiltre(filtre: string): void {
     this.filtreActif = filtre;
   }
 
-  getStatutClass(statut: QuizCard['statut']): string {
+  getStatutClass(statut: string): string {
     switch (statut) {
-      case 'Publié':
+      case 'PUBLIE':
         return 'bg-[#DFF7E5] text-[#1E1E1E]';
-      case 'À valider':
-        return 'bg-[#FFF1D6] text-[#6E4B00]';
       default:
         return 'bg-[#EEF3EF] text-[#3E4D47]';
     }

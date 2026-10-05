@@ -1,7 +1,7 @@
 from datetime import datetime
-from typing import Generic, TypeVar
+from typing import Any, Generic, Literal, TypeVar
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 class ApiModel(BaseModel):
@@ -15,20 +15,25 @@ class PlpfIds(ApiModel):
     fonction_id: str
 
 
-class CourseCreate(PlpfIds):
+class CourseCreate(ApiModel):
+    processus_id: str
+    ligne_id: str | None = None
+    plan_id: str | None = None
+    fonction_id: str | None = None
     titre: str = Field(min_length=1, max_length=255)
     description: str | None = None
     objectifs: str | None = None
     public_cible: str | None = None
     niveau: str | None = None
     ton: str | None = None
-    cree_par: str
+    cree_par: str | None = None
 
 
 class CourseRead(CourseCreate):
     id: str
     statut: str
     cree_le: datetime
+    lecons: list["LessonRead"] = []
 
 
 class LessonCreate(ApiModel):
@@ -37,6 +42,122 @@ class LessonCreate(ApiModel):
     ordre: int = Field(gt=0)
     contenu_texte: str | None = None
     duree_estimee: int | None = Field(default=None, ge=0)
+
+
+class LessonRead(LessonCreate):
+    id: str
+    statut: str
+
+
+class QuizQuestion(ApiModel):
+    enonce: str = Field(min_length=1)
+    type_question: str = Field(min_length=1)
+    propositions: list[str] = []
+    reponse_correcte: str | list[str] | None = None
+    points: int = Field(default=1, ge=1)
+
+
+class QuizCreate(ApiModel):
+    titre: str = Field(min_length=1, max_length=255)
+    description: str | None = None
+    cours_id: str | None = None
+    lecon_id: str | None = None
+    document_id: str | None = None
+    questions: list[dict[str, Any]] = Field(min_length=1)
+    niveau: str = "INTERMEDIAIRE"
+    langue: str = "fr"
+    duree_minutes: int | None = Field(default=None, ge=1)
+    settings: dict[str, Any] = Field(default_factory=dict)
+
+
+class QuizGenerationRequest(ApiModel):
+    document_ids: list[str] = Field(default_factory=list, max_length=100)
+    document_id: str | None = None
+    cours_id: str | None = None
+    lecon_id: str | None = None
+    titre: str = Field(default="Nouveau quiz", min_length=1, max_length=255)
+    nombre_questions: int = Field(default=5, ge=1, le=50)
+    difficulte: Literal["FACILE", "INTERMEDIAIRE", "DIFFICILE"] = "INTERMEDIAIRE"
+    type_question: Literal["VRAI_FAUX", "QCM", "REPONSE_COURTE", "TEXTE_A_TROUS"] = "VRAI_FAUX"
+    langue: Literal["fr", "en", "es"] = "fr"
+    ton: Literal["NEUTRE", "FORMEL", "PEDAGOGIQUE"] = "PEDAGOGIQUE"
+    explications: Literal["AUCUNE", "COURTES", "DETAILLEES"] = "DETAILLEES"
+
+    @model_validator(mode="after")
+    def inclure_document_historique(self) -> "QuizGenerationRequest":
+        if self.document_id and self.document_id not in self.document_ids:
+            self.document_ids = [self.document_id, *self.document_ids]
+        return self
+
+
+class QuizRead(QuizCreate):
+    id: str
+    statut: str
+    cree_par: str
+    cree_le: datetime
+
+
+class AssessmentOption(ApiModel):
+    id: str = Field(min_length=1, max_length=100)
+    label: str = Field(max_length=1000)
+    score: float | None = None
+
+
+AssessmentQuestionType = Literal[
+    "SINGLE_CHOICE",
+    "MULTIPLE_CHOICE",
+    "TRUE_FALSE",
+    "SHORT_TEXT",
+    "LONG_TEXT",
+    "NUMERIC",
+    "RATING",
+    "NPS",
+    "DATE",
+    "DROPDOWN",
+    "RANKING",
+    "MATRIX",
+]
+
+
+class AssessmentQuestion(ApiModel):
+    id: str = Field(min_length=1, max_length=100)
+    type: AssessmentQuestionType
+    title: str = Field(min_length=1, max_length=5000)
+    description: str = ""
+    required: bool = False
+    points: float = Field(default=0, ge=0)
+    options: list[AssessmentOption] = Field(default_factory=list, max_length=100)
+    matrixRows: list[AssessmentOption] = Field(default_factory=list, max_length=100)
+    matrixColumns: list[AssessmentOption] = Field(default_factory=list, max_length=50)
+    correctOptionIds: list[str] = Field(default_factory=list)
+    correctAnswer: str = ""
+    feedbackCorrect: str = ""
+    feedbackIncorrect: str = ""
+    minimum: float | None = None
+    maximum: float | None = None
+    showIfQuestionId: str = ""
+    showIfValue: str = ""
+
+
+class AssessmentDraftCreate(ApiModel):
+    schemaVersion: Literal["1.0"]
+    standard: Literal["LUMIMIND_ASSESSMENT_V1"]
+    kind: Literal["QUIZ", "SURVEY"]
+    settings: dict[str, Any]
+    questions: list[AssessmentQuestion] = Field(min_length=1, max_length=200)
+
+
+class AssessmentRead(ApiModel):
+    id: str
+    schemaVersion: Literal["1.0"]
+    standard: Literal["LUMIMIND_ASSESSMENT_V1"]
+    kind: Literal["QUIZ", "SURVEY"]
+    settings: dict[str, Any]
+    questions: list[dict[str, Any]]
+    statut: str
+    cree_par: str
+    cree_le: datetime
+    mis_a_jour_le: datetime | None = None
 
 
 class DocumentCreate(PlpfIds):

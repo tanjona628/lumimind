@@ -1,9 +1,10 @@
 import { Component, Input, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { forkJoin } from 'rxjs';
 import { ArborescenceComponent } from './components/arborescence/arborescence.component';
 import { EditeurComponent } from './components/editeur/editeur.component';
 import { LeconCours, ModuleCours } from './creation-cours.models';
-import { ApiService, ParametrageOption, CourseCreate, LessonCreate } from '../../../services/api/api.services';
+import { ApiService, ParametrageOption, Course, CourseCreate, GedDocument, LessonCreate } from '../../../services/api/api.services';
 
 @Component({
   selector: 'app-creation-cours',
@@ -22,7 +23,9 @@ import { ApiService, ParametrageOption, CourseCreate, LessonCreate } from '../..
 })
 export class CreationCoursPage implements OnInit {
   @Input() classificationPlpf = { processus: '', ligne: '', plan: '', fonction: '' };
+  @Input() classificationIds = { processus: '', ligne: '', plan: '', fonction: '' };
   titre = 'Habilitation Sécurité Machine';
+  description = '';
   objectifs =
     "Rendre l'opérateur capable d'identifier les risques machine et d'appliquer la procédure d'habilitation CE avant mise en route.";
   publicCible = 'Opérateurs de ligne - Production & Qualité';
@@ -32,6 +35,11 @@ export class CreationCoursPage implements OnInit {
   selectionCode = '1.1';
   arborescenceGeneree = false;
   documentSelection: File | null = null;
+  sourceAjout: 'local' | 'ged' | 'cours' = 'local';
+  documentsInternes: GedDocument[] = [];
+  coursExistants: Course[] = [];
+  documentInterneSelectionne: GedDocument | null = null;
+  coursSourceSelectionne: Course | null = null;
   editorOuvert = false;
   iaOuvert = false;
   processus = '';
@@ -43,6 +51,9 @@ export class CreationCoursPage implements OnInit {
   plans: ParametrageOption[] = [];
   fonctions: ParametrageOption[] = [];
   chargementPlpf: 'processus' | 'ligne' | 'plan' | 'fonction' | null = null;
+  sauvegardeEnCours = false;
+  erreurSauvegarde = '';
+  arborescenceValidee = false;
 
   constructor(private readonly api: ApiService) {
     this.chargementPlpf = 'processus';
@@ -50,9 +61,57 @@ export class CreationCoursPage implements OnInit {
       next: (options) => (this.processusOptions = options),
       complete: () => (this.chargementPlpf = null),
     });
+    this.api.getDocumentsGed().subscribe({ next: (documents) => (this.documentsInternes = documents) });
+    this.api.getCourses().subscribe({ next: (courses) => (this.coursExistants = courses) });
   }
 
-  ngOnInit(): void {}
+  ngOnInit(): void {
+    this.processus = this.classificationIds.processus;
+    this.ligneProduction = this.classificationIds.ligne;
+    this.plan = this.classificationIds.plan;
+    this.fonction = this.classificationIds.fonction;
+
+    if (!this.processus || !this.processusEstProduction) {
+      return;
+    }
+
+    this.chargementPlpf = 'ligne';
+    this.api.getLignesProduction(this.processus).subscribe({
+      next: (options) => {
+        this.lignesProduction = options;
+        if (this.ligneProduction) {
+          this.chargerPlansSelectionnes();
+        } else {
+          this.chargementPlpf = null;
+        }
+      },
+      error: () => (this.chargementPlpf = null),
+    });
+  }
+
+  private chargerPlansSelectionnes(): void {
+    this.chargementPlpf = 'plan';
+    this.api.getPlans(this.ligneProduction).subscribe({
+      next: (options) => {
+        this.plans = options;
+        if (this.plan) {
+          this.chargerFonctionsSelectionnees();
+        } else {
+          this.chargementPlpf = null;
+        }
+      },
+      error: () => (this.chargementPlpf = null),
+    });
+  }
+
+  private chargerFonctionsSelectionnees(): void {
+    this.chargementPlpf = 'fonction';
+    this.api.getFonctions(this.plan).subscribe({
+      next: (options) => (this.fonctions = options),
+      error: () => (this.chargementPlpf = null),
+      complete: () => (this.chargementPlpf = null),
+    });
+  }
 
   choisirProcessus(): void {
     this.ligneProduction = '';
@@ -110,6 +169,10 @@ export class CreationCoursPage implements OnInit {
 
   get fonctionSelectionnee(): ParametrageOption | undefined {
     return this.fonctions.find((option) => String(option.id) === this.fonction);
+  }
+
+  get processusEstProduction(): boolean {
+    return this.classificationPlpf.processus.trim().toLocaleLowerCase('fr') === 'production';
   }
 
   modules: ModuleCours[] = [
@@ -176,9 +239,43 @@ export class CreationCoursPage implements OnInit {
     }
 
     this.documentSelection = file;
+    this.documentInterneSelectionne = null;
+    this.coursSourceSelectionne = null;
+    this.sourceAjout = 'local';
     this.editorOuvert = false;
     this.iaOuvert = false;
     console.log('Document sélectionné dans le projet :', file.name, file.type || 'Type non détecté');
+  }
+
+  choisirDocumentInterne(document: GedDocument): void {
+    this.sourceAjout = 'ged';
+    this.documentInterneSelectionne = document;
+    this.coursSourceSelectionne = null;
+    this.documentSelection = null;
+    this.titre = document.titre;
+    this.description = document.description;
+  }
+
+  choisirSource(source: 'local' | 'ged' | 'cours'): void {
+    this.sourceAjout = source;
+    this.documentSelection = null;
+    this.documentInterneSelectionne = null;
+    this.coursSourceSelectionne = null;
+  }
+
+  choisirCoursExistant(course: Course): void {
+    this.sourceAjout = 'cours';
+    this.coursSourceSelectionne = course;
+    this.documentInterneSelectionne = null;
+    this.documentSelection = null;
+    this.titre = course.titre;
+    this.description = course.description ?? '';
+    this.publicCible = course.public_cible ?? this.publicCible;
+    this.niveau = course.niveau ?? this.niveau;
+  }
+
+  get sourceSelectionnee(): boolean {
+    return !!this.documentSelection || !!this.documentInterneSelectionne || !!this.coursSourceSelectionne;
   }
 
   get documentSelectionNom(): string {
@@ -202,6 +299,21 @@ export class CreationCoursPage implements OnInit {
   selectionnerLecon(code: string): void {
     this.selectionCode = code;
   }
+  mettreAJourTitre(element: { type: 'module' | 'lecon'; code: string; titre: string }): void {
+    this.arborescenceValidee = false;
+    if (element.type === 'module') {
+      const module = this.modules.find((item) => item.code === element.code);
+      if (module) module.titre = element.titre;
+      return;
+    }
+
+    const lecon = this.modules.flatMap((module) => module.lecons).find((item) => item.code === element.code);
+    if (lecon) lecon.titre = element.titre;
+  }
+  validerArborescence(): void {
+    this.arborescenceValidee = true;
+    this.erreurSauvegarde = '';
+  }
   mettreAJourContenu(contenu: string): void {
     const lecon = this.leconSelectionnee;
     if (lecon) {
@@ -218,18 +330,21 @@ export class CreationCoursPage implements OnInit {
   }
   // Integration with backend course API
   sauvegarderCours(): void {
-    if (!this.processus || !this.ligneProduction || !this.plan || !this.fonction) {
-      alert('Veuillez sélectionner tous les paramètres PLPF avant de sauvegarder.');
+    if (!this.processus || (this.processusEstProduction && (!this.ligneProduction || !this.plan || !this.fonction))) {
+      alert('Veuillez compléter les paramètres PLPF requis avant de sauvegarder.');
       return;
     }
 
+    this.sauvegardeEnCours = true;
+    this.erreurSauvegarde = '';
+
     const courseData: CourseCreate = {
       processus_id: this.processus,
-      ligne_id: this.ligneProduction,
-      plan_id: this.plan,
-      fonction_id: this.fonction,
+      ligne_id: this.ligneProduction || null,
+      plan_id: this.plan || null,
+      fonction_id: this.fonction || null,
       titre: this.titre,
-      description: this.objectifs,
+      description: this.description || this.objectifs,
       objectifs: this.objectifs,
       public_cible: this.publicCible,
       niveau: this.niveau,
@@ -238,45 +353,38 @@ export class CreationCoursPage implements OnInit {
 
     this.api.createCourse(courseData).subscribe({
       next: (course) => {
-        console.log('Cours créé avec succès:', course);
         this.sauvegarderLecons(course.id);
       },
       error: (error) => {
         console.error('Erreur lors de la création du cours:', error);
-        alert('Erreur lors de la création du cours. Veuillez réessayer.');
+        this.sauvegardeEnCours = false;
+        this.erreurSauvegarde = error.error?.detail ?? 'Erreur lors de la création du cours. Veuillez réessayer.';
       },
     });
   }
 
   sauvegarderLecons(courseId: string): void {
-    let leconIndex = 0;
-    const totalLecons = this.nombreLecons;
+    const lecons = this.modules.flatMap((module) => module.lecons).filter((lecon) => lecon.complete && lecon.contenu.trim());
+    const requetes = lecons.map((lecon, index) => {
+      const lessonData: LessonCreate = {
+        cours_id: courseId,
+        titre: lecon.titre,
+        ordre: index + 1,
+        contenu_texte: lecon.contenu,
+        duree_estimee: 15,
+      };
+      return this.api.addLesson(courseId, lessonData);
+    });
 
-    this.modules.forEach((module) => {
-      module.lecons.forEach((lecon) => {
-        if (lecon.complete && lecon.contenu) {
-          leconIndex++;
-          const lessonData: LessonCreate = {
-            cours_id: courseId,
-            titre: lecon.titre,
-            ordre: leconIndex,
-            contenu_texte: lecon.contenu,
-            duree_estimee: 15, // Durée estimée par défaut en minutes
-          };
-
-          this.api.addLesson(courseId, lessonData).subscribe({
-            next: (lesson) => {
-              console.log(`Leçon ${lecon.titre} créée avec succès:`, lesson);
-              if (leconIndex === totalLecons) {
-                alert('Cours et leçons sauvegardés avec succès!');
-              }
-            },
-            error: (error) => {
-              console.error(`Erreur lors de la création de la leçon ${lecon.titre}:`, error);
-            },
-          });
-        }
-      });
+    (requetes.length ? forkJoin(requetes) : forkJoin([])).subscribe({
+      next: () => {
+        this.sauvegardeEnCours = false;
+        alert('Cours et sections sauvegardés avec succès.');
+      },
+      error: (error) => {
+        this.sauvegardeEnCours = false;
+        this.erreurSauvegarde = error.error?.detail ?? 'Le cours a été créé, mais une section n’a pas pu être sauvegardée.';
+      },
     });
   }
 }

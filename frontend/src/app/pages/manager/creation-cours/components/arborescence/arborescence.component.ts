@@ -1,9 +1,11 @@
 import { Component, EventEmitter, Input, Output } from '@angular/core';
+import { FormsModule } from '@angular/forms';
 import { ModuleCours } from '../../creation-cours.models';
 
 @Component({
   selector: 'app-arborescence-cours',
   standalone: true,
+  imports: [FormsModule],
   templateUrl: './arborescence.component.html',
   styles: [
     `
@@ -80,6 +82,19 @@ import { ModuleCours } from '../../creation-cours.models';
         background: rgba(15, 23, 42, 0.03);
       }
 
+      .tree-main-action {
+        display: flex;
+        align-items: center;
+        flex: 1;
+        min-width: 0;
+        gap: 7px;
+        padding: 0;
+        border: 0;
+        background: transparent;
+        color: inherit;
+        text-align: left;
+      }
+
       .tree-row.selected {
         background: rgba(148, 163, 184, 0.16);
         border-color: rgba(148, 163, 184, 0.28);
@@ -127,6 +142,52 @@ import { ModuleCours } from '../../creation-cours.models';
         flex: 0 0 auto;
       }
 
+      .tree-action {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex: 0 0 22px;
+        width: 22px;
+        height: 22px;
+        border: 0;
+        border-radius: 4px;
+        background: transparent;
+        color: #64748b;
+        font-size: 13px;
+        opacity: 0.72;
+      }
+
+      .tree-row:hover .tree-action,
+      .tree-action:focus-visible {
+        opacity: 1;
+      }
+
+      .tree-action:hover {
+        background: rgba(15, 23, 42, 0.08);
+        color: #1e293b;
+      }
+
+      .save-action {
+        color: #267342;
+        opacity: 1;
+      }
+
+      .editing-row {
+        background: rgba(148, 163, 184, 0.1);
+        border-color: rgba(148, 163, 184, 0.28);
+      }
+
+      .tree-input {
+        flex: 1;
+        min-width: 0;
+        padding: 3px 5px;
+        border: 1px solid #94a3b8;
+        border-radius: 4px;
+        background: #fff;
+        color: #1e293b;
+        font: inherit;
+      }
+
       .tree-children {
         display: flex;
         flex-direction: column;
@@ -153,15 +214,31 @@ import { ModuleCours } from '../../creation-cours.models';
         font-size: 12px;
         font-weight: 600;
       }
+
+      .validate-tree {
+        margin-top: 8px;
+        border-style: solid;
+        border-color: #2e6d4d;
+        background: #2e6d4d;
+        color: #fff;
+        cursor: pointer;
+      }
+
+      .validate-tree:hover {
+        background: #24583e;
+      }
     `,
   ],
 })
 export class ArborescenceComponent {
   @Input() modules: ModuleCours[] = [];
   @Input() selectionCode = '';
-  @Input() arborescenceGeneree = false;
   @Output() leconSelectionnee = new EventEmitter<string>();
+  @Output() titreModifie = new EventEmitter<{ type: 'module' | 'lecon'; code: string; titre: string }>();
+  @Output() arborescenceValidee = new EventEmitter<void>();
   modulesOuverts = new Set<string>();
+  elementEnEdition: { type: 'module' | 'lecon'; code: string } | null = null;
+  titreEnEdition = '';
 
   ngOnChanges(): void {
     if (!this.modulesOuverts.size) {
@@ -172,5 +249,36 @@ export class ArborescenceComponent {
   toggleModule(code: string): void {
     if (this.modulesOuverts.has(code)) this.modulesOuverts.delete(code);
     else this.modulesOuverts.add(code);
+  }
+
+  commencerEdition(type: 'module' | 'lecon', code: string, titre: string, event: Event): void {
+    event.stopPropagation();
+    this.elementEnEdition = { type, code };
+    this.titreEnEdition = titre;
+  }
+
+  terminerEdition(event: Event): void {
+    event.stopPropagation();
+    const element = this.elementEnEdition;
+    const titre = this.titreEnEdition.trim();
+    if (element && titre) {
+      this.titreModifie.emit({ ...element, titre });
+    }
+    this.annulerEdition();
+  }
+
+  annulerEdition(): void {
+    this.elementEnEdition = null;
+    this.titreEnEdition = '';
+  }
+
+  estEnEdition(type: 'module' | 'lecon', code: string): boolean {
+    return this.elementEnEdition?.type === type && this.elementEnEdition.code === code;
+  }
+
+  validerArborescence(): void {
+    if (this.modules.length && this.modules.every((module) => module.titre.trim() && module.lecons.every((lecon) => lecon.titre.trim()))) {
+      this.arborescenceValidee.emit();
+    }
   }
 }

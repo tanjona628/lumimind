@@ -1,9 +1,18 @@
-<div class="flex-1 overflow-y-auto overflow-x-hidden bg-[#f5f6f5] px-[20px] pb-[40px] pt-[28px] sm:px-[32px]">
+<div
+  class="flex-1 overflow-y-auto overflow-x-hidden bg-[#f5f6f5] px-[20px] pb-[40px] pt-[28px] sm:px-[32px]"
+>
   <section class="mx-auto max-w-[1240px]">
-    <header class="mb-[24px] rounded-[28px] border border-[#e6ece7] bg-[#f0f3f0] p-[22px] shadow-[0_18px_32px_-28px_rgba(30,30,30,0.3)] sm:p-[26px]">
+    <!-- En-tête de la page et action de création. -->
+    <header
+      class="mb-[24px] rounded-[28px] border border-[#e6ece7] bg-[#f0f3f0] p-[22px] shadow-[0_18px_32px_-28px_rgba(30,30,30,0.3)] sm:p-[26px]"
+    >
       <div class="flex flex-col gap-[18px] lg:flex-row lg:items-end lg:justify-between">
         <div class="flex-1">
-          <h1 class="mt-[12px] text-[clamp(2.2rem,3.2vw,3.8rem)] font-black leading-[0.9] tracking-[-0.06em] text-[#1E1E1E]">Cours &amp; Formations</h1>
+          <h1
+            class="mt-[12px] text-[clamp(2.2rem,3.2vw,3.8rem)] font-black leading-[0.9] tracking-[-0.06em] text-[#1E1E1E]"
+          >
+            Cours &amp; Formations
+          </h1>
         </div>
 
         <button
@@ -11,13 +20,19 @@
           class="inline-flex w-full items-center justify-center gap-[10px] rounded-[15px] border border-[#a7dcb5] bg-[#CFF4D5] px-[18px] py-[12px] text-[0.8rem] font-bold text-[#1E1E1E] shadow-[0_12px_24px_-16px_rgba(45,122,82,0.55)] transition-all duration-200 hover:-translate-y-[1px] hover:shadow-[0_18px_28px_-18px_rgba(45,122,82,0.58)] lg:w-auto"
           (click)="creationDemandee.emit()"
         >
-          <span class="flex h-[1.3rem] w-[1.3rem] items-center justify-center rounded-full bg-white/20 text-[1.05rem] font-black leading-none text-[#1E1E1E]">+</span>
+          <span
+            class="flex h-[1.3rem] w-[1.3rem] items-center justify-center rounded-full bg-white/20 text-[1.05rem] font-black leading-none text-[#1E1E1E]"
+            >+</span
+          >
           <span>Créer un cours</span>
         </button>
       </div>
     </header>
 
-    <div class="mb-[22px] flex flex-col gap-[14px] rounded-[20px] border border-[#e6ece7] bg-white p-[16px] shadow-[0_12px_24px_-20px_rgba(30,30,30,0.2)] lg:flex-row lg:items-center lg:justify-between">
+    <!-- Filtres de statut et recherche des cours. -->
+    <div
+      class="mb-[22px] flex flex-col gap-[14px] rounded-[20px] border border-[#e6ece7] bg-white p-[16px] shadow-[0_12px_24px_-20px_rgba(30,30,30,0.2)] lg:flex-row lg:items-center lg:justify-between"
+    >
       <div class="flex flex-wrap gap-[8px]">
         @for (filtre of filtres; track filtre) {
           <button
@@ -37,7 +52,9 @@
         }
       </div>
 
-      <label class="relative flex w-full items-center gap-[10px] rounded-[14px] border border-[#dfe5df] bg-[#f7faf8] px-[13px] py-[10px] shadow-[0_2px_10px_rgba(30,30,30,0.02)] transition-all duration-200 focus-within:border-[#9fd9b4] focus-within:shadow-[0_0_0_3px_rgba(175,236,200,0.42)] sm:max-w-[285px]">
+      <label
+        class="relative flex w-full items-center gap-[10px] rounded-[14px] border border-[#dfe5df] bg-[#f7faf8] px-[13px] py-[10px] shadow-[0_2px_10px_rgba(30,30,30,0.02)] transition-all duration-200 focus-within:border-[#9fd9b4] focus-within:shadow-[0_0_0_3px_rgba(175,236,200,0.42)] sm:max-w-[285px]"
+      >
         <span class="pointer-events-none text-[0.9rem] text-[#1E1E1E]/55">⌕</span>
         <span class="sr-only">Rechercher un cours</span>
         <input
@@ -50,19 +67,38 @@
       </label>
     </div>
 
+    <!-- Détail du cours sélectionné : progression, objectifs et modules. -->
     @if (selectedCourse) {
-      <section class="overflow-hidden rounded-[28px] border border-[#e6ece7] bg-white shadow-[0_18px_32px_-24px_rgba(30,30,30,0.28)]">
+      <section
+        class="overflow-hidden rounded-[28px] border border-[#e6ece7] bg-white shadow-[0_18px_32px_-24px_rgba(30,30,30,0.28)]"
+      >
         <div
           class="relative h-[220px] overflow-hidden bg-[linear-gradient(135deg,#dfece3_0%,#a9c5b1_100%)]"
-          [style.background-image]="'linear-gradient(135deg, rgba(31,41,35,0.10), rgba(17,24,19,0.45)), url(\'' + selectedCourse.image + '\')'"
+          [style.background-image]="
+            'linear-gradient(135deg, rgba(31,41,35,0.10), rgba(17,24,19,0.45)), url(\'' +
+            selectedCourse.image +
+            '\')'
+          "
         >
-          <div class="absolute inset-0 bg-gradient-to-t from-black/60 via-black/15 to-transparent"></div>
-          <div class="absolute left-[22px] top-[18px] flex items-center gap-[10px] rounded-[12px] border border-white/35 bg-white/15 px-[10px] py-[7px] text-white backdrop-blur-sm">
-            <img src="/assets/favicon.jpg" alt="Lumimind" class="h-[18px] w-[18px] rounded-[6px] object-cover" />
+          <div
+            class="absolute inset-0 bg-gradient-to-t from-black/60 via-black/15 to-transparent"
+          ></div>
+          <div
+            class="absolute left-[22px] top-[18px] flex items-center gap-[10px] rounded-[12px] border border-white/35 bg-white/15 px-[10px] py-[7px] text-white backdrop-blur-sm"
+          >
+            <img
+              src="/assets/favicon.jpg"
+              alt="Lumimind"
+              class="h-[18px] w-[18px] rounded-[6px] object-cover"
+            />
           </div>
           <div class="absolute inset-x-0 bottom-0 p-[22px]">
             <div class="max-w-[92%] px-[10px] py-[8px]">
-              <div class="text-[clamp(2.4rem,4vw,5rem)] font-black leading-[0.88] tracking-[-0.07em] text-white">{{ selectedCourse.titre }}</div>
+              <div
+                class="text-[clamp(2.4rem,4vw,5rem)] font-black leading-[0.88] tracking-[-0.07em] text-white"
+              >
+                {{ selectedCourse.titre }}
+              </div>
             </div>
           </div>
         </div>
@@ -80,21 +116,30 @@
           <div class="mt-[20px] grid gap-[18px] lg:grid-cols-[1.1fr_0.9fr]">
             <div>
               <div class="mb-[16px]">
-                <div class="mb-[8px] flex items-center justify-between text-[12px] font-bold uppercase tracking-[0.08em] text-[#1E1E1E]/65">
+                <div
+                  class="mb-[8px] flex items-center justify-between text-[12px] font-bold uppercase tracking-[0.08em] text-[#1E1E1E]/65"
+                >
                   <span>Progression</span>
                   <span>{{ selectedCourse.progress }}%</span>
                 </div>
                 <div class="h-[10px] overflow-hidden rounded-full bg-[#edf3ef]">
-                  <div class="h-full rounded-full bg-[#1E1E1E]" [style.width.%]="selectedCourse.progress"></div>
+                  <div
+                    class="h-full rounded-full bg-[#1E1E1E]"
+                    [style.width.%]="selectedCourse.progress"
+                  ></div>
                 </div>
               </div>
 
               <div class="rounded-[20px] border border-[#e6ece7] bg-[#f8faf8] p-[18px]">
-                <h3 class="m-0 text-[13px] font-bold uppercase tracking-[0.12em] text-[#1E1E1E]/70">Objectifs</h3>
+                <h3 class="m-0 text-[13px] font-bold uppercase tracking-[0.12em] text-[#1E1E1E]/70">
+                  Objectifs
+                </h3>
                 <ul class="mt-[12px] space-y-[10px] text-[13px] leading-[1.7] text-[#1E1E1E]/72">
                   @for (objectif of selectedCourse.objectifs; track objectif) {
                     <li class="flex items-start gap-[8px]">
-                      <span class="mt-[7px] h-[6px] w-[6px] shrink-0 rounded-full bg-[#7bb88c]"></span>
+                      <span
+                        class="mt-[7px] h-[6px] w-[6px] shrink-0 rounded-full bg-[#7bb88c]"
+                      ></span>
                       <span>{{ objectif }}</span>
                     </li>
                   }
@@ -102,19 +147,30 @@
               </div>
             </div>
 
-            <div class="rounded-[20px] border border-[#e6ece7] bg-white p-[18px] shadow-[0_12px_22px_-18px_rgba(30,30,30,0.28)]">
-              <h3 class="m-0 text-[13px] font-bold uppercase tracking-[0.12em] text-[#1E1E1E]/70">Modules</h3>
+            <div
+              class="rounded-[20px] border border-[#e6ece7] bg-white p-[18px] shadow-[0_12px_22px_-18px_rgba(30,30,30,0.28)]"
+            >
+              <h3 class="m-0 text-[13px] font-bold uppercase tracking-[0.12em] text-[#1E1E1E]/70">
+                Modules
+              </h3>
               <div class="mt-[14px] space-y-[12px]">
                 @for (module of selectedCourse.modules; track module.titre) {
                   <div class="rounded-[14px] border border-[#edf1ef] bg-[#fafcfb] p-[12px]">
                     <div class="flex items-center justify-between gap-[8px]">
-                      <strong class="text-[13px] font-bold text-[#1E1E1E]">{{ module.titre }}</strong>
-                      <span class="text-[11px] font-bold uppercase tracking-[0.08em] text-[#1E1E1E]/60">{{ module.duree }}</span>
+                      <strong class="text-[13px] font-bold text-[#1E1E1E]">{{
+                        module.titre
+                      }}</strong>
+                      <span
+                        class="text-[11px] font-bold uppercase tracking-[0.08em] text-[#1E1E1E]/60"
+                        >{{ module.duree }}</span
+                      >
                     </div>
                     <ul class="mt-[8px] space-y-[6px] text-[12px] leading-[1.6] text-[#1E1E1E]/68">
                       @for (item of module.items; track item) {
                         <li class="flex items-start gap-[8px]">
-                          <span class="mt-[6px] h-[5px] w-[5px] shrink-0 rounded-full bg-[#a6d9b4]"></span>
+                          <span
+                            class="mt-[6px] h-[5px] w-[5px] shrink-0 rounded-full bg-[#a6d9b4]"
+                          ></span>
                           <span>{{ item }}</span>
                         </li>
                       }
@@ -127,6 +183,7 @@
         </div>
       </section>
     } @else if (coursFiltres.length) {
+      <!-- Liste des cours lorsque aucun détail n’est ouvert. -->
       <div class="grid grid-cols-1 gap-[20px] md:grid-cols-2 xl:grid-cols-3">
         @for (cours of coursFiltres; track cours.id) {
           <article
@@ -138,14 +195,28 @@
           >
             <div
               class="relative h-[190px] overflow-hidden bg-[linear-gradient(135deg,#dfece3_0%,#a9c5b1_100%)] transition duration-500 group-hover:scale-[1.02]"
-              [style.background-image]="'linear-gradient(135deg, rgba(26,33,29,0.15), rgba(14,18,16,0.45)), url(\'' + cours.image + '\')'"
+              [style.background-image]="
+                'linear-gradient(135deg, rgba(26,33,29,0.15), rgba(14,18,16,0.45)), url(\'' +
+                cours.image +
+                '\')'
+              "
             >
-              <div class="absolute inset-0 bg-gradient-to-t from-black/50 via-black/15 to-transparent"></div>
-              <div class="absolute left-[12px] top-[12px] flex items-center gap-[8px] rounded-[10px] border border-white/30 bg-white/15 px-[8px] py-[5px] text-white backdrop-blur-sm">
-                <img src="/assets/favicon.jpg" alt="Lumimind" class="h-[15px] w-[15px] rounded-[5px] object-cover" />
+              <div
+                class="absolute inset-0 bg-gradient-to-t from-black/50 via-black/15 to-transparent"
+              ></div>
+              <div
+                class="absolute left-[12px] top-[12px] flex items-center gap-[8px] rounded-[10px] border border-white/30 bg-white/15 px-[8px] py-[5px] text-white backdrop-blur-sm"
+              >
+                <img
+                  src="/assets/favicon.jpg"
+                  alt="Lumimind"
+                  class="h-[15px] w-[15px] rounded-[5px] object-cover"
+                />
               </div>
               <div class="absolute inset-x-0 bottom-0 p-[12px]">
-                <div class="max-w-[92%] text-[clamp(1.15rem,2vw,2.2rem)] font-black leading-[0.9] tracking-[-0.05em] text-white">
+                <div
+                  class="max-w-[92%] text-[clamp(1.15rem,2vw,2.2rem)] font-black leading-[0.9] tracking-[-0.05em] text-white"
+                >
                   {{ cours.titre }}
                 </div>
               </div>
@@ -153,7 +224,9 @@
 
             <div class="p-[18px]">
               <div class="mb-[12px] flex items-start justify-between gap-[10px]">
-                <h2 class="m-0 text-[15px] font-bold leading-[1.35] text-[#1E1E1E]">{{ cours.titre }}</h2>
+                <h2 class="m-0 text-[15px] font-bold leading-[1.35] text-[#1E1E1E]">
+                  {{ cours.titre }}
+                </h2>
                 <span
                   class="mt-[2px] shrink-0 rounded-full px-[9px] py-[4px] text-[10.5px] font-bold"
                   [class.bg-[#C9F0D2]]="cours.statut === 'publie'"
@@ -164,7 +237,9 @@
                 </span>
               </div>
 
-              <p class="m-0 min-h-[48px] text-[13px] leading-[1.6] text-[#1E1E1E]/65">{{ cours.description }}</p>
+              <p class="m-0 min-h-[48px] text-[13px] leading-[1.6] text-[#1E1E1E]/65">
+                {{ cours.description }}
+              </p>
 
               <button
                 type="button"
@@ -178,7 +253,10 @@
         }
       </div>
     } @else {
-      <div class="border border-dashed border-[#d7ddd8] bg-white/70 px-[20px] py-[48px] text-center text-[0.8rem] text-[#1E1E1E]">
+      <!-- État vide de la recherche ou des filtres. -->
+      <div
+        class="border border-dashed border-[#d7ddd8] bg-white/70 px-[20px] py-[48px] text-center text-[0.8rem] text-[#1E1E1E]"
+      >
         Aucun cours ne correspond à votre recherche.
       </div>
     }

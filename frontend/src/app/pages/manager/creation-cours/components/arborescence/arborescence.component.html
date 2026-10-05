@@ -1,72 +1,136 @@
 <aside class="explorer-shell">
+  <!-- En-tête de l’arborescence du cours. -->
   <div class="explorer-header">
     <h2 class="explorer-title">Arborescence</h2>
     <span class="explorer-badge">{{ modules.length }} modules</span>
   </div>
 
-  @if (!arborescenceGeneree) {
-    <div class="explorer-body">
-      <div class="tree">
-        @for (module of modules; track module.code) {
-          <div>
-            <button type="button" class="tree-row module-row" [class.selected]="selectionCode.startsWith(module.code)" (click)="toggleModule(module.code)">
+  <!-- Arbre des modules et leçons, avec édition des titres. -->
+  <div class="explorer-body">
+    <div class="tree">
+      @for (module of modules; track module.code) {
+        <div>
+          @if (estEnEdition('module', module.code)) {
+            <div class="tree-row module-row editing-row">
               <span class="tree-chevron">{{ modulesOuverts.has(module.code) ? '▾' : '▸' }}</span>
               <span class="tree-icon">📁</span>
-              <span class="tree-label">{{ module.titre }}</span>
-              <span class="tree-count">{{ module.lecons.length }}</span>
-            </button>
+              <input
+                type="text"
+                class="tree-input"
+                [(ngModel)]="titreEnEdition"
+                (keydown.enter)="terminerEdition($event)"
+                (keydown.escape)="annulerEdition()"
+                (click)="$event.stopPropagation()"
+              />
+              <button
+                type="button"
+                class="tree-action save-action"
+                title="Enregistrer le titre"
+                aria-label="Enregistrer le titre"
+                (click)="terminerEdition($event)"
+              >
+                ✓
+              </button>
+              <button
+                type="button"
+                class="tree-action"
+                title="Annuler"
+                aria-label="Annuler"
+                (click)="annulerEdition(); $event.stopPropagation()"
+              >
+                ×
+              </button>
+            </div>
+          } @else {
+            <div
+              class="tree-row module-row"
+              [class.selected]="selectionCode.startsWith(module.code)"
+            >
+              <button type="button" class="tree-main-action" (click)="toggleModule(module.code)">
+                <span class="tree-chevron">{{ modulesOuverts.has(module.code) ? '▾' : '▸' }}</span>
+                <span class="tree-icon">📁</span>
+                <span class="tree-label">{{ module.titre }}</span>
+                <span class="tree-count">{{ module.lecons.length }}</span>
+              </button>
+              <button
+                type="button"
+                class="tree-action"
+                title="Renommer le module"
+                aria-label="Renommer le module"
+                (click)="commencerEdition('module', module.code, module.titre, $event)"
+              >
+                ✎
+              </button>
+            </div>
+          }
 
-            @if (modulesOuverts.has(module.code)) {
-              <div class="tree-children">
-                @for (lecon of module.lecons; track lecon.code) {
-                  <button
-                    type="button"
-                    class="tree-row lesson-row"
-                    [class.selected]="selectionCode === lecon.code"
-                    (click)="leconSelectionnee.emit(lecon.code)">
+          @if (modulesOuverts.has(module.code)) {
+            <div class="tree-children">
+              @for (lecon of module.lecons; track lecon.code) {
+                @if (estEnEdition('lecon', lecon.code)) {
+                  <div class="tree-row lesson-row editing-row">
                     <span class="tree-icon">{{ lecon.complete ? '◉' : '◌' }}</span>
-                    <span class="tree-label">{{ lecon.titre }}</span>
-                  </button>
+                    <input
+                      type="text"
+                      class="tree-input"
+                      [(ngModel)]="titreEnEdition"
+                      (keydown.enter)="terminerEdition($event)"
+                      (keydown.escape)="annulerEdition()"
+                      (click)="$event.stopPropagation()"
+                    />
+                    <button
+                      type="button"
+                      class="tree-action save-action"
+                      title="Enregistrer le titre"
+                      aria-label="Enregistrer le titre"
+                      (click)="terminerEdition($event)"
+                    >
+                      ✓
+                    </button>
+                    <button
+                      type="button"
+                      class="tree-action"
+                      title="Annuler"
+                      aria-label="Annuler"
+                      (click)="annulerEdition(); $event.stopPropagation()"
+                    >
+                      ×
+                    </button>
+                  </div>
+                } @else {
+                  <div class="tree-row lesson-row" [class.selected]="selectionCode === lecon.code">
+                    <button
+                      type="button"
+                      class="tree-main-action"
+                      (click)="leconSelectionnee.emit(lecon.code)"
+                    >
+                      <span class="tree-icon">{{ lecon.complete ? '◉' : '◌' }}</span>
+                      <span class="tree-label">{{ lecon.titre }}</span>
+                    </button>
+                    <button
+                      type="button"
+                      class="tree-action"
+                      title="Renommer la leçon"
+                      aria-label="Renommer la leçon"
+                      (click)="commencerEdition('lecon', lecon.code, lecon.titre, $event)"
+                    >
+                      ✎
+                    </button>
+                  </div>
                 }
-              </div>
-            }
-          </div>
-        }
-      </div>
+              }
+            </div>
+          }
+        </div>
+      }
     </div>
-  } @else {
-    <div class="explorer-body">
-      <div class="tree">
-        @for (module of modules; track module.code) {
-          <div>
-            <button type="button" class="tree-row module-row" [class.selected]="selectionCode.startsWith(module.code)" (click)="toggleModule(module.code)">
-              <span class="tree-chevron">{{ modulesOuverts.has(module.code) ? '▾' : '▸' }}</span>
-              <span class="tree-icon">📁</span>
-              <span class="tree-label">{{ module.titre }}</span>
-              <span class="tree-count">{{ module.lecons.length }}</span>
-            </button>
+  </div>
 
-            @if (modulesOuverts.has(module.code)) {
-              <div class="tree-children">
-                @for (lecon of module.lecons; track lecon.code) {
-                  <button
-                    type="button"
-                    class="tree-row lesson-row"
-                    [class.selected]="selectionCode === lecon.code"
-                    (click)="leconSelectionnee.emit(lecon.code)">
-                    <span class="tree-icon">{{ lecon.complete ? '◉' : '◌' }}</span>
-                    <span class="tree-label">{{ lecon.titre }}</span>
-                  </button>
-                }
-              </div>
-            }
-          </div>
-        }
-      </div>
-    </div>
-  }
-
+  <!-- Actions de structuration et validation de l’arbre. -->
   <div class="explorer-footer">
     <button type="button" class="add-module">＋ Ajouter un module</button>
+    <button type="button" class="add-module validate-tree" (click)="validerArborescence()">
+      ✓ Valider l’arborescence
+    </button>
   </div>
 </aside>

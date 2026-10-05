@@ -75,7 +75,6 @@ Une fois le serveur lancé :
 backend/
 ├── app.py                  # Point d'entrée uvicorn
 ├── requirements.txt
-├── .env.example
 ├── app/
 │   ├── main.py             # Instance FastAPI + CORS
 │   ├── config.py           # Configuration pydantic-settings
@@ -86,3 +85,45 @@ backend/
 │   └── core/               # Sécurité, base de données
 └── tests/
 ```
+
+## Carte des modules
+
+| Domaine | Routeur | Responsabilité principale |
+| --- | --- | --- |
+| Administration | `app/routers/manager.py` (`/api/admin`) | Données de l’espace manager |
+| Utilisateur | `app/routers/user.py` (`/api/user`) | Données de l’espace apprenant |
+| Paramétrage | `app/routers/parametrage.py` (`/api/parametrage`) | Référentiels de processus, lignes, plans et fonctions depuis GPAO |
+| Cours | `app/routers/courses.py` (`/api/courses`) | Endpoints des cours et leçons ; règles métier dans `app/services/course_service.py` |
+| Quiz | `app/routers/quizzes.py` (`/api/quizzes`) | Brouillons, modification, publication et lecture apprenant sans corrigé |
+| Sondages | `app/routers/surveys.py` (`/api/surveys`) | Création, modification, publication et suppression des brouillons |
+| GED | `app/routers/ged.py` (`/api/ged`) | Documents, versions et téléchargements |
+| Éditeur documentaire | `app/routers/document_editor.py` (`/api/document-editor`) | Intégration de l’éditeur OnlyOffice |
+
+## Suivre une requête
+
+1. `app/main.py` enregistre les routeurs et les événements de démarrage.
+2. Le routeur valide les entrées, applique les dépendances d’accès et appelle le traitement requis.
+3. Les règles réutilisables des cours sont dans `app/services/`; les autres traitements sont actuellement proches de leurs routeurs.
+4. Les contrats HTTP sont dans `app/schemas/`, les entités SQLAlchemy dans `app/models/`, et les connexions dans `app/core/`.
+
+## Quiz et sondages
+
+Les routes quiz et sondage acceptent le contrat `LUMIMIND_ASSESSMENT_V1` (version `1.0`), valident les réglages et conservent les brouillons en base. Ce contrat est propre à LumiMind : il ne garantit pas la conformité IMS QTI/SCORM ni l’import direct dans Moodle ou LimeSurvey. Prévoir un adaptateur d’export/import avant d’annoncer cette interopérabilité.
+
+La migration `c34e567fa890_assessment_settings_surveys` ajoute les réglages aux quiz et crée la table des sondages. En développement, après configuration de la base, appliquer les migrations avec `alembic upgrade head`. Les tests d’acceptation incluent des exemples complets (consignation machine et retour de formation) et vérifient notamment la persistance, les validations, la publication et le masquage des corrigés aux apprenants :
+
+```powershell
+python -m pytest tests\test_assessments.py -q
+```
+
+## Tests
+
+Depuis `backend/`, `python -m pytest -q` lance la suite complète.
+
+| Fichier | Sujet |
+| --- | --- |
+| `tests/test_auth.py` | Authentification et autorisations |
+| `tests/test_database_config.py` | Configuration de la base et fallback local |
+| `tests/test_document_editor.py` | Endpoints de l’éditeur documentaire |
+| `tests/test_assessments.py` | Persistance et règles métier des quiz et sondages |
+| `tests/test_sante.py` | Vérification de santé de l’API |

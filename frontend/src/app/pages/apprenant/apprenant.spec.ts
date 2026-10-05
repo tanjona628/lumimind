@@ -1,4 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { AuthService } from '../../services/auth/auth.service';
 import { UserComponent } from './apprenant';
 
 describe('UserComponent', () => {
@@ -8,6 +9,7 @@ describe('UserComponent', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       imports: [UserComponent],
+      providers: [{ provide: AuthService, useValue: { logout: () => {} } }],
     }).compileComponents();
 
     fixture = TestBed.createComponent(UserComponent);

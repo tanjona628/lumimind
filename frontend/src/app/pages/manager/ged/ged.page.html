@@ -1,21 +1,277 @@
-<section class="flex min-h-0 flex-1 flex-col overflow-y-auto bg-paper px-[16px] py-[22px] sm:px-[28px] lg:px-[38px]">
+<section
+  class="flex min-h-0 flex-1 flex-col overflow-y-auto bg-paper px-[16px] py-[22px] sm:px-[28px] lg:px-[38px]"
+>
   <div class="mx-auto w-full max-w-[1180px]">
-    <header class="mb-[22px] flex flex-col gap-[14px] border-b border-line pb-[18px] sm:flex-row sm:items-end sm:justify-between">
-      <div><p class="m-0 font-mono text-[0.58rem] uppercase tracking-[0.14em] text-[#6b9e7c]">Référentiel documentaire</p><h1 class="mt-[7px] text-[clamp(1.7rem,3vw,2.5rem)] font-normal tracking-[-0.06em] text-ink">Banque documentaire</h1><p class="mt-[8px] max-w-[620px] text-[0.72rem] leading-6 text-muted">Centralisez les supports métier, leurs versions et leur traçabilité PLPF.</p></div>
-      <button type="button" class="inline-flex items-center gap-[8px] rounded-full bg-[#1d1d1d] px-[14px] py-[10px] text-[0.66rem] font-bold uppercase tracking-[0.08em] text-white shadow-[0_14px_24px_rgba(32,35,34,0.18)] transition-all duration-200 hover:-translate-y-[1px] hover:bg-[#2b2b2b] hover:shadow-[0_18px_28px_rgba(32,35,34,0.22)]" (click)="ouvrirUpload()">
-        <span class="inline-flex h-[20px] w-[20px] items-center justify-center rounded-full bg-white/15 text-[1.05rem] font-black leading-none">+</span>
+    <!-- En-tête et action d’import dans la banque documentaire. -->
+    <header
+      class="mb-[22px] flex flex-col gap-[14px] border-b border-line pb-[18px] sm:flex-row sm:items-end sm:justify-between"
+    >
+      <div>
+        <p class="m-0 font-mono text-[0.58rem] uppercase tracking-[0.14em] text-[#6b9e7c]">
+          Référentiel documentaire
+        </p>
+        <h1
+          class="mt-[7px] text-[clamp(1.7rem,3vw,2.5rem)] font-normal tracking-[-0.06em] text-ink"
+        >
+          Banque documentaire
+        </h1>
+        <p class="mt-[8px] max-w-[620px] text-[0.72rem] leading-6 text-muted">
+          Centralisez les supports métier, leurs versions et leur traçabilité PLPF.
+        </p>
+      </div>
+      <button
+        type="button"
+        class="inline-flex items-center gap-[8px] rounded-full bg-[#1d1d1d] px-[14px] py-[10px] text-[0.66rem] font-bold uppercase tracking-[0.08em] text-white shadow-[0_14px_24px_rgba(32,35,34,0.18)] transition-all duration-200 hover:-translate-y-[1px] hover:bg-[#2b2b2b] hover:shadow-[0_18px_28px_rgba(32,35,34,0.22)]"
+        (click)="ouvrirUpload()"
+      >
+        <span
+          class="inline-flex h-[20px] w-[20px] items-center justify-center rounded-full bg-white/15 text-[1.05rem] font-black leading-none"
+          >+</span
+        >
         Ajouter un document
       </button>
     </header>
-    @if (erreur) {<p class="mb-[14px] border border-[#d99a9a] bg-[#fff5f5] px-[10px] py-[8px] text-[0.64rem] text-[#8f3f3f]">{{ erreur }}</p>}
-    <div class="mb-[18px] flex items-center justify-between gap-[12px] border-y border-line py-[11px]"><span class="text-[0.66rem] text-muted"><strong class="text-ink">{{ documentsFiltres.length }}</strong> document(s)</span><input [(ngModel)]="recherche" type="search" placeholder="Rechercher un document" class="w-full max-w-[280px] border border-line bg-white px-[10px] py-[8px] text-[0.66rem] outline-none focus:border-ink" /></div>
+    <!-- Retour d’erreur commun aux opérations GED. -->
+    @if (erreur) {
+      <p
+        class="mb-[14px] border border-[#d99a9a] bg-[#fff5f5] px-[10px] py-[8px] text-[0.64rem] text-[#8f3f3f]"
+      >
+        {{ erreur }}
+      </p>
+    }
+    <!-- Compteur et recherche des documents. -->
+    <div
+      class="mb-[18px] flex items-center justify-between gap-[12px] border-y border-line py-[11px]"
+    >
+      <span class="text-[0.66rem] text-muted"
+        ><strong class="text-ink">{{ documentsFiltres.length }}</strong> document(s)</span
+      ><input
+        [(ngModel)]="recherche"
+        type="search"
+        placeholder="Rechercher un document"
+        class="w-full max-w-[280px] border border-line bg-white px-[10px] py-[8px] text-[0.66rem] outline-none focus:border-ink"
+      />
+    </div>
+    <!-- Liste des documents et panneau de détails du document actif. -->
     <div class="grid gap-[16px] lg:grid-cols-[minmax(0,1fr)_320px]">
       <div class="grid gap-[10px]">
-        @for (document of documentsFiltres; track document.id) {<article class="border border-line bg-white/80 p-[14px] shadow-[0_8px_24px_rgba(36,34,34,0.03)]" [class.border-ink]="documentSelectionne?.id === document.id"><div class="flex items-start justify-between gap-[12px]"><div class="min-w-0"><h2 class="m-0 truncate text-[0.88rem] text-ink">{{ document.titre }}</h2><p class="mt-[5px] line-clamp-2 text-[0.65rem] leading-5 text-muted">{{ document.description || 'Aucune description.' }}</p></div><span class="shrink-0 border border-line px-[6px] py-[4px] font-mono text-[0.52rem] text-muted">v{{ document.current_version }}</span></div><div class="mt-[12px] flex flex-wrap gap-[6px] text-[0.55rem] text-muted"><span class="border border-line px-[6px] py-[4px]">PLPF : {{ document.processus_id }} / {{ document.ligne_id }} / {{ document.plan_id }} / {{ document.fonction_id }}</span><span class="border border-line px-[6px] py-[4px]">{{ document.version_count }} version(s)</span></div><div class="mt-[13px] flex gap-[8px]"><button type="button" class="border border-line px-[8px] py-[6px] text-[0.58rem] font-bold text-ink hover:shadow-none hover:transform-none" (click)="afficherDetails(document)">Voir l’historique</button><button type="button" class="border border-line px-[8px] py-[6px] text-[0.58rem] text-muted hover:shadow-none hover:transform-none" (click)="ouvrirVersion(document)">Nouvelle version</button></div></article>} @empty {<div class="border border-dashed border-line bg-white/45 px-[20px] py-[48px] text-center text-[0.72rem] text-muted">Aucun document dans la banque documentaire.</div>}
+        @for (document of documentsFiltres; track document.id) {
+          <article
+            class="border border-line bg-white/80 p-[14px] shadow-[0_8px_24px_rgba(36,34,34,0.03)]"
+            [class.border-ink]="documentSelectionne?.id === document.id"
+          >
+            <div class="flex items-start justify-between gap-[12px]">
+              <div class="min-w-0">
+                <h2 class="m-0 truncate text-[0.88rem] text-ink">{{ document.titre }}</h2>
+                <p class="mt-[5px] line-clamp-2 text-[0.65rem] leading-5 text-muted">
+                  {{ document.description || 'Aucune description.' }}
+                </p>
+              </div>
+              <span
+                class="shrink-0 border border-line px-[6px] py-[4px] font-mono text-[0.52rem] text-muted"
+                >v{{ document.current_version }}</span
+              >
+            </div>
+            <div class="mt-[12px] flex flex-wrap gap-[6px] text-[0.55rem] text-muted">
+              <span class="border border-line px-[6px] py-[4px]"
+                >PLPF : {{ document.processus_id }} / {{ document.ligne_id }} /
+                {{ document.plan_id }} / {{ document.fonction_id }}</span
+              ><span class="border border-line px-[6px] py-[4px]"
+                >{{ document.version_count }} version(s)</span
+              >
+            </div>
+            <div class="mt-[13px] flex gap-[8px]">
+              <button
+                type="button"
+                class="border border-line px-[8px] py-[6px] text-[0.58rem] font-bold text-ink hover:shadow-none hover:transform-none"
+                (click)="afficherDetails(document)"
+              >
+                Voir l’historique</button
+              ><button
+                type="button"
+                class="border border-line px-[8px] py-[6px] text-[0.58rem] text-muted hover:shadow-none hover:transform-none"
+                (click)="ouvrirVersion(document)"
+              >
+                Nouvelle version
+              </button>
+            </div>
+          </article>
+        } @empty {
+          <div
+            class="border border-dashed border-line bg-white/45 px-[20px] py-[48px] text-center text-[0.72rem] text-muted"
+          >
+            Aucun document dans la banque documentaire.
+          </div>
+        }
       </div>
-      @if (documentSelectionne) {<aside class="border border-line bg-white/70 p-[14px] lg:sticky lg:top-[18px] lg:self-start"><p class="m-0 font-mono text-[0.55rem] uppercase tracking-[0.1em] text-muted">Détail du document</p><h2 class="mt-[7px] text-[0.94rem] text-ink">{{ documentSelectionne.titre }}</h2><div class="mt-[15px] border-t border-line pt-[12px]"><p class="text-[0.6rem] font-bold uppercase text-muted">Versions</p>@for (version of documentSelectionne.versions; track version.id) {<div class="mt-[8px] flex items-center justify-between gap-[8px] border-b border-line pb-[8px] text-[0.6rem]"><span>v{{ version.number }} · {{ version.filename }}</span><button type="button" class="text-ink underline decoration-mint underline-offset-2" (click)="telecharger(documentSelectionne!, version.id)">Télécharger</button></div>}</div><div class="mt-[15px]"><p class="text-[0.6rem] font-bold uppercase text-muted">Historique</p>@for (entry of historique; track entry.id) {<p class="mt-[8px] border-l-2 border-mint pl-[8px] text-[0.6rem] leading-4 text-muted"><strong class="text-ink">{{ entry.action }}</strong><br />{{ entry.details }}<br />{{ entry.date | date:'short' }}</p>}</div></aside>}
+      @if (documentSelectionne) {
+        <aside
+          class="border border-line bg-white/70 p-[14px] lg:sticky lg:top-[18px] lg:self-start"
+        >
+          <p class="m-0 font-mono text-[0.55rem] uppercase tracking-[0.1em] text-muted">
+            Détail du document
+          </p>
+          <h2 class="mt-[7px] text-[0.94rem] text-ink">{{ documentSelectionne.titre }}</h2>
+          <div class="mt-[15px] border-t border-line pt-[12px]">
+            <p class="text-[0.6rem] font-bold uppercase text-muted">Versions</p>
+            @for (version of documentSelectionne.versions; track version.id) {
+              <div
+                class="mt-[8px] flex items-center justify-between gap-[8px] border-b border-line pb-[8px] text-[0.6rem]"
+              >
+                <span>v{{ version.number }} · {{ version.filename }}</span
+                ><button
+                  type="button"
+                  class="text-ink underline decoration-mint underline-offset-2"
+                  (click)="telecharger(documentSelectionne!, version.id)"
+                >
+                  Télécharger
+                </button>
+              </div>
+            }
+          </div>
+          <div class="mt-[15px]">
+            <p class="text-[0.6rem] font-bold uppercase text-muted">Historique</p>
+            @for (entry of historique; track entry.id) {
+              <p
+                class="mt-[8px] border-l-2 border-mint pl-[8px] text-[0.6rem] leading-4 text-muted"
+              >
+                <strong class="text-ink">{{ entry.action }}</strong
+                ><br />{{ entry.details }}<br />{{ entry.date | date: 'short' }}
+              </p>
+            }
+          </div>
+        </aside>
+      }
     </div>
   </div>
 </section>
 
-@if (popupOuvert) {<div class="fixed inset-0 z-[80] flex items-center justify-center bg-ink/40 px-[16px] py-[24px]" (click)="fermerPopup()"><section class="max-h-full w-full max-w-[720px] overflow-y-auto border border-line bg-paper p-[20px] shadow-panel" role="dialog" aria-modal="true" (click)="$event.stopPropagation()"><div class="flex items-start justify-between border-b border-line pb-[12px]"><div><p class="m-0 font-mono text-[0.55rem] uppercase tracking-[0.1em] text-muted">GED</p><h2 class="mt-[5px] text-[1.1rem] font-normal text-ink">{{ versionnement ? 'Ajouter une version' : 'Ajouter un document' }}</h2></div><button type="button" aria-label="Fermer" class="text-[1.1rem] text-muted" (click)="fermerPopup()">×</button></div>@if (!versionnement) {<div class="mt-[15px] grid gap-[12px] sm:grid-cols-2"><label class="text-[0.6rem] font-bold uppercase text-muted">Titre<input [(ngModel)]="titre" class="mt-[6px] bg-white text-[0.68rem] font-normal normal-case" /></label><label class="text-[0.6rem] font-bold uppercase text-muted">Fichier<span class="file-upload-field"><span class="file-upload-trigger"><span class="file-upload-plus">+</span><span>{{ fichier ? 'Changer le fichier' : 'Ajouter un fichier' }}</span></span><span class="file-upload-meta">{{ fichier ? fichier.name : 'PDF, DOCX, XLSX ou image' }}</span><input type="file" (change)="choisirFichier($event)" class="sr-only" /></span></label><label class="sm:col-span-2 text-[0.6rem] font-bold uppercase text-muted">Description<textarea [(ngModel)]="description" class="mt-[6px] min-h-[68px] bg-white text-[0.68rem] font-normal normal-case"></textarea></label><label class="text-[0.6rem] font-bold uppercase text-muted">Processus<select [(ngModel)]="processus" (ngModelChange)="choisirProcessus()" class="mt-[6px] bg-white text-[0.68rem] font-normal normal-case"><option value="">Sélectionner</option>@for (option of processusOptions; track option.id) {<option [value]="option.id">{{ option.label }}</option>}</select></label><label class="text-[0.6rem] font-bold uppercase text-muted">Ligne<select [(ngModel)]="ligneProduction" (ngModelChange)="choisirLigne()" [disabled]="!processus" class="mt-[6px] bg-white text-[0.68rem] font-normal normal-case disabled:opacity-45"><option value="">Sélectionner</option>@for (option of lignesProduction; track option.id) {<option [value]="option.id">{{ option.label }}</option>}</select></label><label class="text-[0.6rem] font-bold uppercase text-muted">Plan<select [(ngModel)]="plan" (ngModelChange)="choisirPlan()" [disabled]="!ligneProduction" class="mt-[6px] bg-white text-[0.68rem] font-normal normal-case disabled:opacity-45"><option value="">Sélectionner</option>@for (option of plans; track option.id) {<option [value]="option.id">{{ option.label }}</option>}</select></label><label class="text-[0.6rem] font-bold uppercase text-muted">Fonction<select [(ngModel)]="fonction" [disabled]="!plan" class="mt-[6px] bg-white text-[0.68rem] font-normal normal-case disabled:opacity-45"><option value="">Sélectionner</option>@for (option of fonctions; track option.id) {<option [value]="option.id">{{ option.label }}</option>}</select></label></div>} @else {<label class="mt-[16px] block text-[0.6rem] font-bold uppercase text-muted">Nouveau fichier<input type="file" (change)="choisirFichier($event)" class="mt-[6px] bg-white text-[0.64rem] font-normal normal-case" /></label>}<label class="mt-[12px] block text-[0.6rem] font-bold uppercase text-muted">Commentaire de version<textarea [(ngModel)]="commentaire" class="mt-[6px] min-h-[62px] bg-white text-[0.68rem] font-normal normal-case"></textarea></label><div class="mt-[18px] flex justify-end gap-[8px] border-t border-line pt-[12px]"><button type="button" class="border border-line bg-white px-[11px] py-[7px] text-[0.62rem] text-muted" (click)="fermerPopup()">Annuler</button><button type="button" class="bg-ink px-[11px] py-[7px] text-[0.62rem] font-bold text-white disabled:opacity-45" [disabled]="chargement" (click)="soumettre()">{{ chargement ? 'Envoi...' : 'Envoyer' }}</button></div></section></div>}
+<!-- Modale d’import initial ou d’ajout d’une nouvelle version GED. -->
+@if (popupOuvert) {
+  <div
+    class="fixed inset-0 z-[80] flex items-center justify-center bg-ink/40 px-[16px] py-[24px]"
+    (click)="fermerPopup()"
+  >
+    <section
+      class="max-h-full w-full max-w-[720px] overflow-y-auto border border-line bg-paper p-[20px] shadow-panel"
+      role="dialog"
+      aria-modal="true"
+      (click)="$event.stopPropagation()"
+    >
+      <div class="flex items-start justify-between border-b border-line pb-[12px]">
+        <div>
+          <p class="m-0 font-mono text-[0.55rem] uppercase tracking-[0.1em] text-muted">GED</p>
+          <h2 class="mt-[5px] text-[1.1rem] font-normal text-ink">
+            {{ versionnement ? 'Ajouter une version' : 'Ajouter un document' }}
+          </h2>
+        </div>
+        <button
+          type="button"
+          aria-label="Fermer"
+          class="text-[1.1rem] text-muted"
+          (click)="fermerPopup()"
+        >
+          ×
+        </button>
+      </div>
+      @if (!versionnement) {
+        <div class="mt-[15px] grid gap-[12px] sm:grid-cols-2">
+          <label class="text-[0.6rem] font-bold uppercase text-muted"
+            >Titre<input
+              [(ngModel)]="titre"
+              class="mt-[6px] bg-white text-[0.68rem] font-normal normal-case" /></label
+          ><label class="text-[0.6rem] font-bold uppercase text-muted"
+            >Fichier<span class="file-upload-field"
+              ><span class="file-upload-trigger"
+                ><span class="file-upload-plus">+</span
+                ><span>{{ fichier ? 'Changer le fichier' : 'Ajouter un fichier' }}</span></span
+              ><span class="file-upload-meta">{{
+                fichier ? fichier.name : 'PDF, DOCX, XLSX ou image'
+              }}</span
+              ><input type="file" (change)="choisirFichier($event)" class="sr-only" /></span></label
+          ><label class="sm:col-span-2 text-[0.6rem] font-bold uppercase text-muted"
+            >Description<textarea
+              [(ngModel)]="description"
+              class="mt-[6px] min-h-[68px] bg-white text-[0.68rem] font-normal normal-case"
+            ></textarea></label
+          ><label class="text-[0.6rem] font-bold uppercase text-muted"
+            >Processus<select
+              [(ngModel)]="processus"
+              (ngModelChange)="choisirProcessus()"
+              class="mt-[6px] bg-white text-[0.68rem] font-normal normal-case"
+            >
+              <option value="">Sélectionner</option>
+              @for (option of processusOptions; track option.id) {
+                <option [value]="option.id">{{ option.label }}</option>
+              }
+            </select></label
+          ><label class="text-[0.6rem] font-bold uppercase text-muted"
+            >Ligne<select
+              [(ngModel)]="ligneProduction"
+              (ngModelChange)="choisirLigne()"
+              [disabled]="!processus"
+              class="mt-[6px] bg-white text-[0.68rem] font-normal normal-case disabled:opacity-45"
+            >
+              <option value="">Sélectionner</option>
+              @for (option of lignesProduction; track option.id) {
+                <option [value]="option.id">{{ option.label }}</option>
+              }
+            </select></label
+          ><label class="text-[0.6rem] font-bold uppercase text-muted"
+            >Plan<select
+              [(ngModel)]="plan"
+              (ngModelChange)="choisirPlan()"
+              [disabled]="!ligneProduction"
+              class="mt-[6px] bg-white text-[0.68rem] font-normal normal-case disabled:opacity-45"
+            >
+              <option value="">Sélectionner</option>
+              @for (option of plans; track option.id) {
+                <option [value]="option.id">{{ option.label }}</option>
+              }
+            </select></label
+          ><label class="text-[0.6rem] font-bold uppercase text-muted"
+            >Fonction<select
+              [(ngModel)]="fonction"
+              [disabled]="!plan"
+              class="mt-[6px] bg-white text-[0.68rem] font-normal normal-case disabled:opacity-45"
+            >
+              <option value="">Sélectionner</option>
+              @for (option of fonctions; track option.id) {
+                <option [value]="option.id">{{ option.label }}</option>
+              }
+            </select></label
+          >
+        </div>
+      } @else {
+        <label class="mt-[16px] block text-[0.6rem] font-bold uppercase text-muted"
+          >Nouveau fichier<input
+            type="file"
+            (change)="choisirFichier($event)"
+            class="mt-[6px] bg-white text-[0.64rem] font-normal normal-case"
+        /></label>
+      }
+      <label class="mt-[12px] block text-[0.6rem] font-bold uppercase text-muted"
+        >Commentaire de version<textarea
+          [(ngModel)]="commentaire"
+          class="mt-[6px] min-h-[62px] bg-white text-[0.68rem] font-normal normal-case"
+        ></textarea>
+      </label>
+      <div class="mt-[18px] flex justify-end gap-[8px] border-t border-line pt-[12px]">
+        <button
+          type="button"
+          class="border border-line bg-white px-[11px] py-[7px] text-[0.62rem] text-muted"
+          (click)="fermerPopup()"
+        >
+          Annuler</button
+        ><button
+          type="button"
+          class="bg-ink px-[11px] py-[7px] text-[0.62rem] font-bold text-white disabled:opacity-45"
+          [disabled]="chargement"
+          (click)="soumettre()"
+        >
+          {{ chargement ? 'Envoi...' : 'Envoyer' }}
+        </button>
+      </div>
+    </section>
+  </div>
+}

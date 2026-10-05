@@ -1,9 +1,10 @@
-from typing import Any, Optional
+from typing import Any
+
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from app.core.base import obtenir_session
-from app.dependencies import decode_access_token, RoleChecker
+from app.dependencies import RoleChecker, decode_access_token
 from app.schemas.entities import CourseCreate, CourseRead, LessonCreate
 from app.services.course_service import CourseService
 
@@ -17,22 +18,36 @@ def get_user_id(payload: dict = Depends(decode_access_token)) -> str:
     return str(payload.get("preferred_username") or payload.get("sub") or "")
 
 
+def serialize_lesson(lesson: Any) -> dict[str, Any]:
+    return {
+        "id": lesson.id,
+        "cours_id": lesson.cours_id,
+        "titre": lesson.titre,
+        "ordre": lesson.ordre,
+        "contenu_texte": lesson.contenu_texte,
+        "duree_estimee": lesson.duree_estimee,
+        "statut": lesson.statut,
+    }
+
+
 @router.post("/", status_code=status.HTTP_201_CREATED, dependencies=[Depends(allow_manager)])
 def create_course(
     course_data: CourseCreate,
     db: Session = Depends(obtenir_session),
-    user_id: str = Depends(get_user_id)
+    user_id: str = Depends(get_user_id),
 ):
     """Créer un nouveau cours."""
     try:
-        # Utiliser l'ID utilisateur extrait du token
         course_data.cree_par = user_id
         course = CourseService.create_course(db, course_data)
         return CourseRead.model_validate(course)
-    except ValueError as e:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
-    except Exception as e:
-        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=f"Erreur lors de la création du cours: {str(e)}")
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    except Exception as exc:  # pragma: no cover - caught for API readability
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Erreur lors de la création du cours: {exc}",
+        ) from exc
 
 
 @router.get("/my-courses", dependencies=[Depends(allow_manager)])
@@ -40,7 +55,7 @@ def get_my_courses(
     skip: int = Query(0, ge=0),
     limit: int = Query(100, ge=1, le=100),
     db: Session = Depends(obtenir_session),
-    user_id: str = Depends(get_user_id)
+    user_id: str = Depends(get_user_id),
 ):
     """Récupérer les cours créés par l'utilisateur connecté."""
     courses = CourseService.get_courses_by_user(db, user_id=user_id, skip=skip, limit=limit)
@@ -51,7 +66,7 @@ def get_my_courses(
 def get_courses(
     skip: int = Query(0, ge=0),
     limit: int = Query(100, ge=1, le=100),
-    db: Session = Depends(obtenir_session)
+    db: Session = Depends(obtenir_session),
 ):
     """Récupérer la liste des cours avec pagination."""
     courses = CourseService.get_courses(db, skip=skip, limit=limit)
@@ -71,7 +86,7 @@ def get_course(course_id: str, db: Session = Depends(obtenir_session)):
 def update_course(
     course_id: str,
     course_data: dict[str, Any],
-    db: Session = Depends(obtenir_session)
+    db: Session = Depends(obtenir_session),
 ):
     """Mettre à jour un cours."""
     course = CourseService.update_course(db, course_id, course_data)
@@ -93,42 +108,26 @@ def delete_course(course_id: str, db: Session = Depends(obtenir_session)):
 def get_lessons(course_id: str, db: Session = Depends(obtenir_session)):
     """Récupérer les leçons d'un cours."""
     lessons = CourseService.get_lessons(db, course_id)
-    return [
-        {
-            "id": lesson.id,
-            "cours_id": lesson.cours_id,
-            "titre": lesson.titre,
-            "ordre": lesson.ordre,
-            "contenu_texte": lesson.contenu_texte,
-            "duree_estimee": lesson.duree_estimee,
-            "statut": lesson.statut
-        }
-        for lesson in lessons
-    ]
+    return [serialize_lesson(lesson) for lesson in lessons]
 
 
 @router.post("/{course_id}/lessons", status_code=status.HTTP_201_CREATED, dependencies=[Depends(allow_manager)])
 def add_lesson(
     course_id: str,
     lesson_data: LessonCreate,
-    db: Session = Depends(obtenir_session)
+    db: Session = Depends(obtenir_session),
 ):
     """Ajouter une leçon à un cours."""
     try:
         lesson = CourseService.add_lesson(db, course_id, lesson_data)
-        return {
-            "id": lesson.id,
-            "cours_id": lesson.cours_id,
-            "titre": lesson.titre,
-            "ordre": lesson.ordre,
-            "contenu_texte": lesson.contenu_texte,
-            "duree_estimee": lesson.duree_estimee,
-            "statut": lesson.statut
-        }
-    except ValueError as e:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
-    except Exception as e:
-        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=f"Erreur lors de l'ajout de la leçon: {str(e)}")
+        return serialize_lesson(lesson)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    except Exception as exc:  # pragma: no cover - caught for API readability
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Erreur lors de l'ajout de la leçon: {exc}",
+        ) from exc
 
 
 @router.put("/{course_id}/lessons/{lesson_id}", dependencies=[Depends(allow_manager)])
@@ -136,21 +135,13 @@ def update_lesson(
     course_id: str,
     lesson_id: str,
     lesson_data: dict[str, Any],
-    db: Session = Depends(obtenir_session)
+    db: Session = Depends(obtenir_session),
 ):
     """Mettre à jour une leçon."""
     lesson = CourseService.update_lesson(db, lesson_id, lesson_data)
     if not lesson:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Leçon introuvable")
-    return {
-        "id": lesson.id,
-        "cours_id": lesson.cours_id,
-        "titre": lesson.titre,
-        "ordre": lesson.ordre,
-        "contenu_texte": lesson.contenu_texte,
-        "duree_estimee": lesson.duree_estimee,
-        "statut": lesson.statut
-    }
+    return serialize_lesson(lesson)
 
 
 @router.delete("/{course_id}/lessons/{lesson_id}", dependencies=[Depends(allow_manager)])

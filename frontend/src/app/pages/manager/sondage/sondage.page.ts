@@ -1,17 +1,20 @@
 import { CommonModule } from '@angular/common';
 import { Component } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import {
+  AssessmentDraftPayload,
+  AssessmentQuestionDraft,
+  AssessmentQuestionType,
+  ApiService,
+  SurveyRecord,
+  SurveyEditorSettings,
+} from '../../../services/api/api.services';
 
-interface SondageCard {
+interface SurveyListItem {
   id: string;
-  titre: string;
-  categorie: string;
-  statut: 'Actif' | 'Brouillon' | 'Archivé';
-  questions: number;
-  participants: number;
-  tauxReponse: number;
-  dernierMiseAJour: string;
-  accent: string;
+  payload: AssessmentDraftPayload<SurveyEditorSettings>;
+  status: 'Brouillon' | 'Actif' | 'Archivé';
+  updatedAt: string;
 }
 
 @Component({
@@ -19,187 +22,426 @@ interface SondageCard {
   standalone: true,
   imports: [CommonModule, FormsModule],
   templateUrl: './sondage.page.html',
-  styles: [`
-    :host {
-      display: block;
-      width: 100%;
-    }
+  styles: [
+    `
+      :host {
+        display: block;
+        width: 100%;
+      }
 
-    .sondage-grid {
-      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-    }
+      .sondage-grid {
+        grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      }
 
-    .chip {
-      transition: all 180ms ease;
-    }
+      .chip {
+        transition: all 180ms ease;
+      }
 
-    .chip.is-active {
-      background: linear-gradient(180deg, rgba(175, 236, 200, 0.48), rgba(175, 236, 200, 0.2));
-      border-color: rgba(117, 180, 134, 0.9);
-      color: #1e1e1e;
-      box-shadow: 0 10px 22px -18px rgba(45, 122, 82, 0.52);
-    }
-
-    .sondage-card {
-      transition: transform 180ms ease, box-shadow 180ms ease, border-color 180ms ease;
-    }
-
-    .sondage-card:hover {
-      transform: translateY(-3px);
-      box-shadow: 0 20px 34px -24px rgba(30, 30, 30, 0.32);
-      border-color: rgba(146, 196, 164, 0.9);
-    }
-  `],
+      .chip.is-active {
+        background: linear-gradient(180deg, rgba(175, 236, 200, 0.48), rgba(175, 236, 200, 0.2));
+        border-color: rgba(117, 180, 134, 0.9);
+        color: #1e1e1e;
+      }
+    `,
+  ],
 })
 export class SondagePage {
+  constructor(private readonly api: ApiService) {
+    this.chargerSondages();
+  }
+
   recherche = '';
   filtreActif = 'Tous';
-  filtres = ['Tous', 'Sécurité', 'Qualité', 'Habilitation', 'Performance', 'Logistique', 'Production', 'RH & Environnement'];
+  editeurOuvert = false;
+  ongletEditeur: 'questions' | 'parametres' = 'questions';
+  afficherApercuJson = false;
+  erreur = '';
+  erreurChargement = '';
+  message = '';
+  chargement = false;
+  sondageIdEnCours: string | null = null;
+  sondages: SurveyListItem[] = [];
+  sondageSettings: SurveyEditorSettings = this.nouveauxParametres();
+  questions: AssessmentQuestionDraft[] = [];
 
-  readonly sondages: SondageCard[] = [
-    {
-      id: 's-101',
-      titre: 'Satisfaction formation sécurité',
-      categorie: 'Sécurité',
-      statut: 'Actif',
-      questions: 8,
-      participants: 184,
-      tauxReponse: 92,
-      dernierMiseAJour: 'Il y a 3 jours',
-      accent: 'bg-[#DFF7E5]',
-    },
-    {
-      id: 's-204',
-      titre: 'Évaluation parcours qualité',
-      categorie: 'Qualité',
-      statut: 'Brouillon',
-      questions: 6,
-      participants: 71,
-      tauxReponse: 68,
-      dernierMiseAJour: 'Hier',
-      accent: 'bg-[#EAF6EE]',
-    },
-    {
-      id: 's-318',
-      titre: 'Sondage onboarding nouveaux apprenants',
-      categorie: 'Onboarding',
-      statut: 'Actif',
-      questions: 10,
-      participants: 206,
-      tauxReponse: 87,
-      dernierMiseAJour: 'Cette semaine',
-      accent: 'bg-[#E6F9EA]',
-    },
-    {
-      id: 's-415',
-      titre: 'Analyse de la perception du manager',
-      categorie: 'Pilotage',
-      statut: 'Archivé',
-      questions: 5,
-      participants: 34,
-      tauxReponse: 61,
-      dernierMiseAJour: 'Il y a 2 semaines',
-      accent: 'bg-[#F3F7F3]',
-    },
-    {
-      id: 's-520',
-      titre: 'Évaluation des sessions terrain',
-      categorie: 'Production',
-      statut: 'Actif',
-      questions: 7,
-      participants: 132,
-      tauxReponse: 89,
-      dernierMiseAJour: 'Il y a 5 jours',
-      accent: 'bg-[#E6F3EC]',
-    },
-    {
-      id: 's-630',
-      titre: 'Perception des parcours de formation',
-      categorie: 'Formation',
-      statut: 'Brouillon',
-      questions: 9,
-      participants: 96,
-      tauxReponse: 72,
-      dernierMiseAJour: 'Cette semaine',
-      accent: 'bg-[#F1F7F3]',
-    },
-    {
-      id: 's-740',
-      titre: 'Sondage sur la communication interne',
-      categorie: 'RH',
-      statut: 'Actif',
-      questions: 6,
-      participants: 164,
-      tauxReponse: 90,
-      dernierMiseAJour: 'Hier',
-      accent: 'bg-[#EAF6EE]',
-    },
-    {
-      id: 's-860',
-      titre: 'Retour sur les ateliers de sensibilisation',
-      categorie: 'Environnement',
-      statut: 'Archivé',
-      questions: 4,
-      participants: 58,
-      tauxReponse: 64,
-      dernierMiseAJour: 'Il y a 1 mois',
-      accent: 'bg-[#F4F8F4]',
-    },
-    {
-      id: 's-970',
-      titre: 'Satisfaction sur les outils de travail',
-      categorie: 'Digital',
-      statut: 'Actif',
-      questions: 7,
-      participants: 221,
-      tauxReponse: 94,
-      dernierMiseAJour: 'Il y a 2 jours',
-      accent: 'bg-[#E5F3EB]',
-    },
-    {
-      id: 's-1080',
-      titre: 'Retour sur le parcours de mise à niveau',
-      categorie: 'Formation',
-      statut: 'Brouillon',
-      questions: 8,
-      participants: 88,
-      tauxReponse: 70,
-      dernierMiseAJour: 'Il y a 4 jours',
-      accent: 'bg-[#F1F8F2]',
-    },
+  readonly filtres = ['Tous', 'Brouillon', 'Actif', 'Archivé'];
+  readonly typesQuestion: Array<{ value: AssessmentQuestionType; label: string }> = [
+    { value: 'SINGLE_CHOICE', label: 'Choix unique' },
+    { value: 'MULTIPLE_CHOICE', label: 'Choix multiples' },
+    { value: 'SHORT_TEXT', label: 'Texte court' },
+    { value: 'LONG_TEXT', label: 'Texte long' },
+    { value: 'RATING', label: 'Échelle de notation' },
+    { value: 'NPS', label: 'Recommandation (NPS)' },
+    { value: 'DROPDOWN', label: 'Liste déroulante' },
+    { value: 'DATE', label: 'Date' },
+    { value: 'RANKING', label: 'Classement' },
+    { value: 'MATRIX', label: 'Matrice' },
   ];
 
-  get sondagesFiltres(): SondageCard[] {
-    const terme = this.recherche.trim().toLowerCase();
-    return this.sondages.filter((sondage) => {
-      const branche = this.getBranche(sondage.categorie);
-      const matchFiltre = this.filtreActif === 'Tous' || branche === this.filtreActif;
-      const matchRecherche = !terme || `${sondage.titre} ${sondage.categorie}`.toLowerCase().includes(terme);
-      return matchFiltre && matchRecherche;
+  private nouveauxParametres(): SurveyEditorSettings {
+    return {
+      title: '',
+      description: '',
+      category: '',
+      language: 'fr',
+      access: 'LINK',
+      responseMode: 'ANONYMOUS',
+      oneResponsePerParticipant: true,
+      allowResponseEditing: false,
+      randomizeQuestions: false,
+      showProgressBar: true,
+      responseLimit: null,
+      availableFrom: '',
+      availableUntil: '',
+      welcomeMessage: '',
+      completionMessage: 'Merci pour votre participation.',
+    };
+  }
+
+  private questionVide(type: AssessmentQuestionType = 'SINGLE_CHOICE'): AssessmentQuestionDraft {
+    const id = `question-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const options =
+      type === 'SINGLE_CHOICE' ||
+      type === 'MULTIPLE_CHOICE' ||
+      type === 'DROPDOWN' ||
+      type === 'RANKING'
+        ? [
+            { id: `${id}-a`, label: '', score: 0 },
+            { id: `${id}-b`, label: '', score: 0 },
+          ]
+        : [];
+    return {
+      id,
+      type,
+      title: '',
+      description: '',
+      required: false,
+      points: 0,
+      options,
+      matrixRows:
+        type === 'MATRIX'
+          ? [
+              { id: `${id}-row-a`, label: '' },
+              { id: `${id}-row-b`, label: '' },
+            ]
+          : [],
+      matrixColumns:
+        type === 'MATRIX'
+          ? [
+              { id: `${id}-column-a`, label: '' },
+              { id: `${id}-column-b`, label: '' },
+            ]
+          : [],
+      correctOptionIds: [],
+      correctAnswer: '',
+      feedbackCorrect: '',
+      feedbackIncorrect: '',
+      minimum: type === 'RATING' ? 1 : type === 'NPS' ? 0 : undefined,
+      maximum: type === 'RATING' ? 5 : type === 'NPS' ? 10 : undefined,
+      showIfQuestionId: '',
+      showIfValue: '',
+    };
+  }
+
+  private afficherSondage(survey: SurveyRecord): SurveyListItem {
+    const status =
+      survey.statut === 'PUBLIE'
+        ? 'Actif'
+        : survey.statut === 'ARCHIVE'
+          ? 'Archivé'
+          : 'Brouillon';
+    return {
+      id: survey.id,
+      payload: {
+        schemaVersion: survey.schemaVersion,
+        standard: survey.standard,
+        kind: survey.kind,
+        settings: survey.settings,
+        questions: survey.questions,
+      },
+      status,
+      updatedAt: survey.mis_a_jour_le
+        ? new Date(survey.mis_a_jour_le).toLocaleString('fr-FR')
+        : new Date(survey.cree_le).toLocaleString('fr-FR'),
+    };
+  }
+
+  chargerSondages(): void {
+    this.chargement = true;
+    this.erreurChargement = '';
+    this.api.getSurveys().subscribe({
+      next: (surveys) => (this.sondages = surveys.map((survey) => this.afficherSondage(survey))),
+      error: (error) => {
+        this.erreurChargement =
+          error.error?.detail ?? 'Impossible de charger les sondages enregistrés.';
+        this.chargement = false;
+      },
+      complete: () => (this.chargement = false),
     });
   }
 
-  getBranche(categorie: string): string {
-    const map: Record<string, string> = {
-      Sécurité: 'Sécurité',
-      Qualité: 'Qualité',
-      Onboarding: 'Habilitation',
-      Pilotage: 'Production',
-      Production: 'Production',
-      Formation: 'Habilitation',
-      RH: 'RH & Environnement',
-      Environnement: 'RH & Environnement',
-      Digital: 'Production',
+  nouveauSondage(): void {
+    this.editeurOuvert = true;
+    this.ongletEditeur = 'questions';
+    this.afficherApercuJson = false;
+    this.erreur = '';
+    this.message = '';
+    this.sondageIdEnCours = null;
+    this.sondageSettings = this.nouveauxParametres();
+    this.questions = [this.questionVide()];
+  }
+
+  chargerExempleSondage(): void {
+    this.sondageSettings = {
+      ...this.nouveauxParametres(),
+      title: 'Retour sur la formation sécurité machine',
+      description:
+        'Questionnaire anonyme pour améliorer les prochaines sessions. Durée estimée : 2 minutes.',
+      category: 'Formation / Sécurité',
+      access: 'LINK',
+      responseMode: 'ANONYMOUS',
+      oneResponsePerParticipant: true,
+      showProgressBar: true,
+      completionMessage: 'Merci, votre retour contribuera à améliorer la formation.',
     };
-
-    return map[categorie] ?? 'Production';
+    const rating = this.questionVide('RATING');
+    rating.title = 'Dans quelle mesure la formation vous a-t-elle aidé à identifier les risques ?';
+    rating.description = '1 = pas du tout, 5 = énormément';
+    rating.minimum = 1;
+    rating.maximum = 5;
+    rating.required = true;
+    const choice = this.questionVide('SINGLE_CHOICE');
+    choice.title = 'Quel sujet souhaitez-vous approfondir ?';
+    choice.options = [
+      { id: `${choice.id}-a`, label: 'Consignation des énergies' },
+      { id: `${choice.id}-b`, label: 'Équipements de protection' },
+      { id: `${choice.id}-c`, label: 'Signalement des situations dangereuses' },
+      { id: `${choice.id}-d`, label: 'Aucun sujet particulier' },
+    ];
+    const nps = this.questionVide('NPS');
+    nps.title = 'Recommanderiez-vous cette formation à un collègue ?';
+    nps.minimum = 0;
+    nps.maximum = 10;
+    nps.required = true;
+    const comment = this.questionVide('LONG_TEXT');
+    comment.title = 'Quel changement concret proposeriez-vous pour la prochaine session ?';
+    comment.required = false;
+    this.questions = [rating, choice, nps, comment];
+    this.erreur = '';
   }
 
-  setFiltre(filtre: string): void {
-    this.filtreActif = filtre;
+  ajouterQuestion(type: AssessmentQuestionType = 'SINGLE_CHOICE'): void {
+    this.questions.push(this.questionVide(type));
   }
 
-  getStatutClass(statut: SondageCard['statut']): string {
+  supprimerQuestion(index: number): void {
+    this.questions.splice(index, 1);
+  }
+
+  deplacerQuestion(index: number, direction: -1 | 1): void {
+    const destination = index + direction;
+    if (destination < 0 || destination >= this.questions.length) return;
+    [this.questions[index], this.questions[destination]] = [
+      this.questions[destination],
+      this.questions[index],
+    ];
+  }
+
+  changerTypeQuestion(question: AssessmentQuestionDraft): void {
+    const replacement = this.questionVide(question.type);
+    question.options = replacement.options;
+    question.matrixRows = replacement.matrixRows;
+    question.matrixColumns = replacement.matrixColumns;
+    question.minimum = replacement.minimum;
+    question.maximum = replacement.maximum;
+  }
+
+  ajouterOption(question: AssessmentQuestionDraft): void {
+    question.options.push({
+      id: `${question.id}-option-${Date.now()}`,
+      label: '',
+    });
+  }
+
+  ajouterElementMatrice(question: AssessmentQuestionDraft, axis: 'row' | 'column'): void {
+    const items = axis === 'row' ? question.matrixRows : question.matrixColumns;
+    items.push({ id: `${question.id}-${axis}-${Date.now()}`, label: '' });
+  }
+
+  supprimerElementMatrice(
+    question: AssessmentQuestionDraft,
+    axis: 'row' | 'column',
+    index: number,
+  ): void {
+    const items = axis === 'row' ? question.matrixRows : question.matrixColumns;
+    items.splice(index, 1);
+  }
+
+  deplacerOption(question: AssessmentQuestionDraft, index: number, direction: -1 | 1): void {
+    const destination = index + direction;
+    if (destination < 0 || destination >= question.options.length) return;
+    [question.options[index], question.options[destination]] = [
+      question.options[destination],
+      question.options[index],
+    ];
+  }
+
+  supprimerOption(question: AssessmentQuestionDraft, index: number): void {
+    question.options.splice(index, 1);
+  }
+
+  get payloadSondage(): AssessmentDraftPayload<SurveyEditorSettings> {
+    return {
+      schemaVersion: '1.0',
+      standard: 'LUMIMIND_ASSESSMENT_V1',
+      kind: 'SURVEY',
+      settings: { ...this.sondageSettings },
+      questions: this.questions.map((question) => ({
+        ...question,
+        options: question.options.map((option) => ({ ...option })),
+        matrixRows: question.matrixRows.map((option) => ({ ...option })),
+        matrixColumns: question.matrixColumns.map((option) => ({ ...option })),
+        correctOptionIds: [],
+      })),
+    };
+  }
+
+  preparerBrouillon(): void {
+    this.message = '';
+    if (!this.sondageSettings.title.trim() || this.questions.length === 0) {
+      this.erreur = 'Renseignez un titre et ajoutez au moins une question.';
+      return;
+    }
+    if (this.questions.some((question) => !question.title.trim())) {
+      this.erreur = 'Chaque question doit avoir un énoncé.';
+      return;
+    }
+    if (
+      this.sondageSettings.availableFrom &&
+      this.sondageSettings.availableUntil &&
+      this.sondageSettings.availableFrom > this.sondageSettings.availableUntil
+    ) {
+      this.erreur = 'La date de fin doit être postérieure à la date de début.';
+      return;
+    }
+    if (
+      this.questions.some(
+        (question, index) =>
+          question.showIfQuestionId &&
+          (!this.questions.slice(0, index).some((previous) => previous.id === question.showIfQuestionId) ||
+            !question.showIfValue.trim()),
+      )
+    ) {
+      this.erreur = 'Chaque règle conditionnelle doit cibler une question précédente et une réponse.';
+      this.ongletEditeur = 'questions';
+      return;
+    }
+    if (
+      this.questions.some((question) => {
+        if (question.type === 'MATRIX') {
+          return (
+            question.matrixRows.length < 2 ||
+            question.matrixColumns.length < 2 ||
+            [...question.matrixRows, ...question.matrixColumns].some((item) => !item.label.trim())
+          );
+        }
+        return (
+          ['SINGLE_CHOICE', 'MULTIPLE_CHOICE', 'DROPDOWN', 'RANKING'].includes(question.type) &&
+          (question.options.length < 2 || question.options.some((option) => !option.label.trim()))
+        );
+      })
+    ) {
+      this.erreur = 'Complétez au moins deux choix pour chaque question à options.';
+      this.ongletEditeur = 'questions';
+      return;
+    }
+    this.chargement = true;
+    this.erreur = '';
+    const request = this.sondageIdEnCours
+      ? this.api.updateSurvey(this.sondageIdEnCours, this.payloadSondage)
+      : this.api.createSurvey(this.payloadSondage);
+    request.subscribe({
+      next: (survey) => {
+        const updated = this.afficherSondage(survey);
+        this.sondages = [
+          updated,
+          ...this.sondages.filter((item) => item.id !== updated.id),
+        ];
+        this.chargement = false;
+        this.editeurOuvert = false;
+        this.afficherApercuJson = false;
+        this.sondageIdEnCours = null;
+        this.message = 'Le sondage a été enregistré en brouillon.';
+      },
+      error: (error) => {
+        this.chargement = false;
+        this.erreur = error.error?.detail ?? 'Impossible d’enregistrer le brouillon du sondage.';
+      },
+    });
+  }
+
+  ouvrirSondage(sondage: SurveyListItem): void {
+    if (sondage.status !== 'Brouillon') return;
+    this.sondageSettings = { ...sondage.payload.settings };
+    this.questions = sondage.payload.questions.map((question) => ({
+      ...question,
+      options: question.options.map((option) => ({ ...option })),
+      correctOptionIds: [...question.correctOptionIds],
+    }));
+    this.editeurOuvert = true;
+    this.sondageIdEnCours = sondage.id;
+    this.ongletEditeur = 'questions';
+    this.afficherApercuJson = false;
+    this.erreur = '';
+  }
+
+  publierSondage(sondage: SurveyListItem): void {
+    this.api.publishSurvey(sondage.id).subscribe({
+      next: (survey) => {
+        const updated = this.afficherSondage(survey);
+        this.sondages = this.sondages.map((item) => (item.id === updated.id ? updated : item));
+        this.message = 'Le sondage a été publié.';
+      },
+      error: (error) => {
+        this.erreurChargement = error.error?.detail ?? 'Impossible de publier le sondage.';
+      },
+    });
+  }
+
+  supprimerSondage(sondage: SurveyListItem): void {
+    this.api.deleteSurvey(sondage.id).subscribe({
+      next: () => {
+        this.sondages = this.sondages.filter((item) => item.id !== sondage.id);
+        this.message = 'Le brouillon a été supprimé.';
+      },
+      error: (error) => {
+        this.erreurChargement = error.error?.detail ?? 'Impossible de supprimer le brouillon.';
+      },
+    });
+  }
+
+  telechargerPayload(): void {
+    const blob = new Blob([JSON.stringify(this.payloadSondage, null, 2)], {
+      type: 'application/json',
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'sondage-lumimind.json';
+    link.click();
+    URL.revokeObjectURL(url);
+  }
+
+  get sondagesFiltres(): SurveyListItem[] {
+    const terme = this.recherche.trim().toLocaleLowerCase('fr');
+    return this.sondages.filter((sondage) => {
+      const matchStatus = this.filtreActif === 'Tous' || sondage.status === this.filtreActif;
+      const searchText = `${sondage.payload.settings.title} ${sondage.payload.settings.category} ${sondage.payload.settings.description}`;
+      return matchStatus && (!terme || searchText.toLocaleLowerCase('fr').includes(terme));
+    });
+  }
+
+  getStatutClass(statut: SurveyListItem['status']): string {
     switch (statut) {
       case 'Actif':
         return 'bg-[#DFF7E5] text-[#1E1E1E]';

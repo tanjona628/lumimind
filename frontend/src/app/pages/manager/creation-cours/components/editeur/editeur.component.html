@@ -1,28 +1,85 @@
 <div class="container-editeur">
+  <!-- États de lecture et fichier actuellement sélectionné. -->
   @if (chargementDocument) {
-    <div class="mb-[14px] rounded-[12px] border border-[#dfe9e1] bg-[#f4faf6] px-[14px] py-[10px] text-[0.74rem] text-[#294d38]">
+    <div
+      class="mb-[14px] rounded-[12px] border border-[#dfe9e1] bg-[#f4faf6] px-[14px] py-[10px] text-[0.74rem] text-[#294d38]"
+    >
       Chargement du document...
     </div>
   } @else if (erreurLectureDocument) {
-    <div class="mb-[14px] rounded-[12px] border border-red-200 bg-red-50 px-[14px] py-[10px] text-[0.74rem] text-red-700">
+    <div
+      class="mb-[14px] rounded-[12px] border border-red-200 bg-red-50 px-[14px] py-[10px] text-[0.74rem] text-red-700"
+    >
       {{ erreurLectureDocument }}
     </div>
   }
 
   @if (documentSelection) {
-    <div class="mb-[14px] rounded-[12px] border border-[#dfe9e1] bg-[#f4faf6] px-[14px] py-[10px] text-[0.74rem] text-[#294d38]">
+    <div
+      class="mb-[14px] rounded-[12px] border border-[#dfe9e1] bg-[#f4faf6] px-[14px] py-[10px] text-[0.74rem] text-[#294d38]"
+    >
       Document sélectionné : <strong>{{ documentSelection.name }}</strong>
+      <span class="document-format">{{ formatDocument }}</span>
     </div>
   }
 
-  <div class="editor-shell">
-    <editor
-      [(ngModel)]="contenuCours"
-      [init]="tinyMceConfig"
-    ></editor>
+  <!-- Bascule entre aperçu du document et édition du contenu. -->
+  <div class="view-switch" role="group" aria-label="Mode du document">
+    <button
+      type="button"
+      [attr.aria-pressed]="modeAffichage === 'apercu'"
+      [class.active]="modeAffichage === 'apercu'"
+      (click)="afficherApercu()"
+    >
+      Aperçu
+    </button>
+    <button
+      type="button"
+      [attr.aria-pressed]="modeAffichage === 'edition'"
+      [class.active]="modeAffichage === 'edition'"
+      (click)="modifierDocument()"
+    >
+      Modifier
+    </button>
   </div>
 
-  <div class="actions">
-    <button (click)="sauvegarderCours()">Enregistrer le cours</button>
-  </div>
+  <!-- Aperçu selon le format ou éditeur de texte enrichi. -->
+  @if (modeAffichage === 'apercu') {
+    <section class="document-preview" aria-label="Aperçu du document">
+      @if (typeDocument === 'texte') {
+        <article class="text-preview" [innerHTML]="contenuCours"></article>
+      } @else if (typeDocument === 'pdf' && documentUrl) {
+        <iframe [src]="documentUrlSecurisee" title="Aperçu PDF" class="pdf-preview"></iframe>
+      } @else if (typeDocument === 'video' && documentUrl) {
+        <video [src]="documentUrl" controls playsinline class="media-preview">
+          La lecture de cette vidéo n’est pas prise en charge par votre navigateur.
+        </video>
+      } @else if (typeDocument === 'audio' && documentUrl) {
+        <audio [src]="documentUrl" controls class="audio-preview">
+          La lecture de cet audio n’est pas prise en charge par votre navigateur.
+        </audio>
+      } @else if (typeDocument === 'image' && documentUrl) {
+        <img [src]="documentUrl" [alt]="nomDocumentSelectionne" class="image-preview" />
+      } @else if (documentUrl) {
+        <div class="format-fallback">
+          <p>L’aperçu de ce format n’est pas disponible dans le navigateur.</p>
+          <a [href]="documentUrl" [download]="nomDocumentSelectionne"
+            >Télécharger {{ nomDocumentSelectionne }}</a
+          >
+          <span
+            >Vous pouvez rédiger ou modifier le contenu du cours dans l’éditeur ci-dessous.</span
+          >
+        </div>
+      }
+    </section>
+  } @else {
+    <div class="editor-shell">
+      <p class="editor-label">Contenu du cours</p>
+      <editor [(ngModel)]="contenuCours" [init]="tinyMceConfig"></editor>
+    </div>
+
+    <div class="actions">
+      <button type="button" (click)="sauvegarderCours()">Enregistrer le cours</button>
+    </div>
+  }
 </div>

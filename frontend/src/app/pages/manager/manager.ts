@@ -2,62 +2,36 @@ import { Component } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { AuthService } from '../../services/auth/auth.service';
 import { ApiService, ParametrageOption } from '../../services/api/api.services';
-import { environment } from '../../../environments/env.dev';
 import { ManagerHeaderComponent } from './components/header/header.component';
 import { ManagerSidebarComponent } from './components/sidebar/sidebar.component';
 import { CoursPage } from './cours/cours.page';
 import { CreationCoursPage } from './creation-cours/creation-cours.page';
 import { GedPage } from './ged/ged.page';
 import { QuizPage } from './quiz/quiz.page';
+import { QuizGenerationPage } from './quiz-generation/quiz-generation.page';
 import { SondagePage } from './sondage/sondage.page';
 
 @Component({
   selector: 'app-manager',
   standalone: true,
-  imports: [FormsModule, ManagerHeaderComponent, ManagerSidebarComponent, CoursPage, CreationCoursPage, GedPage, QuizPage, SondagePage],
+  imports: [
+    FormsModule,
+    ManagerHeaderComponent,
+    ManagerSidebarComponent,
+    CoursPage,
+    CreationCoursPage,
+    GedPage,
+    QuizPage,
+    QuizGenerationPage,
+    SondagePage,
+  ],
   templateUrl: './manager.html',
-  styles: [`
-    .creation-modal-backdrop {
-      animation: modal-backdrop-in 180ms ease-out both;
-    }
-
-    .creation-modal-panel {
-      animation: modal-panel-in 220ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
-    }
-
-    .creation-modal-field {
-      min-height: 48px;
-      padding: 0.75rem 0.8rem;
-      transition: border-color 160ms ease, box-shadow 160ms ease;
-    }
-
-    .creation-modal-field:focus {
-      border-color: #242222;
-      box-shadow: 0 0 0 3px rgba(36, 34, 34, 0.08);
-    }
-
-    @keyframes modal-backdrop-in {
-      from { opacity: 0; }
-      to { opacity: 1; }
-    }
-
-    @keyframes modal-panel-in {
-      from { opacity: 0; transform: translateY(8px) scale(0.99); }
-      to { opacity: 1; transform: translateY(0) scale(1); }
-    }
-
-    @media (prefers-reduced-motion: reduce) {
-      .creation-modal-backdrop,
-      .creation-modal-panel { animation: none; }
-    }
-  `],
+  styleUrl: './manager.scss',
 })
 export class ManagerComponent {
-  // Gestion de l'état de la sidebar et des panneaux de navigation.
+  //#region État de navigation
   sidebarOuvert = false;
   panneauOuvert = true;
-
-  // Sous-menus visibles par défaut dans le manager.
   menusOuverts = new Set([
     'Contenus',
     'Validations (N1 / N2)',
@@ -68,6 +42,7 @@ export class ManagerComponent {
   // Contenu actif affiché dans le dashboard manager.
   menuActif = 'Cours & Formations';
   creationCoursOuverte = false;
+  generationQuizOuverte = false;
   popupCreationOuvert = false;
   processus = '';
   ligneProduction = '';
@@ -102,8 +77,13 @@ export class ManagerComponent {
     //   children: ['Résultats des cours', 'Réponses aux sondages'],
     // },
   ];
+  //#endregion
 
-  constructor(public authService: AuthService, private readonly api: ApiService) {
+  //#region Initialisation et navigation métier
+  constructor(
+    public authService: AuthService,
+    private readonly api: ApiService,
+  ) {
     this.chargementPlpf = 'processus';
     this.api.getProcessus().subscribe({
       next: (options) => (this.processusOptions = options),
@@ -114,6 +94,7 @@ export class ManagerComponent {
   selectionnerMenu(label: string): void {
     this.menuActif = label;
     this.creationCoursOuverte = false;
+    this.generationQuizOuverte = false;
     this.popupCreationOuvert = false;
     this.sidebarOuvert = false;
   }
@@ -124,6 +105,29 @@ export class ManagerComponent {
     this.sidebarOuvert = false;
   }
 
+  commencerGenerationQuiz(): void {
+    this.menuActif = 'Banque de Quiz';
+    this.generationQuizOuverte = true;
+    this.creationCoursOuverte = false;
+    this.sidebarOuvert = false;
+  }
+
+  fermerPopupCreation(): void {
+    this.popupCreationOuvert = false;
+  }
+
+  soumettreClassification(): void {
+    if (
+      this.processus &&
+      (!this.processusEstProduction || (this.ligneProduction && this.plan && this.fonction))
+    ) {
+      this.popupCreationOuvert = false;
+      this.creationCoursOuverte = true;
+    }
+  }
+  //#endregion
+
+  //#region Chargement de la classification PLPF
   choisirProcessus(): void {
     this.ligneProduction = '';
     this.plan = '';
@@ -131,9 +135,14 @@ export class ManagerComponent {
     this.lignesProduction = [];
     this.plans = [];
     this.fonctions = [];
-    if (this.processus) {
+    if (this.processus && this.processusEstProduction) {
       this.chargementPlpf = 'ligne';
-      this.api.getLignesProduction(this.processus).subscribe({ next: (options) => (this.lignesProduction = options), complete: () => (this.chargementPlpf = null) });
+      this.api
+        .getLignesProduction(this.processus)
+        .subscribe({
+          next: (options) => (this.lignesProduction = options),
+          complete: () => (this.chargementPlpf = null),
+        });
     }
   }
 
@@ -144,7 +153,12 @@ export class ManagerComponent {
     this.fonctions = [];
     if (this.ligneProduction) {
       this.chargementPlpf = 'plan';
-      this.api.getPlans(this.ligneProduction).subscribe({ next: (options) => (this.plans = options), complete: () => (this.chargementPlpf = null) });
+      this.api
+        .getPlans(this.ligneProduction)
+        .subscribe({
+          next: (options) => (this.plans = options),
+          complete: () => (this.chargementPlpf = null),
+        });
     }
   }
 
@@ -153,19 +167,20 @@ export class ManagerComponent {
     this.fonctions = [];
     if (this.plan) {
       this.chargementPlpf = 'fonction';
-      this.api.getFonctions(this.plan).subscribe({ next: (options) => (this.fonctions = options), complete: () => (this.chargementPlpf = null) });
+      this.api
+        .getFonctions(this.plan)
+        .subscribe({
+          next: (options) => (this.fonctions = options),
+          complete: () => (this.chargementPlpf = null),
+        });
     }
   }
 
-  fermerPopupCreation(): void {
-    this.popupCreationOuvert = false;
-  }
+  //#endregion
 
-  soumettreClassification(): void {
-    if (this.processus && this.ligneProduction && this.plan && this.fonction) {
-      this.popupCreationOuvert = false;
-      this.creationCoursOuverte = true;
-    }
+  //#region Valeurs de classification
+  get processusEstProduction(): boolean {
+    return this.processusSelectionne?.label.trim().toLocaleLowerCase('fr') === 'production';
   }
 
   get classificationPlpf() {
@@ -177,11 +192,30 @@ export class ManagerComponent {
     };
   }
 
-  get processusSelectionne(): ParametrageOption | undefined { return this.processusOptions.find((option) => String(option.id) === this.processus); }
-  get ligneSelectionnee(): ParametrageOption | undefined { return this.lignesProduction.find((option) => String(option.id) === this.ligneProduction); }
-  get planSelectionne(): ParametrageOption | undefined { return this.plans.find((option) => String(option.id) === this.plan); }
-  get fonctionSelectionnee(): ParametrageOption | undefined { return this.fonctions.find((option) => String(option.id) === this.fonction); }
+  get classificationIds() {
+    return {
+      processus: this.processus,
+      ligne: this.ligneProduction,
+      plan: this.plan,
+      fonction: this.fonction,
+    };
+  }
 
+  get processusSelectionne(): ParametrageOption | undefined {
+    return this.processusOptions.find((option) => String(option.id) === this.processus);
+  }
+  get ligneSelectionnee(): ParametrageOption | undefined {
+    return this.lignesProduction.find((option) => String(option.id) === this.ligneProduction);
+  }
+  get planSelectionne(): ParametrageOption | undefined {
+    return this.plans.find((option) => String(option.id) === this.plan);
+  }
+  get fonctionSelectionnee(): ParametrageOption | undefined {
+    return this.fonctions.find((option) => String(option.id) === this.fonction);
+  }
+  //#endregion
+
+  //#region Navigation latérale
   toggleMenu(label: string): void {
     if (this.menusOuverts.has(label)) {
       this.menusOuverts.delete(label);
@@ -207,7 +241,9 @@ export class ManagerComponent {
 
     this.selectionnerMenu('Cours & Formations');
   }
+  //#endregion
 
+  //#region Session utilisateur
   get userDisplayName(): string {
     return this.authService.getDisplayName();
   }
@@ -228,4 +264,5 @@ export class ManagerComponent {
 
     this.authService.logout();
   }
+  //#endregion
 }
