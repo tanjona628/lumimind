@@ -14,7 +14,7 @@ if str(BACKEND_ROOT) not in sys.path:
 
 from app.config import parametres  # noqa: E402
 from app.core.base import Base  # noqa: E402
-import app.models.entities  # noqa: E402,F401
+import app.models  # noqa: E402,F401
 
 config = context.config
 database_url = os.getenv("DATABASE_URL") or parametres.database_url

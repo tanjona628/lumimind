@@ -22,6 +22,10 @@
     ></editor>
   </div>
 
+  @if (erreurMedia) {
+    <p class="media-upload-error" role="alert">{{ erreurMedia }}</p>
+  }
+
   <div class="actions">
     <button (click)="sauvegarderCours()">Enregistrer le cours</button>
   </div>

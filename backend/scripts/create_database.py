@@ -22,7 +22,7 @@ if str(BACKEND_ROOT) not in sys.path:
 from app.config import parametres  # noqa: E402
 from app.core.base import Base  # noqa: E402
 from app.models import Role  # noqa: E402,F401
-import app.models.entities  # noqa: E402,F401
+import app.models  # noqa: E402,F401
 
 
 DEFAULT_ROLES = ("manager", "superadmin", "apprenant", "validateur_n1", "validateur_n2")

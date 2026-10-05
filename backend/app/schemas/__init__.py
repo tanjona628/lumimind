@@ -1,28 +1,25 @@
-"""Schemas Pydantic de validation (noms metier en francais)."""
-
-from app.schemas.cours import CoursCree, CoursReponse
-from app.schemas.evaluation import EvaluationCree, EvaluationReponse
-from app.schemas.inscription import InscriptionCree, InscriptionReponse
-from app.schemas.lecon import LeconCree, LeconReponse
-from app.schemas.module import ModuleCree, ModuleReponse
-from app.schemas.question import QuestionCree, QuestionReponse
-from app.schemas.sondage import SondageCree, SondageReponse
-from app.schemas.utilisateur import UtilisateurReponse
+from app.schemas.base import ApiModel, PlpfIds
+from app.schemas.cours import (
+    CourseCreate,
+    CourseRead,
+    LessonCreate,
+    LessonRead,
+    ValidationCreate,
+)
+from app.schemas.formation import EnrollmentCreate, ProgressionUpdate, SessionCreate
+from app.schemas.ged import DocumentVersionRead, HistoryRead
 
 __all__ = [
-    "CoursCree",
-    "CoursReponse",
-    "EvaluationCree",
-    "EvaluationReponse",
-    "InscriptionCree",
-    "InscriptionReponse",
-    "LeconCree",
-    "LeconReponse",
-    "ModuleCree",
-    "ModuleReponse",
-    "QuestionCree",
-    "QuestionReponse",
-    "SondageCree",
-    "SondageReponse",
-    "UtilisateurReponse",
+    "ApiModel",
+    "CourseCreate",
+    "CourseRead",
+    "DocumentVersionRead",
+    "EnrollmentCreate",
+    "HistoryRead",
+    "LessonCreate",
+    "LessonRead",
+    "PlpfIds",
+    "ProgressionUpdate",
+    "SessionCreate",
+    "ValidationCreate",
 ]

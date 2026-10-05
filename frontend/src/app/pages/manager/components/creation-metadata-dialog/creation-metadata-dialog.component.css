@@ -1,0 +1,83 @@
+.recap {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 1.1rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.recap-item {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.35rem;
+  padding: 0.3rem 0.6rem;
+  border: 1px solid #dfe9e1;
+  border-radius: 999px;
+  background: #ffffff;
+  font-size: 0.68rem;
+}
+
+.recap-label {
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #5d8f6d;
+}
+
+.recap-valeur {
+  font-weight: 600;
+  color: #1e1e1e;
+}
+
+.champ {
+  display: block;
+}
+
+.champ-label {
+  display: block;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #4f5e57;
+}
+
+.champ-label em {
+  color: #1d6d3f;
+  font-style: normal;
+}
+
+.champ-input {
+  width: 100%;
+  margin-top: 0.5rem;
+  padding: 0.75rem 0.8rem;
+  min-height: 48px;
+  border: 1px solid #dfe9e1;
+  border-radius: 12px;
+  background: #ffffff;
+  color: #1e1e1e;
+  font-family: inherit;
+  font-size: 0.82rem;
+  font-weight: 500;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7);
+  transition:
+    border-color 160ms ease,
+    box-shadow 160ms ease;
+}
+
+.champ-textarea {
+  min-height: 0;
+  line-height: 1.7;
+  resize: vertical;
+}
+
+.champ-input:focus {
+  outline: none;
+  border-color: #242222;
+  box-shadow: 0 0 0 3px rgba(36, 34, 34, 0.08);
+}
+
+.champ-input::placeholder {
+  color: #9aa39e;
+}

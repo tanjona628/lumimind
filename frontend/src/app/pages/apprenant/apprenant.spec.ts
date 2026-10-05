@@ -1,4 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+
+import { fournirAuthDeTest } from '../../core/auth/fournir-auth-de-test';
 import { UserComponent } from './apprenant';
 
 describe('UserComponent', () => {
@@ -8,6 +10,7 @@ describe('UserComponent', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       imports: [UserComponent],
+      providers: [fournirAuthDeTest()],
     }).compileComponents();
 
     fixture = TestBed.createComponent(UserComponent);

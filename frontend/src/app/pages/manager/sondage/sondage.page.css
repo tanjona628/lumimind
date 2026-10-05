@@ -1,0 +1,32 @@
+:host {
+  display: block;
+  width: 100%;
+}
+
+.sondage-grid {
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+}
+
+.chip {
+  transition: all 180ms ease;
+}
+
+.chip.is-active {
+  background: linear-gradient(180deg, rgb(175 236 200 / 48%), rgb(175 236 200 / 20%));
+  border-color: rgb(117 180 134 / 90%);
+  color: #1e1e1e;
+  box-shadow: 0 10px 22px -18px rgb(45 122 82 / 52%);
+}
+
+.sondage-card {
+  transition:
+    transform 180ms ease,
+    box-shadow 180ms ease,
+    border-color 180ms ease;
+}
+
+.sondage-card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 20px 34px -24px rgb(30 30 30 / 32%);
+  border-color: rgb(146 196 164 / 90%);
+}

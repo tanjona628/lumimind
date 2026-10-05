@@ -1,48 +1,36 @@
 import { Component } from '@angular/core';
 import { Router } from '@angular/router';
-import { AuthService } from '../../../services/auth/auth.service';
 
+import { AuthService } from '../../../core/auth/auth.service';
+
+/** Écran de connexion : délègue l'authentification à Keycloak. */
 @Component({
   selector: 'app-auth-page',
   standalone: true,
-  template: `
-    <main class="flex min-h-screen items-center justify-center bg-[#F6F8F7] p-[20px]">
-      <div class="w-full max-w-[440px] rounded-card border border-line bg-white p-[26px] shadow-lg2">
-        <div class="mb-[18px] flex items-center justify-center">
-          <img src="/assets/groupe_luminess_logo1.jpg" alt="Lumimind" class="h-[44px] w-auto max-w-[240px] object-contain" />
-        </div>
-        <h1 class="m-0 text-[20px] font-extrabold tracking-[-0.02em]">Connexion à Lumimind</h1>
-        <p class="mt-[6px] text-[13px] text-muted">Connectez-vous pour accéder à votre espace.</p>
-        <button type="button" class="mt-[18px] w-full rounded-cardSm bg-[#1E1E1E] px-[16px] py-[11px] font-bold text-white shadow-sm2 transition hover:bg-[#2E2E2E]" (click)="seConnecter()">Se connecter</button>
-        @if (erreur) {
-          <p class="mt-[12px] rounded-cardSm border border-lineStrong bg-surface2 px-[12px] py-[10px] text-[12.5px] font-semibold text-ink" role="alert">{{ erreur }}</p>
-        }
-      </div>
-    </main>
-  `,
+  templateUrl: './auth-page.component.html',
 })
 export class AuthPageComponent {
   erreur: string | null = null;
 
   constructor(
-    public authService: AuthService,
-    private router: Router,
+    public readonly authService: AuthService,
+    private readonly router: Router,
   ) {}
 
-  initialisationTerminee(): boolean {
-    return this.authService.initialisationTerminee();
+  isSessionInitialized(): boolean {
+    return this.authService.isSessionInitialized();
   }
 
-  estConnecte(): boolean {
-    return this.authService.estConnecte();
+  isLoggedIn(): boolean {
+    return this.authService.isLoggedIn();
   }
 
-  async seConnecter(): Promise<void> {
+  seConnecter(): void {
+    this.erreur = null;
     try {
-      await this.authService.seConnecter();
-    } catch (error) {
+      this.authService.login();
+    } catch {
       this.erreur = 'Impossible de démarrer la connexion Keycloak.';
-      console.error(error);
     }
   }
 
@@ -62,4 +50,3 @@ export class AuthPageComponent {
     this.router.navigate(['/redirect']);
   }
 }
-

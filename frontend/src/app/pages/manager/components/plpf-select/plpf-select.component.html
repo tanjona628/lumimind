@@ -1,0 +1,39 @@
+<div class="relative w-full" #container>
+  <button
+    type="button"
+    [disabled]="disabled"
+    (click)="toggle()"
+    class="creation-modal-field flex w-full items-center justify-between rounded-[12px] border border-[#dfe9e1] bg-white px-[14px] py-[12px] text-left text-[0.82rem] font-medium normal-case tracking-normal text-[#1E1E1E] shadow-[inset_0_1px_0_rgba(255,255,255,0.7)] transition focus:border-[#8fc8a0] focus:outline-none focus:ring-4 focus:ring-[#AFECC8]/25 disabled:cursor-not-allowed disabled:bg-[#edf3f0] disabled:text-[#7b857f] disabled:opacity-75"
+  >
+    <span [class.text-[#7b857f]]="!selectedLabel">{{ selectedLabel || placeholder }}</span>
+    <span class="text-[1rem] text-[#44524c]">▾</span>
+  </button>
+
+  @if (open) {
+    <div
+      class="absolute left-0 right-0 z-[120] max-h-[220px] overflow-y-auto rounded-[12px] border border-[#dfe9e1] bg-white shadow-[0_18px_40px_rgba(30,30,30,0.12)]"
+      [style.top]="dropdownStyle.top"
+      [style.bottom]="dropdownStyle.bottom"
+    >
+      <button
+        type="button"
+        class="flex w-full items-center justify-between px-[14px] py-[10px] text-left text-[0.8rem] text-[#1E1E1E] transition hover:bg-[#f1faf3]"
+        (click)="selectValue('')"
+      >
+        <span>{{ placeholder }}</span>
+      </button>
+
+      @for (option of options; track option.id) {
+        <button
+          type="button"
+          class="flex w-full items-center justify-between px-[14px] py-[10px] text-left text-[0.8rem] text-[#1E1E1E] transition hover:bg-[#f1faf3]"
+          [class.bg-[#f1faf3]]="matchesValue(option.id)"
+          [class.font-semibold]="matchesValue(option.id)"
+          (click)="selectValue(option.id.toString())"
+        >
+          <span>{{ option.label }}</span>
+        </button>
+      }
+    </div>
+  }
+</div>

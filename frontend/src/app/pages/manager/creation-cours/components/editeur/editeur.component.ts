@@ -1,33 +1,46 @@
-import { Component, EventEmitter, Input, OnInit, Output } from '@angular/core';
+import { Component, EventEmitter, inject, Input, OnInit, Output } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { EditorModule } from '@tinymce/tinymce-angular';
 
-const ENTITES_HTML: Record<string, string> = {
-  '&': '&amp;',
-  '<': '&lt;',
-  '>': '&gt;',
-  '"': '&quot;',
-  "'": '&#39;',
-};
+import { FileUploadService } from '../../../../../core/api/file-upload.service';
+import {
+  choisirFichier,
+  creerConfigTinyMce,
+  FilePickerCallback,
+  lireEnDataUrl,
+} from './editeur.config';
+import { texteVersHtml } from './utils/texte-document';
+
+const CONTENU_INITIAL = '<p>Saisissez le contenu de votre cours ici...</p>';
 
 @Component({
   selector: 'app-editeur-cours',
   standalone: true,
   imports: [FormsModule, EditorModule],
   templateUrl: './editeur.component.html',
-  styleUrls: ['./editeur.component.scss'],
+  styleUrl: './editeur.component.scss',
 })
 export class EditeurComponent implements OnInit {
   @Input() documentSelection: File | null = null;
   @Output() contenuSauvegarde = new EventEmitter<string>();
 
-  // Variable liée au contenu du cours
-  contenuCours: string = '<p>Saisissez le contenu de votre cours ici...</p>';
+  contenuCours = CONTENU_INITIAL;
   chargementDocument = false;
   erreurLectureDocument = '';
+  erreurMedia = '';
+
+  private readonly fileUpload = inject(FileUploadService);
+
+  readonly tinyMceConfig = creerConfigTinyMce((callback, _value, meta) =>
+    this.insererFichier(callback, meta['filetype'] === 'media'),
+  );
 
   ngOnInit(): void {
     void this.chargerDocumentSelectionne();
+  }
+
+  sauvegarderCours(): void {
+    this.contenuSauvegarde.emit(this.contenuCours);
   }
 
   private async chargerDocumentSelectionne(): Promise<void> {
@@ -39,41 +52,41 @@ export class EditeurComponent implements OnInit {
     this.erreurLectureDocument = '';
 
     try {
-      const texte = await this.documentSelection.text();
-      const contenu = texte
-        .replace(/[&<>"']/g, (caractere) => ENTITES_HTML[caractere])
-        .replace(/\r?\n(?:[ \t]*\r?\n)+/g, '</p><p>')
-        .replace(/\r?\n/g, '<br>');
-      this.contenuCours = `<p>${contenu}</p>`.replace(/<p><\/p>/g, '<p><br></p>');
+      this.contenuCours = texteVersHtml(await this.documentSelection.text());
     } catch {
-      this.erreurLectureDocument = 'Impossible de lire ce document. Vérifiez son format et réessayez.';
+      this.erreurLectureDocument =
+        'Impossible de lire ce document. Vérifiez son format et réessayez.';
     } finally {
       this.chargementDocument = false;
     }
   }
 
-  // Configuration de TinyMCE
-  tinyMceConfig = {
-    height: 880,
-    min_height: 600,
-    menubar: true,
-    base_url: '/tinymce',
-    suffix: '.min',
-    uploadcarePublicKey: "",
-    plugins: [
-      'advlist', 'autolink', 'lists', 'link', 'image', 'charmap', 'preview',
-      'anchor', 'searchreplace', 'visualblocks', 'code', 'fullscreen',
-      'insertdatetime', 'media', 'table', 'code', 'help', 'wordcount'
-    ],
-    toolbar:
-      'undo redo | blocks | bold italic backcolor | ' +
-      'alignleft aligncenter alignright alignjustify | ' +
-      'bullist numlist outdent indent | removeformat | help',
-    content_style: 'body { font-family:Helvetica,Arial,sans-serif; font-size:14px }',
+  /** Les images passent par l'API GED, les vidéos restent encodées en data-URL. */
+  private async insererFichier(
+    callback: FilePickerCallback,
+    estVideo: boolean,
+  ): Promise<void> {
+    const fichier = await choisirFichier(estVideo ? 'video/*' : 'image/*');
 
-  };
+    if (!fichier) {
+      return;
+    }
 
-  sauvegarderCours(): void {
-    this.contenuSauvegarde.emit(this.contenuCours);
+    this.erreurMedia = '';
+
+    if (!estVideo) {
+      this.fileUpload.upload(fichier).subscribe({
+        next: (media) => callback(media.url, { title: fichier.name }),
+        error: (error) => {
+          this.erreurMedia = error?.error?.detail || 'Impossible d’envoyer la photo.';
+        },
+      });
+      return;
+    }
+
+    const dataUrl = await lireEnDataUrl(fichier);
+    if (dataUrl) {
+      callback(dataUrl, { title: fichier.name });
+    }
   }
 }

@@ -12,7 +12,32 @@
             <p class="m-0 text-[0.62rem] font-bold uppercase tracking-[0.18em] text-[#5d8f6d]">Ajout du document</p>
             <h2 class="mt-[6px] text-[1.8rem] font-semibold leading-[1.1] tracking-[-0.04em] text-[#1E1E1E]">Ajouter un document</h2>
           </div>
+
+          <div class="flex flex-col items-start gap-[8px] lg:items-end">
+            @if (branchePlpf) {
+              <p class="m-0 max-w-[420px] text-[0.68rem] text-[#5a695f] lg:text-right">
+                <span class="font-bold uppercase tracking-[0.08em] text-[#5d8f6d]">Classification</span>
+                {{ branchePlpf }}
+              </p>
+            }
+            <button
+              type="button"
+              class="inline-flex items-center justify-center rounded-[12px] bg-[#1E1E1E] px-[18px] py-[10px] text-[0.76rem] font-bold text-white shadow-[0_14px_22px_rgba(30,35,34,0.18)] transition hover:bg-[#2a2a2a] disabled:cursor-not-allowed disabled:bg-[#88918d] disabled:shadow-none"
+              [disabled]="!enregistrementPossible"
+              (click)="sauvegarderCours()"
+            >
+              {{ enregistrement ? 'Enregistrement...' : 'Enregistrer le cours' }}
+            </button>
+          </div>
         </div>
+
+        @if (message) {
+          <p
+            class="mt-[14px] border border-[#a7dcb5] bg-[#f1faf3] px-[12px] py-[10px] text-[0.72rem] text-[#1d5c34]"
+          >
+            {{ message }}
+          </p>
+        }
 
         <div class="mt-[18px] rounded-[18px] border border-dashed border-[#cdd9d0] bg-[#f9fbfa] p-[22px]">
             <input #documentInput type="file" accept=".txt,.md,.csv,text/plain,text/markdown,text/csv" class="hidden" (change)="onDocumentSelected($event)" />

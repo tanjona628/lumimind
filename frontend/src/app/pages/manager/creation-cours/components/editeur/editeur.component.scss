@@ -12,10 +12,26 @@
   box-sizing: border-box;
 }
 
+.media-toolbar {
+  display: flex;
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+}
+
+.upload-button {
+  border: 1px solid #1d4ed8;
+  background: #eff6ff;
+  color: #1d4ed8;
+  border-radius: 6px;
+  padding: 0.5rem 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
 .editor-shell {
   flex: 1;
   min-height: 700px;
-  height: calc(100vh - 240px);
+  height: calc(100vh - 260px);
 }
 
 .editor-shell editor {

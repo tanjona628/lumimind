@@ -48,3 +48,52 @@ button {
 ::-webkit-scrollbar-track {
   background: transparent;
 }
+
+/*
+ * Chrome partagé des modales de création.
+ *
+ * Déclaré globalement : ces classes sont utilisées dans les templates de
+ * dialogs enfants (PLPF, métadonnées), hors de la portée d'encapsulation du
+ * composant manager.
+ */
+.creation-modal-backdrop {
+  animation: modal-backdrop-in 180ms ease-out both;
+}
+
+.creation-modal-panel {
+  position: relative;
+  z-index: 1;
+  overflow: visible;
+  transform: none !important;
+  animation: none;
+}
+
+.creation-modal-field {
+  min-height: 48px;
+  padding: 0.75rem 0.8rem;
+  transition:
+    border-color 160ms ease,
+    box-shadow 160ms ease;
+}
+
+.creation-modal-field:focus {
+  border-color: #242222;
+  box-shadow: 0 0 0 3px rgba(36, 34, 34, 0.08);
+}
+
+@keyframes modal-backdrop-in {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .creation-modal-backdrop,
+  .creation-modal-panel {
+    animation: none;
+  }
+}
