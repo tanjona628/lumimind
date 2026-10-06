@@ -61,24 +61,23 @@ export class EditeurComponent implements OnChanges, OnDestroy {
   ) {}
 
   ngOnChanges(changes: SimpleChanges): void {
-    if (changes['ouvrirEnEdition']) {
-      this.modeAffichage = this.ouvrirEnEdition ? 'edition' : 'apercu';
-    }
-
     if (changes['documentSelection']) {
       this.libererApercu();
       this.preparerApercu();
+      if (this.documentSelection) {
+        void this.chargerDocumentSelectionne();
+      } else {
+        this.chargementDocument = false;
+        this.erreurLectureDocument = '';
+      }
     }
 
     if (changes['contenuInitial']) {
       this.contenuCours = normaliserUrlsMedia(this.contenuInitial || '<p></p>', environment.apiUrl);
     }
 
-    if (changes['documentSelection'] && this.documentSelection && !this.ouvrirEnEdition) {
-      void this.chargerDocumentSelectionne();
-    } else if (changes['documentSelection'] && !this.documentSelection) {
-      this.chargementDocument = false;
-      this.erreurLectureDocument = '';
+    if (changes['ouvrirEnEdition']) {
+      this.modeAffichage = this.ouvrirEnEdition ? 'edition' : 'apercu';
     }
   }
 

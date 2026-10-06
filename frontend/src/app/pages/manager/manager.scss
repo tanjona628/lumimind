@@ -1,4 +1,49 @@
+.creation-modal-backdrop {
+  animation: modal-backdrop-in 180ms ease-out both;
+}
+
+.creation-modal-panel {
+  animation: modal-panel-in 220ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
 .creation-modal-field {
   min-height: 48px;
   padding: 0.75rem 0.8rem;
+  transition:
+    border-color 160ms ease,
+    box-shadow 160ms ease;
+}
+
+.creation-modal-field:focus {
+  border-color: #242222;
+  box-shadow: 0 0 0 3px rgba(36, 34, 34, 0.08);
+}
+
+@keyframes modal-backdrop-in {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes modal-panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.99);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .creation-modal-backdrop,
+  .creation-modal-panel {
+    animation: none;
+  }
 }
