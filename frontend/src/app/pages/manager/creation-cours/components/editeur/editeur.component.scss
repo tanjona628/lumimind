@@ -172,8 +172,9 @@
   min-height: 180px;
   color: #302b2c;
   font-size: 0.9rem;
-  line-height: 1.75;
+  line-height: 1.5;
   overflow-wrap: anywhere;
+  tab-size: 4;
 }
 
 .reader-lesson-body :is(h2, h3, h4) {

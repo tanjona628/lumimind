@@ -69,6 +69,7 @@ export class CreationCoursPage implements OnInit {
   @Input() classificationPlpf = { processus: '', ligne: '', plan: '', fonction: '' };
   @Input() classificationIds = { processus: '', ligne: '', plan: '', fonction: '' };
   @Input() metadonnees: CourseMetadata | null = null;
+  @Input() courseId: string | null = null;
   titre = '';
   description = '';
   objectifs = '';
@@ -159,6 +160,10 @@ export class CreationCoursPage implements OnInit {
       this.publicCible = this.metadonnees.public_cible;
     }
 
+    if (this.courseId) {
+      this.chargerCoursExistant(this.courseId);
+    }
+
     this.processus = this.classificationIds.processus;
     this.ligneProduction = this.classificationIds.ligne;
     this.plan = this.classificationIds.plan;
@@ -203,6 +208,40 @@ export class CreationCoursPage implements OnInit {
       next: (options) => (this.fonctions = options),
       error: () => (this.chargementPlpf = null),
       complete: () => (this.chargementPlpf = null),
+    });
+  }
+
+  private chargerCoursExistant(courseId: string): void {
+    this.api.getCourse(courseId).subscribe({
+      next: (course) => {
+        this.titre = course.titre;
+        this.description = course.description ?? '';
+        this.objectifs = course.objectifs ?? '';
+        this.publicCible = course.public_cible ?? '';
+        this.niveau = course.niveau ?? this.niveau;
+        this.ton = course.ton ?? this.ton;
+        this.processus = course.processus_id;
+        this.ligneProduction = course.ligne_id ?? '';
+        this.plan = course.plan_id ?? '';
+        this.fonction = course.fonction_id ?? '';
+        this.modules = (course.modules ?? []).map((module, moduleIndex) => ({
+          code: String(moduleIndex + 1).padStart(2, '0'),
+          titre: module.titre,
+          lecons: module.lecons.map((lecon, leconIndex) => ({
+            code: `${String(moduleIndex + 1).padStart(2, '0')}.${leconIndex + 1}`,
+            titre: lecon.titre,
+            complete: Boolean(lecon.contenu_texte?.trim()),
+            contenu: lecon.contenu_texte ?? '',
+          })),
+        }));
+        this.selectionCode = this.modules.flatMap((module) => module.lecons)[0]?.code ?? '';
+        this.editorOuvert = true;
+        this.iaOuvert = false;
+      },
+      error: (error) => {
+        console.error('Erreur lors du chargement du cours existant:', error);
+        this.erreurSauvegarde = error.error?.detail ?? 'Impossible de charger le cours sélectionné.';
+      },
     });
   }
 

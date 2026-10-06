@@ -14,3 +14,5 @@ backend/*.pyc
 
 #Fichier Infisical
 backend/.infisical.json
+
+.kilo

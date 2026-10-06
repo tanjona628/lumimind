@@ -33,4 +33,11 @@ describe('Manager', () => {
   it('should create', () => {
     expect(component).toBeTruthy();
   });
+
+  it('should open an existing course in the editor', () => {
+    component.ouvrirCours('course-123');
+
+    expect(component.creationCoursOuverte).toBeTrue();
+    expect(component.courseIdEnCours).toBe('course-123');
+  });
 });

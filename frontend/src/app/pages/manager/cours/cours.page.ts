@@ -17,6 +17,7 @@ type CoursCatalogue = Omit<CoursApercu, 'statut'> & { statut: string };
 })
 export class CoursPage implements OnInit {
   @Output() creationDemandee = new EventEmitter<void>();
+  @Output() coursContinue = new EventEmitter<string>();
 
   readonly cours = signal<CoursCatalogue[]>([]);
   readonly chargement = signal(true);

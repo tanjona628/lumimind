@@ -12,12 +12,14 @@ import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import { EditorModule } from '@tinymce/tinymce-angular';
 import { LeconCours, ModuleCours } from '../../creation-cours.models';
 import { FileUploadService } from '../../../../../core/api/file-upload.service';
+import { environment } from '../../../../../../environments/env.dev';
 import {
   choisirFichier,
   creerConfigTinyMce,
   FilePickerCallback,
   FilePickerHandler,
   lireEnDataUrl,
+  normaliserUrlsMedia,
 } from './editeur.config';
 
 const ENTITES_HTML: Record<string, string> = {
@@ -69,7 +71,7 @@ export class EditeurComponent implements OnChanges, OnDestroy {
     }
 
     if (changes['contenuInitial']) {
-      this.contenuCours = this.contenuInitial || '<p></p>';
+      this.contenuCours = normaliserUrlsMedia(this.contenuInitial || '<p></p>', environment.apiUrl);
     }
 
     if (changes['documentSelection'] && this.documentSelection && !this.ouvrirEnEdition) {

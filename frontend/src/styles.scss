@@ -28,6 +28,54 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+.reader-lesson-body p,
+.text-preview p {
+  margin: 0 0 0.8em;
+}
+
+:is(.reader-lesson-body, .text-preview) ul,
+:is(.reader-lesson-body, .text-preview) ol {
+  margin: 0 0 0.8em;
+  padding-inline-start: 1.5em;
+}
+
+:is(.reader-lesson-body, .text-preview) ul {
+  list-style-type: disc;
+}
+
+:is(.reader-lesson-body, .text-preview) ol {
+  list-style-type: decimal;
+}
+
+:is(.reader-lesson-body, .text-preview) li + li {
+  margin-block-start: 0.35em;
+}
+
+:is(.reader-lesson-body, .text-preview) li > p {
+  margin: 0;
+}
+
+:is(.reader-lesson-body, .text-preview) li > ul,
+:is(.reader-lesson-body, .text-preview) li > ol {
+  margin-block: 0.35em 0;
+}
+
+:is(.reader-lesson-body, .text-preview) ul ul {
+  list-style-type: circle;
+}
+
+:is(.reader-lesson-body, .text-preview) ul ul ul {
+  list-style-type: square;
+}
+
+:is(.reader-lesson-body, .text-preview) ol ol {
+  list-style-type: lower-alpha;
+}
+
+:is(.reader-lesson-body, .text-preview) pre {
+  white-space: pre-wrap;
+}
+
 button {
   font-family: inherit;
   cursor: pointer;

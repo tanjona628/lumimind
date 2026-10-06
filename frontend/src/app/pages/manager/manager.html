@@ -37,6 +37,7 @@
           [classificationPlpf]="classificationPlpf"
           [classificationIds]="classificationIds"
           [metadonnees]="metadonneesCours"
+          [courseId]="courseIdEnCours"
         />
       } @else if (menuActif === 'Banque Documentaire') {
         <app-manager-ged />
@@ -47,7 +48,10 @@
       } @else if (menuActif === 'Sondages') {
         <app-manager-sondage />
       } @else {
-        <app-manager-cours (creationDemandee)="commencerCreationCours()" />
+        <app-manager-cours
+          (creationDemandee)="commencerCreationCours()"
+          (coursContinue)="ouvrirCours($event)"
+        />
       }
     </main>
   </div>

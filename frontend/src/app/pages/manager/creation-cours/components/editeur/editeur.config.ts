@@ -11,6 +11,24 @@ export type FilePickerHandler = (
 ) => void;
 
 /**
+ * Remplace les URL internes de l’API par une URL absolue compatible avec le domaine courant.
+ * Les autres sources (HTTPS, blob, data) sont conservées inchangées.
+ */
+export function normaliserUrlsMedia(contenu: string, apiUrl: string): string {
+  if (!contenu || !apiUrl) return contenu;
+
+  try {
+    const apiBaseUrl = new URL(apiUrl, window.location.origin).toString().replace(/\/$/, '');
+    return contenu.replace(/(src=)(['"])(\/\/?api\/[^'\"]+)(\2)/gi, (match, prefix, quote, url) => {
+      const chemin = url.replace(/^\/?api/, '');
+      return `${prefix}${quote}${apiBaseUrl}${chemin}${quote}`;
+    });
+  } catch {
+    return contenu;
+  }
+}
+
+/**
  * Configuration TinyMCE auto-hébergée (`base_url: /tinymce`).
  *
  * L'insertion réelle des fichiers est déléguée au composant via `filePickerHandler`.

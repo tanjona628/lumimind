@@ -51,6 +51,7 @@ export class ManagerComponent {
   popupMetadonneesOuvert = false;
   selectionPlpf: PlpfSelection | null = null;
   metadonneesCours: CourseMetadata | null = null;
+  courseIdEnCours: string | null = null;
   processus = '';
   ligneProduction = '';
   plan = '';
@@ -109,8 +110,18 @@ export class ManagerComponent {
     this.menuActif = 'Cours & Formations';
     this.selectionPlpf = null;
     this.metadonneesCours = null;
+    this.courseIdEnCours = null;
     this.popupMetadonneesOuvert = false;
     this.popupCreationOuvert = true;
+    this.sidebarOuvert = false;
+  }
+
+  ouvrirCours(courseId: string): void {
+    this.menuActif = 'Cours & Formations';
+    this.courseIdEnCours = courseId;
+    this.creationCoursOuverte = true;
+    this.popupCreationOuvert = false;
+    this.popupMetadonneesOuvert = false;
     this.sidebarOuvert = false;
   }
 
