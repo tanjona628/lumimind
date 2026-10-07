@@ -8,7 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models.cours import Course, Lesson
-from app.schemas.cours import LessonCreate
+from app.schemas.cours import LessonCreate, LessonUpdate
 
 
 class LessonService:
@@ -41,13 +41,13 @@ class LessonService:
     def update_lesson(
         db: Session,
         lesson_id: str,
-        lesson_data: dict[str, Any],
+        lesson_data: LessonUpdate,
     ) -> Lesson | None:
         lesson = db.get(Lesson, lesson_id)
         if lesson is None:
             return None
-        for champ, valeur in lesson_data.items():
-            if hasattr(lesson, champ) and valeur is not None:
+        for champ, valeur in lesson_data.model_dump(exclude_none=True).items():
+            if hasattr(lesson, champ):
                 setattr(lesson, champ, valeur)
         db.commit()
         db.refresh(lesson)

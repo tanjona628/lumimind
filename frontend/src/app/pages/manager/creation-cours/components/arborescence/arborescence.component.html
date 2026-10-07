@@ -17,6 +17,7 @@
               <input
                 type="text"
                 class="tree-input"
+                aria-label="Renommer le module"
                 [(ngModel)]="titreEnEdition"
                 (keydown.enter)="terminerEdition($event)"
                 (keydown.escape)="annulerEdition()"
@@ -91,6 +92,7 @@
                     <input
                       type="text"
                       class="tree-input"
+                      aria-label="Renommer la leçon"
                       [(ngModel)]="titreEnEdition"
                       (keydown.enter)="terminerEdition($event)"
                       (keydown.escape)="annulerEdition()"

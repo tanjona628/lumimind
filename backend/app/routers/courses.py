@@ -2,17 +2,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
-
-from app.core.base import obtenir_session
-from app.dependencies import RoleChecker, decode_access_token
-from app.schemas.entities import CourseCreate, CourseRead, LessonCreate
-from app.services.course_service import CourseService
-
-router = APIRouter(prefix="/api/courses", tags=["Cours"])
-allow_manager = RoleChecker(["manager", "superadmin"])
-allow_user = RoleChecker(["apprenant", "manager", "superadmin"])
-
-
+    success = CourseService.delete_course(db, course_id)
 def get_user_id(payload: dict = Depends(decode_access_token)) -> str:
     """Extraire l'ID utilisateur du payload JWT."""
     return str(payload.get("preferred_username") or payload.get("sub") or "")
@@ -39,7 +29,14 @@ def create_course(
     """Créer un nouveau cours."""
     try:
         course_data.cree_par = user_id
+        media_ids = {
+            media_id
+            for module in course_data.modules
+            for lesson in module.lecons
+            for media_id in extract_media_ids(lesson.contenu_texte)
+        }
         course = CourseService.create_course(db, course_data)
+        persist_course_media(media_ids)
         return CourseRead.model_validate(course)
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
@@ -85,7 +82,7 @@ def get_course(course_id: str, db: Session = Depends(obtenir_session)):
 @router.put("/{course_id}", dependencies=[Depends(allow_manager)])
 def update_course(
     course_id: str,
-    course_data: dict[str, Any],
+    course_data: CourseUpdate,
     db: Session = Depends(obtenir_session),
 ):
     """Mettre à jour un cours."""
@@ -98,9 +95,17 @@ def update_course(
 @router.delete("/{course_id}", dependencies=[Depends(allow_manager)])
 def delete_course(course_id: str, db: Session = Depends(obtenir_session)):
     """Supprimer un cours."""
+    media_ids = {
+        media_id
+        for lesson in CourseService.get_lessons(db, course_id)
+        for media_id in extract_media_ids(lesson.contenu_texte)
+    }
+
     success = CourseService.delete_course(db, course_id)
     if not success:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Cours introuvable")
+
+    remove_course_media(media_ids)
     return {"message": "Cours supprimé avec succès"}
 
 
@@ -134,7 +139,7 @@ def add_lesson(
 def update_lesson(
     course_id: str,
     lesson_id: str,
-    lesson_data: dict[str, Any],
+    lesson_data: LessonUpdate,
     db: Session = Depends(obtenir_session),
 ):
     """Mettre à jour une leçon."""

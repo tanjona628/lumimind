@@ -5,14 +5,18 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.base import obtenir_session
 from app.core.gpao import obtenir_session_gpao_optionnelle
+from app.models.entities import Quiz
 from app.models.utilisateur import User
 from app.routers.courses.dependencies import allow_manager, allow_user, current_user
-from app.schemas.cours import CourseCreate, CourseRead
-from app.services.cours_service import CourseService
+from app.routers.ged.medias import extract_media_ids, persist_course_media, remove_course_media
+from app.schemas.cours import CourseCreate, CourseRead, CourseUpdate
+from app.services.course_service import CourseService
 
 router = APIRouter(dependencies=[Depends(allow_user)])
 
@@ -25,10 +29,16 @@ def create_course(
     user: User = Depends(current_user),
 ):
     course_data.cree_par = user.id
+    media_ids = {
+        media_id
+        for module in course_data.modules
+        for lesson in module.lecons
+        for media_id in extract_media_ids(lesson.contenu_texte)
+    }
     try:
-        return CourseRead.model_validate(
-            CourseService.create_course(db, course_data, gpao)
-        )
+        course = CourseService.create_course(db, course_data, gpao)
+        persist_course_media(media_ids)
+        return CourseRead.model_validate(course)
     except ValueError as error:
         raise HTTPException(status_code=400, detail=str(error)) from error
 
@@ -65,7 +75,7 @@ def get_course(course_id: str, db: Session = Depends(obtenir_session)):
 @router.put("/{course_id}", dependencies=[Depends(allow_manager)])
 def update_course(
     course_id: str,
-    course_data: dict[str, Any],
+    course_data: CourseUpdate,
     db: Session = Depends(obtenir_session),
 ):
     course = CourseService.update_course(db, course_id, course_data)
@@ -76,6 +86,31 @@ def update_course(
 
 @router.delete("/{course_id}", dependencies=[Depends(allow_manager)])
 def delete_course(course_id: str, db: Session = Depends(obtenir_session)):
-    if not CourseService.delete_course(db, course_id):
+    if db.scalar(select(Quiz.id).where(Quiz.cours_id == course_id)):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Ce cours est associé à un quiz et ne peut pas être supprimé.",
+        )
+
+    media_ids = {
+        media_id
+        for lesson in CourseService.get_lessons(db, course_id)
+        for media_id in extract_media_ids(lesson.contenu_texte)
+    }
+
+    try:
+        success = CourseService.delete_course(db, course_id)
+    except IntegrityError as error:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                "Ce cours est encore utilisé par d’autres données et ne peut pas être "
+                "supprimé. Aucune donnée n'a été supprimée."
+            ),
+        ) from error
+    if not success:
         raise HTTPException(status_code=404, detail="Cours introuvable")
+
+    remove_course_media(media_ids)
     return {"message": "Cours supprimé avec succès"}

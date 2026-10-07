@@ -4,6 +4,8 @@ import { CourseMetadata } from '../../../core/models/cours.model';
 import { ArborescenceComponent } from './components/arborescence/arborescence.component';
 import { EditeurComponent } from './components/editeur/editeur.component';
 import { LeconCours, ModuleCours } from './creation-cours.models';
+import { ArborescenceService } from './services/arborescence.service';
+import { CoursSavingService } from './services/cours-saving.service';
 import {
   ApiService,
   Course,
@@ -105,7 +107,11 @@ export class CreationCoursPage implements OnInit {
   private positionInitiale = 0;
   private largeurInitiale = 300;
 
-  constructor(private readonly api: ApiService) {
+  constructor(
+    private readonly api: ApiService,
+    private readonly arborescenceService: ArborescenceService,
+    private readonly coursSavingService: CoursSavingService,
+  ) {
     this.chargementPlpf = 'processus';
     this.api.getProcessus().subscribe({
       next: (options) => (this.processusOptions = options),
@@ -214,6 +220,7 @@ export class CreationCoursPage implements OnInit {
   private chargerCoursExistant(courseId: string): void {
     this.api.getCourse(courseId).subscribe({
       next: (course) => {
+        this.coursEnregistreId = course.id;
         this.titre = course.titre;
         this.description = course.description ?? '';
         this.objectifs = course.objectifs ?? '';
@@ -228,6 +235,7 @@ export class CreationCoursPage implements OnInit {
           code: String(moduleIndex + 1).padStart(2, '0'),
           titre: module.titre,
           lecons: module.lecons.map((lecon, leconIndex) => ({
+            id: lecon.id,
             code: `${String(moduleIndex + 1).padStart(2, '0')}.${leconIndex + 1}`,
             titre: lecon.titre,
             complete: Boolean(lecon.contenu_texte?.trim()),
@@ -310,11 +318,8 @@ export class CreationCoursPage implements OnInit {
   modules: ModuleCours[] = [];
 
   ajouterModule(): void {
-    const ordre = Math.max(0, ...this.modules.map((module) => Number(module.code) || 0)) + 1;
-    this.modules = [
-      ...this.modules,
-      { code: String(ordre).padStart(2, '0'), titre: `Module ${ordre}`, lecons: [] },
-    ];
+    const ordre = this.modules.length + 1;
+    this.modules = this.arborescenceService.ajouterModule(this.modules, ordre);
     this.arborescenceValidee = false;
   }
 
@@ -324,47 +329,34 @@ export class CreationCoursPage implements OnInit {
       return;
     }
 
-    const ordre =
-      Math.max(
-        0,
-        ...module.lecons.map((lecon) => Number(lecon.code.split('.').pop()) || 0),
-      ) + 1;
-    const lecon: LeconCours = {
-      code: `${module.code}.${ordre}`,
-      titre: `Leçon ${ordre}`,
-      complete: false,
-      contenu: '',
-    };
-    module.lecons = [...module.lecons, lecon];
-    this.selectionCode = lecon.code;
+    this.modules = this.arborescenceService.ajouterLecon(this.modules, moduleCode);
+    this.selectionCode = this.arborescenceService.premiereLecon(this.modules, moduleCode);
     this.editorOuvert = true;
     this.iaOuvert = false;
     this.arborescenceValidee = false;
   }
 
   supprimerModule(moduleCode: string): void {
-    const module = this.modules.find((item) => item.code === moduleCode);
-    if (!module) {
-      return;
-    }
-
-    this.modules = this.modules.filter((item) => item.code !== moduleCode);
-    this.selectionCode = this.modules.flatMap((item) => item.lecons)[0]?.code ?? '';
+    this.modules = this.arborescenceService.supprimerModule(
+      this.modules,
+      moduleCode,
+      this.selectionCode,
+    );
+    this.selectionCode = this.arborescenceService.premiereLecon(this.modules);
     this.arborescenceValidee = false;
     this.erreurSauvegarde = '';
   }
 
   supprimerLecon(selection: { moduleCode: string; leconCode: string }): void {
-    const module = this.modules.find((item) => item.code === selection.moduleCode);
-    const lecon = module?.lecons.find((item) => item.code === selection.leconCode);
-    if (!module || !lecon) {
-      return;
-    }
+    const resultat = this.arborescenceService.supprimerLecon(
+      this.modules,
+      selection.moduleCode,
+      selection.leconCode,
+      this.selectionCode,
+    );
 
-    module.lecons = module.lecons.filter((item) => item.code !== selection.leconCode);
-    if (this.selectionCode === selection.leconCode) {
-      this.selectionCode = module.lecons[0]?.code ?? '';
-    }
+    this.modules = resultat.modules;
+    this.selectionCode = resultat.selectionCode;
     this.arborescenceValidee = false;
     this.erreurSauvegarde = '';
   }
@@ -439,12 +431,14 @@ export class CreationCoursPage implements OnInit {
   get nombreLecons(): number {
     return this.modules.reduce((total, module) => total + module.lecons.length, 0);
   }
+
   get nombreLeconsCompletes(): number {
     return this.modules.reduce(
       (total, module) => total + module.lecons.filter((lecon) => lecon.complete).length,
       0,
     );
   }
+
   selectionnerLecon(code: string): void {
     this.selectionCode = code;
     this.editorOuvert = true;
@@ -456,15 +450,9 @@ export class CreationCoursPage implements OnInit {
   }
   mettreAJourTitre(element: { type: 'module' | 'lecon'; code: string; titre: string }): void {
     this.arborescenceValidee = false;
-    if (element.type === 'module') {
-      const module = this.modules.find((item) => item.code === element.code);
-      if (module) module.titre = element.titre;
-      return;
-    }
-
-    const lecon = this.modules.flatMap((module) => module.lecons).find((item) => item.code === element.code);
-    if (lecon) lecon.titre = element.titre;
+    this.modules = this.arborescenceService.mettreAJourTitre(this.modules, element);
   }
+
   validerArborescence(): void {
     this.arborescenceValidee = true;
     this.erreurSauvegarde = '';
@@ -534,14 +522,46 @@ export class CreationCoursPage implements OnInit {
       })),
     };
 
-    this.api.createCourse(courseData).subscribe({
-      next: (course) => {
-        this.modules = (course.modules ?? []).map((module) => {
+    if (!this.coursEnregistreId) {
+      this.coursSavingService.sauvegarder(courseData, this.modules).subscribe({
+        next: ({ cours }) => {
+          this.modules = (cours.modules ?? []).map((module) => {
+            const codeModule = String(module.ordre).padStart(2, '0');
+            return {
+              code: codeModule,
+              titre: module.titre,
+              lecons: module.lecons.map((lecon) => ({
+                id: lecon.id,
+                code: `${codeModule}.${lecon.ordre}`,
+                titre: lecon.titre,
+                complete: Boolean(lecon.contenu_texte?.trim()),
+                contenu: lecon.contenu_texte ?? '',
+              })),
+            };
+          });
+          this.coursEnregistreId = cours.id;
+          this.selectionCode = this.modules.flatMap((module) => module.lecons)[0]?.code ?? '';
+          this.sauvegardeEnCours = false;
+          this.editeurCours?.afficherApercu();
+        },
+        error: (error) => {
+          console.error('Erreur lors de la sauvegarde du cours:', error);
+          this.sauvegardeEnCours = false;
+          this.erreurSauvegarde = error.error?.detail ?? 'Erreur lors de la sauvegarde du cours. Veuillez réessayer.';
+        },
+      });
+      return;
+    }
+
+    this.coursSavingService.sauvegarder(courseData, this.modules, this.coursEnregistreId).subscribe({
+      next: ({ cours }) => {
+        this.modules = (cours.modules ?? []).map((module) => {
           const codeModule = String(module.ordre).padStart(2, '0');
           return {
             code: codeModule,
             titre: module.titre,
             lecons: module.lecons.map((lecon) => ({
+              id: lecon.id,
               code: `${codeModule}.${lecon.ordre}`,
               titre: lecon.titre,
               complete: Boolean(lecon.contenu_texte?.trim()),
@@ -549,15 +569,15 @@ export class CreationCoursPage implements OnInit {
             })),
           };
         });
-        this.coursEnregistreId = course.id;
+        this.coursEnregistreId = cours.id;
         this.selectionCode = this.modules.flatMap((module) => module.lecons)[0]?.code ?? '';
         this.sauvegardeEnCours = false;
         this.editeurCours?.afficherApercu();
       },
       error: (error) => {
-        console.error('Erreur lors de la création du cours:', error);
+        console.error('Erreur lors de la sauvegarde du cours:', error);
         this.sauvegardeEnCours = false;
-        this.erreurSauvegarde = error.error?.detail ?? 'Erreur lors de la création du cours. Veuillez réessayer.';
+        this.erreurSauvegarde = error.error?.detail ?? 'Erreur lors de la sauvegarde du cours. Veuillez réessayer.';
       },
     });
   }

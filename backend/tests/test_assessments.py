@@ -10,7 +10,7 @@ from app import dependencies
 from app.config import settings
 from app.core.base import Base, obtenir_session
 from app.main import app
-from app.models.entities import User
+from app.models.entities import Processus, User
 
 
 @pytest.fixture
@@ -29,6 +29,14 @@ def assessment_client() -> Generator[TestClient, None, None]:
                 keycloak_subject="test-subject",
                 nom="Manager",
                 email="manager@example.test",
+            )
+        )
+        session.add(
+            Processus(
+                id="test-processus",
+                source_gpao_id="test-gpao-processus",
+                code="TEST",
+                libelle="Test",
             )
         )
         session.commit()
@@ -111,6 +119,7 @@ def _survey_payload() -> dict:
             "title": "Retour formation sécurité",
             "description": "Questionnaire anonyme.",
             "category": "Formation",
+            "courseId": "",
             "language": "fr",
             "access": "LINK",
             "responseMode": "ANONYMOUS",
@@ -191,6 +200,35 @@ def test_manager_persists_full_quiz_contract_and_learner_cannot_read_answer_key(
     assert all("score" not in option for option in learner_question["options"])
 
 
+def test_quiz_can_be_linked_to_a_course_and_link_is_persisted(assessment_client: TestClient):
+    token = _roles("manager")
+    token["preferred_username"] = "test-manager"
+    app.dependency_overrides[dependencies.decode_access_token] = lambda: token
+
+    course_response = assessment_client.post(
+        "/api/courses/",
+        json={"processus_id": "test-processus", "titre": "Cours de test"},
+    )
+    assert course_response.status_code == 201
+    course_id = course_response.json()["id"]
+
+    payload = _quiz_payload()
+    payload["settings"]["documentId"] = ""
+    payload["settings"]["courseId"] = course_id
+    created = assessment_client.post("/api/quizzes", json=payload)
+
+    assert created.status_code == 201
+    assert created.json()["cours_id"] == course_id
+
+    listed = assessment_client.get("/api/quizzes")
+    saved_quiz = next(quiz for quiz in listed.json() if quiz["id"] == created.json()["id"])
+    assert saved_quiz["cours_id"] == course_id
+    assert saved_quiz["settings"]["courseId"] == course_id
+    cannot_delete_linked_course = assessment_client.delete(f"/api/courses/{course_id}")
+    assert cannot_delete_linked_course.status_code == 409
+    assert "associé à un quiz" in cannot_delete_linked_course.json()["detail"]
+
+
 def test_quiz_rejects_correct_answer_that_is_not_one_of_its_options(
     assessment_client: TestClient,
 ):
@@ -248,6 +286,39 @@ def test_survey_create_update_publish_and_delete_are_persisted(
 
     cannot_delete_published = assessment_client.delete(f"/api/surveys/{survey['id']}")
     assert cannot_delete_published.status_code == 409
+
+
+def test_survey_remains_independent_from_courses(assessment_client: TestClient):
+    token = _roles("manager")
+    token["preferred_username"] = "test-manager"
+    app.dependency_overrides[dependencies.decode_access_token] = lambda: token
+
+    course_response = assessment_client.post(
+        "/api/courses/",
+        json={"processus_id": "test-processus", "titre": "Cours de test"},
+    )
+    assert course_response.status_code == 201
+    course_id = course_response.json()["id"]
+
+    payload = _survey_payload()
+    payload["settings"]["courseId"] = course_id
+    created = assessment_client.post("/api/surveys", json=payload)
+
+    assert created.status_code == 201
+    assert created.json()["cours_id"] is None
+    assert "courseId" not in created.json()["settings"]
+
+    listed = assessment_client.get("/api/surveys")
+    saved_survey = next(item for item in listed.json() if item["id"] == created.json()["id"])
+    assert saved_survey["cours_id"] is None
+    assert "courseId" not in saved_survey["settings"]
+
+    invalid_payload = _survey_payload()
+    invalid_payload["settings"]["courseId"] = "missing-course"
+    invalid = assessment_client.post("/api/surveys", json=invalid_payload)
+    assert invalid.status_code == 201
+    assert invalid.json()["cours_id"] is None
+    assert "courseId" not in invalid.json()["settings"]
 
 
 def test_survey_rejects_invalid_matrix_and_date_range(assessment_client: TestClient):

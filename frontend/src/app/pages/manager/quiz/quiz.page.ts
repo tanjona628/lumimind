@@ -63,7 +63,7 @@ export class QuizPage {
       next: (documents) => (this.documents = documents),
       error: () => (this.erreurChargement = 'Impossible de charger les documents sources.'),
     });
-    this.api.getMyCourses().subscribe({
+    this.api.getCourses().subscribe({
       next: (courses) => (this.cours = courses),
       error: () => (this.erreurChargement = 'Impossible de charger les cours.'),
     });

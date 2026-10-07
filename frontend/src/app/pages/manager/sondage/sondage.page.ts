@@ -46,10 +46,6 @@ interface SurveyListItem {
   ],
 })
 export class SondagePage {
-  constructor(private readonly api: ApiService) {
-    this.chargerSondages();
-  }
-
   recherche = '';
   filtreActif = 'Tous';
   editeurOuvert = false;
@@ -77,6 +73,10 @@ export class SondagePage {
     { value: 'RANKING', label: 'Classement' },
     { value: 'MATRIX', label: 'Matrice' },
   ];
+
+  constructor(private readonly api: ApiService) {
+    this.chargerSondages();
+  }
 
   private nouveauxParametres(): SurveyEditorSettings {
     return {
@@ -156,7 +156,9 @@ export class SondagePage {
         schemaVersion: survey.schemaVersion,
         standard: survey.standard,
         kind: survey.kind,
-        settings: survey.settings,
+        settings: {
+          ...survey.settings,
+        },
         questions: survey.questions,
       },
       status,
@@ -451,4 +453,5 @@ export class SondagePage {
         return 'bg-[#EEF3EF] text-[#3E4D47]';
     }
   }
+
 }

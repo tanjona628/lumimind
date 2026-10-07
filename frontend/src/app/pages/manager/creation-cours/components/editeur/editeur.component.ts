@@ -5,11 +5,16 @@ import {
   OnChanges,
   OnDestroy,
   Output,
+  PLATFORM_ID,
+  SecurityContext,
   SimpleChanges,
+  inject,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
+import { DomSanitizer, SafeHtml, SafeResourceUrl } from '@angular/platform-browser';
+import { isPlatformBrowser } from '@angular/common';
 import { EditorModule } from '@tinymce/tinymce-angular';
+import DOMPurify from 'dompurify';
 import { LeconCours, ModuleCours } from '../../creation-cours.models';
 import { FileUploadService } from '../../../../../core/api/file-upload.service';
 import { environment } from '../../../../../../environments/env.dev';
@@ -18,9 +23,11 @@ import {
   creerConfigTinyMce,
   FilePickerCallback,
   FilePickerHandler,
-  lireEnDataUrl,
+  normaliserUrlMedia,
   normaliserUrlsMedia,
 } from './editeur.config';
+
+const LIMITE_MEDIA_OCTETS = 10 * 1024 * 1024;
 
 const ENTITES_HTML: Record<string, string> = {
   '&': '&amp;',
@@ -50,10 +57,12 @@ export class EditeurComponent implements OnChanges, OnDestroy {
   // Variable liée au contenu du cours
   contenuCours: string = '<p>Saisissez le contenu de votre cours ici...</p>';
   chargementDocument = false;
+  chargementMedia = false;
   erreurLectureDocument = '';
   modeAffichage: 'apercu' | 'edition' = 'apercu';
   documentUrl: string | null = null;
   documentUrlSecurisee: SafeResourceUrl | null = null;
+  private readonly platformId = inject(PLATFORM_ID);
 
   constructor(
     private readonly sanitizer: DomSanitizer,
@@ -103,6 +112,24 @@ export class EditeurComponent implements OnChanges, OnDestroy {
     return this.leconsCours.length
       ? Math.round(((this.positionLeconApercue + 1) / this.leconsCours.length) * 100)
       : 0;
+  }
+
+  get contenuApercuSecurise(): SafeHtml {
+    const contenu =
+      this.leconApercue?.contenu || '<p>Cette leçon ne contient pas encore de contenu.</p>';
+    const contenuNormalise = normaliserUrlsMedia(contenu, environment.apiUrl);
+    const contenuNettoye = isPlatformBrowser(this.platformId)
+      ? DOMPurify.sanitize(contenuNormalise)
+      : (this.sanitizer.sanitize(SecurityContext.HTML, contenuNormalise) ?? '');
+    return this.sanitizer.bypassSecurityTrustHtml(contenuNettoye);
+  }
+
+  get contenuDocumentSecurise(): SafeHtml {
+    const contenuNormalise = normaliserUrlsMedia(this.contenuCours, environment.apiUrl);
+    const contenuNettoye = isPlatformBrowser(this.platformId)
+      ? DOMPurify.sanitize(contenuNormalise)
+      : (this.sanitizer.sanitize(SecurityContext.HTML, contenuNormalise) ?? '');
+    return this.sanitizer.bypassSecurityTrustHtml(contenuNettoye);
   }
 
   naviguerApercu(decalage: number): void {
@@ -200,26 +227,26 @@ export class EditeurComponent implements OnChanges, OnDestroy {
       return;
     }
 
-    if (image) {
-      this.fileUpload.upload(fichier).subscribe({
-        next: ({ url, filename }) => {
-          this.erreurLectureDocument = '';
-          callback(url, { title: filename });
-        },
-        error: (error) => {
-          this.erreurLectureDocument =
-            error.error?.detail ?? 'Le téléversement de l’image a échoué.';
-        },
-      });
+    if (fichier.size > LIMITE_MEDIA_OCTETS) {
+      this.erreurLectureDocument = 'Le fichier média doit faire 10 Mio ou moins.';
       return;
     }
 
-    const dataUrl = await lireEnDataUrl(fichier);
-    if (dataUrl) {
-      callback(dataUrl, { title: fichier.name });
-    } else {
-      this.erreurLectureDocument = 'Impossible de lire ce fichier média.';
-    }
+    this.chargementMedia = true;
+    this.erreurLectureDocument = '';
+    this.fileUpload.upload(fichier).subscribe({
+      next: ({ url, filename }) =>
+        callback(normaliserUrlMedia(url, environment.apiUrl), { title: filename }),
+      error: (error) => {
+        this.erreurLectureDocument =
+          error.error?.detail ??
+          `Le téléversement ${image ? 'de l’image' : 'du média'} a échoué.`;
+        this.chargementMedia = false;
+      },
+      complete: () => {
+        this.chargementMedia = false;
+      },
+    });
   }
 
   sauvegarderCours(): void {

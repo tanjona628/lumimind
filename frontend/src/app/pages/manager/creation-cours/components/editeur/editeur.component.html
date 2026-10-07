@@ -1,4 +1,10 @@
 <div class="container-editeur">
+  @if (chargementMedia) {
+    <div class="mb-[14px] rounded-[12px] border border-[#dfe9e1] bg-[#f4faf6] px-[14px] py-[10px] text-[0.74rem] text-[#294d38]" role="status">
+      Téléversement du média en cours...
+    </div>
+  }
+
   <!-- États de lecture et fichier actuellement sélectionné. -->
   @if (chargementDocument) {
     <div
@@ -67,7 +73,7 @@
               <span>{{ lecon.code }}</span>
             </nav>
             <h1>{{ lecon.titre }}</h1>
-            <div class="reader-lesson-body" [innerHTML]="lecon.contenu || '<p>Cette leçon ne contient pas encore de contenu.</p>'"></div>
+            <div class="reader-lesson-body" [innerHTML]="contenuApercuSecurise"></div>
             <footer class="reader-footer">
               <button type="button" (click)="naviguerApercu(-1)" [disabled]="positionLeconApercue <= 0">
                 ← Leçon précédente
@@ -82,7 +88,7 @@
     } @else if (documentSelection) {
       <section class="document-preview" aria-label="Aperçu du document">
         @if (typeDocument === 'texte') {
-          <article class="text-preview" [innerHTML]="contenuCours"></article>
+          <article class="text-preview" [innerHTML]="contenuDocumentSecurise"></article>
         } @else if (typeDocument === 'pdf' && documentUrl) {
           <iframe [src]="documentUrlSecurisee" title="Aperçu PDF" class="pdf-preview"></iframe>
         } @else if (typeDocument === 'video' && documentUrl) {

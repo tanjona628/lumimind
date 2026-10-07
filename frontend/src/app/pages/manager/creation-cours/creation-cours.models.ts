@@ -1,4 +1,5 @@
 export interface LeconCours {
+  id?: string;
   code: string;
   titre: string;
   complete: boolean;

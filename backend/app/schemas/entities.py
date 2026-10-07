@@ -149,6 +149,7 @@ class AssessmentDraftCreate(ApiModel):
 
 class AssessmentRead(ApiModel):
     id: str
+    cours_id: str | None = None
     schemaVersion: Literal["1.0"]
     standard: Literal["LUMIMIND_ASSESSMENT_V1"]
     kind: Literal["QUIZ", "SURVEY"]

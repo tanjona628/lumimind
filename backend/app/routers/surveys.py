@@ -128,13 +128,15 @@ def _parse_draft(payload: dict[str, Any]) -> AssessmentDraftCreate:
 
 
 def _read(survey: Survey) -> AssessmentRead:
+    settings = {key: value for key, value in survey.settings.items() if key != "courseId"}
     return AssessmentRead.model_validate(
         {
             "id": survey.id,
+            "cours_id": None,
             "schemaVersion": "1.0",
             "standard": "LUMIMIND_ASSESSMENT_V1",
             "kind": "SURVEY",
-            "settings": survey.settings,
+            "settings": settings,
             "questions": survey.questions,
             "statut": survey.statut,
             "cree_par": survey.cree_par,
@@ -157,11 +159,12 @@ def create_survey(
     token: dict[str, Any] = Depends(decode_access_token),
 ) -> AssessmentRead:
     draft = _parse_draft(payload)
-    title = str(draft.settings["title"]).strip()
+    settings = {key: value for key, value in draft.settings.items() if key != "courseId"}
+    title = str(settings["title"]).strip()
     survey = Survey(
         titre=title,
-        description=str(draft.settings.get("description") or ""),
-        settings=draft.settings,
+        description=str(settings.get("description") or ""),
+        settings=settings,
         questions=[question.model_dump() for question in draft.questions],
         statut="BROUILLON",
         cree_par=_creator_id(token, db),
@@ -184,9 +187,10 @@ def update_survey(
     if survey.statut != "BROUILLON":
         raise HTTPException(status_code=409, detail="Seuls les brouillons peuvent être modifiés.")
     draft = _parse_draft(payload)
+    settings = {key: value for key, value in draft.settings.items() if key != "courseId"}
     survey.titre = str(draft.settings["title"]).strip()
-    survey.description = str(draft.settings.get("description") or "")
-    survey.settings = draft.settings
+    survey.description = str(settings.get("description") or "")
+    survey.settings = settings
     survey.questions = [question.model_dump() for question in draft.questions]
     db.commit()
     db.refresh(survey)

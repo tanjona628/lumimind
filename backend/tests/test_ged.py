@@ -37,6 +37,7 @@ def ged_client(tmp_path, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient
     app.dependency_overrides[get_roles] = lambda: ["manager"]
     monkeypatch.setattr(config, "STORAGE_ROOT", tmp_path / "storage" / "ged")
     monkeypatch.setattr(config, "MEDIA_ROOT", tmp_path / "storage" / "media")
+    monkeypatch.setattr(config, "TEMP_MEDIA_ROOT", tmp_path / "storage" / "media-temp")
 
     with test_sessions() as session:
         session.add_all([
@@ -121,8 +122,8 @@ def test_ged_stocke_les_photos_dans_media(ged_client: TestClient):
     assert uploaded.status_code == 201, uploaded.text
     result = uploaded.json()
     media_id = result["url"].rsplit("/", maxsplit=1)[-1]
-    assert (config.MEDIA_ROOT / f"{media_id}.png").read_bytes() == b"png test content"
-    assert not (config.STORAGE_ROOT / f"{media_id}.png").exists()
+    assert (config.TEMP_MEDIA_ROOT / f"{media_id}.png").read_bytes() == b"png test content"
+    assert not (config.MEDIA_ROOT / f"{media_id}.png").exists()
 
     app.dependency_overrides[get_roles] = lambda: []
     fetched = ged_client.get(f"/api/ged/media/{media_id}")
@@ -134,3 +135,168 @@ def test_ged_stocke_les_photos_dans_media(ged_client: TestClient):
         files={"file": ("another.png", b"png test content", "image/png")},
     )
     assert denied_upload.status_code == 403
+
+
+def test_ged_deplace_les_medias_temporaire_au_creation_du_cours(ged_client: TestClient):
+    uploaded = ged_client.post(
+        "/api/ged/media",
+        files={"file": ("formation.mp4", b"mp4 test content", "video/mp4")},
+    )
+    media_id = uploaded.json()["url"].rsplit("/", maxsplit=1)[-1]
+
+    created = ged_client.post(
+        "/api/courses",
+        json={
+            "titre": "Cours avec média",
+            "description": "Description",
+            "objectifs": "Objectif",
+            "processus_id": "processus-local",
+            "ligne_id": "ligne-locale",
+            "plan_id": "plan-local",
+            "fonction_id": "fonction-locale",
+            "modules": [{
+                "titre": "Module",
+                "ordre": 1,
+                "lecons": [{
+                    "titre": "Leçon",
+                    "contenu_texte": f'<video src="/api/ged/media/{media_id}"></video>',
+                    "duree_estimee": 15,
+                }],
+            }],
+        },
+    )
+
+    assert created.status_code == 201, created.text
+    assert (config.MEDIA_ROOT / f"{media_id}.mp4").read_bytes() == b"mp4 test content"
+    assert not (config.TEMP_MEDIA_ROOT / f"{media_id}.mp4").exists()
+
+
+def test_suppression_cours_efface_les_medias_associes(ged_client: TestClient, tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "MEDIA_ROOT", tmp_path / "media")
+    monkeypatch.setattr(config, "TEMP_MEDIA_ROOT", tmp_path / "temp-media")
+    media_id = "a" * 32
+    media_path = config.MEDIA_ROOT / f"{media_id}.png"
+    media_path.parent.mkdir(parents=True, exist_ok=True)
+    media_path.write_bytes(b"png test content")
+
+    uploaded = ged_client.post(
+        "/api/ged/media",
+        files={"file": ("remplacable.png", b"temp png content", "image/png")},
+    )
+    temp_id = uploaded.json()["url"].rsplit("/", maxsplit=1)[-1]
+    temp_path = config.TEMP_MEDIA_ROOT / f"{temp_id}.png"
+    assert temp_path.exists()
+
+    created = ged_client.post(
+        "/api/courses",
+        json={
+            "titre": "Cours média",
+            "description": "Description",
+            "processus_id": "processus-local",
+            "ligne_id": "ligne-locale",
+            "plan_id": "plan-local",
+            "fonction_id": "fonction-locale",
+            "modules": [{
+                "titre": "Module",
+                "ordre": 1,
+                "lecons": [{
+                    "titre": "Leçon",
+                    "contenu_texte": f'<img src="/api/ged/media/{media_id}">',
+                    "duree_estimee": 15,
+                }],
+            }],
+        },
+    )
+    assert created.status_code == 201, created.text
+
+    deleted = ged_client.delete(f"/api/courses/{created.json()['id']}")
+    assert deleted.status_code == 200, deleted.text
+    assert not media_path.exists()
+    assert temp_path.exists()
+
+
+def test_ged_stocke_et_sert_une_video(ged_client: TestClient):
+    uploaded = ged_client.post(
+        "/api/ged/media",
+        files={"file": ("formation.mp4", b"mp4 test content", "video/mp4")},
+    )
+
+    assert uploaded.status_code == 201, uploaded.text
+    media_id = uploaded.json()["url"].rsplit("/", maxsplit=1)[-1]
+    media_path = config.MEDIA_ROOT / f"{media_id}.mp4"
+    temp_path = config.TEMP_MEDIA_ROOT / f"{media_id}.mp4"
+    assert temp_path.read_bytes() == b"mp4 test content"
+    assert not media_path.exists()
+
+    fetched = ged_client.get(uploaded.json()["url"])
+    assert fetched.status_code == 200
+    assert fetched.headers["content-type"] == "video/mp4"
+    assert fetched.content == b"mp4 test content"
+
+
+def test_ged_persiste_les_medias_des_lecons_ajoutees_et_modifiees(ged_client: TestClient):
+    created = ged_client.post(
+        "/api/courses",
+        json={
+            "titre": "Cours avec leçons média",
+            "processus_id": "processus-local",
+            "ligne_id": "ligne-locale",
+            "plan_id": "plan-local",
+            "fonction_id": "fonction-locale",
+            "modules": [{
+                "titre": "Module",
+                "ordre": 1,
+                "lecons": [{"titre": "Leçon existante", "contenu_texte": ""}],
+            }],
+        },
+    )
+    assert created.status_code == 201, created.text
+    course = created.json()
+    course_id = course["id"]
+    lesson_id = course["modules"][0]["lecons"][0]["id"]
+
+    uploaded_for_update = ged_client.post(
+        "/api/ged/media",
+        files={"file": ("modification.png", b"updated image", "image/png")},
+    )
+    update_media_id = uploaded_for_update.json()["url"].rsplit("/", maxsplit=1)[-1]
+    updated = ged_client.put(
+        f"/api/courses/{course_id}/lessons/{lesson_id}",
+        json={"contenu_texte": f'<img src="/api/ged/media/{update_media_id}">'},
+    )
+    assert updated.status_code == 200, updated.text
+    assert (config.MEDIA_ROOT / f"{update_media_id}.png").read_bytes() == b"updated image"
+    assert ged_client.get(f"/api/ged/media/{update_media_id}").status_code == 200
+
+    uploaded_for_add = ged_client.post(
+        "/api/ged/media",
+        files={"file": ("ajout.png", b"added image", "image/png")},
+    )
+    add_media_id = uploaded_for_add.json()["url"].rsplit("/", maxsplit=1)[-1]
+    added = ged_client.post(
+        f"/api/courses/{course_id}/lessons",
+        json={
+            "cours_id": course_id,
+            "titre": "Nouvelle leçon",
+            "ordre": 2,
+            "contenu_texte": f'<img src="/api/ged/media/{add_media_id}">',
+        },
+    )
+    assert added.status_code == 201, added.text
+    assert (config.MEDIA_ROOT / f"{add_media_id}.png").read_bytes() == b"added image"
+    assert ged_client.get(f"/api/ged/media/{add_media_id}").status_code == 200
+
+
+def test_ged_refuse_un_media_au_dessus_de_la_limite(
+    ged_client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    monkeypatch.setattr(config, "MAX_MEDIA_SIZE", 4)
+
+    response = ged_client.post(
+        "/api/ged/media",
+        files={"file": ("trop-grand.mp4", b"12345", "video/mp4")},
+    )
+
+    assert response.status_code == 413
+    assert list(config.MEDIA_ROOT.glob("*.mp4")) == []

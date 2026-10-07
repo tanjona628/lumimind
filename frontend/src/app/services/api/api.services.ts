@@ -305,6 +305,7 @@ export interface QuizQuestion {
 
 export interface SurveyRecord extends AssessmentDraftPayload<SurveyEditorSettings> {
   id: string;
+  cours_id: string | null;
   statut: 'BROUILLON' | 'PUBLIE' | 'ARCHIVE';
   cree_par: string;
   cree_le: string;

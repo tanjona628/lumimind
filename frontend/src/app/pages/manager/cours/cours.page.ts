@@ -1,4 +1,4 @@
-import { Component, EventEmitter, OnInit, Output, signal } from '@angular/core';
+import { Component, EventEmitter, HostListener, OnInit, Output, signal } from '@angular/core';
 import { finalize, map, timeout } from 'rxjs';
 import { ApiService, Course } from '../../../services/api/api.services';
 
@@ -26,6 +26,9 @@ export class CoursPage implements OnInit {
   filtreActif = 'Tous';
   recherche = '';
   selectedCourse: CoursCatalogue | null = null;
+  coursASupprimer: CoursCatalogue | null = null;
+  suppressionEnCours = false;
+  erreurAction = '';
 
   constructor(private readonly api: ApiService) {}
 
@@ -104,6 +107,43 @@ export class CoursPage implements OnInit {
 
   ouvrirCours(cours: CoursCatalogue): void {
     this.selectedCourse = cours;
+    this.erreurAction = '';
+  }
+
+  demanderSuppression(cours: CoursCatalogue): void {
+    this.coursASupprimer = cours;
+    this.erreurAction = '';
+  }
+
+  annulerSuppression(): void {
+    if (this.suppressionEnCours) return;
+    this.coursASupprimer = null;
+    this.erreurAction = '';
+  }
+
+  confirmerSuppression(): void {
+    const cours = this.coursASupprimer;
+    if (!cours || this.suppressionEnCours) return;
+    this.suppressionEnCours = true;
+    this.erreurAction = '';
+    this.api.deleteCourse(cours.id).subscribe({
+      next: () => {
+        this.cours.update((items) => items.filter((item) => item.id !== cours.id));
+        this.selectedCourse = null;
+        this.coursASupprimer = null;
+        this.suppressionEnCours = false;
+      },
+      error: (error) => {
+        this.erreurAction =
+          error.error?.detail ?? 'Impossible de supprimer ce cours. Réessayez plus tard.';
+        this.suppressionEnCours = false;
+      },
+    });
+  }
+
+  @HostListener('document:keydown.escape')
+  fermerConfirmationAvecEchap(): void {
+    this.annulerSuppression();
   }
 
   fermerDetail(): void {

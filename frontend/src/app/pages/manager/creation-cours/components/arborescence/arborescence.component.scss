@@ -71,6 +71,19 @@
   background: rgb(15 23 42 / 3%);
 }
 
+.tree-main-action {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+  gap: 7px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+}
+
 .tree-row.selected {
   background: rgb(148 163 184 / 16%);
   border-color: rgb(148 163 184 / 28%);
@@ -118,6 +131,52 @@
   flex: 0 0 auto;
 }
 
+.tree-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 22px;
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: #64748b;
+  font-size: 13px;
+  opacity: 0.72;
+}
+
+.tree-row:hover .tree-action,
+.tree-action:focus-visible {
+  opacity: 1;
+}
+
+.tree-action:hover {
+  background: rgb(15 23 42 / 8%);
+  color: #1e293b;
+}
+
+.save-action {
+  color: #267342;
+  opacity: 1;
+}
+
+.editing-row {
+  background: rgb(148 163 184 / 10%);
+  border-color: rgb(148 163 184 / 28%);
+}
+
+.tree-input {
+  flex: 1;
+  min-width: 0;
+  padding: 3px 5px;
+  border: 1px solid #94a3b8;
+  border-radius: 4px;
+  background: #fff;
+  color: #1e293b;
+  font: inherit;
+}
+
 .tree-children {
   display: flex;
   flex-direction: column;
@@ -143,4 +202,17 @@
   color: #475569;
   font-size: 12px;
   font-weight: 600;
+}
+
+.validate-tree {
+  margin-top: 8px;
+  border-style: solid;
+  border-color: #2e6d4d;
+  background: #2e6d4d;
+  color: #fff;
+  cursor: pointer;
+}
+
+.validate-tree:hover {
+  background: #24583e;
 }

@@ -10,22 +10,36 @@ export type FilePickerHandler = (
   meta: Record<string, any>,
 ) => void;
 
-/**
- * Remplace les URL internes de l’API par une URL absolue compatible avec le domaine courant.
- * Les autres sources (HTTPS, blob, data) sont conservées inchangées.
- */
+/** Convertit les URL média de l’API en URL relative pour qu’elles suivent l’origine du front-end. */
+export function normaliserUrlMedia(url: string, apiUrl: string): string {
+  if (!url || !apiUrl) return url;
+
+  try {
+    const origin = typeof window === 'undefined' ? 'http://localhost' : window.location.origin;
+    const apiBaseUrl = new URL(apiUrl, origin);
+    if (url.startsWith('/api/ged/media/')) return url;
+
+    const mediaUrl = new URL(url, apiBaseUrl);
+    const isMediaEndpoint = mediaUrl.pathname.startsWith('/api/ged/media/');
+    const isApiHost =
+      mediaUrl.origin === apiBaseUrl.origin ||
+      ['localhost', '127.0.0.1', '192.168.12.170'].includes(mediaUrl.hostname);
+    return isMediaEndpoint && isApiHost
+      ? `${mediaUrl.pathname}${mediaUrl.search}${mediaUrl.hash}`
+      : url;
+  } catch {
+    return url;
+  }
+}
+
+/** Normalise les sources média de contenus enregistrés sans modifier les sources externes. */
 export function normaliserUrlsMedia(contenu: string, apiUrl: string): string {
   if (!contenu || !apiUrl) return contenu;
 
-  try {
-    const apiBaseUrl = new URL(apiUrl, window.location.origin).toString().replace(/\/$/, '');
-    return contenu.replace(/(src=)(['"])(\/\/?api\/[^'\"]+)(\2)/gi, (match, prefix, quote, url) => {
-      const chemin = url.replace(/^\/?api/, '');
-      return `${prefix}${quote}${apiBaseUrl}${chemin}${quote}`;
-    });
-  } catch {
-    return contenu;
-  }
+  return contenu.replace(/(\bsrc\s*=\s*)(['"])([^'"]+)\2/gi, (match, prefix, quote, url) => {
+    const sourceNormalisee = normaliserUrlMedia(url, apiUrl);
+    return sourceNormalisee === url ? match : `${prefix}${quote}${sourceNormalisee}${quote}`;
+  });
 }
 
 /**
@@ -70,7 +84,7 @@ export function creerConfigTinyMce(filePickerHandler: FilePickerHandler) {
     image_advtab: true,
     image_toolbar: 'alignleft aligncenter alignright | imageoptions',
     content_security_policy:
-      "default-src 'self'; img-src 'self' data: blob: http: https:; media-src 'self' data: blob: http: https:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self' data:;",
+      "default-src 'self'; img-src 'self' data: blob: http: https:; media-src 'self' data: blob: http://localhost:8000 http://192.168.12.170; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self' data:;",
     content_style:
       'body { font-family:Helvetica,Arial,sans-serif; font-size:14px } img { max-width:100%; height:auto; }',
   };
@@ -92,12 +106,3 @@ export function choisirFichier(accept: string): Promise<File | null> {
   });
 }
 
-/** Encode un fichier en data-URL (utilisé pour les vidéos, encore sans stockage serveur). */
-export function lireEnDataUrl(fichier: File): Promise<string | null> {
-  return new Promise((resolve) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : null);
-    reader.onerror = () => resolve(null);
-    reader.readAsDataURL(fichier);
-  });
-}

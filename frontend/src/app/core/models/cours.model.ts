@@ -1,3 +1,11 @@
+export interface CourseModule {
+  id: string;
+  cours_id: string;
+  titre: string;
+  ordre: number;
+  lecons: Lesson[];
+}
+
 export interface Course {
   id: string;
   titre: string;
@@ -7,16 +15,35 @@ export interface Course {
   niveau?: string;
   ton?: string;
   processus_id: string;
-  ligne_id: string;
-  plan_id: string;
-  fonction_id: string;
+  ligne_id: string | null;
+  plan_id: string | null;
+  fonction_id: string | null;
   statut: string;
   cree_par: string;
   cree_le: string;
+  lecons?: Lesson[];
+  modules?: CourseModule[];
 }
 
 /** `cree_par` est renseigné par le backend à partir du jeton, pas par le client. */
-export type CourseCreate = Omit<Course, 'id' | 'statut' | 'cree_le' | 'cree_par'>;
+export interface CourseModuleCreate {
+  titre: string;
+  ordre: number;
+  lecons: Array<{
+    titre: string;
+    contenu_texte?: string | null;
+    duree_estimee?: number | null;
+  }>;
+}
+
+export type CourseCreate = Omit<Course, 'id' | 'statut' | 'cree_le' | 'cree_par' | 'lecons' | 'modules'> & {
+  ligne_id: string | null;
+  plan_id: string | null;
+  fonction_id: string | null;
+  modules?: CourseModuleCreate[];
+};
+
+export type CourseUpdate = Partial<Omit<Course, 'id' | 'statut' | 'cree_le' | 'cree_par' | 'modules'>>;
 
 /** Métadonnées saisies par le formateur avant l'ouverture de l'éditeur. */
 export interface CourseMetadata {

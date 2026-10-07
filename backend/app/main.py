@@ -5,10 +5,12 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import settings
 from app.routers import courses, document_editor, ged, manager, parametrage, quizzes, surveys, user
+from app.routers.ged.medias import cleanup_temp_media
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     parametrage.precharger_tables()
+    cleanup_temp_media()
     yield
 
 
@@ -18,7 +20,7 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins,
     allow_credentials=True,
-    allow_methods=["*"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
     allow_headers=["*"],
 )
 

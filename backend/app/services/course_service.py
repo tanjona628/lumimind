@@ -3,7 +3,9 @@ from typing import Any, Optional
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models.entities import Course, Fonction, Lesson, LigneProduction, Plan, Processus, User
+from app.models.entities import Course, CourseModule, Fonction, Lesson, LigneProduction, Plan, Processus, User
+from app.routers.ged.references import sync_reference
+from app.schemas.cours import CourseUpdate, LessonUpdate
 from app.schemas.entities import CourseCreate, LessonCreate
 
 
@@ -13,8 +15,48 @@ class CourseService:
     STATUT_BROUILLON = "BROUILLON"
 
     @staticmethod
-    def _validate_course_references(db: Session, course_data: CourseCreate) -> None:
-        processus = db.get(Processus, course_data.processus_id)
+    def _resolve_reference(
+        db: Session,
+        gpao: Session | None,
+        model: type,
+        key: str,
+        source_id: str | None,
+        parent: Processus | LigneProduction | Plan | None = None,
+    ) -> Any | None:
+        if source_id is None:
+            return None
+
+        reference = db.get(model, source_id)
+        if reference is None:
+            reference = db.scalar(select(model).where(model.source_gpao_id == source_id))
+
+        if reference is None:
+            if gpao is None:
+                libelle = {
+                    "processus": "Processus",
+                    "ligne": "Ligne de production",
+                    "plan": "Plan",
+                    "fonction": "Fonction",
+                }[key]
+                raise ValueError(f"{libelle} avec ID {source_id} introuvable")
+            reference = sync_reference(db, gpao, key, source_id, parent)
+        elif parent is not None:
+            foreign_key = {
+                "ligne": "processus_id",
+                "plan": "ligne_id",
+                "fonction": "plan_id",
+            }[key]
+            if getattr(reference, foreign_key) != parent.id:
+                raise ValueError(f"La référence {key} n'appartient pas au parent sélectionné")
+        return reference
+
+    @staticmethod
+    def _validate_course_references(
+        db: Session,
+        course_data: CourseCreate,
+        gpao: Session | None = None,
+    ) -> tuple[str | None, str | None, str | None, str | None]:
+        processus = CourseService._resolve_reference(db, gpao, Processus, "processus", course_data.processus_id)
         if not processus:
             raise ValueError(f"Processus avec ID {course_data.processus_id} introuvable")
 
@@ -24,30 +66,38 @@ class CourseService:
         ):
             raise ValueError("La ligne, le plan et la fonction sont obligatoires pour Production")
 
-        if course_data.ligne_id:
-            ligne = db.get(LigneProduction, course_data.ligne_id)
-            if not ligne:
-                raise ValueError(f"Ligne de production avec ID {course_data.ligne_id} introuvable")
+        if course_data.plan_id and not course_data.ligne_id:
+            raise ValueError("Une ligne est obligatoire pour résoudre le plan sélectionné")
+        if course_data.fonction_id and not course_data.plan_id:
+            raise ValueError("Un plan est obligatoire pour résoudre la fonction sélectionnée")
 
-        if course_data.plan_id:
-            plan = db.get(Plan, course_data.plan_id)
-            if not plan:
-                raise ValueError(f"Plan avec ID {course_data.plan_id} introuvable")
-
-        if course_data.fonction_id:
-            fonction = db.get(Fonction, course_data.fonction_id)
-            if not fonction:
-                raise ValueError(f"Fonction avec ID {course_data.fonction_id} introuvable")
+        ligne = CourseService._resolve_reference(
+            db, gpao, LigneProduction, "ligne", course_data.ligne_id, processus
+        )
+        plan = CourseService._resolve_reference(db, gpao, Plan, "plan", course_data.plan_id, ligne)
+        fonction = CourseService._resolve_reference(
+            db, gpao, Fonction, "fonction", course_data.fonction_id, plan
+        )
 
         if course_data.cree_par:
             user = db.get(User, course_data.cree_par)
             if not user:
                 raise ValueError(f"Utilisateur avec ID {course_data.cree_par} introuvable")
 
+        return (
+            course_data.cree_par,
+            processus.id,
+            ligne.id if ligne else None,
+            plan.id if plan else None,
+            fonction.id if fonction else None,
+        )
+
     @staticmethod
-    def create_course(db: Session, course_data: CourseCreate) -> Course:
+    def create_course(db: Session, course_data: CourseCreate, gpao: Session | None = None) -> Course:
         """Créer un nouveau cours."""
-        CourseService._validate_course_references(db, course_data)
+        auteur, processus_id, ligne_id, plan_id, fonction_id = CourseService._validate_course_references(
+            db, course_data, gpao
+        )
 
         course = Course(
             titre=course_data.titre,
@@ -56,13 +106,31 @@ class CourseService:
             public_cible=course_data.public_cible,
             niveau=course_data.niveau,
             ton=course_data.ton,
-            processus_id=course_data.processus_id,
-            ligne_id=course_data.ligne_id,
-            plan_id=course_data.plan_id,
-            fonction_id=course_data.fonction_id,
-            cree_par=course_data.cree_par,
+            processus_id=processus_id,
+            ligne_id=ligne_id,
+            plan_id=plan_id,
+            fonction_id=fonction_id,
+            cree_par=auteur,
             statut=CourseService.STATUT_BROUILLON,
         )
+
+        for module_data in course_data.modules:
+            module = CourseModule(
+                titre=module_data.titre,
+                ordre=module_data.ordre,
+                course=course,
+            )
+            for lesson_order, lesson_data in enumerate(module_data.lecons, start=1):
+                module.lecons.append(
+                    Lesson(
+                        titre=lesson_data.titre,
+                        ordre=lesson_order,
+                        contenu_texte=lesson_data.contenu_texte,
+                        duree_estimee=lesson_data.duree_estimee,
+                        statut=CourseService.STATUT_BROUILLON,
+                        course=course,
+                    )
+                )
 
         db.add(course)
         db.commit()
@@ -73,6 +141,12 @@ class CourseService:
     def get_course(db: Session, course_id: str) -> Optional[Course]:
         """Récupérer un cours par son ID."""
         return db.get(Course, course_id)
+
+    @staticmethod
+    def get_lessons(db: Session, course_id: str) -> list[Lesson]:
+        """Récupérer les leçons d'un cours."""
+        statement = select(Lesson).where(Lesson.cours_id == course_id).order_by(Lesson.ordre)
+        return list(db.execute(statement).scalars().all())
 
     @staticmethod
     def get_courses(db: Session, skip: int = 0, limit: int = 100) -> list[Course]:
@@ -87,14 +161,14 @@ class CourseService:
         return list(db.execute(statement).scalars().all())
 
     @staticmethod
-    def update_course(db: Session, course_id: str, course_data: dict[str, Any]) -> Optional[Course]:
+    def update_course(db: Session, course_id: str, course_data: CourseUpdate) -> Optional[Course]:
         """Mettre à jour un cours."""
         course = db.get(Course, course_id)
         if not course:
             return None
 
-        for key, value in course_data.items():
-            if hasattr(course, key) and value is not None:
+        for key, value in course_data.model_dump(exclude_none=True).items():
+            if hasattr(course, key):
                 setattr(course, key, value)
 
         db.commit()
@@ -140,14 +214,14 @@ class CourseService:
         return list(db.execute(statement).scalars().all())
 
     @staticmethod
-    def update_lesson(db: Session, lesson_id: str, lesson_data: dict[str, Any]) -> Optional[Lesson]:
+    def update_lesson(db: Session, lesson_id: str, lesson_data: LessonUpdate) -> Optional[Lesson]:
         """Mettre à jour une leçon."""
         lesson = db.get(Lesson, lesson_id)
         if not lesson:
             return None
 
-        for key, value in lesson_data.items():
-            if hasattr(lesson, key) and value is not None:
+        for key, value in lesson_data.model_dump(exclude_none=True).items():
+            if hasattr(lesson, key):
                 setattr(lesson, key, value)
 
         db.commit()

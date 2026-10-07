@@ -75,6 +75,28 @@ class CourseRead(CourseCreate):
     modules: list[CourseModuleRead] = Field(default_factory=list)
 
 
+class CourseUpdate(ApiModel):
+    titre: str | None = Field(default=None, min_length=1, max_length=255)
+    description: str | None = None
+    objectifs: str | None = None
+    public_cible: str | None = None
+    niveau: str | None = None
+    ton: str | None = None
+    processus_id: str | None = None
+    ligne_id: str | None = None
+    plan_id: str | None = None
+    fonction_id: str | None = None
+    statut: str | None = None
+
+
+class LessonUpdate(ApiModel):
+    titre: str | None = Field(default=None, min_length=1, max_length=255)
+    ordre: int | None = Field(default=None, gt=0)
+    contenu_texte: str | None = None
+    duree_estimee: int | None = Field(default=None, ge=0)
+    statut: str | None = None
+
+
 class ValidationCreate(ApiModel):
     cours_id: str
     niveau: int = Field(ge=1, le=2)

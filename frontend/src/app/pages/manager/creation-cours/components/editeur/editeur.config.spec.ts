@@ -1,15 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { normaliserUrlsMedia } from './editeur.config';
+import { normaliserUrlMedia, normaliserUrlsMedia } from './editeur.config';
 
 describe('normaliserUrlsMedia', () => {
-  it('convertit les images relatives de l’API en URL absolue', () => {
+  it('garde les chemins API relatifs sur la même origine', () => {
     expect(
       normaliserUrlsMedia(
         '<img src="/api/ged/media/abc123"><img src="http://localhost:8000/api/ged/media/def456">',
         'http://localhost:8000/api',
       ),
     ).toBe(
-      '<img src="http://localhost:8000/api/ged/media/abc123"><img src="http://localhost:8000/api/ged/media/def456">',
+      '<img src="/api/ged/media/abc123"><img src="/api/ged/media/def456">',
     );
   });
 
@@ -17,5 +17,14 @@ describe('normaliserUrlsMedia', () => {
     const contenu = '<img src="https://cdn.example.com/image.jpg"><img src="data:image/png;base64,aaa">';
 
     expect(normaliserUrlsMedia(contenu, 'http://localhost:8000/api')).toBe(contenu);
+  });
+
+  it('normalise les URL renvoyées par le téléversement vers un média relatif', () => {
+    expect(
+      normaliserUrlMedia(
+        'http://localhost:8000/api/ged/media/abc123',
+        'http://localhost:8000/api',
+      ),
+    ).toBe('/api/ged/media/abc123');
   });
 });
