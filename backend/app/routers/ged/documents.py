@@ -21,7 +21,7 @@ from app.routers.ged.storage import save_upload, validate_upload
 from app.routers.ged.utilisateur import audit
 from app.services.utilisateur_service import local_user
 
-router = APIRouter(dependencies=[Depends(RoleChecker(["manager", "superadmin"]))])
+router = APIRouter(dependencies=[Depends(RoleChecker(["manager", "admin", "superadmin"]))])
 
 
 def _chemin_relatif(path: Any) -> str:

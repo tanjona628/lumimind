@@ -158,6 +158,29 @@ def test_creation_cours_resout_les_identifiants_sources_gpao(cours_client: TestC
     assert course["fonction_id"] == "fonction-locale"
 
 
+def test_liste_cours_expose_les_identifiants_gpao_des_references(cours_client: TestClient):
+    created = cours_client.post(
+        "/api/courses",
+        json={
+            "titre": "Cours avec identifiants GPAO",
+            "processus_id": "p",
+            "ligne_id": "l",
+            "plan_id": "pl",
+            "fonction_id": "f",
+        },
+    )
+
+    response = cours_client.get("/api/courses")
+
+    assert response.status_code == 200, response.text
+    course = next(item for item in response.json() if item["id"] == created.json()["id"])
+    assert course["processus_id"] == "processus-local"
+    assert course["processus_source_id"] == "p"
+    assert course["ligne_source_id"] == "l"
+    assert course["plan_source_id"] == "pl"
+    assert course["fonction_source_id"] == "f"
+
+
 def test_creation_cours_enregistre_modules_et_lecons(cours_client: TestClient):
     created = cours_client.post(
         "/api/courses",

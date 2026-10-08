@@ -1,0 +1,339 @@
+<div class="admin-page">
+  <header class="page-header">
+    <div>
+      <p class="eyebrow">Validation administrateur</p>
+      <h1>Contenus en attente de validation</h1>
+    </div>
+    <button type="button" class="refresh-button" (click)="validationService.chargerItems()" [disabled]="chargement()">
+      {{ chargement() ? 'Chargement...' : 'Actualiser' }}
+    </button>
+  </header>
+
+  <nav class="tabs" aria-label="Sous-menus de validation">
+    @for (menu of sousMenus; track menu) {
+      <button
+        type="button"
+        class="tab"
+        [class.active]="sousMenuActif === menu"
+        (click)="sousMenuActif = menu"
+      >
+        {{ menu }}
+      </button>
+    }
+  </nav>
+
+  @if (erreur()) {
+    <p class="error" role="alert">{{ erreur() }}</p>
+  }
+
+  @if (chargement()) {
+    <p class="empty-state">Chargement des contenus en attente...</p>
+  } @else if (!filtrerItems().length) {
+    <p class="empty-state">Aucun contenu ne nécessite actuellement une validation.</p>
+  } @else {
+    <div class="grid">
+      @for (item of filtrerItems(); track item.id) {
+        <article class="card">
+          <div class="card-header">
+            <span class="badge">{{ item.type }}</span>
+            <span class="date">{{ item.creeLe | date: 'dd/MM/yyyy' }}</span>
+          </div>
+          <h2>{{ item.titre }}</h2>
+          @if (item.description) {
+            <p>{{ item.description }}</p>
+          }
+          <div class="card-actions">
+            <span class="status">{{ item.statut }}</span>
+            <div class="flex gap-[8px]">
+              @if (item.type === 'cours') {
+                <button type="button" class="preview-button" (click)="ouvrirApercuCours(item)">
+                  Aperçu apprenant
+                </button>
+} @else if (item.type === 'quiz') {
+                  <button type="button" class="preview-button" (click)="ouvrirApercuQuiz(item)">
+                    Aperçu apprenant
+                  </button>
+              } @else if (item.type === 'sondage') {
+                <button type="button" class="preview-button" (click)="ouvrirApercuSondage(item)">
+                  Aperçu apprenant
+                </button>
+              }
+              <button
+                type="button"
+                class="validate-button"
+                [disabled]="actionEnCours()"
+                (click)="validerItem(item)"
+              >
+                Valider
+              </button>
+            </div>
+          </div>
+        </article>
+      }
+    </div>
+  }
+</div>
+
+@if (coursApercu; as item) {
+  <section class="course-reader" role="dialog" aria-modal="true" [attr.aria-label]="'Aperçu apprenant : ' + item.titre">
+    <header class="reader-header">
+      <button type="button" class="reader-back" (click)="fermerApercuCours()" aria-label="Retour à la validation">
+        ← <span>Validation</span>
+      </button>
+      <div class="reader-heading">
+        <span class="reader-kicker">Aperçu apprenant · Cours en attente</span>
+        <h1>{{ item.titre }}</h1>
+      </div>
+      <button type="button" class="validate-button reader-validate" [disabled]="actionEnCours()" (click)="validerItem(item)">
+        {{ actionEnCours() ? 'Validation...' : 'Valider le cours' }}
+      </button>
+    </header>
+
+    <div class="reader-workspace">
+      <aside class="reader-outline" aria-label="Arborescence du cours">
+        <div class="outline-heading">
+          <span>Parcours</span>
+          <span>{{ nombreLeconsApercue }} leçon(s)</span>
+        </div>
+        @for (module of modulesApercu; track module.id; let moduleIndex = $index) {
+          <section class="outline-module">
+            <h2><span>{{ (moduleIndex + 1).toString().padStart(2, '0') }}</span>{{ module.titre }}</h2>
+            @for (lecon of module.lecons; track lecon.id; let leconIndex = $index) {
+              <button
+                type="button"
+                class="outline-lesson"
+                [class.active]="leconActiveId === lecon.id"
+                [attr.aria-current]="leconActiveId === lecon.id ? 'step' : null"
+                (click)="selectionnerLecon(lecon)"
+              >
+                <span>{{ moduleIndex + 1 }}.{{ leconIndex + 1 }}</span>
+                <span>{{ lecon.titre }}</span>
+              </button>
+            }
+          </section>
+        } @empty {
+          <p class="outline-empty">Ce cours ne contient pas encore de leçon.</p>
+        }
+      </aside>
+
+      <main class="reader-main">
+        @if (leconApercue; as lecon) {
+          <div class="reader-position">
+            <span>{{ lecon.titre }}</span>
+            <span>Leçon {{ positionLeconApercue + 1 }} / {{ nombreLeconsApercue }}</span>
+          </div>
+          <div class="reader-progress" role="progressbar" [attr.aria-valuenow]="((positionLeconApercue + 1) / nombreLeconsApercue) * 100" aria-valuemin="0" aria-valuemax="100">
+            <span [style.width.%]="((positionLeconApercue + 1) / nombreLeconsApercue) * 100"></span>
+          </div>
+          <article class="reader-paper">
+            <h2>{{ lecon.titre }}</h2>
+            <div class="reader-body" [innerHTML]="lecon.contenu_texte || '<p>Cette leçon ne contient pas encore de contenu.</p>'"></div>
+            <footer class="reader-navigation">
+              <button type="button" [disabled]="positionLeconApercue <= 0" (click)="naviguerLecon(-1)">← Leçon précédente</button>
+              <button type="button" [disabled]="positionLeconApercue >= nombreLeconsApercue - 1" (click)="naviguerLecon(1)">Leçon suivante →</button>
+            </footer>
+          </article>
+        } @else {
+          <article class="reader-paper reader-overview">
+            <span class="reader-kicker">Présentation du cours</span>
+            <h2>{{ item.titre }}</h2>
+            @if (item.cours?.description) {
+              <p>{{ item.cours?.description }}</p>
+            }
+            @if (item.cours?.objectifs) {
+              <h3>Objectifs</h3>
+              <p>{{ item.cours?.objectifs }}</p>
+            }
+            @if (!item.cours?.description && !item.cours?.objectifs) {
+              <p>Ce cours ne contient ni description, ni leçon à afficher.</p>
+            }
+          </article>
+        }
+      </main>
+    </div>
+  </section>
+}
+
+@if (questionsEvaluation.length > 0) {
+  <section class="course-reader" role="dialog" aria-modal="true" [attr.aria-label]="'Simulation apprenant : ' + (questionActive?.title ?? '')">
+    <header class="reader-header">
+      <button type="button" class="reader-back" (click)="fermerApercuEvaluation()" aria-label="Retour à la validation">
+        ← <span>Validation</span>
+      </button>
+      <div class="reader-heading">
+        <span class="reader-kicker">
+          {{ itemType === 'quiz' ? 'Simulation apprenant · Quiz en attente' : 'Simulation apprenant · Sondage en attente' }}
+        </span>
+        <h1>{{ questionActive?.title ?? '' }}</h1>
+      </div>
+      <div class="reader-actions">
+        @if (itemType === 'quiz') {
+          <button type="button" class="preview-button" (click)="corrigerQuiz()">Corriger le quiz</button>
+        }
+        <button type="button" class="validate-button reader-validate" [disabled]="actionEnCours()" (click)="validerItem(apercuItem!)">
+          {{ actionEnCours() ? 'Validation...' : (itemType === 'quiz' ? 'Valider le quiz' : 'Valider le sondage') }}
+        </button>
+      </div>
+    </header>
+
+    <div class="reader-workspace">
+      <aside class="reader-outline" aria-label="Arborescence de l'évaluation">
+        <div class="outline-heading">
+          <span>Questions</span>
+          <span>{{ questionsEvaluation.length }} au total</span>
+        </div>
+        @for (question of questionsEvaluation; track question.id ?? $index; let index = $index) {
+          <button
+            type="button"
+            class="outline-lesson"
+            [class.active]="questionActiveId === idQuestion(question)"
+            [attr.aria-current]="questionActiveId === idQuestion(question) ? 'step' : null"
+            (click)="selectionnerQuestion(question, index)"
+          >
+            <span>{{ (index + 1).toString().padStart(2, '0') }}</span>
+            <span>{{ titreQuestion(question) }}</span>
+          </button>
+        } @empty {
+          <p class="outline-empty">Ce contenu ne contient aucune question.</p>
+        }
+      </aside>
+
+      <main class="reader-main">
+        @if (questionActive; as question) {
+          <div class="reader-position">
+            <span>{{ typeQuestion(question) }}</span>
+            <span>Question {{ positionQuestionActive + 1 }} / {{ questionsEvaluation.length }}</span>
+          </div>
+          <div class="reader-progress" role="progressbar" [attr.aria-valuenow]="((positionQuestionActive + 1) / questionsEvaluation.length) * 100" aria-valuemin="0" aria-valuemax="100">
+            <span [style.width.%]="((positionQuestionActive + 1) / questionsEvaluation.length) * 100"></span>
+          </div>
+          <article class="reader-paper quiz-paper">
+            <div class="quiz-question-meta">
+              <span>Question {{ positionQuestionActive + 1 }}</span>
+              <span>{{ question.points }} point(s)</span>
+            </div>
+            <h2>{{ titreQuestion(question) }}</h2>
+            @if (question.description) {
+              <p class="quiz-question-description">{{ question.description }}</p>
+            }
+            @if (itemType === 'sondage' && evaluationService.questionsEvaluation[0]) {
+              <p class="quiz-question-description">{{ evaluationService.questionsEvaluation[0].type }}</p>
+            }
+
+            @if (resultatQuiz) {
+              @let resultatQuestion = resultatQuiz.questions[positionQuestionActive];
+              <div class="quiz-result-card" [class.quiz-result-card--success]="resultatQuestion.estCorrect" [class.quiz-result-card--error]="!resultatQuestion.estCorrect">
+                <div>
+                  <span class="quiz-result-label">Résultat</span>
+                  <strong>{{ resultatQuestion.estCorrect ? 'Bonne réponse' : 'Réponse incorrecte' }}</strong>
+                </div>
+                <span class="quiz-result-score">{{ resultatQuestion.pointsObtenus }}/{{ resultatQuestion.pointsMaximaux }} pts</span>
+              </div>
+            }
+
+            @if (typeQuestion(question) === 'MATRIX' && question.matrixRows?.length && question.matrixColumns?.length) {
+              <div class="quiz-matrix-wrap">
+                <table class="quiz-matrix">
+                  <thead>
+                    <tr>
+                      <th scope="col">Énoncé</th>
+                      @for (column of question.matrixColumns; track column.id) {
+                        <th scope="col">{{ column.label }}</th>
+                      }
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (row of question.matrixRows; track row.id) {
+                      <tr>
+                        <th scope="row">{{ row.label }}</th>
+                        @for (column of question.matrixColumns; track column.id) {
+                          <td>
+                            <input
+                              type="radio"
+                              [name]="idQuestion(question) + '-' + row.id"
+                              [checked]="celluleMatriceSelectionnee(question, row.id, column.id)"
+                              (change)="selectionnerCelluleMatrice(question, row.id, column.id)"
+                              [attr.aria-label]="row.label + ' : ' + column.label"
+                            />
+                          </td>
+                        }
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            } @else if (['RATING', 'NPS'].includes(typeQuestion(question))) {
+              <div class="quiz-range-answer">
+                <input
+                  type="range"
+                  [min]="question.minimum ?? 0"
+                  [max]="question.maximum ?? (typeQuestion(question) === 'NPS' ? 10 : 5)"
+                  [value]="reponseEchelle(question)"
+                  (input)="repondre(question, $any($event.target).value)"
+                  [attr.aria-label]="'Réponse : ' + titreQuestion(question)"
+                />
+                <output>{{ reponseEchelle(question) }}</output>
+              </div>
+            } @else if (['SHORT_TEXT', 'LONG_TEXT'].includes(typeQuestion(question))) {
+              @if (typeQuestion(question) === 'LONG_TEXT') {
+                <textarea class="quiz-text-answer" rows="5" [value]="reponseTexte(question)" (input)="repondre(question, $any($event.target).value)" placeholder="Saisissez votre réponse"></textarea>
+              } @else {
+                <input class="quiz-text-answer" type="text" [value]="reponseTexte(question)" (input)="repondre(question, $any($event.target).value)" placeholder="Saisissez votre réponse" />
+              }
+            } @else if (typeQuestion(question) === 'NUMERIC') {
+              <input class="quiz-text-answer" type="number" [value]="reponseTexte(question)" (input)="repondre(question, $any($event.target).value)" placeholder="Saisissez une valeur" />
+            } @else if (typeQuestion(question) === 'DATE') {
+              <input class="quiz-text-answer" type="date" [value]="reponseTexte(question)" (input)="repondre(question, $any($event.target).value)" />
+            } @else if (typeQuestion(question) === 'RANKING') {
+              <ol class="quiz-ranking-list">
+                @for (optionId of reponseClassement(question); track optionId; let optionIndex = $index) {
+                  <li>
+                    <span>{{ optionsQuestion(question).find(option => option.id === optionId)?.label }}</span>
+                    <div>
+                      <button type="button" [disabled]="optionIndex === 0" (click)="deplacerOptionClassement(question, optionIndex, -1)" [attr.aria-label]="'Monter ' + optionsQuestion(question).find(option => option.id === optionId)?.label">↑</button>
+                      <button type="button" [disabled]="optionIndex === reponseClassement(question).length - 1" (click)="deplacerOptionClassement(question, optionIndex, 1)" [attr.aria-label]="'Descendre ' + optionsQuestion(question).find(option => option.id === optionId)?.label">↓</button>
+                    </div>
+                  </li>
+                }
+              </ol>
+            } @else if (typeQuestion(question) === 'DROPDOWN') {
+              <select class="quiz-text-answer" [value]="reponseTexte(question)" (change)="repondre(question, $any($event.target).value)">
+                <option value="">Choisissez une réponse</option>
+                @for (option of optionsQuestion(question); track option.id) {
+                  <option [value]="option.id">{{ option.label }}</option>
+                }
+              </select>
+            } @else {
+              <div class="quiz-options" role="group" [attr.aria-label]="'Réponses à ' + titreQuestion(question)">
+                @for (option of optionsQuestion(question); track option.id) {
+                  <label class="quiz-option" [class.selected]="optionSelectionnee(question, option.id)">
+                    <input
+                      [type]="typeQuestion(question) === 'MULTIPLE_CHOICE' ? 'checkbox' : 'radio'"
+                      [name]="idQuestion(question)"
+                      [checked]="optionSelectionnee(question, option.id)"
+                      (change)="selectionnerOption(question, option.id)"
+                    />
+                    <span>{{ option.label }}</span>
+                  </label>
+                } @empty {
+                  <p class="outline-empty">Aucun choix n'est configuré pour cette question.</p>
+                }
+              </div>
+            }
+
+            <footer class="reader-navigation">
+              <button type="button" [disabled]="positionQuestionActive <= 0" (click)="naviguerQuestion(-1)">← Question précédente</button>
+              <button type="button" [disabled]="positionQuestionActive >= questionsEvaluation.length - 1" (click)="naviguerQuestion(1)">Question suivante →</button>
+            </footer>
+          </article>
+        } @else {
+          <article class="reader-paper reader-overview">
+            <span class="reader-kicker">Simulation apprenant</span>
+            <h2>{{ questionActive?.title ?? '' }}</h2>
+            <p>Aucune question à prévisualiser.</p>
+          </article>
+        }
+      </main>
+    </div>
+  </section>
+}

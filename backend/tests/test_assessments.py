@@ -187,7 +187,10 @@ def test_manager_persists_full_quiz_contract_and_learner_cannot_read_answer_key(
     assert draft_response.status_code == 404
 
     app.dependency_overrides[dependencies.decode_access_token] = lambda: _roles("manager")
-    publish_response = assessment_client.post(f"/api/quizzes/{quiz['id']}/publier")
+    submitted = assessment_client.post(f"/api/quizzes/{quiz['id']}/soumettre-validation")
+    assert submitted.status_code == 200
+    app.dependency_overrides[dependencies.decode_access_token] = lambda: _roles("admin")
+    publish_response = assessment_client.post(f"/api/quizzes/{quiz['id']}/valider")
     assert publish_response.status_code == 200
     app.dependency_overrides[dependencies.decode_access_token] = lambda: _roles("apprenant")
     learner_response = assessment_client.get(f"/api/quizzes/{quiz['id']}")
@@ -198,6 +201,23 @@ def test_manager_persists_full_quiz_contract_and_learner_cannot_read_answer_key(
     assert "correctAnswer" not in learner_question
     assert "feedbackCorrect" not in learner_question
     assert all("score" not in option for option in learner_question["options"])
+
+
+def test_quiz_requires_submission_before_admin_validation(assessment_client: TestClient):
+    created = assessment_client.post("/api/quizzes", json=_quiz_payload())
+    quiz_id = created.json()["id"]
+
+    manager_publish = assessment_client.post(f"/api/quizzes/{quiz_id}/publier")
+    assert manager_publish.status_code == 403
+
+    submitted = assessment_client.post(f"/api/quizzes/{quiz_id}/soumettre-validation")
+    assert submitted.status_code == 200
+    assert submitted.json()["statut"] == "SOUMIS_N1"
+
+    app.dependency_overrides[dependencies.decode_access_token] = lambda: _roles("admin")
+    validated = assessment_client.post(f"/api/quizzes/{quiz_id}/valider")
+    assert validated.status_code == 200
+    assert validated.json()["statut"] == "PUBLIE"
 
 
 def test_quiz_can_be_linked_to_a_course_and_link_is_persisted(assessment_client: TestClient):
@@ -280,12 +300,45 @@ def test_survey_create_update_publish_and_delete_are_persisted(
     assert updated.status_code == 200
     assert updated.json()["settings"]["responseLimit"] == 50
 
-    published = assessment_client.post(f"/api/surveys/{survey['id']}/publier")
+    submitted = assessment_client.post(f"/api/surveys/{survey['id']}/soumettre-validation")
+    assert submitted.status_code == 200
+    app.dependency_overrides[dependencies.decode_access_token] = lambda: _roles("admin")
+    published = assessment_client.post(f"/api/surveys/{survey['id']}/valider")
     assert published.status_code == 200
     assert published.json()["statut"] == "PUBLIE"
 
+    app.dependency_overrides[dependencies.decode_access_token] = lambda: _roles("manager")
     cannot_delete_published = assessment_client.delete(f"/api/surveys/{survey['id']}")
     assert cannot_delete_published.status_code == 409
+
+
+def test_survey_requires_submission_before_admin_validation(assessment_client: TestClient):
+    created = assessment_client.post("/api/surveys", json=_survey_payload())
+    survey_id = created.json()["id"]
+
+    manager_publish = assessment_client.post(f"/api/surveys/{survey_id}/publier")
+    assert manager_publish.status_code == 403
+
+    submitted = assessment_client.post(f"/api/surveys/{survey_id}/soumettre-validation")
+    assert submitted.status_code == 200
+    assert submitted.json()["statut"] == "SOUMIS_N1"
+
+    app.dependency_overrides[dependencies.decode_access_token] = lambda: _roles("admin")
+    validated = assessment_client.post(f"/api/surveys/{survey_id}/valider")
+    assert validated.status_code == 200
+    assert validated.json()["statut"] == "PUBLIE"
+
+
+def test_admin_can_load_lists_and_create_assessment_content(
+    assessment_client: TestClient,
+):
+    app.dependency_overrides[dependencies.decode_access_token] = lambda: _roles("admin")
+
+    assert assessment_client.get("/api/courses").status_code == 200
+    assert assessment_client.get("/api/quizzes").status_code == 200
+    assert assessment_client.get("/api/surveys").status_code == 200
+    assert assessment_client.post("/api/quizzes", json=_quiz_payload()).status_code == 201
+    assert assessment_client.post("/api/surveys", json=_survey_payload()).status_code == 201
 
 
 def test_survey_remains_independent_from_courses(assessment_client: TestClient):

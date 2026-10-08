@@ -1,7 +1,7 @@
-from typing import Any
+from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import MetaData, Table, select
+from sqlalchemy import MetaData, Table, func, or_, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
@@ -9,123 +9,174 @@ from app.core.gpao import SessionGpao, obtenir_session_gpao
 from app.dependencies import RoleChecker
 
 router = APIRouter(prefix="/api/parametrage", tags=["Paramétrage"])
-allow_manager = RoleChecker(["manager", "superadmin"])
+allow_manager = RoleChecker(["manager", "admin", "superadmin"])
 
-TABLES = {
-    "processus": (
-        "public",
-        "processus",
-        ("id",),
-        ("libelle_processus", "libelle", "nom"),
-    ),
-    "lignes": ("geo", "ligne", ("id_ligne", "id"), ("libelle", "libelle_ligne", "nom")),
-    "plans": ("geo", "plan", ("id_plan", "id"), ("libelle", "nom")),
-    "fonctions": ("geo", "fonction", ("id_fonction", "id"), ("libelle", "nom")),
+VIEW_NAME = "vue_activite_gpao"
+VIEW_SCHEMA = "geo"
+PROCESS_TABLE = "processus"
+PROCESS_SCHEMA = "public"
+OPTIONS = {
+    "lignes": {
+        "ids": ("id_ligne",),
+        "labels": ("lib_ligne",),
+        "parent_ids": ("id_processus",),
+    },
+    "plans": {
+        "ids": ("id_plan",),
+        "labels": ("lib_plan",),
+        "parent_ids": ("id_ligne",),
+    },
+    "fonctions": {
+        "ids": ("id_fonction",),
+        "labels": ("lib_fonction",),
+        "parent_ids": ("id_plan",),
+    },
 }
 TABLE_METADATA = MetaData()
-TABLE_CACHE: dict[str, Table] = {}
+VIEW_CACHE: Table | None = None
 
 
 def _column_name(table: Table, candidates: tuple[str, ...]) -> str | None:
     columns = {column.name.lower(): column.name for column in table.columns}
-    return next((columns[name] for name in candidates if name in columns), None)
+    return next((columns[name.lower()] for name in candidates if name.lower() in columns), None)
 
 
-def _read_table(
-    session: Session,
-    table_config: tuple[str, str, tuple[str, ...], tuple[str, ...]],
-    parent_id: str | None = None,
-    parent_candidates: tuple[str, ...] = (),
-) -> list[dict[str, Any]]:
-    schema, table_name, id_candidates, label_candidates = table_config
-    table_key = f"{schema}.{table_name}"
-    table = TABLE_CACHE.get(table_key)
-    if table is None:
-        table = Table(
-            table_name, TABLE_METADATA, schema=schema, autoload_with=session.bind
-        )
-        TABLE_CACHE[table_key] = table
-    id_column = _column_name(table, id_candidates) or next(iter(table.columns)).name
-    label_column = _column_name(table, label_candidates) or id_column
-
-    statement = select(
-        table.c[id_column].label("id"), table.c[label_column].label("label")
-    ).order_by(table.c[label_column])
-    if parent_id and parent_candidates:
-        parent_column = _column_name(table, parent_candidates)
-        if parent_column:
-            statement = statement.where(table.c[parent_column] == parent_id)
-
-    return [dict(row) for row in session.execute(statement).mappings().all()]
+def _view(session: Session) -> Table:
+    global VIEW_CACHE
+    if VIEW_CACHE is None:
+        try:
+            VIEW_CACHE = Table(
+                VIEW_NAME,
+                TABLE_METADATA,
+                schema=VIEW_SCHEMA,
+                autoload_with=session.bind,
+            )
+        except SQLAlchemyError as error:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail=f"Vue GPAO « {VIEW_NAME} » inaccessible.",
+            ) from error
+    return VIEW_CACHE
 
 
 def precharger_tables() -> None:
     if SessionGpao is None:
         return
-
-    session = SessionGpao()
     try:
-        for table_config in TABLES.values():
-            _read_table(session, table_config)
-    except (SQLAlchemyError, RuntimeError, StopIteration):
-        # L'API retentera la réflexion lors de la première requête utile.
-        TABLE_CACHE.clear()
-    finally:
-        session.close()
+        with SessionGpao() as session:
+            _process_table(session)
+            _view(session)
+    except (HTTPException, SQLAlchemyError, RuntimeError):
+        pass
 
 
-def _fetch(
-    table_config: tuple[str, str, tuple[str, ...], tuple[str, ...]],
-    parent_id: str | None = None,
-    parent_candidates: tuple[str, ...] = (),
-    session: Session = None,
-) -> list[dict[str, Any]]:
-    schema, table_name, _, _ = table_config
+def _process_table(session: Session) -> Table:
     try:
-        return _read_table(session, table_config, parent_id, parent_candidates)
-    except (SQLAlchemyError, RuntimeError, StopIteration) as error:
+        return Table(
+            PROCESS_TABLE,
+            TABLE_METADATA,
+            schema=PROCESS_SCHEMA,
+            autoload_with=session.bind,
+            extend_existing=True,
+        )
+    except SQLAlchemyError as error:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=f"Impossible de lire {schema}.{table_name} dans la base gpao.",
+            detail=f"Référentiel GPAO « {PROCESS_SCHEMA}.{PROCESS_TABLE} » inaccessible.",
+        ) from error
+
+
+def _read_processes(session: Session) -> list[dict[str, str]]:
+    table = _process_table(session)
+    id_column = table.c.get("id")
+    label_column = table.c.get("libelle_processus")
+    if id_column is None or label_column is None:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Colonnes id/libelle_processus absentes du référentiel processus.",
+        )
+    statement = (
+        select(id_column.label("id"), label_column.label("label"))
+        .where(id_column.is_not(None), label_column.is_not(None))
+        .order_by(label_column)
+    )
+    try:
+        return [
+            {"id": str(row["id"]), "label": str(row["label"])}
+            for row in session.execute(statement).mappings().all()
+        ]
+    except SQLAlchemyError as error:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Impossible de lire le référentiel des processus.",
+        ) from error
+
+
+def _read_options(
+    session: Session,
+    level: str,
+    parent_id: str | None = None,
+) -> list[dict[str, str]]:
+    table = _view(session)
+    config = OPTIONS[level]
+    id_name = _column_name(table, config["ids"])
+    label_name = _column_name(table, config["labels"])
+    end_date_name = _column_name(table, ("date_fin",))
+    if id_name is None or label_name is None or end_date_name is None:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=f"Colonnes PLPF ou date_fin absentes de la vue GPAO « {VIEW_NAME} ».",
+        )
+
+    id_column = table.c[id_name]
+    label_column = table.c[label_name]
+    end_date_column = table.c[end_date_name]
+    statement = select(
+        id_column.label("id"), label_column.label("label")
+    ).where(
+        or_(end_date_column.is_(None), end_date_column >= func.current_date()),
+        id_column.is_not(None),
+        label_column.is_not(None),
+    )
+
+    parent_name = _column_name(table, config.get("parent_ids", ()))
+    if parent_id is not None and parent_name is not None:
+        statement = statement.where(table.c[parent_name] == parent_id)
+
+    statement = statement.distinct().order_by(label_column)
+    try:
+        return [
+            {"id": str(row["id"]), "label": str(row["label"])}
+            for row in session.execute(statement).mappings().all()
+        ]
+    except SQLAlchemyError as error:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=f"Impossible de lire le PLPF depuis la vue GPAO « {VIEW_NAME} ».",
         ) from error
 
 
 @router.get("/processus", dependencies=[Depends(allow_manager)])
 def get_processus(session: Session = Depends(obtenir_session_gpao)):
-    return _fetch(TABLES["processus"], session=session)
+    return _read_processes(session)
 
 
 @router.get("/lignes-production", dependencies=[Depends(allow_manager)])
 def get_lignes(
     processus_id: str = Query(...), session: Session = Depends(obtenir_session_gpao)
 ):
-    return _fetch(
-        TABLES["lignes"],
-        processus_id,
-        ("processus_id", "id_processus", "processus", "processus_code"),
-        session,
-    )
+    return _read_options(session, "lignes")
 
 
 @router.get("/plans", dependencies=[Depends(allow_manager)])
 def get_plans(
     ligne_id: str = Query(...), session: Session = Depends(obtenir_session_gpao)
 ):
-    return _fetch(
-        TABLES["plans"],
-        ligne_id,
-        ("ligne_id", "id_ligne", "ligne", "ligne_code"),
-        session,
-    )
+    return _read_options(session, "plans", ligne_id)
 
 
 @router.get("/fonctions", dependencies=[Depends(allow_manager)])
 def get_fonctions(
     plan_id: str = Query(...), session: Session = Depends(obtenir_session_gpao)
 ):
-    return _fetch(
-        TABLES["fonctions"],
-        plan_id,
-        ("plan_id", "id_plan", "plan", "plan_code"),
-        session,
-    )
+    return _read_options(session, "fonctions", plan_id)

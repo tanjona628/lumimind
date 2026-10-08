@@ -60,7 +60,25 @@ export class AuthService {
       return ['manager'];
     }
 
-    return this.keycloak.resourceAccess?.['lumimind']?.roles ?? [];
+    const clientRoles =
+      this.keycloak.resourceAccess?.[environment.keycloak.clientId]?.roles ?? [];
+    const realmRoles = this.keycloak.realmAccess?.roles ?? [];
+    const tokenClaims = this.keycloak.tokenParsed as Record<string, unknown> | undefined;
+    const groupClaims = tokenClaims?.['groups'];
+    const groups = Array.isArray(groupClaims)
+      ? groupClaims.filter((group): group is string => typeof group === 'string')
+      : [];
+    const groupRoles: Record<string, string> = {
+      '/admin': 'admin',
+      '/superadmin': 'superadmin',
+      '/manager': 'manager',
+      '/apprenant': 'apprenant',
+    };
+    const rolesFromGroups = groups.flatMap((group) =>
+      groupRoles[group] ? [groupRoles[group]] : [],
+    );
+
+    return [...new Set([...clientRoles, ...realmRoles, ...rolesFromGroups])];
   }
 
   hasRole(role: string): boolean {
@@ -69,6 +87,9 @@ export class AuthService {
 
   role(): string {
     const roles = this.getClientRoles();
+    if (roles.includes('admin')) {
+      return 'admin';
+    }
     if (roles.includes('superadmin')) {
       return 'superadmin';
     }

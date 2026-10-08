@@ -20,7 +20,7 @@ from app.config import settings
 from app.dependencies import RoleChecker, decode_access_token
 
 router = APIRouter(prefix="/api/document-editor", tags=["Document editor"])
-allow_manager = RoleChecker(["manager", "superadmin"])
+allow_manager = RoleChecker(["manager", "admin", "superadmin"])
 
 STORAGE_ROOT = Path(__file__).resolve().parents[2] / "storage" / "editor_sessions"
 MAX_FILE_SIZE = 100 * 1024 * 1024

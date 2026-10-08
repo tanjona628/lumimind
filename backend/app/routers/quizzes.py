@@ -20,8 +20,9 @@ from app.schemas.entities import (
 )
 
 router = APIRouter(prefix="/api/quizzes", tags=["Quiz"])
-allow_manager = RoleChecker(["manager", "superadmin"])
-allow_user = RoleChecker(["apprenant", "manager", "superadmin"])
+allow_manager = RoleChecker(["manager", "admin", "superadmin"])
+allow_user = RoleChecker(["apprenant", "manager", "admin", "superadmin"])
+allow_assessment_reader = RoleChecker(["manager", "admin", "superadmin"])
 TYPE_LEGACY = {
     "SINGLE_CHOICE": "QCM",
     "MULTIPLE_CHOICE": "QCM",
@@ -325,7 +326,7 @@ def _create_quiz(settings: dict[str, Any], questions: list[dict[str, Any]], crea
     )
 
 
-@router.get("", dependencies=[Depends(allow_manager)])
+@router.get("", dependencies=[Depends(allow_assessment_reader)])
 def list_quizzes(db: Session = Depends(obtenir_session)) -> list[QuizRead]:
     return [
         _read_quiz(quiz, reveal_answers=True)
@@ -342,7 +343,7 @@ def get_quiz(
     quiz = db.get(Quiz, quiz_id)
     if quiz is None:
         raise HTTPException(status_code=404, detail="Quiz introuvable.")
-    manager = bool({"manager", "superadmin"} & set(roles))
+    manager = bool({"manager", "admin", "superadmin"} & set(roles))
     if not manager and quiz.statut != "PUBLIE":
         raise HTTPException(status_code=404, detail="Quiz introuvable.")
     return _read_quiz(quiz, reveal_answers=manager)
@@ -395,11 +396,41 @@ def update_quiz(
     return _read_quiz(quiz, reveal_answers=True)
 
 
-@router.post("/{quiz_id}/publier", dependencies=[Depends(allow_manager)])
+@router.post("/{quiz_id}/publier", dependencies=[Depends(RoleChecker(["admin", "superadmin"]))])
 def publish_quiz(quiz_id: str, db: Session = Depends(obtenir_session)) -> QuizRead:
     quiz = db.get(Quiz, quiz_id)
     if quiz is None:
         raise HTTPException(status_code=404, detail="Quiz introuvable.")
+    if not quiz.questions:
+        raise HTTPException(status_code=400, detail="Un quiz doit contenir au moins une question.")
+    quiz.statut = "PUBLIE"
+    db.commit()
+    db.refresh(quiz)
+    return _read_quiz(quiz, reveal_answers=True)
+
+
+@router.post("/{quiz_id}/soumettre-validation", dependencies=[Depends(allow_manager)])
+def submit_quiz_for_validation(quiz_id: str, db: Session = Depends(obtenir_session)) -> QuizRead:
+    quiz = db.get(Quiz, quiz_id)
+    if quiz is None:
+        raise HTTPException(status_code=404, detail="Quiz introuvable.")
+    if quiz.statut != "BROUILLON":
+        raise HTTPException(status_code=409, detail="Seuls les brouillons peuvent être soumis à validation.")
+    if not quiz.questions:
+        raise HTTPException(status_code=400, detail="Un quiz doit contenir au moins une question.")
+    quiz.statut = "SOUMIS_N1"
+    db.commit()
+    db.refresh(quiz)
+    return _read_quiz(quiz, reveal_answers=True)
+
+
+@router.post("/{quiz_id}/valider", dependencies=[Depends(RoleChecker(["admin", "superadmin"]))])
+def validate_quiz(quiz_id: str, db: Session = Depends(obtenir_session)) -> QuizRead:
+    quiz = db.get(Quiz, quiz_id)
+    if quiz is None:
+        raise HTTPException(status_code=404, detail="Quiz introuvable.")
+    if quiz.statut != "SOUMIS_N1":
+        raise HTTPException(status_code=409, detail="Ce quiz n’est pas en attente de validation.")
     if not quiz.questions:
         raise HTTPException(status_code=400, detail="Un quiz doit contenir au moins une question.")
     quiz.statut = "PUBLIE"

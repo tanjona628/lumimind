@@ -14,7 +14,8 @@ from app.models.entities import Survey, User
 from app.schemas.entities import AssessmentDraftCreate, AssessmentRead
 
 router = APIRouter(prefix="/api/surveys", tags=["Sondages"])
-allow_manager = RoleChecker(["manager", "superadmin"])
+allow_manager = RoleChecker(["manager", "admin", "superadmin"])
+allow_assessment_reader = RoleChecker(["manager", "admin", "superadmin"])
 
 
 def _creator_id(payload: dict[str, Any], db: Session) -> str:
@@ -146,7 +147,7 @@ def _read(survey: Survey) -> AssessmentRead:
     )
 
 
-@router.get("", dependencies=[Depends(allow_manager)])
+@router.get("", dependencies=[Depends(allow_assessment_reader)])
 def list_surveys(db: Session = Depends(obtenir_session)) -> list[AssessmentRead]:
     surveys = db.scalars(select(Survey).order_by(Survey.mis_a_jour_le.desc())).all()
     return [_read(survey) for survey in surveys]
@@ -197,11 +198,37 @@ def update_survey(
     return _read(survey)
 
 
-@router.post("/{survey_id}/publier", dependencies=[Depends(allow_manager)])
+@router.post("/{survey_id}/publier", dependencies=[Depends(RoleChecker(["admin", "superadmin"]))])
 def publish_survey(survey_id: str, db: Session = Depends(obtenir_session)) -> AssessmentRead:
     survey = db.get(Survey, survey_id)
     if survey is None:
         raise HTTPException(status_code=404, detail="Sondage introuvable.")
+    survey.statut = "PUBLIE"
+    db.commit()
+    db.refresh(survey)
+    return _read(survey)
+
+
+@router.post("/{survey_id}/soumettre-validation", dependencies=[Depends(allow_manager)])
+def submit_survey_for_validation(survey_id: str, db: Session = Depends(obtenir_session)) -> AssessmentRead:
+    survey = db.get(Survey, survey_id)
+    if survey is None:
+        raise HTTPException(status_code=404, detail="Sondage introuvable.")
+    if survey.statut != "BROUILLON":
+        raise HTTPException(status_code=409, detail="Seuls les brouillons peuvent être soumis à validation.")
+    survey.statut = "SOUMIS_N1"
+    db.commit()
+    db.refresh(survey)
+    return _read(survey)
+
+
+@router.post("/{survey_id}/valider", dependencies=[Depends(RoleChecker(["admin", "superadmin"]))])
+def validate_survey(survey_id: str, db: Session = Depends(obtenir_session)) -> AssessmentRead:
+    survey = db.get(Survey, survey_id)
+    if survey is None:
+        raise HTTPException(status_code=404, detail="Sondage introuvable.")
+    if survey.statut != "SOUMIS_N1":
+        raise HTTPException(status_code=409, detail="Ce sondage n’est pas en attente de validation.")
     survey.statut = "PUBLIE"
     db.commit()
     db.refresh(survey)

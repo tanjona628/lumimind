@@ -73,7 +73,21 @@ def get_roles(payload: dict = Depends(decode_access_token)) -> list[str]:
     client_data = resource_access.get(settings.keycloak_client_id, {})
     client_roles = client_data.get("roles", [])
     realm_roles = payload.get("realm_access", {}).get("roles", [])
-    roles = client_roles + realm_roles
+    group_roles = {
+        settings.keycloak_group_apprenant: "apprenant",
+        settings.keycloak_group_manager: "manager",
+        settings.keycloak_group_admin: "admin",
+        settings.keycloak_group_superadmin: "superadmin",
+    }
+    groups = payload.get("groups", [])
+    if not isinstance(groups, list):
+        groups = []
+    mapped_group_roles = [
+        group_roles[group]
+        for group in groups
+        if isinstance(group, str) and group in group_roles
+    ]
+    roles = client_roles + realm_roles + mapped_group_roles
     return list(dict.fromkeys(role for role in roles if isinstance(role, str)))
 
 

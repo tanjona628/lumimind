@@ -1,18 +1,39 @@
 import { Component, EventEmitter, HostListener, OnInit, Output, signal } from '@angular/core';
 import { finalize, map, timeout } from 'rxjs';
-import { ApiService, Course } from '../../../services/api/api.services';
+import { ApiService, Course, ParametrageOption } from '../../../services/api/api.services';
 
+import { PlpfSelectComponent } from '../components/plpf-select/plpf-select.component';
 import {
   CoursApercu,
   LIBELLES_STATUT,
   ModuleApercu,
 } from './data/cours-apercu';
 
-type CoursCatalogue = Omit<CoursApercu, 'statut'> & { statut: string };
+type CoursCatalogue = Omit<CoursApercu, 'statut'> & {
+  statut: string;
+  ligneId: string;
+  planId: string;
+  fonctionId: string;
+  processusLabel: string;
+  ligneLabel: string;
+  planLabel: string;
+  fonctionLabel: string;
+};
+
+type PlpfNiveau = 'processus' | 'ligne' | 'plan' | 'fonction';
+
+/** Champs id/libellé de chaque niveau PLPF dans un cours du catalogue. */
+const CHAMPS_PLPF: Record<PlpfNiveau, [keyof CoursCatalogue, keyof CoursCatalogue]> = {
+  processus: ['categorie', 'processusLabel'],
+  ligne: ['ligneId', 'ligneLabel'],
+  plan: ['planId', 'planLabel'],
+  fonction: ['fonctionId', 'fonctionLabel'],
+};
 
 @Component({
   selector: 'app-manager-cours',
   standalone: true,
+  imports: [PlpfSelectComponent],
   templateUrl: './cours.page.html',
 })
 export class CoursPage implements OnInit {
@@ -25,6 +46,10 @@ export class CoursPage implements OnInit {
 
   filtreActif = 'Tous';
   recherche = '';
+  filtreProcessus = '';
+  filtreLigne = '';
+  filtrePlan = '';
+  filtreFonction = '';
   selectedCourse: CoursCatalogue | null = null;
   coursASupprimer: CoursCatalogue | null = null;
   suppressionEnCours = false;
@@ -74,7 +99,14 @@ export class CoursPage implements OnInit {
       titre: course.titre,
       description: course.description ?? '',
       statut: course.statut,
-      categorie: course.processus_id,
+      categorie: course.processus_source_id ?? course.processus_id,
+      ligneId: course.ligne_source_id ?? course.ligne_id ?? '',
+      planId: course.plan_source_id ?? course.plan_id ?? '',
+      fonctionId: course.fonction_source_id ?? course.fonction_id ?? '',
+      processusLabel: course.processus_label ?? '',
+      ligneLabel: course.ligne_label ?? '',
+      planLabel: course.plan_label ?? '',
+      fonctionLabel: course.fonction_label ?? '',
       duree: `${modules.length} module${modules.length === 1 ? '' : 's'} · ${nombreLecons} leçon${nombreLecons === 1 ? '' : 's'}`,
       objectifs: course.objectifs ? [course.objectifs] : [],
       modules,
@@ -86,18 +118,101 @@ export class CoursPage implements OnInit {
     return ['Tous', ...new Set(this.cours().map((cours) => this.libelleStatut(cours.statut)))];
   }
 
+  /** Options PLPF déduites des cours : les identifiants locaux sont cohérents avec ceux stockés. */
+  get processusOptions(): ParametrageOption[] {
+    return this.optionsPlpf(this.cours(), 'processus');
+  }
+
+  get lignesOptions(): ParametrageOption[] {
+    return this.optionsPlpf(this.coursParPlpf('processus'), 'ligne');
+  }
+
+  get plansOptions(): ParametrageOption[] {
+    return this.optionsPlpf(this.coursParPlpf('processus', 'ligne'), 'plan');
+  }
+
+  get fonctionsOptions(): ParametrageOption[] {
+    return this.optionsPlpf(this.coursParPlpf('processus', 'ligne', 'plan'), 'fonction');
+  }
+
+  private get filtrePlpf(): Record<PlpfNiveau, string> {
+    return {
+      processus: this.filtreProcessus,
+      ligne: this.filtreLigne,
+      plan: this.filtrePlan,
+      fonction: this.filtreFonction,
+    };
+  }
+
+  private idPlpf(cours: CoursCatalogue, niveau: PlpfNiveau): string {
+    const [idKey] = CHAMPS_PLPF[niveau];
+    return String(cours[idKey] ?? '');
+  }
+
+  private coursParPlpf(...niveaux: PlpfNiveau[]): CoursCatalogue[] {
+    return this.cours().filter((cours) =>
+      niveaux.every((niveau) => this.filtrePlpf[niveau] === '' || this.idPlpf(cours, niveau) === this.filtrePlpf[niveau]),
+    );
+  }
+
+  private optionsPlpf(cours: CoursCatalogue[], niveau: PlpfNiveau): ParametrageOption[] {
+    const [idKey, labelKey] = CHAMPS_PLPF[niveau];
+    const options = new Map<string, ParametrageOption>();
+    for (const item of cours) {
+      const id = String(item[idKey] ?? '');
+      if (id) {
+        const label = String(item[labelKey] ?? id);
+        options.set(id, { id, label });
+      }
+    }
+    return [...options.values()].sort((gauche, droite) =>
+      gauche.label.localeCompare(droite.label, 'fr'),
+    );
+  }
+
   get coursFiltres(): CoursCatalogue[] {
     const terme = this.recherche.trim().toLocaleLowerCase('fr');
     return this.cours().filter((cours) => {
       const statutCorrespond =
         this.filtreActif === 'Tous' || this.libelleStatut(cours.statut) === this.filtreActif;
-      const texte = `${cours.titre} ${cours.description} ${cours.objectifs?.join(' ') ?? ''}`;
-      return statutCorrespond && texte.toLocaleLowerCase('fr').includes(terme);
+      const plpfCorrespond =
+        (!this.filtreProcessus || cours.categorie === this.filtreProcessus) &&
+        (!this.filtreLigne || cours.ligneId === this.filtreLigne) &&
+        (!this.filtrePlan || cours.planId === this.filtrePlan) &&
+        (!this.filtreFonction || cours.fonctionId === this.filtreFonction);
+      const texte = `${cours.titre} ${cours.description} ${cours.objectifs?.join(' ') ?? ''} ${cours.processusLabel} ${cours.ligneLabel} ${cours.planLabel} ${cours.fonctionLabel}`;
+      return statutCorrespond && plpfCorrespond && texte.toLocaleLowerCase('fr').includes(terme);
     });
   }
 
   setFiltre(filtre: string): void {
     this.filtreActif = filtre;
+    this.selectedCourse = null;
+  }
+
+  onFiltreProcessusChange(processusId: string): void {
+    this.filtreProcessus = processusId;
+    this.filtreLigne = '';
+    this.filtrePlan = '';
+    this.filtreFonction = '';
+    this.selectedCourse = null;
+  }
+
+  onFiltreLigneChange(ligneId: string): void {
+    this.filtreLigne = ligneId;
+    this.filtrePlan = '';
+    this.filtreFonction = '';
+    this.selectedCourse = null;
+  }
+
+  onFiltrePlanChange(planId: string): void {
+    this.filtrePlan = planId;
+    this.filtreFonction = '';
+    this.selectedCourse = null;
+  }
+
+  onFiltreFonctionChange(fonctionId: string): void {
+    this.filtreFonction = fonctionId;
     this.selectedCourse = null;
   }
 
@@ -108,6 +223,22 @@ export class CoursPage implements OnInit {
   ouvrirCours(cours: CoursCatalogue): void {
     this.selectedCourse = cours;
     this.erreurAction = '';
+  }
+
+  soumettrePourValidation(cours: CoursCatalogue): void {
+    this.erreurAction = '';
+    this.api.submitCourseForValidation(cours.id).subscribe({
+      next: (course) => {
+        this.cours.update((items) =>
+          items.map((item) => (item.id === course.id ? { ...item, statut: course.statut } : item)),
+        );
+        this.selectedCourse = null;
+      },
+      error: (error) => {
+        this.erreurAction =
+          error.error?.detail ?? 'Impossible de soumettre le cours à la validation.';
+      },
+    });
   }
 
   demanderSuppression(cours: CoursCatalogue): void {

@@ -99,6 +99,14 @@ export class ApiService {
     return this.http.delete<{ message: string }>(this.endpoint(`/courses/${courseId}`));
   }
 
+  submitCourseForValidation(courseId: string): Observable<Course> {
+    return this.http.post<Course>(this.endpoint(`/courses/${courseId}/soumettre-validation`), {});
+  }
+
+  validateCourse(courseId: string): Observable<Course> {
+    return this.http.post<Course>(this.endpoint(`/courses/${courseId}/valider`), {});
+  }
+
   getLessons(courseId: string): Observable<Lesson[]> {
     return this.http.get<Lesson[]>(this.endpoint(`/courses/${courseId}/lessons`));
   }
@@ -132,6 +140,14 @@ export class ApiService {
     return this.http.post<Quiz>(this.endpoint(`/quizzes/${id}/publier`), {});
   }
 
+  submitQuizForValidation(id: string): Observable<Quiz> {
+    return this.http.post<Quiz>(this.endpoint(`/quizzes/${id}/soumettre-validation`), {});
+  }
+
+  validateQuiz(id: string): Observable<Quiz> {
+    return this.http.post<Quiz>(this.endpoint(`/quizzes/${id}/valider`), {});
+  }
+
   getSurveys(): Observable<SurveyRecord[]> {
     return this.http.get<SurveyRecord[]>(this.endpoint('/surveys'));
   }
@@ -149,6 +165,14 @@ export class ApiService {
 
   publishSurvey(id: string): Observable<SurveyRecord> {
     return this.http.post<SurveyRecord>(this.endpoint(`/surveys/${id}/publier`), {});
+  }
+
+  submitSurveyForValidation(id: string): Observable<SurveyRecord> {
+    return this.http.post<SurveyRecord>(this.endpoint(`/surveys/${id}/soumettre-validation`), {});
+  }
+
+  validateSurvey(id: string): Observable<SurveyRecord> {
+    return this.http.post<SurveyRecord>(this.endpoint(`/surveys/${id}/valider`), {});
   }
 
   deleteSurvey(id: string): Observable<void> {
@@ -218,6 +242,14 @@ export interface Course {
   ligne_id: string | null;
   plan_id: string | null;
   fonction_id: string | null;
+  processus_label?: string;
+  ligne_label?: string;
+  plan_label?: string;
+  fonction_label?: string;
+  processus_source_id?: string;
+  ligne_source_id?: string;
+  plan_source_id?: string;
+  fonction_source_id?: string;
   statut: string;
   cree_par: string;
   cree_le: string;
@@ -306,7 +338,7 @@ export interface QuizQuestion {
 export interface SurveyRecord extends AssessmentDraftPayload<SurveyEditorSettings> {
   id: string;
   cours_id: string | null;
-  statut: 'BROUILLON' | 'PUBLIE' | 'ARCHIVE';
+  statut: 'BROUILLON' | 'SOUMIS_N1' | 'PUBLIE' | 'ARCHIVE';
   cree_par: string;
   cree_le: string;
   mis_a_jour_le: string | null;

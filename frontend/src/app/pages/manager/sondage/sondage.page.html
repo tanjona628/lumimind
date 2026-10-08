@@ -183,7 +183,7 @@
 
     @if (chargement) {
       <p class="rounded-[14px] bg-white p-[18px] text-[0.76rem] text-[#607269]">Chargement des sondages...</p>
-    } @else {
+} @else {
     <div class="sondage-grid grid gap-[18px]">
       @for (sondage of sondagesFiltres; track sondage.id) {
         <article class="overflow-hidden rounded-[20px] border border-[#e6ece7] bg-white shadow-[0_12px_28px_-22px_rgba(30,30,30,0.28)]">
@@ -196,13 +196,20 @@
           </div>
           <div class="flex flex-wrap items-center justify-between gap-[8px] border-t border-[#edf1ef] bg-[#fbfcfb] px-[18px] py-[12px]">
             <span class="text-[0.62rem] text-[#607269]">Mis à jour {{ sondage.updatedAt }}</span>
+            <div class="flex flex-wrap gap-[6px]">
             @if (sondage.status === 'Brouillon') {
-              <div class="flex gap-[6px]">
-                <button type="button" class="rounded-[8px] border border-[#dfe9e1] bg-white px-[9px] py-[6px] text-[0.6rem] font-bold" (click)="ouvrirSondage(sondage)">Modifier</button>
-                <button type="button" class="rounded-[8px] border border-[#2e6d4d] bg-white px-[9px] py-[6px] text-[0.6rem] font-bold text-[#2e6d4d]" (click)="publierSondage(sondage)">Publier</button>
-                <button type="button" class="rounded-[8px] border border-red-200 bg-white px-[9px] py-[6px] text-[0.6rem] font-bold text-red-700" (click)="supprimerSondage(sondage)">Supprimer</button>
-              </div>
+              <button type="button" class="rounded-[8px] border border-[#dfe9e1] bg-white px-[9px] py-[6px] text-[0.6rem] font-bold" (click)="ouvrirSondage(sondage)">Modifier</button>
+              <button type="button" class="rounded-[8px] border border-[#a7dcb5] bg-[#CFF4D5] px-[9px] py-[6px] text-[0.6rem] font-bold text-[#1E1E1E] disabled:opacity-50" [disabled]="actionEnCours === sondage.id" (click)="soumettreSondagePourValidation(sondage)">Valider</button>
+              <button type="button" class="rounded-[8px] border border-red-200 bg-white px-[9px] py-[6px] text-[0.6rem] font-bold text-red-700" (click)="supprimerSondage(sondage)">Supprimer</button>
             }
+            <button
+              type="button"
+              class="rounded-[8px] border border-[#dfe9e1] bg-white px-[10px] py-[6px] text-[0.6rem] font-bold uppercase tracking-[0.08em] text-[#1E1E1E] transition hover:border-[#9fd9b4] hover:bg-[#f4faf5]"
+              (click)="ouvrirSondageApercu(sondage)"
+            >
+              Consulter
+            </button>
+            </div>
           </div>
         </article>
       }
@@ -213,6 +220,76 @@
         <p class="mt-[8px] text-[0.72rem] text-[#607269]">Créez un questionnaire pour voir apparaître son brouillon ici.</p>
       </div>
     }
-    }
-  </div>
-</section>
+  }
+</div>
+
+  <!-- Fiche de consultation détaillée du sondage -->
+  @if (sondageSelectionne; as sondage) {
+    <section
+      class="mt-[24px] rounded-[20px] border border-[#dfe9e1] bg-white p-[18px] shadow-[0_14px_28px_-22px_rgba(30,30,30,0.24)] sm:p-[22px]"
+      aria-label="Détail du sondage"
+    >
+      <div
+        class="flex items-start justify-between gap-[14px] border-b border-[#edf1ef] pb-[14px]"
+      >
+        <div>
+          <p class="m-0 text-[0.6rem] font-bold uppercase tracking-[0.12em] text-[#2e6d4d]">
+            {{ sondage.status }} · {{ sondage.payload.questions.length }} question(s)
+          </p>
+          <h2 class="mt-[6px] text-[1.25rem] font-bold text-[#1E1E1E]">{{ sondage.payload.settings.title }}</h2>
+          @if (sondage.payload.settings.description) {
+            <p class="mt-[6px] text-[0.74rem] leading-6 text-[#607269]">{{ sondage.payload.settings.description }}</p>
+          }
+          <div class="mt-[10px] flex flex-wrap gap-[8px] text-[0.62rem] text-[#607269]">
+            <span>Catégorie : {{ sondage.payload.settings.category || 'Non précisée' }}</span>
+            <span>·</span>
+            <span>Accès : {{ sondage.payload.settings.access }}</span>
+            <span>·</span>
+            <span>Mode : {{ sondage.payload.settings.responseMode === 'ANONYMOUS' ? 'Anonyme' : 'Identifié' }}</span>
+          </div>
+        </div>
+        <button
+          type="button"
+          class="rounded-[9px] border border-[#dfe9e1] px-[11px] py-[8px] text-[0.68rem] font-bold"
+          (click)="fermerSondageApercu()"
+        >
+          Fermer
+        </button>
+      </div>
+
+      <div class="mt-[14px] grid gap-[10px]">
+        @for (question of sondage.payload.questions; track $index; let index = $index) {
+          <article class="rounded-[12px] border border-[#edf1ef] bg-[#fafcfb] p-[14px]">
+            <div
+              class="flex flex-wrap items-center gap-[8px] text-[0.62rem] font-bold text-[#607269]"
+            >
+              <span>Question {{ index + 1 }}</span>
+              <span>{{ libelleTypeQuestion(question.type) }}</span>
+              @if (question.required) {
+                <span>·</span>
+                <span>Obligatoire</span>
+              }
+            </div>
+            <p class="mt-[8px] text-[0.82rem] font-semibold text-[#1E1E1E]">
+              {{ question.title }}
+            </p>
+            @if (question.description) {
+              <p class="mt-[4px] text-[0.7rem] text-[#607269]">{{ question.description }}</p>
+            }
+            @if (question.options.length > 0) {
+              <ul class="mt-[8px] list-disc space-y-[4px] pl-[20px] text-[0.74rem] text-[#44524c]">
+                @for (option of question.options; track option.id) {
+                  <li>{{ option.label }}</li>
+                }
+              </ul>
+            }
+            @if (question.type === 'RATING' || question.type === 'NPS') {
+              <p class="mt-[9px] text-[0.7rem] text-[#267342]">
+                Échelle : {{ question.minimum }} → {{ question.maximum }}
+              </p>
+            }
+          </article>
+        }
+      </div>
+    </section>
+  }

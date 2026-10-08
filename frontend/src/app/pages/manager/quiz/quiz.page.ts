@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, EventEmitter, Output } from '@angular/core';
+import { ChangeDetectorRef, Component, EventEmitter, inject, Output } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import {
   AssessmentDraftPayload,
@@ -57,6 +57,7 @@ import {
 })
 export class QuizPage {
   @Output() generationDemandee = new EventEmitter<void>();
+  private readonly changeDetector = inject(ChangeDetectorRef);
 
   constructor(private readonly api: ApiService) {
     this.api.getDocumentsGed().subscribe({
@@ -116,13 +117,20 @@ export class QuizPage {
     this.chargementQuiz = true;
     this.erreurChargement = '';
     this.api.getQuizzes().subscribe({
-      next: (quizs) => (this.quizs = quizs),
+      next: (quizs) => {
+        this.quizs = quizs;
+        this.changeDetector.markForCheck();
+      },
       error: (error) => {
         this.erreurChargement =
           error.error?.detail ?? 'Impossible de charger les quiz enregistrés.';
         this.chargementQuiz = false;
+        this.changeDetector.markForCheck();
       },
-      complete: () => (this.chargementQuiz = false),
+      complete: () => {
+        this.chargementQuiz = false;
+        this.changeDetector.markForCheck();
+      },
     });
   }
 
@@ -294,36 +302,66 @@ export class QuizPage {
   chargerExempleQuiz(): void {
     this.quizSettings = {
       ...this.nouveauxParametresQuiz(),
-      title: 'Sécurité machine — vérification des acquis',
+      title: 'Évaluation sécurité — premiers gestes',
       description:
-        'Évaluation de fin de module. Lisez chaque question et choisissez la réponse qui correspond à la procédure de consignation.',
+        'Quiz de validation sur les règles élémentaires de sécurité. Répondez à chaque question sans rédaction libre.',
       documentId: this.documents[0]?.id ?? '',
       courseId: this.documents.length ? '' : (this.cours[0]?.id ?? ''),
-      durationMinutes: 10,
+      durationMinutes: 8,
       attemptsAllowed: 2,
-      passingGrade: 80,
+      passingGrade: 70,
       gradingMethod: 'HIGHEST',
-      shuffleQuestions: true,
+      shuffleQuestions: false,
+      shuffleAnswers: true,
     };
+
     const first = this.questionVide('SINGLE_CHOICE');
-    first.title = 'Avant d’intervenir sur une machine, quelle action doit être réalisée en premier ?';
-    first.description = 'Référez-vous à la procédure de consignation.';
+    first.title = 'Avant toute intervention, quelle action doit être réalisée ?';
+    first.points = 2;
     first.options = [
-      { id: `${first.id}-a`, label: 'Arrêter, isoler et consigner les énergies', score: 1 },
-      { id: `${first.id}-b`, label: 'Demander à un collègue de surveiller la machine', score: 0 },
-      { id: `${first.id}-c`, label: 'Retirer uniquement la pièce à remplacer', score: 0 },
+      { id: `${first.id}-a`, label: 'Identifier les risques et isoler la machine', score: 1 },
+      { id: `${first.id}-b`, label: 'Démarrer immédiatement l’outil', score: 0 },
+      { id: `${first.id}-c`, label: 'Retirer la protection sans vérifier', score: 0 },
     ];
     first.correctOptionIds = [`${first.id}-a`];
-    first.feedbackCorrect = 'Exact. Les énergies doivent être maîtrisées avant toute intervention.';
-    first.feedbackIncorrect = 'Consultez la procédure de consignation avant d’intervenir.';
+    first.feedbackCorrect = 'Bonne réponse. Il faut toujours identifier les risques et isoler la machine.';
+    first.feedbackIncorrect = 'La machine doit être isolée et les risques identifiés avant toute intervention.';
+
     const second = this.questionVide('TRUE_FALSE');
-    second.title = 'Un arrêt d’urgence remplace une consignation avant maintenance.';
-    second.correctOptionIds = [`${second.id}-false`];
+    second.title = 'Une consigne de sécurité peut être levée seulement par la personne qui l’a déposée.';
     second.points = 2;
-    const third = this.questionVide('SHORT_TEXT');
-    third.title = 'Quel dispositif personnel permet de signaler une consignation individuelle ?';
-    third.correctAnswer = 'Cadenas personnel';
-    this.questions = [first, second, third];
+    second.correctOptionIds = [`${second.id}-true`];
+    second.feedbackCorrect = 'Correct. La consignation ne doit être levée que par la personne responsable.';
+
+    const third = this.questionVide('MULTIPLE_CHOICE');
+    third.title = 'Quels équipements permettent de se protéger contre les risques électriques ?';
+    third.points = 3;
+    third.options = [
+      { id: `${third.id}-a`, label: 'Gants isolants', score: 1 },
+      { id: `${third.id}-b`, label: 'Lunettes de protection', score: 1 },
+      { id: `${third.id}-c`, label: 'Clé de désarmement électrique', score: 1 },
+      { id: `${third.id}-d`, label: 'Chaussures ouvertes', score: 0 },
+    ];
+    third.correctOptionIds = [`${third.id}-a`, `${third.id}-b`, `${third.id}-c`];
+    third.feedbackCorrect = 'Correct. Ces équipements contribuent à une protection adaptée.';
+    third.feedbackIncorrect = 'Les équipements adaptés sont les gants isolants, les lunettes et la clé de désarmement.';
+
+    const fourth = this.questionVide('SINGLE_CHOICE');
+    fourth.title = 'Quel signal indique une situation d’urgence ?';
+    fourth.points = 2;
+    fourth.options = [
+      { id: `${fourth.id}-a`, label: 'Signal sonore d’alarme', score: 1 },
+      { id: `${fourth.id}-b`, label: 'Un simple message verbal', score: 0 },
+      { id: `${fourth.id}-c`, label: 'Une pause de quelques secondes', score: 0 },
+    ];
+    fourth.correctOptionIds = [`${fourth.id}-a`];
+
+    const fifth = this.questionVide('TRUE_FALSE');
+    fifth.title = 'Le port d’une écharpe de sécurité est obligatoire lors d’un déplacement en zone de circulation.';
+    fifth.points = 1;
+    fifth.correctOptionIds = [`${fifth.id}-true`];
+
+    this.questions = [first, second, third, fourth, fifth];
     this.erreur = '';
   }
 
@@ -558,6 +596,7 @@ export class QuizPage {
     const libelles: Record<string, string> = {
       PUBLIE: 'Publié',
       BROUILLON: 'Brouillon',
+      SOUMIS_N1: 'En attente de validation',
       ARCHIVE: 'Archivé',
     };
     return libelles[statut.toUpperCase()] ?? statut;
@@ -589,6 +628,23 @@ export class QuizPage {
       },
       error: (error) => {
         this.erreur = error.error?.detail ?? 'Impossible de publier le quiz.';
+        this.actionQuizEnCours = null;
+      },
+    });
+  }
+
+  soumettreQuizPourValidation(quiz: Quiz): void {
+    this.actionQuizEnCours = quiz.id;
+    this.erreur = '';
+    this.message = '';
+    this.api.submitQuizForValidation(quiz.id).subscribe({
+      next: (submitted) => {
+        this.quizs = this.quizs.map((item) => (item.id === submitted.id ? submitted : item));
+        this.message = 'Le quiz a été soumis à la validation.';
+        this.actionQuizEnCours = null;
+      },
+      error: (error) => {
+        this.erreur = error.error?.detail ?? 'Impossible de soumettre le quiz à la validation.';
         this.actionQuizEnCours = null;
       },
     });

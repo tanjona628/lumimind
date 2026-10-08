@@ -22,13 +22,20 @@ export class PlpfSelectComponent {
   @Input() value = '';
   @Input() placeholder = 'Sélectionner une option';
   @Input() disabled = false;
+  @Input() searchPlaceholder = 'Rechercher...';
 
   @Output() valueChange = new EventEmitter<string>();
 
   open = false;
+  recherche = '';
   private position: 'bottom' | 'top' = 'bottom';
 
   constructor(private readonly elementRef: ElementRef<HTMLElement>) {}
+
+  get filteredOptions(): ParametrageOption[] {
+    const terme = this.recherche.trim().toLocaleLowerCase('fr');
+    return terme ? this.options.filter((option) => option.label.toLocaleLowerCase('fr').includes(terme)) : this.options;
+  }
 
   get dropdownStyle(): { top: string; bottom: string } {
     return this.position === 'top'
@@ -60,13 +67,19 @@ export class PlpfSelectComponent {
   selectValue(nextValue: string): void {
     this.value = nextValue;
     this.open = false;
+    this.recherche = '';
     this.valueChange.emit(nextValue);
+  }
+
+  onSearchChange(texte: string): void {
+    this.recherche = texte;
   }
 
   @HostListener('document:click', ['$event'])
   onDocumentClick(event: MouseEvent): void {
     if (!this.elementRef.nativeElement.contains(event.target as Node)) {
       this.open = false;
+      this.recherche = '';
     }
   }
 

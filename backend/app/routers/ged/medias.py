@@ -62,7 +62,7 @@ def cleanup_course_media(contenu: str | None) -> set[str]:
 @router.post(
     "/media",
     status_code=status.HTTP_201_CREATED,
-    dependencies=[Depends(RoleChecker(["manager", "superadmin"]))],
+    dependencies=[Depends(RoleChecker(["manager", "admin", "superadmin"]))],
 )
 async def upload_media(
     request: Request,

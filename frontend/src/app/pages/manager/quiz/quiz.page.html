@@ -342,11 +342,11 @@
                 </button>
                 <button
                   type="button"
-                  class="rounded-[10px] border border-[#2e6d4d] bg-[#2e6d4d] px-[10px] py-[8px] text-[0.62rem] font-bold text-white disabled:opacity-50"
+                  class="rounded-[10px] border border-[#a7dcb5] bg-[#CFF4D5] px-[10px] py-[8px] text-[0.62rem] font-bold text-[#1E1E1E] disabled:opacity-50"
                   [disabled]="actionQuizEnCours === quiz.id"
-                  (click)="publierQuiz(quiz)"
+                  (click)="soumettreQuizPourValidation(quiz)"
                 >
-                  {{ actionQuizEnCours === quiz.id ? 'Publication...' : 'Publier' }}
+                  Valider
                 </button>
               }
               <button

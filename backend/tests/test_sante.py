@@ -35,6 +35,13 @@ def test_groupe_manager_donne_acces_a_espace_manager():
     assert acces["route"] == "/manager"
 
 
+def test_groupe_admin_donne_acces_a_espace_admin():
+    acces = obtenir_acces_par_groupe({"groups": ["/admin"]})
+
+    assert acces["role"] == "admin"
+    assert acces["route"] == "/admin"
+
+
 def test_groupe_inconnu_est_refuse():
     try:
         obtenir_acces_par_groupe({"groups": ["/visiteur"]})

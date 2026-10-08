@@ -21,6 +21,7 @@ def get_client_roles(payload: dict, client_id: str = CLIENT_ID) -> list[str]:
 GROUPES_ROLES = {
     parametres.keycloak_group_apprenant: "apprenant",
     parametres.keycloak_group_manager: "manager",
+    parametres.keycloak_group_admin: "admin",
     parametres.keycloak_group_superadmin: "superadmin",
 }
 
@@ -39,6 +40,7 @@ def obtenir_acces_par_groupe(utilisateur: dict) -> dict:
             route = {
                 "apprenant": "/apprenant",
                 "manager": "/manager",
+                "admin": "/admin",
                 "superadmin": "/superadmin",
             }[role]
             return {"role": role, "groupe": groupe, "route": route}

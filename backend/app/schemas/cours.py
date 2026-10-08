@@ -75,6 +75,19 @@ class CourseRead(CourseCreate):
     modules: list[CourseModuleRead] = Field(default_factory=list)
 
 
+class CourseListItem(CourseRead):
+    """Cours de la liste enrichi des libellés et identifiants PLPF pour le filtrage."""
+
+    processus_label: str = ''
+    ligne_label: str = ''
+    plan_label: str = ''
+    fonction_label: str = ''
+    processus_source_id: str = ''
+    ligne_source_id: str = ''
+    plan_source_id: str = ''
+    fonction_source_id: str = ''
+
+
 class CourseUpdate(ApiModel):
     titre: str | None = Field(default=None, min_length=1, max_length=255)
     description: str | None = None

@@ -15,6 +15,16 @@
       [style.top]="dropdownStyle.top"
       [style.bottom]="dropdownStyle.bottom"
     >
+      <div class="sticky top-0 z-10 border-b border-[#edf1ef] bg-white p-[10px]">
+        <input
+          type="search"
+          class="w-full rounded-[8px] border border-[#dfe9e1] bg-[#f7faf8] px-[10px] py-[8px] text-[0.75rem] text-[#1E1E1E] outline-none focus:border-[#8fc8a0] focus:ring-2 focus:ring-[#AFECC8]/25"
+          [placeholder]="searchPlaceholder"
+          [value]="recherche"
+          (input)="onSearchChange($any($event.target).value)"
+        />
+      </div>
+
       <button
         type="button"
         class="flex w-full items-center justify-between px-[14px] py-[10px] text-left text-[0.8rem] text-[#1E1E1E] transition hover:bg-[#f1faf3]"
@@ -23,16 +33,20 @@
         <span>{{ placeholder }}</span>
       </button>
 
-      @for (option of options; track option.id) {
-        <button
-          type="button"
-          class="flex w-full items-center justify-between px-[14px] py-[10px] text-left text-[0.8rem] text-[#1E1E1E] transition hover:bg-[#f1faf3]"
-          [class.bg-[#f1faf3]]="matchesValue(option.id)"
-          [class.font-semibold]="matchesValue(option.id)"
-          (click)="selectValue(option.id.toString())"
-        >
-          <span>{{ option.label }}</span>
-        </button>
+      @if (!filteredOptions.length) {
+        <p class="px-[14px] py-[10px] text-[0.72rem] text-[#607269]">Aucun résultat.</p>
+      } @else {
+        @for (option of filteredOptions; track option.id) {
+          <button
+            type="button"
+            class="flex w-full items-center justify-between px-[14px] py-[10px] text-left text-[0.8rem] text-[#1E1E1E] transition hover:bg-[#f1faf3]"
+            [class.bg-[#f1faf3]]="matchesValue(option.id)"
+            [class.font-semibold]="matchesValue(option.id)"
+            (click)="selectValue(option.id.toString())"
+          >
+            <span>{{ option.label }}</span>
+          </button>
+        }
       }
     </div>
   }

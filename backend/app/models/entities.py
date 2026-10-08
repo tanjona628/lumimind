@@ -305,7 +305,7 @@ class Question(Base):
 
 class Quiz(Base):
     __tablename__ = "quiz"
-    __table_args__ = (CheckConstraint("statut IN ('BROUILLON','PUBLIE','ARCHIVE')", name="ck_quiz_statut"),)
+    __table_args__ = (CheckConstraint("statut IN ('BROUILLON','SOUMIS_N1','PUBLIE','ARCHIVE')", name="ck_quiz_statut"),)
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uuid_value)
     titre: Mapped[str] = mapped_column(String(255), nullable=False)
     description: Mapped[str | None] = mapped_column(Text)
@@ -325,7 +325,7 @@ class Quiz(Base):
 class Survey(Base):
     __tablename__ = "sondages"
     __table_args__ = (
-        CheckConstraint("statut IN ('BROUILLON','PUBLIE','ARCHIVE')", name="ck_sondages_statut"),
+        CheckConstraint("statut IN ('BROUILLON','SOUMIS_N1','PUBLIE','ARCHIVE')", name="ck_sondages_statut"),
     )
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uuid_value)
     titre: Mapped[str] = mapped_column(String(255), nullable=False)

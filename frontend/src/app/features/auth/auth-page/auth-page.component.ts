@@ -37,6 +37,11 @@ export class AuthPageComponent {
   ouvrirMonEspace(): void {
     const role = this.authService.role();
 
+    if (role === 'admin') {
+      this.router.navigate(['/admin']);
+      return;
+    }
+
     if (role === 'manager' || role === 'superadmin') {
       this.router.navigate(['/manager']);
       return;
@@ -48,5 +53,6 @@ export class AuthPageComponent {
     }
 
     this.router.navigate(['/redirect']);
+    // this.router.navigate(['/redirect'], { queryParams: { role } });
   }
 }

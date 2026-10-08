@@ -16,6 +16,7 @@ class Parametres(BaseSettings):
     keycloak_client_secret: str = ""
     keycloak_group_apprenant: str = "/apprenant"
     keycloak_group_manager: str = "/manager"
+    keycloak_group_admin: str = "/admin"
     keycloak_group_superadmin: str = "/superadmin"
     onlyoffice_url: str = "http://localhost:8082"
     onlyoffice_backend_url: str = "http://host.docker.internal:8000"

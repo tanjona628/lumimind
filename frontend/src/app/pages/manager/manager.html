@@ -17,6 +17,7 @@
     [menusOuverts]="menusOuverts"
     [userDisplayName]="userDisplayName"
     [userMatricule]="userMatricule"
+    [userRoleLabel]="userRoleLabel"
     (menuSelected)="selectionnerMenu($event)"
     (menuToggled)="toggleMenu($event)"
     (logout)="logout()"
@@ -47,6 +48,8 @@
         <app-manager-quiz (generationDemandee)="commencerGenerationQuiz()" />
       } @else if (menuActif === 'Sondages') {
         <app-manager-sondage />
+      } @else if (menuActif === 'Validation' && authService.hasRole('admin')) {
+        <app-admin />
       } @else {
         <app-manager-cours
           (creationDemandee)="commencerCreationCours()"
@@ -104,34 +107,14 @@
             class="flex min-w-0 min-h-[88px] flex-col text-[0.62rem] font-bold uppercase tracking-[0.12em] text-[#44524c]"
           >
             Processus
-            <details #processusDropdown class="relative mt-[8px]">
-              <summary
-                class="creation-modal-field flex w-full cursor-pointer list-none items-center justify-between rounded-[6px] border border-[#dfe9e1] bg-white px-[12px] py-[10px] text-[0.82rem] font-normal normal-case tracking-normal text-[#1E1E1E]"
-              >
-                {{ processusSelectionne?.label || 'Sélectionner un processus' }}
-                <span aria-hidden="true">⌄</span>
-              </summary>
-              <div
-                class="absolute left-0 top-full z-[100] mt-[4px] max-h-[220px] w-full overflow-y-auto rounded-[6px] border border-[#dfe9e1] bg-white py-[4px] shadow-lg"
-              >
-                <button
-                  type="button"
-                  class="block w-full rounded-none border-0 px-[12px] py-[9px] text-left text-[0.82rem] font-normal text-[#1E1E1E] shadow-none hover:bg-[#f1faf3]"
-                  (click)="processus = ''; choisirProcessus(); processusDropdown.open = false"
-                >
-                  Sélectionner un processus
-                </button>
-                @for (option of processusOptions; track option.id) {
-                  <button
-                    type="button"
-                    class="block w-full rounded-none border-0 px-[12px] py-[9px] text-left text-[0.82rem] font-normal text-[#1E1E1E] shadow-none hover:bg-[#f1faf3]"
-                    (click)="processus = option.id.toString(); choisirProcessus(); processusDropdown.open = false"
-                  >
-                    {{ option.label }}
-                  </button>
-                }
-              </div>
-            </details>
+            <app-plpf-select
+              class="mt-[8px]"
+              [options]="processusOptions"
+              [value]="processus"
+              placeholder="Sélectionner un processus"
+              searchPlaceholder="Rechercher un processus..."
+              (valueChange)="onProcessusChange($event)"
+            ></app-plpf-select>
           </label>
 
           @if (processusEstProduction) {
@@ -139,124 +122,45 @@
               class="flex min-w-0 min-h-[88px] flex-col text-[0.62rem] font-bold uppercase tracking-[0.12em] text-[#44524c]"
             >
               Ligne de production
-              <details #ligneDropdown class="relative mt-[8px]">
-                <summary
-                  class="creation-modal-field flex w-full cursor-pointer list-none items-center justify-between rounded-[6px] border border-[#dfe9e1] bg-white px-[12px] py-[10px] text-[0.82rem] font-normal normal-case tracking-normal text-[#1E1E1E]"
-                >
-                  {{ ligneSelectionnee?.label || 'Sélectionner une ligne' }}
-                  <span aria-hidden="true">⌄</span>
-                </summary>
-                <div
-                  class="absolute left-0 top-full z-[100] mt-[4px] max-h-[220px] w-full overflow-y-auto rounded-[6px] border border-[#dfe9e1] bg-white py-[4px] shadow-lg"
-                >
-                  <button
-                    type="button"
-                    class="block w-full rounded-none border-0 px-[12px] py-[9px] text-left text-[0.82rem] font-normal text-[#1E1E1E] shadow-none hover:bg-[#f1faf3]"
-                    (click)="ligneProduction = ''; choisirLigne(); ligneDropdown.open = false"
-                  >
-                    Sélectionner une ligne
-                  </button>
-                  @for (option of lignesProduction; track option.id) {
-                    <button
-                      type="button"
-                      class="block w-full rounded-none border-0 px-[12px] py-[9px] text-left text-[0.82rem] font-normal text-[#1E1E1E] shadow-none hover:bg-[#f1faf3]"
-                      (click)="ligneProduction = option.id.toString(); choisirLigne(); ligneDropdown.open = false"
-                    >
-                      {{ option.label }}
-                    </button>
-                  } @empty {
-                    <span class="block px-[12px] py-[9px] text-[0.78rem] text-[#7b857f]">
-                      Aucune ligne disponible
-                    </span>
-                  }
-                </div>
-              </details>
+              <app-plpf-select
+                class="mt-[8px]"
+                [options]="lignesProduction"
+                [value]="ligneProduction"
+                placeholder="Sélectionner une ligne"
+                searchPlaceholder="Rechercher une ligne..."
+                [disabled]="!processus"
+                (valueChange)="onLigneChange($event)"
+              ></app-plpf-select>
             </label>
 
             <label
               class="flex min-w-0 min-h-[88px] flex-col text-[0.62rem] font-bold uppercase tracking-[0.12em] text-[#44524c]"
             >
               Plan
-              <details
-                #planDropdown
-                class="relative mt-[8px]"
-                [class.pointer-events-none]="!ligneProduction"
-                [class.opacity-50]="!ligneProduction"
-              >
-                <summary
-                  class="creation-modal-field flex w-full cursor-pointer list-none items-center justify-between rounded-[6px] border border-[#dfe9e1] bg-white px-[12px] py-[10px] text-[0.82rem] font-normal normal-case tracking-normal text-[#1E1E1E]"
-                >
-                  {{ planSelectionne?.label || 'Sélectionner un plan' }}
-                  <span aria-hidden="true">⌄</span>
-                </summary>
-                <div
-                  class="absolute left-0 top-full z-[100] mt-[4px] max-h-[220px] w-full overflow-y-auto rounded-[6px] border border-[#dfe9e1] bg-white py-[4px] shadow-lg"
-                >
-                  <button
-                    type="button"
-                    class="block w-full rounded-none border-0 px-[12px] py-[9px] text-left text-[0.82rem] font-normal text-[#1E1E1E] shadow-none hover:bg-[#f1faf3]"
-                    (click)="plan = ''; choisirPlan(); planDropdown.open = false"
-                  >
-                    Sélectionner un plan
-                  </button>
-                  @for (option of plans; track option.id) {
-                    <button
-                      type="button"
-                      class="block w-full rounded-none border-0 px-[12px] py-[9px] text-left text-[0.82rem] font-normal text-[#1E1E1E] shadow-none hover:bg-[#f1faf3]"
-                      (click)="plan = option.id.toString(); choisirPlan(); planDropdown.open = false"
-                    >
-                      {{ option.label }}
-                    </button>
-                  } @empty {
-                    <span class="block px-[12px] py-[9px] text-[0.78rem] text-[#7b857f]">
-                      Aucun plan disponible
-                    </span>
-                  }
-                </div>
-              </details>
+              <app-plpf-select
+                class="mt-[8px]"
+                [options]="plans"
+                [value]="plan"
+                placeholder="Sélectionner un plan"
+                searchPlaceholder="Rechercher un plan..."
+                [disabled]="!ligneProduction"
+                (valueChange)="onPlanChange($event)"
+              ></app-plpf-select>
             </label>
 
             <label
               class="flex min-w-0 min-h-[88px] flex-col text-[0.62rem] font-bold uppercase tracking-[0.12em] text-[#44524c]"
             >
               Fonction
-              <details
-                #fonctionDropdown
-                class="relative mt-[8px]"
-                [class.pointer-events-none]="!plan"
-                [class.opacity-50]="!plan"
-              >
-                <summary
-                  class="creation-modal-field flex w-full cursor-pointer list-none items-center justify-between rounded-[6px] border border-[#dfe9e1] bg-white px-[12px] py-[10px] text-[0.82rem] font-normal normal-case tracking-normal text-[#1E1E1E]"
-                >
-                  {{ fonctionSelectionnee?.label || 'Sélectionner une fonction' }}
-                  <span aria-hidden="true">⌄</span>
-                </summary>
-                <div
-                  class="absolute left-0 top-full z-[100] mt-[4px] max-h-[220px] w-full overflow-y-auto rounded-[6px] border border-[#dfe9e1] bg-white py-[4px] shadow-lg"
-                >
-                  <button
-                    type="button"
-                    class="block w-full rounded-none border-0 px-[12px] py-[9px] text-left text-[0.82rem] font-normal text-[#1E1E1E] shadow-none hover:bg-[#f1faf3]"
-                    (click)="fonction = ''; fonctionDropdown.open = false"
-                  >
-                    Sélectionner une fonction
-                  </button>
-                  @for (option of fonctions; track option.id) {
-                    <button
-                      type="button"
-                      class="block w-full rounded-none border-0 px-[12px] py-[9px] text-left text-[0.82rem] font-normal text-[#1E1E1E] shadow-none hover:bg-[#f1faf3]"
-                      (click)="fonction = option.id.toString(); fonctionDropdown.open = false"
-                    >
-                      {{ option.label }}
-                    </button>
-                  } @empty {
-                    <span class="block px-[12px] py-[9px] text-[0.78rem] text-[#7b857f]">
-                      Aucune fonction disponible
-                    </span>
-                  }
-                </div>
-              </details>
+              <app-plpf-select
+                class="mt-[8px]"
+                [options]="fonctions"
+                [value]="fonction"
+                placeholder="Sélectionner une fonction"
+                searchPlaceholder="Rechercher une fonction..."
+                [disabled]="!plan"
+                (valueChange)="onFonctionChange($event)"
+              ></app-plpf-select>
             </label>
           } @else if (processus) {
             <p class="sm:col-span-2 m-0 text-[0.78rem] text-[#4d5a54]">

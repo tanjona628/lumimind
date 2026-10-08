@@ -25,13 +25,15 @@ export class RedirectComponent implements OnInit {
     }
 
     const roles = this.authService.getClientRoles();
-    const destination = roles.includes('superadmin')
-      ? '/superadmin'
-      : roles.includes('manager')
-        ? '/manager'
-        : roles.includes('apprenant')
-          ? '/apprenant'
-          : '/unauthorized';
+    const destination = roles.includes('admin')
+      ? '/admin'
+      : roles.includes('superadmin')
+        ? '/superadmin'
+        : roles.includes('manager')
+          ? '/manager'
+          : roles.includes('apprenant')
+            ? '/apprenant'
+            : '/unauthorized';
 
     this.router.navigateByUrl(destination);
   }

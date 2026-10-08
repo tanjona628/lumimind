@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component } from '@angular/core';
+import { ChangeDetectorRef, Component, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import {
   AssessmentDraftPayload,
@@ -13,7 +13,7 @@ import {
 interface SurveyListItem {
   id: string;
   payload: AssessmentDraftPayload<SurveyEditorSettings>;
-  status: 'Brouillon' | 'Actif' | 'Archivé';
+  status: 'Brouillon' | 'En attente' | 'Actif' | 'Archivé';
   updatedAt: string;
 }
 
@@ -55,12 +55,13 @@ export class SondagePage {
   erreurChargement = '';
   message = '';
   chargement = false;
+  actionEnCours: string | null = null;
   sondageIdEnCours: string | null = null;
   sondages: SurveyListItem[] = [];
   sondageSettings: SurveyEditorSettings = this.nouveauxParametres();
   questions: AssessmentQuestionDraft[] = [];
 
-  readonly filtres = ['Tous', 'Brouillon', 'Actif', 'Archivé'];
+  readonly filtres = ['Tous', 'Brouillon', 'En attente', 'Actif', 'Archivé'];
   readonly typesQuestion: Array<{ value: AssessmentQuestionType; label: string }> = [
     { value: 'SINGLE_CHOICE', label: 'Choix unique' },
     { value: 'MULTIPLE_CHOICE', label: 'Choix multiples' },
@@ -74,9 +75,14 @@ export class SondagePage {
     { value: 'MATRIX', label: 'Matrice' },
   ];
 
+  private readonly changeDetector = inject(ChangeDetectorRef);
+
   constructor(private readonly api: ApiService) {
     this.chargerSondages();
   }
+
+  // État de l'aperçu détaillé
+  sondageSelectionne: SurveyListItem | null = null;
 
   private nouveauxParametres(): SurveyEditorSettings {
     return {
@@ -149,7 +155,9 @@ export class SondagePage {
         ? 'Actif'
         : survey.statut === 'ARCHIVE'
           ? 'Archivé'
-          : 'Brouillon';
+          : survey.statut === 'SOUMIS_N1'
+            ? 'En attente'
+            : 'Brouillon';
     return {
       id: survey.id,
       payload: {
@@ -172,13 +180,20 @@ export class SondagePage {
     this.chargement = true;
     this.erreurChargement = '';
     this.api.getSurveys().subscribe({
-      next: (surveys) => (this.sondages = surveys.map((survey) => this.afficherSondage(survey))),
+      next: (surveys) => {
+        this.sondages = surveys.map((survey) => this.afficherSondage(survey));
+        this.changeDetector.markForCheck();
+      },
       error: (error) => {
         this.erreurChargement =
           error.error?.detail ?? 'Impossible de charger les sondages enregistrés.';
         this.chargement = false;
+        this.changeDetector.markForCheck();
       },
-      complete: () => (this.chargement = false),
+      complete: () => {
+        this.chargement = false;
+        this.changeDetector.markForCheck();
+      },
     });
   }
 
@@ -410,6 +425,23 @@ export class SondagePage {
     });
   }
 
+  soumettreSondagePourValidation(sondage: SurveyListItem): void {
+    this.actionEnCours = sondage.id;
+    this.api.submitSurveyForValidation(sondage.id).subscribe({
+      next: (survey) => {
+        const updated = this.afficherSondage(survey);
+        this.sondages = this.sondages.map((item) => (item.id === updated.id ? updated : item));
+        this.message = 'Le sondage a été soumis à la validation.';
+        this.actionEnCours = null;
+      },
+      error: (error) => {
+        this.erreurChargement =
+          error.error?.detail ?? 'Impossible de soumettre le sondage à la validation.';
+        this.actionEnCours = null;
+      },
+    });
+  }
+
   supprimerSondage(sondage: SurveyListItem): void {
     this.api.deleteSurvey(sondage.id).subscribe({
       next: () => {
@@ -449,9 +481,42 @@ export class SondagePage {
         return 'bg-[#DFF7E5] text-[#1E1E1E]';
       case 'Brouillon':
         return 'bg-[#FFF1D6] text-[#6E4B00]';
+      case 'En attente':
+        return 'bg-[#CFF4D5] text-[#1E1E1E]';
       default:
         return 'bg-[#EEF3EF] text-[#3E4D47]';
     }
+  }
+
+  ouvrirSondageApercu(sondage: SurveyListItem): void {
+    this.sondageSelectionne = sondage;
+  }
+
+  fermerSondageApercu(): void {
+    this.sondageSelectionne = null;
+  }
+
+  libelleTypeQuestion(type: string): string {
+    const libelles: Record<string, string> = {
+      SINGLE_CHOICE: 'Choix unique',
+      MULTIPLE_CHOICE: 'Choix multiples',
+      TRUE_FALSE: 'Vrai / faux',
+      SHORT_TEXT: 'Réponse courte',
+      LONG_TEXT: 'Réponse développée',
+      NUMERIC: 'Réponse numérique',
+      RATING: 'Échelle de notation',
+      NPS: 'Recommandation (NPS)',
+      DATE: 'Date',
+      DROPDOWN: 'Liste déroulante',
+      RANKING: 'Classement',
+      MATRIX: 'Matrice',
+    };
+    return libelles[type] ?? type;
+  }
+
+  libelleReponse(reponse: string | string[] | null | undefined): string {
+    if (Array.isArray(reponse)) return reponse.join(', ');
+    return reponse || 'Non renseignée';
   }
 
 }

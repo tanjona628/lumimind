@@ -3,6 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { AuthService } from '../../core/auth/auth.service';
 import { CourseMetadata } from '../../core/models/cours.model';
 import { ApiService, ParametrageOption } from '../../services/api/api.services';
+import { PlpfSelectComponent } from './components/plpf-select/plpf-select.component';
 import { CreationMetadataDialogComponent } from './components/creation-metadata-dialog/creation-metadata-dialog.component';
 import { ManagerHeaderComponent } from './components/header/header.component';
 import { ManagerSidebarComponent } from './components/sidebar/sidebar.component';
@@ -13,6 +14,7 @@ import { GedPage } from './ged/ged.page';
 import { QuizPage } from './quiz/quiz.page';
 import { QuizGenerationPage } from './quiz-generation/quiz-generation.page';
 import { SondagePage } from './sondage/sondage.page';
+import { AdminComponent } from '../admin/admin.component';
 
 @Component({
   selector: 'app-manager',
@@ -22,12 +24,14 @@ import { SondagePage } from './sondage/sondage.page';
     CreationMetadataDialogComponent,
     ManagerHeaderComponent,
     ManagerSidebarComponent,
+    PlpfSelectComponent,
     CoursPage,
     CreationCoursPage,
     GedPage,
     QuizPage,
     QuizGenerationPage,
     SondagePage,
+    AdminComponent,
   ],
   templateUrl: './manager.html',
   styleUrl: './manager.scss',
@@ -62,7 +66,7 @@ export class ManagerComponent {
   fonctions: ParametrageOption[] = [];
   chargementPlpf: 'processus' | 'ligne' | 'plan' | 'fonction' | null = null;
 
-  readonly menus = [
+  private readonly menusManager = [
     { label: 'Banque Documentaire', icon: '▤' },
     {
       label: 'Contenus',
@@ -85,6 +89,12 @@ export class ManagerComponent {
     //   children: ['Résultats des cours', 'Réponses aux sondages'],
     // },
   ];
+
+  get menus(): Array<{ label: string; icon: string; children?: string[] }> {
+    return this.authService.hasRole('admin')
+      ? [...this.menusManager, { label: 'Validation', icon: '✓' }]
+      : this.menusManager;
+  }
   //#endregion
   constructor(
     public authService: AuthService,
@@ -134,6 +144,25 @@ export class ManagerComponent {
 
   fermerPopupCreation(): void {
     this.popupCreationOuvert = false;
+  }
+
+  onProcessusChange(processusId: string): void {
+    this.processus = processusId;
+    this.choisirProcessus();
+  }
+
+  onLigneChange(ligneId: string): void {
+    this.ligneProduction = ligneId;
+    this.choisirLigne();
+  }
+
+  onPlanChange(planId: string): void {
+    this.plan = planId;
+    this.choisirPlan();
+  }
+
+  onFonctionChange(fonctionId: string): void {
+    this.fonction = fonctionId;
   }
 
   soumettreClassification(): void {
@@ -295,12 +324,11 @@ export class ManagerComponent {
     return this.authService.getMatricule();
   }
 
-  logout(): void {
-    const confirme = window.confirm('Voulez-vous vraiment vous déconnecter ?');
-    if (!confirme) {
-      return;
-    }
+  get userRoleLabel(): string {
+    return this.authService.hasRole('admin') ? 'Administrateur' : 'Manager';
+  }
 
+  logout(): void {
     this.authService.logout();
   }
   //#endregion

@@ -17,7 +17,7 @@ from app.routers.ged.serializers import (
 )
 from app.routers.ged.storage import storage_path
 
-router = APIRouter(dependencies=[Depends(RoleChecker(["manager", "superadmin"]))])
+router = APIRouter(dependencies=[Depends(RoleChecker(["manager", "admin", "superadmin"]))])
 
 
 @router.get("/documents")

@@ -1,5 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { AuthService } from '../../services/auth/auth.service';
+import { AuthService } from '../../core/auth/auth.service';
 import { UserComponent } from './apprenant';
 
 describe('UserComponent', () => {

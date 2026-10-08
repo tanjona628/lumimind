@@ -1,6 +1,7 @@
 import { Component, HostListener, Input, OnInit, ViewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { CourseMetadata } from '../../../core/models/cours.model';
+import { PlpfSelectComponent } from '../components/plpf-select/plpf-select.component';
 import { ArborescenceComponent } from './components/arborescence/arborescence.component';
 import { EditeurComponent } from './components/editeur/editeur.component';
 import { LeconCours, ModuleCours } from './creation-cours.models';
@@ -17,7 +18,7 @@ import {
 @Component({
   selector: 'app-creation-cours',
   standalone: true,
-  imports: [FormsModule, ArborescenceComponent, EditeurComponent],
+  imports: [FormsModule, ArborescenceComponent, EditeurComponent, PlpfSelectComponent],
   templateUrl: './creation-cours.page.html',
   styles: [
     `
@@ -267,6 +268,20 @@ export class CreationCoursPage implements OnInit {
         complete: () => (this.chargementPlpf = null),
       });
     }
+  }
+
+  onLigneChange(ligneId: string): void {
+    this.ligneProduction = ligneId;
+    this.choisirLigne();
+  }
+
+  onPlanChange(planId: string): void {
+    this.plan = planId;
+    this.choisirPlan();
+  }
+
+  onFonctionChange(fonctionId: string): void {
+    this.fonction = fonctionId;
   }
 
   choisirLigne(): void {

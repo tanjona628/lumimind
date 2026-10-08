@@ -30,7 +30,7 @@ PUBLIC_JWK = {
 }
 
 
-def _token(roles: list[str]) -> str:
+def _token(roles: list[str], groups: list[str] | None = None) -> str:
     return jwt.encode(
         {
             "iss": settings.keycloak_issuer,
@@ -38,6 +38,7 @@ def _token(roles: list[str]) -> str:
             "sub": "user-1",
             "exp": 4_102_444_800,
             "resource_access": {settings.keycloak_client_id: {"roles": roles}},
+            "groups": groups or [],
         },
         private_key.private_bytes(Encoding.PEM, PrivateFormat.PKCS8, NoEncryption()),
         algorithm="RS256",
@@ -76,6 +77,24 @@ def test_manager_est_autorise_sur_les_donnees_admin(client: TestClient):
     response = client.get(
         "/api/admin/data",
         headers={"Authorization": f"Bearer {_token(['manager'])}"},
+    )
+
+    assert response.status_code == 200
+
+
+def test_admin_est_autorise_sur_les_donnees_admin(client: TestClient):
+    response = client.get(
+        "/api/admin/data",
+        headers={"Authorization": f"Bearer {_token(['admin'])}"},
+    )
+
+    assert response.status_code == 200
+
+
+def test_groupe_admin_est_autorise_sur_les_donnees_admin(client: TestClient):
+    response = client.get(
+        "/api/admin/data",
+        headers={"Authorization": f"Bearer {_token([], [settings.keycloak_group_admin])}"},
     )
 
     assert response.status_code == 200

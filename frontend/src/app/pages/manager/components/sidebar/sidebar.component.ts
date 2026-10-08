@@ -30,6 +30,7 @@ export class ManagerSidebarComponent {
   @Input() menusOuverts = new Set<string>();
   @Input() userDisplayName = '';
   @Input() userMatricule = '';
+  @Input() userRoleLabel = 'Manager';
 
   @Output() menuSelected = new EventEmitter<string>();
   @Output() menuToggled = new EventEmitter<string>();
