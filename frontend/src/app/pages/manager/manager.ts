@@ -1,8 +1,23 @@
-import { Component } from '@angular/core';
+import { Component, DestroyRef } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
+import {
+  catchError,
+  debounceTime,
+  distinctUntilChanged,
+  finalize,
+  map,
+  of,
+  Subject,
+  switchMap,
+} from 'rxjs';
 import { AuthService } from '../../core/auth/auth.service';
 import { CourseMetadata } from '../../core/models/cours.model';
-import { ApiService, ParametrageOption } from '../../services/api/api.services';
+import {
+  ApiService,
+  AssignableKeycloakUser,
+  ParametrageOption,
+} from '../../services/api/api.services';
 import { PlpfSelectComponent } from './components/plpf-select/plpf-select.component';
 import { CreationMetadataDialogComponent } from './components/creation-metadata-dialog/creation-metadata-dialog.component';
 import { ManagerHeaderComponent } from './components/header/header.component';
@@ -14,6 +29,7 @@ import { GedPage } from './ged/ged.page';
 import { QuizPage } from './quiz/quiz.page';
 import { QuizGenerationPage } from './quiz-generation/quiz-generation.page';
 import { SondagePage } from './sondage/sondage.page';
+import { TestsPage } from './tests/tests.page';
 import { AdminComponent } from '../admin/admin.component';
 
 @Component({
@@ -31,6 +47,7 @@ import { AdminComponent } from '../admin/admin.component';
     QuizPage,
     QuizGenerationPage,
     SondagePage,
+    TestsPage,
     AdminComponent,
   ],
   templateUrl: './manager.html',
@@ -53,7 +70,18 @@ export class ManagerComponent {
   generationQuizOuverte = false;
   popupCreationOuvert = false;
   popupMetadonneesOuvert = false;
+  popupAssignationOuvert = false;
   selectionPlpf: PlpfSelection | null = null;
+  utilisateursAssignables: AssignableKeycloakUser[] = [];
+  utilisateursInitiaux: AssignableKeycloakUser[] = [];
+  assignationCoursIds: string[] = [];
+  utilisateursSelectionnes: AssignableKeycloakUser[] = [];
+  rechercheAssignation = '';
+  chargementAssignation = false;
+  chargementPageAssignation = false;
+  utilisateursSuivantsDisponibles = true;
+  erreurAssignation = '';
+  private readonly rechercheAssignation$ = new Subject<string>();
   metadonneesCours: CourseMetadata | null = null;
   courseIdEnCours: string | null = null;
   processus = '';
@@ -67,11 +95,14 @@ export class ManagerComponent {
   chargementPlpf: 'processus' | 'ligne' | 'plan' | 'fonction' | null = null;
 
   private readonly menusManager = [
-    { label: 'Banque Documentaire', icon: '▤' },
+    { label: 'Banque Documentaire', icon: 'archive' },
+    { label: 'Cours & Formations', icon: 'book-open' },
+    { label: 'Sondages', icon: 'clipboard-list' },
+    { label: 'Tests', icon: 'list-checks' },
     {
       label: 'Contenus',
-      icon: '✦',
-      children: ['Cours & Formations', 'Sondages', 'Banque de Quiz'],
+      icon: 'layers',
+      children: ['Banque de Quiz'],
     },
     // {
     //   label: 'Validations (N1 / N2)',
@@ -92,20 +123,57 @@ export class ManagerComponent {
 
   get menus(): Array<{ label: string; icon: string; children?: string[] }> {
     return this.authService.hasRole('admin')
-      ? [...this.menusManager, { label: 'Validation', icon: '✓' }]
+      ? [...this.menusManager, { label: 'Validation', icon: 'shield-check' }]
       : this.menusManager;
   }
   //#endregion
   constructor(
     public authService: AuthService,
     private readonly api: ApiService,
+    destroyRef: DestroyRef,
   ) {
     this.chargementPlpf = 'processus';
     this.api.getProcessus().subscribe({
-      next: (options) => (this.processusOptions = options),
+      next: (options) => {
+        this.processusOptions = options;
+        this.erreurPlpf = '';
+      },
+      error: (error) => {
+        this.erreurPlpf =
+          error.error?.detail ?? 'Impossible de charger les processus depuis la GPAO.';
+        this.chargementPlpf = null;
+      },
       complete: () => (this.chargementPlpf = null),
     });
+
+    this.rechercheAssignation$
+      .pipe(
+        map((search) => search.trim()),
+        debounceTime(300),
+        distinctUntilChanged(),
+        switchMap((search) => {
+          this.erreurAssignation = '';
+          if (search.length < 2) {
+            this.utilisateursAssignables = [...this.utilisateursInitiaux];
+            this.chargementAssignation = false;
+            return of(this.utilisateursAssignables);
+          }
+
+          this.chargementAssignation = true;
+          return this.api.getAssignableCourseUsers(search).pipe(
+            catchError((error) => {
+              this.erreurAssignation =
+                error.error?.detail ?? 'Impossible de rechercher les utilisateurs Keycloak.';
+              return of([] as AssignableKeycloakUser[]);
+            }),
+            finalize(() => (this.chargementAssignation = false)),
+          );
+        }),
+        takeUntilDestroyed(destroyRef),
+      )
+      .subscribe((users) => (this.utilisateursAssignables = users));
   }
+  erreurPlpf = '';
 
   selectionnerMenu(label: string): void {
     this.menuActif = label;
@@ -113,6 +181,7 @@ export class ManagerComponent {
     this.generationQuizOuverte = false;
     this.popupCreationOuvert = false;
     this.popupMetadonneesOuvert = false;
+    this.popupAssignationOuvert = false;
     this.sidebarOuvert = false;
   }
 
@@ -124,6 +193,75 @@ export class ManagerComponent {
     this.popupMetadonneesOuvert = false;
     this.popupCreationOuvert = true;
     this.sidebarOuvert = false;
+    this.assignationCoursIds = [];
+    this.utilisateursSelectionnes = [];
+    this.rechercheAssignation = '';
+    this.assignationCoursIds = [];
+    this.utilisateursSelectionnes = [];
+    this.utilisateursAssignables = [];
+    this.utilisateursInitiaux = [];
+    this.utilisateursSuivantsDisponibles = true;
+    this.chargementPageAssignation = false;
+    this.erreurAssignation = '';
+  }
+
+  get utilisateursAssignablesFiltres(): AssignableKeycloakUser[] {
+    return this.utilisateursAssignables;
+  }
+
+  rechercherAssignation(search: string): void {
+    this.rechercheAssignation$.next(search);
+  }
+
+  chargerPlusUtilisateurs(): void {
+    if (
+      this.chargementPageAssignation ||
+      !this.utilisateursSuivantsDisponibles ||
+      this.rechercheAssignation.trim()
+    ) {
+      return;
+    }
+
+    this.chargementPageAssignation = true;
+    this.erreurAssignation = '';
+    this.api
+      .getAssignableCourseUsers('', this.utilisateursInitiaux.length)
+      .pipe(finalize(() => (this.chargementPageAssignation = false)))
+      .subscribe({
+        next: (users) => {
+          this.utilisateursInitiaux = [...this.utilisateursInitiaux, ...users];
+          this.utilisateursSuivantsDisponibles = users.length === 100;
+          if (this.rechercheAssignation.trim().length < 2) {
+            this.utilisateursAssignables = [...this.utilisateursInitiaux];
+          }
+        },
+        error: (error) => {
+          this.erreurAssignation =
+            error.error?.detail ?? 'Impossible de charger les utilisateurs Keycloak.';
+        },
+      });
+  }
+
+  basculerAssignation(user: AssignableKeycloakUser): void {
+    if (this.assignationCoursIds.includes(user.id)) {
+      this.retirerAssignation(user.id);
+      return;
+    }
+
+    this.assignationCoursIds = [...this.assignationCoursIds, user.id];
+    this.utilisateursSelectionnes = [...this.utilisateursSelectionnes, user];
+  }
+
+  retirerAssignation(userId: string): void {
+    this.assignationCoursIds = this.assignationCoursIds.filter((id) => id !== userId);
+    this.utilisateursSelectionnes = this.utilisateursSelectionnes.filter(
+      (user) => user.id !== userId,
+    );
+  }
+
+  effacerAssignations(): void {
+    this.assignationCoursIds = [];
+    this.utilisateursSelectionnes = [];
   }
 
   ouvrirCours(courseId: string): void {
@@ -132,6 +270,7 @@ export class ManagerComponent {
     this.creationCoursOuverte = true;
     this.popupCreationOuvert = false;
     this.popupMetadonneesOuvert = false;
+    this.popupAssignationOuvert = false;
     this.sidebarOuvert = false;
   }
 
@@ -191,6 +330,19 @@ export class ManagerComponent {
   validerMetadonnees(metadonnees: CourseMetadata): void {
     this.metadonneesCours = metadonnees;
     this.popupMetadonneesOuvert = false;
+    this.popupAssignationOuvert = true;
+    if (this.utilisateursInitiaux.length === 0) {
+      this.chargerPlusUtilisateurs();
+    }
+  }
+
+  revenirAuxMetadonnees(): void {
+    this.popupAssignationOuvert = false;
+    this.popupMetadonneesOuvert = true;
+  }
+
+  validerAssignation(): void {
+    this.popupAssignationOuvert = false;
     this.creationCoursOuverte = true;
   }
   //#endregion
@@ -331,5 +483,4 @@ export class ManagerComponent {
   logout(): void {
     this.authService.logout();
   }
-  //#endregion
 }

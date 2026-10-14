@@ -1,4 +1,6 @@
 import time
+from typing import Any
+
 import httpx
 from fastapi import HTTPException, status
 from app.config import settings
@@ -13,6 +15,12 @@ async def get_admin_token() -> str:
         and _admin_token_cache["expires_at"] > current_time + 10
     ):
         return _admin_token_cache["token"]
+
+    if not settings.keycloak_admin_client_id or not settings.keycloak_admin_client_secret:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Le client de service Keycloak Admin n’est pas configuré.",
+        )
 
     url = f"{settings.keycloak_issuer}/protocol/openid-connect/token"
     payload = {
@@ -29,11 +37,16 @@ async def get_admin_token() -> str:
             _admin_token_cache["token"] = data["access_token"]
             _admin_token_cache["expires_at"] = current_time + data.get("expires_in", 60)
             return _admin_token_cache["token"]
-        except httpx.HTTPError:
+        except httpx.HTTPStatusError as error:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Keycloak a refusé l’authentification du client Admin.",
+            ) from error
+        except httpx.HTTPError as error:
             raise HTTPException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
                 detail="Erreur de communication avec Keycloak Admin.",
-            )
+            ) from error
 
 
 async def fetch_user_client_roles_rest(user_id: str, client_uuid: str) -> list[str]:
@@ -46,3 +59,80 @@ async def fetch_user_client_roles_rest(user_id: str, client_uuid: str) -> list[s
         if res.status_code != 200:
             return []
         return [r["name"] for r in res.json()]
+
+
+def _public_user(user: dict[str, Any]) -> dict[str, str]:
+    attributes = user.get("attributes") or {}
+    raw_matricule = attributes.get("matricule")
+    if isinstance(raw_matricule, (list, tuple)):
+        raw_matricule = raw_matricule[0] if raw_matricule else None
+    matricule = str(raw_matricule or user.get("username") or "")
+    name = " ".join(
+        part for part in (str(user.get("firstName") or "").strip(), str(user.get("lastName") or "").strip()) if part
+    )
+    return {
+        "id": str(user.get("id") or ""),
+        "matricule": matricule,
+        "nom": name or str(user.get("name") or user.get("username") or "Utilisateur sans nom"),
+    }
+
+
+async def search_assignable_users(search: str, first: int = 0) -> list[dict[str, str]]:
+    search = search.strip()
+    if search and len(search) < 2:
+        return []
+
+    admin_token = await get_admin_token()
+    url = f"{settings.keycloak_base_url}/admin/realms/{settings.keycloak_realm}/users"
+    headers = {"Authorization": f"Bearer {admin_token}"}
+    params: dict[str, str | int] = {
+        "first": first if not search else 0,
+        "max": 100 if not search else 10,
+        "briefRepresentation": "false",
+    }
+    if search:
+        params["search"] = search
+
+    async with httpx.AsyncClient(timeout=10.0) as client:
+        try:
+            response = await client.get(
+                url,
+                headers=headers,
+                params=params,
+            )
+            response.raise_for_status()
+            users = response.json()
+            return sorted(
+                (
+                    mapped
+                    for mapped in (_public_user(user) for user in users)
+                    if mapped["id"] and mapped["matricule"]
+                ),
+                key=lambda user: (user["nom"].casefold(), user["matricule"].casefold()),
+            )
+        except (httpx.HTTPError, ValueError, TypeError) as error:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Impossible de rechercher les utilisateurs assignables dans Keycloak.",
+            ) from error
+
+
+async def fetch_assignable_user(user_id: str) -> dict[str, str] | None:
+    admin_token = await get_admin_token()
+    url = f"{settings.keycloak_base_url}/admin/realms/{settings.keycloak_realm}/users/{user_id}"
+    headers = {"Authorization": f"Bearer {admin_token}"}
+
+    async with httpx.AsyncClient(timeout=10.0) as client:
+        try:
+            response = await client.get(url, headers=headers)
+            if response.status_code == 404:
+                return None
+            response.raise_for_status()
+            user = _public_user(response.json())
+        except (httpx.HTTPError, ValueError, TypeError) as error:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Impossible de vérifier l’utilisateur dans Keycloak.",
+            ) from error
+
+    return user if user["id"] and user["matricule"] else None

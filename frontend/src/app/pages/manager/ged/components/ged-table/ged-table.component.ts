@@ -19,5 +19,6 @@ export class GedTableComponent {
   @Output() detailDemande = new EventEmitter<GedDocument>();
   @Output() historiqueDemande = new EventEmitter<GedDocument>();
   @Output() versionDemandee = new EventEmitter<GedDocument>();
+  @Output() suppressionDemandee = new EventEmitter<GedDocument>();
   @Output() pageChange = new EventEmitter<number>();
 }

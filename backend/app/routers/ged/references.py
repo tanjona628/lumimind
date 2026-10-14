@@ -205,12 +205,19 @@ def resolve_plpf(
     db: Session,
     gpao: Session,
     processus_id: str,
-    ligne_id: str,
-    plan_id: str,
-    fonction_id: str,
-) -> tuple[str, str, str, str]:
-    """Synchronise les 4 niveaux PLPF et renvoie leurs identifiants locaux."""
+    ligne_id: str | None,
+    plan_id: str | None,
+    fonction_id: str | None,
+) -> tuple[str, str | None, str | None, str | None]:
+    """Synchronise le processus et exige LPF uniquement pour Production."""
     processus = sync_reference(db, gpao, "processus", processus_id)
+    if processus.libelle.strip().casefold() != "production":
+        return processus.id, None, None, None
+    if not ligne_id or not plan_id or not fonction_id:
+        raise HTTPException(
+            status_code=422,
+            detail="Pour le processus Production, la ligne, le plan et la fonction sont obligatoires.",
+        )
     ligne = sync_reference(db, gpao, "ligne", ligne_id, processus)
     plan = sync_reference(db, gpao, "plan", plan_id, ligne)
     fonction = sync_reference(db, gpao, "fonction", fonction_id, plan)

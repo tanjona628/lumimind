@@ -1,8 +1,8 @@
 <div class="overflow-x-auto border border-line bg-white">
-  <div class="min-w-[720px]">
+  <div class="min-w-[900px]">
     <div
       role="row"
-      class="grid grid-cols-[minmax(190px,1.7fr)_minmax(260px,2fr)_64px_154px] items-center gap-[12px] border-b border-line bg-[#f6f8f6] px-[12px] py-[8px] font-mono text-[0.53rem] uppercase text-muted"
+      class="grid grid-cols-[minmax(190px,1.5fr)_minmax(260px,2fr)_64px_226px] items-center gap-[12px] border-b border-line bg-[#f6f8f6] px-[12px] py-[8px] font-mono text-[0.53rem] uppercase text-muted"
     >
       <span role="columnheader">Document</span>
       <span role="columnheader">Classification PLPF</span>
@@ -13,7 +13,7 @@
     @for (document of documents; track document.id) {
       <div
         role="row"
-        class="grid min-h-[52px] grid-cols-[minmax(190px,1.7fr)_minmax(260px,2fr)_64px_154px] items-center gap-[12px] border-b border-line px-[12px] py-[7px] text-[0.65rem] last:border-b-0 hover:bg-[#f8faf8]"
+        class="grid min-h-[52px] grid-cols-[minmax(190px,1.5fr)_minmax(260px,2fr)_64px_226px] items-center gap-[12px] border-b border-line px-[12px] py-[7px] text-[0.65rem] last:border-b-0 hover:bg-[#f8faf8]"
         [class.bg-[#f1f7f2]]="documentSelectionneId === document.id"
       >
         <div role="cell" class="min-w-0">
@@ -56,6 +56,14 @@
             (click)="versionDemandee.emit(document)"
           >
             Version +
+          </button>
+          <button
+            type="button"
+            class="text-[0.58rem] font-semibold text-[#9a3f37] underline underline-offset-2"
+            [attr.aria-label]="'Supprimer ' + document.titre"
+            (click)="suppressionDemandee.emit(document)"
+          >
+            Supprimer
           </button>
         </div>
       </div>

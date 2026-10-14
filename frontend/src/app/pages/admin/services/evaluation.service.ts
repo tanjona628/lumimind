@@ -189,7 +189,7 @@ export class EvaluationService {
     const resultat = this.questions.map((question) => {
       const questionId = this.idQuestion(question);
       const reponsesUtilisateur = this.reponseQuestion(question, questionId);
-      const reponseCorrecte = question.correctOptionIds ?? [];
+      const reponseCorrecte = this.reponsesCorrectes(question);
       const estCorrect = this.questionCorrecte(question, reponsesUtilisateur);
       const pointsObtenus = estCorrect ? question.points ?? 0 : 0;
 
@@ -231,6 +231,17 @@ export class EvaluationService {
   }
 
   private questionCorrecte(question: QuizQuestion, reponsesUtilisateur: string[]): boolean {
+    const type = this.typeQuestion(question);
+    if (type === 'SHORT_TEXT' || type === 'REPONSE_COURTE') {
+      const reponseUtilisateur = this.normaliserReponseTexte(reponsesUtilisateur[0] ?? '');
+      return Boolean(
+        reponseUtilisateur &&
+          this.reponsesCorrectes(question).some(
+            (reponse) => this.normaliserReponseTexte(reponse) === reponseUtilisateur,
+          ),
+      );
+    }
+
     if (question.type === 'MULTIPLE_CHOICE') {
       return (
         reponsesUtilisateur.length === (question.correctOptionIds ?? []).length &&
@@ -239,6 +250,24 @@ export class EvaluationService {
     }
     const reponseCorrecte = question.correctOptionIds ?? [];
     return reponseCorrecte.length === 1 && reponsesUtilisateur[0] === reponseCorrecte[0];
+  }
+
+  private reponsesCorrectes(question: QuizQuestion): string[] {
+    if (this.typeQuestion(question) === 'SHORT_TEXT' || this.typeQuestion(question) === 'REPONSE_COURTE') {
+      const answer = question.correctAnswer ?? question.reponse_correcte;
+      if (Array.isArray(answer)) return answer.map(String);
+      return typeof answer === 'string' ? [answer] : [];
+    }
+    return question.correctOptionIds ?? [];
+  }
+
+  private normaliserReponseTexte(reponse: string): string {
+    return reponse
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .trim()
+      .replace(/\s+/g, ' ')
+      .toLocaleLowerCase('fr-FR');
   }
 
   private identifiantQuestion(question: QuizQuestion, index: number): string {

@@ -16,11 +16,11 @@ export interface GedDocument {
   description: string;
   processus_id: string;
   processus_label: string;
-  ligne_id: string;
+  ligne_id: string | null;
   ligne_label: string;
-  plan_id: string;
+  plan_id: string | null;
   plan_label: string;
-  fonction_id: string;
+  fonction_id: string | null;
   fonction_label: string;
   created_at: string;
   created_by: string;

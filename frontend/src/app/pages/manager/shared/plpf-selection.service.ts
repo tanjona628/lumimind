@@ -94,6 +94,10 @@ export class PlpfSelectionService {
     return Boolean(this.ligneId && this.planId && this.fonctionId);
   }
 
+  get completeClassification(): boolean {
+    return Boolean(this.processusId && this.ligneId && this.planId && this.fonctionId);
+  }
+
   chargerProcessus(onErreur: (message: string) => void): void {
     this.chargement = 'processus';
     this.api.getProcessus().subscribe({
@@ -103,7 +107,11 @@ export class PlpfSelectionService {
     });
   }
 
-  choisirProcessus(processusId: string, onErreur: (message: string) => void): void {
+  choisirProcessus(
+    processusId: string,
+    onErreur: (message: string) => void,
+    exigerCascadeComplete = false,
+  ): void {
     this.processusId = processusId;
     this.ligneId = '';
     this.planId = '';
@@ -112,7 +120,7 @@ export class PlpfSelectionService {
     this.plansOptions = [];
     this.fonctionsOptions = [];
 
-    if (this.processusProduction) {
+    if (this.processusProduction || exigerCascadeComplete) {
       this.chargement = 'ligne';
       this.api.getLignesProduction(processusId).subscribe({
         next: (options) => (this.lignesOptions = options),

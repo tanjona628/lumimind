@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -12,14 +13,47 @@ from sqlalchemy.orm import Session
 from app.core.base import obtenir_session
 from app.core.gpao import obtenir_session_gpao_optionnelle
 from app.dependencies import RoleChecker
-from app.models.entities import Fonction, LigneProduction, Plan, Processus, Quiz
+from app.models.entities import CourseValidation, CourseVersion, Fonction, LigneProduction, Plan, Processus, Quiz
 from app.models.utilisateur import User
 from app.routers.courses.dependencies import allow_manager, allow_user, current_user
 from app.routers.ged.medias import extract_media_ids, persist_course_media, remove_course_media
-from app.schemas.cours import CourseCreate, CourseListItem, CourseRead, CourseUpdate
+from app.schemas.cours import (
+    CourseCorrectionRequest,
+    CourseCreate,
+    CourseListItem,
+    CourseRead,
+    CourseUpdate,
+    CourseVersionRead,
+)
 from app.services.course_service import CourseService
+from app.services.keycloak import fetch_assignable_user, search_assignable_users
 
 router = APIRouter(dependencies=[Depends(allow_user)])
+
+
+async def _resolve_assignations(user_ids: list[str]) -> list[dict[str, str]]:
+    unique_ids = list(dict.fromkeys(user_id.strip() for user_id in user_ids if user_id.strip()))
+    semaphore = asyncio.Semaphore(10)
+
+    async def fetch(user_id: str) -> dict[str, str] | None:
+        async with semaphore:
+            return await fetch_assignable_user(user_id)
+
+    users = await asyncio.gather(*(fetch(user_id) for user_id in unique_ids))
+    if any(user is None for user in users):
+        raise HTTPException(status_code=422, detail="Un utilisateur assigné est introuvable dans Keycloak.")
+    return [user for user in users if user is not None]
+
+
+@router.get("/utilisateurs-assignables", dependencies=[Depends(allow_manager)])
+async def get_assignable_course_users(
+    search: str = Query("", max_length=100),
+    first: int = Query(0, ge=0),
+):
+    search = search.strip()
+    if search and len(search) < 2:
+        raise HTTPException(status_code=422, detail="La recherche doit contenir au moins 2 caractères.")
+    return await search_assignable_users(search, first)
 
 
 def _avec_libelles_plpf(db: Session, courses: list[Any]) -> list[CourseListItem]:
@@ -84,12 +118,16 @@ def _avec_libelles_plpf(db: Session, courses: list[Any]) -> list[CourseListItem]
 
 
 @router.post("", status_code=status.HTTP_201_CREATED, dependencies=[Depends(allow_manager)])
-def create_course(
+async def create_course(
     course_data: CourseCreate,
     db: Session = Depends(obtenir_session),
     gpao: Session | None = Depends(obtenir_session_gpao_optionnelle),
     user: User = Depends(current_user),
 ):
+    requested_ids = course_data.assignation_ids or (
+        [course_data.assignation_id] if course_data.assignation_id else []
+    )
+    assignees = await _resolve_assignations(requested_ids)
     course_data.cree_par = user.id
     media_ids = {
         media_id
@@ -98,7 +136,7 @@ def create_course(
         for media_id in extract_media_ids(lesson.contenu_texte)
     }
     try:
-        course = CourseService.create_course(db, course_data, gpao)
+        course = CourseService.create_course(db, course_data, gpao, assignees=assignees)
         persist_course_media(media_ids)
         return CourseRead.model_validate(course)
     except ValueError as error:
@@ -135,12 +173,24 @@ def get_course(course_id: str, db: Session = Depends(obtenir_session)):
 
 
 @router.put("/{course_id}", dependencies=[Depends(allow_manager)])
-def update_course(
+async def update_course(
     course_id: str,
     course_data: CourseUpdate,
     db: Session = Depends(obtenir_session),
 ):
-    course = CourseService.update_course(db, course_id, course_data)
+    assignation_demandee = (
+        "assignation_ids" in course_data.model_fields_set
+        or "assignation_id" in course_data.model_fields_set
+    )
+    requested_ids = (
+        course_data.assignation_ids
+        if "assignation_ids" in course_data.model_fields_set and course_data.assignation_ids is not None
+        else ([course_data.assignation_id] if course_data.assignation_id else [])
+    )
+    assignees = await _resolve_assignations(requested_ids) if assignation_demandee else None
+    course = CourseService.update_course(
+        db, course_id, course_data, assignation_demandee=assignation_demandee, assignees=assignees
+    )
     if course is None:
         raise HTTPException(status_code=404, detail="Cours introuvable")
     return CourseRead.model_validate(course)
@@ -150,23 +200,48 @@ def update_course(
 def submit_course_for_validation(
     course_id: str,
     db: Session = Depends(obtenir_session),
+    user: User = Depends(current_user),
 ):
     course = CourseService.get_course(db, course_id)
     if course is None:
         raise HTTPException(status_code=404, detail="Cours introuvable")
-    if course.statut != "BROUILLON":
-        raise HTTPException(status_code=409, detail="Seuls les brouillons peuvent être soumis à validation.")
+    if course.statut not in {"BROUILLON", "CORRECTION_REQUISE"}:
+        raise HTTPException(status_code=409, detail="Seuls les brouillons ou corrections peuvent être soumis.")
 
     course.statut = "SOUMIS_N1"
+    course.numero_version += 1
+    db.flush()
+    snapshot = CourseRead.model_validate(course).model_dump(mode="json")
+    db.add(
+        CourseVersion(
+            cours_id=course.id,
+            numero_version=course.numero_version,
+            snapshot=snapshot,
+            soumis_par=user.id,
+        )
+    )
     db.commit()
     db.refresh(course)
     return CourseRead.model_validate(course)
+
+
+@router.get("/{course_id}/versions", response_model=list[CourseVersionRead])
+def get_course_versions(course_id: str, db: Session = Depends(obtenir_session)):
+    if CourseService.get_course(db, course_id) is None:
+        raise HTTPException(status_code=404, detail="Cours introuvable")
+    versions = db.scalars(
+        select(CourseVersion)
+        .where(CourseVersion.cours_id == course_id)
+        .order_by(CourseVersion.numero_version)
+    ).all()
+    return versions
 
 
 @router.post("/{course_id}/valider", dependencies=[Depends(RoleChecker(["admin", "superadmin"]))])
 def validate_course(
     course_id: str,
     db: Session = Depends(obtenir_session),
+    user: User = Depends(current_user),
 ):
     course = CourseService.get_course(db, course_id)
     if course is None:
@@ -175,6 +250,45 @@ def validate_course(
         raise HTTPException(status_code=409, detail="Ce cours n’est pas en attente de validation.")
 
     course.statut = "VALIDE_N1"
+    db.add(
+        CourseValidation(
+            cours_id=course.id,
+            niveau=1,
+            statut="VALIDE_N1",
+            valide_par=user.id,
+        )
+    )
+    db.commit()
+    db.refresh(course)
+    return CourseRead.model_validate(course)
+
+
+@router.post(
+    "/{course_id}/demander-correction",
+    dependencies=[Depends(RoleChecker(["admin", "superadmin"]))],
+)
+def request_course_correction(
+    course_id: str,
+    correction: CourseCorrectionRequest,
+    db: Session = Depends(obtenir_session),
+    user: User = Depends(current_user),
+):
+    course = CourseService.get_course(db, course_id)
+    if course is None:
+        raise HTTPException(status_code=404, detail="Cours introuvable")
+    if course.statut != "SOUMIS_N1":
+        raise HTTPException(status_code=409, detail="Ce cours n’est pas en attente de validation.")
+
+    course.statut = "CORRECTION_REQUISE"
+    db.add(
+        CourseValidation(
+            cours_id=course.id,
+            niveau=1,
+            statut="CORRECTION_REQUISE",
+            commentaire=correction.commentaire,
+            valide_par=user.id,
+        )
+    )
     db.commit()
     db.refresh(course)
     return CourseRead.model_validate(course)

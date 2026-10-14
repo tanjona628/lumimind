@@ -103,6 +103,12 @@ export class ApiService {
     return this.http.post<Course>(this.endpoint(`/courses/${courseId}/soumettre-validation`), {});
   }
 
+  requestCourseCorrection(courseId: string, commentaire: string): Observable<Course> {
+    return this.http.post<Course>(this.endpoint(`/courses/${courseId}/demander-correction`), {
+      commentaire,
+    });
+  }
+
   validateCourse(courseId: string): Observable<Course> {
     return this.http.post<Course>(this.endpoint(`/courses/${courseId}/valider`), {});
   }
@@ -128,6 +134,25 @@ export class ApiService {
     return this.http.post<Quiz>(this.endpoint('/quizzes'), quiz);
   }
 
+  getTests(): Observable<EvaluationTestRecord[]> {
+    return this.http.get<EvaluationTestRecord[]>(this.endpoint('/tests'));
+  }
+
+  getAssignableCourseUsers(search = '', first = 0): Observable<AssignableKeycloakUser[]> {
+    return this.http.get<AssignableKeycloakUser[]>(
+      this.endpoint('/courses/utilisateurs-assignables'),
+      { params: { search: search.trim(), first } },
+    );
+  }
+
+  createTest(test: EvaluationTestCreate): Observable<EvaluationTestRecord> {
+    return this.http.post<EvaluationTestRecord>(this.endpoint('/tests'), test);
+  }
+
+  deleteTest(id: string): Observable<void> {
+    return this.http.delete<void>(this.endpoint(`/tests/${id}`));
+  }
+
   createAssessmentQuiz(quiz: AssessmentDraftPayload<QuizEditorSettings>): Observable<Quiz> {
     return this.http.post<Quiz>(this.endpoint('/quizzes'), quiz);
   }
@@ -146,6 +171,10 @@ export class ApiService {
 
   validateQuiz(id: string): Observable<Quiz> {
     return this.http.post<Quiz>(this.endpoint(`/quizzes/${id}/valider`), {});
+  }
+
+  deleteQuiz(id: string): Observable<void> {
+    return this.http.delete<void>(this.endpoint(`/quizzes/${id}`));
   }
 
   getSurveys(): Observable<SurveyRecord[]> {
@@ -214,6 +243,9 @@ export interface GedDocument {
   ligne_id: string | null;
   plan_id: string | null;
   fonction_id: string | null;
+  assignation_id?: string | null;
+  assignation_matricule?: string | null;
+  assignation_nom?: string | null;
   created_at: string;
   created_by: string;
   current_version: number;
@@ -238,10 +270,16 @@ export interface Course {
   public_cible?: string;
   niveau?: string;
   ton?: string;
+  pdf_url?: string | null;
   processus_id: string;
   ligne_id: string | null;
   plan_id: string | null;
   fonction_id: string | null;
+  assignation_id?: string | null;
+  assignation_matricule?: string | null;
+  assignation_nom?: string | null;
+  assignation_ids?: string[];
+  assignations?: Array<{ id: string; matricule: string | null; nom: string }>;
   processus_label?: string;
   ligne_label?: string;
   plan_label?: string;
@@ -251,6 +289,8 @@ export interface Course {
   plan_source_id?: string;
   fonction_source_id?: string;
   statut: string;
+  numero_version?: number;
+  commentaire_correction?: string | null;
   cree_par: string;
   cree_le: string;
   lecons?: Lesson[];
@@ -268,7 +308,12 @@ export interface CourseCreate {
   public_cible?: string;
   niveau?: string;
   ton?: string;
+  pdf_url?: string | null;
   cree_par?: string;
+  assignation_id?: string | null;
+  assignation_ids?: string[];
+  assignation_matricule?: string | null;
+  assignation_nom?: string | null;
   modules?: CourseModuleCreate[];
 }
 
@@ -461,4 +506,33 @@ export interface AssessmentDraftPayload<TSettings> {
   kind: 'QUIZ' | 'SURVEY';
   settings: TSettings;
   questions: AssessmentQuestionDraft[];
+}
+
+export interface EvaluationTestCreate {
+  titre: string;
+  description: string;
+  type_test: 'COGNITIF' | 'EMBAUCHE';
+  duree_minutes: number | null;
+  processus_id: string;
+  ligne_id: string | null;
+  plan_id: string | null;
+  fonction_id: string | null;
+  questions: AssessmentQuestionDraft[];
+}
+
+export interface AssignableKeycloakUser {
+  id: string;
+  matricule: string;
+  nom: string;
+}
+
+export interface EvaluationTestRecord extends EvaluationTestCreate {
+  id: string;
+  processus_label: string;
+  ligne_label: string | null;
+  plan_label: string | null;
+  fonction_label: string | null;
+  statut: string;
+  cree_par: string;
+  cree_le: string;
 }

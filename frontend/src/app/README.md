@@ -1,6 +1,6 @@
 # Architecture Angular de l'application
 
-## Hiérarchie recommandée
+## Hiérarchie
 
 ```text
 app/

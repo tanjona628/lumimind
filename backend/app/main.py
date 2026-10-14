@@ -4,7 +4,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import settings
-from app.routers import courses, document_editor, ged, manager, parametrage, quizzes, surveys, user
+from app.routers import courses, document_editor, ged, manager, parametrage, quizzes, surveys, tests_evaluation, user
 from app.routers.ged.medias import cleanup_temp_media
 
 @asynccontextmanager
@@ -31,6 +31,7 @@ for router in (
     courses.router,
     quizzes.router,
     surveys.router,
+    tests_evaluation.router,
     ged.router,
     document_editor.router,
 ):

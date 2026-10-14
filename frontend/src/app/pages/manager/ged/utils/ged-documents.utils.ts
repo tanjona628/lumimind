@@ -64,7 +64,10 @@ export function optionsPlpf(
   const options = new Map<string, ParametrageOption>();
 
   for (const document of documents) {
-    options.set(document[idKey], { id: document[idKey], label: document[labelKey] });
+    const id = document[idKey];
+    if (id) {
+      options.set(id, { id, label: document[labelKey] });
+    }
   }
 
   return [...options.values()].sort((left, right) => left.label.localeCompare(right.label, 'fr'));

@@ -10,6 +10,7 @@ from app.dependencies import decode_access_token, get_roles
 from app.main import app
 from app.models.entities import Survey, TrainingSession
 from app.models.plpf import Fonction, LigneProduction, Plan, Processus
+from app.routers.courses import cours as courses_router
 
 JETON = {
     "sub": "cours-test-manager",
@@ -87,6 +88,111 @@ def test_creation_cours_sans_cree_par_est_attribuee_au_jeton(cours_client: TestC
     mine = cours_client.get("/api/courses/my-courses")
     assert mine.status_code == 200, mine.text
     assert [item["id"] for item in mine.json()] == [course["id"]]
+
+
+def test_assignation_keycloak_est_enregistree_sur_le_cours(
+    cours_client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    async def fake_assignable_user(user_id: str):
+        assert user_id == "keycloak-user-id"
+        return {"id": user_id, "matricule": "EMP-042", "nom": "Ada Lovelace"}
+
+    async def fake_assignable_users(search: str, first: int = 0):
+        assert first == 0
+        if not search:
+            return [{"id": "keycloak-user-id", "matricule": "EMP-042", "nom": "Ada Lovelace"}]
+        assert search == "Ada Lovelace"
+        return [{"id": "keycloak-user-id", "matricule": "EMP-042", "nom": "Ada Lovelace"}]
+
+    monkeypatch.setattr(courses_router, "fetch_assignable_user", fake_assignable_user)
+    monkeypatch.setattr(courses_router, "search_assignable_users", fake_assignable_users)
+
+    initial_users = cours_client.get("/api/courses/utilisateurs-assignables")
+    assert initial_users.status_code == 200
+    assert len(initial_users.json()) == 1
+
+    users = cours_client.get(
+        "/api/courses/utilisateurs-assignables", params={"search": "Ada Lovelace"}
+    )
+    assert users.status_code == 200
+    assert users.json() == [
+        {"id": "keycloak-user-id", "matricule": "EMP-042", "nom": "Ada Lovelace"}
+    ]
+
+    too_short = cours_client.get("/api/courses/utilisateurs-assignables", params={"search": "A"})
+    assert too_short.status_code == 422
+
+    created = cours_client.post(
+        "/api/courses",
+        json={"titre": "Cours assigné", **PLPF_LOCAL, "assignation_id": "keycloak-user-id"},
+    )
+    assert created.status_code == 201, created.text
+    assert created.json()["assignation_id"] == "keycloak-user-id"
+    assert created.json()["assignation_matricule"] == "EMP-042"
+    assert created.json()["assignation_nom"] == "Ada Lovelace"
+
+    listed = cours_client.get("/api/courses")
+    saved = next(item for item in listed.json() if item["id"] == created.json()["id"])
+    assert saved["assignation_nom"] == "Ada Lovelace"
+
+
+def test_plusieurs_utilisateurs_peuvent_etre_assignes_a_un_cours(
+    cours_client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    assignable_users = {
+        "keycloak-user-1": {"id": "keycloak-user-1", "matricule": "EMP-001", "nom": "Ada Lovelace"},
+        "keycloak-user-2": {"id": "keycloak-user-2", "matricule": "EMP-002", "nom": "Grace Hopper"},
+    }
+
+    async def fake_assignable_user(user_id: str):
+        return assignable_users.get(user_id)
+
+    monkeypatch.setattr(courses_router, "fetch_assignable_user", fake_assignable_user)
+    created = cours_client.post(
+        "/api/courses",
+        json={
+            "titre": "Cours multi-assigné",
+            **PLPF_LOCAL,
+            "assignation_ids": ["keycloak-user-1", "keycloak-user-2"],
+        },
+    )
+
+    assert created.status_code == 201, created.text
+    course = created.json()
+    assert [user["id"] for user in course["assignations"]] == [
+        "keycloak-user-1",
+        "keycloak-user-2",
+    ]
+    assert course["assignation_ids"] == ["keycloak-user-1", "keycloak-user-2"]
+    assert course["assignation_id"] == "keycloak-user-1"
+    assert course["assignation_nom"] == "Ada Lovelace"
+
+
+def test_cours_pdf_sans_lecons_est_persistant(cours_client: TestClient):
+    pdf_url = "https://example.com/formation.pdf"
+    created = cours_client.post(
+        "/api/courses",
+        json={"titre": "Support PDF", **PLPF_LOCAL, "pdf_url": pdf_url},
+    )
+
+    assert created.status_code == 201, created.text
+    assert created.json()["pdf_url"] == pdf_url
+    assert created.json()["modules"] == []
+
+    fetched = cours_client.get(f"/api/courses/{created.json()['id']}")
+    assert fetched.status_code == 200
+    assert fetched.json()["pdf_url"] == pdf_url
+
+
+def test_lien_pdf_refuse_un_protocole_non_http(cours_client: TestClient):
+    response = cours_client.post(
+        "/api/courses",
+        json={"titre": "Lien invalide", **PLPF_LOCAL, "pdf_url": "javascript:alert(1)"},
+    )
+
+    assert response.status_code == 422
 
 
 def test_creation_cours_refuse_un_plpf_inconnu(cours_client: TestClient):
@@ -312,3 +418,84 @@ def test_suppression_cours_detache_et_conserve_le_sondage(cours_client: TestClie
         assert survey is not None
     finally:
         generator.close()
+
+
+def test_soumissions_cours_creent_des_versions_immutables(cours_client: TestClient):
+    created = cours_client.post(
+        "/api/courses",
+        json={
+            "titre": "Cours v1",
+            **PLPF_LOCAL,
+            "modules": [
+                {
+                    "titre": "Module",
+                    "ordre": 1,
+                    "lecons": [
+                        {"titre": "Leçon", "contenu_texte": "Contenu v1"},
+                    ],
+                },
+            ],
+        },
+    )
+    assert created.status_code == 201, created.text
+    course_id = created.json()["id"]
+    lesson_id = created.json()["modules"][0]["lecons"][0]["id"]
+
+    first_submission = cours_client.post(f"/api/courses/{course_id}/soumettre-validation")
+    assert first_submission.status_code == 200, first_submission.text
+    assert first_submission.json()["numero_version"] == 1
+
+    lesson_update = cours_client.put(
+        f"/api/courses/{course_id}/lessons/{lesson_id}",
+        json={"contenu_texte": "Contenu v2"},
+    )
+    assert lesson_update.status_code == 200, lesson_update.text
+    updated_course = cours_client.get(f"/api/courses/{course_id}")
+    assert updated_course.json()["statut"] == "BROUILLON"
+
+    updated = cours_client.put(f"/api/courses/{course_id}", json={"titre": "Cours v2"})
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["statut"] == "BROUILLON"
+
+    second_submission = cours_client.post(f"/api/courses/{course_id}/soumettre-validation")
+    assert second_submission.status_code == 200, second_submission.text
+    assert second_submission.json()["numero_version"] == 2
+
+    versions = cours_client.get(f"/api/courses/{course_id}/versions")
+    assert versions.status_code == 200, versions.text
+    assert [version["numero_version"] for version in versions.json()] == [1, 2]
+    assert versions.json()[0]["snapshot"]["titre"] == "Cours v1"
+    assert versions.json()[1]["snapshot"]["titre"] == "Cours v2"
+    assert versions.json()[0]["snapshot"]["modules"][0]["lecons"][0]["contenu_texte"] == "Contenu v1"
+    assert versions.json()[1]["snapshot"]["modules"][0]["lecons"][0]["contenu_texte"] == "Contenu v2"
+
+
+def test_admin_peut_demander_une_correction_pour_un_cours_soumis(
+    cours_client: TestClient,
+):
+    created = cours_client.post(
+        "/api/courses",
+        json={"titre": "Cours à corriger", **PLPF_LOCAL},
+    )
+    assert created.status_code == 201, created.text
+    course_id = created.json()["id"]
+    submitted = cours_client.post(f"/api/courses/{course_id}/soumettre-validation")
+    assert submitted.status_code == 200, submitted.text
+
+    app.dependency_overrides[get_roles] = lambda: ["admin"]
+    correction = cours_client.post(
+        f"/api/courses/{course_id}/demander-correction",
+        json={"commentaire": "Préciser les consignes de sécurité."},
+    )
+
+    assert correction.status_code == 200, correction.text
+    assert correction.json()["statut"] == "CORRECTION_REQUISE"
+
+    empty_comment = cours_client.post(
+        f"/api/courses/{course_id}/demander-correction",
+        json={"commentaire": "   "},
+    )
+    assert empty_comment.status_code == 422
+    versions = cours_client.get(f"/api/courses/{course_id}/versions")
+    assert [version["numero_version"] for version in versions.json()] == [1]
+    assert versions.json()[0]["snapshot"]["titre"] == "Cours à corriger"

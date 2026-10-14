@@ -12,11 +12,12 @@ import {
   Quiz,
   QuizEditorSettings,
 } from '../../../services/api/api.services';
+import { QuizEditorComponent, QuizEditorAction } from './editor/quiz-editor.component';
 
 @Component({
   selector: 'app-manager-quiz',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, QuizEditorComponent],
   templateUrl: './quiz.page.html',
   styles: [
     `
@@ -88,7 +89,6 @@ export class QuizPage {
   message = '';
   sauvegardeEnCours = false;
   ongletEditeur: 'questions' | 'parametres' = 'questions';
-  afficherApercuJson = false;
   quizSettings: QuizEditorSettings = this.nouveauxParametresQuiz();
   questions: AssessmentQuestionDraft[] = [];
   processusOptions: ParametrageOption[] = [];
@@ -210,7 +210,6 @@ export class QuizPage {
     this.editeurOuvert = true;
     this.erreur = '';
     this.message = '';
-    this.afficherApercuJson = false;
     this.ongletEditeur = 'questions';
     this.quizIdEnCours = null;
     this.quizSettings = this.nouveauxParametresQuiz();
@@ -291,8 +290,54 @@ export class QuizPage {
     this.editeurOuvert = true;
     this.erreur = '';
     this.message = '';
-    this.afficherApercuJson = false;
     this.ongletEditeur = 'questions';
+  }
+
+  traiterActionEditeur(action: QuizEditorAction): void {
+    switch (action.type) {
+      case 'close':
+        this.editeurOuvert = false;
+        break;
+      case 'example':
+        this.chargerExempleQuiz();
+        break;
+      case 'save':
+        this.preparerBrouillon();
+        break;
+      case 'export':
+        this.telechargerPayload();
+        break;
+      case 'add-question':
+        this.ajouterQuestion(action.questionType);
+        break;
+      case 'delete-question':
+        this.supprimerQuestion(action.index);
+        break;
+      case 'move-question':
+        this.deplacerQuestion(action.index, action.direction);
+        break;
+      case 'change-question-type':
+        this.changerTypeQuestion(action.question);
+        break;
+      case 'add-option':
+        this.ajouterOption(action.question);
+        break;
+      case 'delete-option':
+        this.supprimerOption(action.question, action.index);
+        break;
+      case 'move-option':
+        this.deplacerOption(action.question, action.index, action.direction);
+        break;
+      case 'add-matrix-element':
+        this.ajouterElementMatrice(action.question, action.axis);
+        break;
+      case 'delete-matrix-element':
+        this.supprimerElementMatrice(action.question, action.axis, action.index);
+        break;
+      case 'toggle-correct-answer':
+        this.basculerBonneReponse(action.question, action.optionId);
+        break;
+    }
   }
 
   ajouterQuestion(type: AssessmentQuestionType = 'SINGLE_CHOICE'): void {
@@ -532,7 +577,6 @@ export class QuizPage {
         this.quizs = [quiz, ...this.quizs.filter((item) => item.id !== quiz.id)];
         this.sauvegardeEnCours = false;
         this.editeurOuvert = false;
-        this.afficherApercuJson = false;
         this.quizIdEnCours = quiz.id;
         this.message = 'Le quiz a été enregistré en brouillon.';
       },
@@ -650,6 +694,23 @@ export class QuizPage {
     });
   }
 
+  supprimerQuiz(quiz: Quiz): void {
+    this.actionQuizEnCours = quiz.id;
+    this.erreur = '';
+    this.message = '';
+    this.api.deleteQuiz(quiz.id).subscribe({
+      next: () => {
+        this.quizs = this.quizs.filter((item) => item.id !== quiz.id);
+        this.message = 'Le brouillon du quiz a été supprimé.';
+        this.actionQuizEnCours = null;
+      },
+      error: (error) => {
+        this.erreur = error.error?.detail ?? 'Impossible de supprimer le brouillon du quiz.';
+        this.actionQuizEnCours = null;
+      },
+    });
+  }
+
   fermerQuiz(): void {
     this.quizSelectionne = null;
   }
@@ -663,9 +724,19 @@ export class QuizPage {
     return libelles[type] ?? type;
   }
 
-  libelleReponse(reponse: string | string[] | null | undefined): string {
-    if (Array.isArray(reponse)) return reponse.join(', ');
-    return reponse || 'Non renseignée';
+  libelleReponse(question: Quiz['questions'][number]): string {
+    const optionsCorrectes = (question.options ?? [])
+      .filter((option) => question.correctOptionIds?.includes(option.id))
+      .map((option) => option.label)
+      .filter(Boolean);
+    if (optionsCorrectes.length) return optionsCorrectes.join(', ');
+
+    if (question.correctAnswer?.trim()) return question.correctAnswer;
+
+    if (Array.isArray(question.reponse_correcte)) {
+      return question.reponse_correcte.join(', ') || 'Non renseignée';
+    }
+    return question.reponse_correcte || 'Non renseignée';
   }
 
   setFiltre(filtre: string): void {

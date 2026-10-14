@@ -3,7 +3,17 @@ from typing import Any, Optional
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models.entities import Course, CourseModule, Fonction, Lesson, LigneProduction, Plan, Processus, User
+from app.models.entities import (
+    Course,
+    CourseAssignment,
+    CourseModule,
+    Fonction,
+    Lesson,
+    LigneProduction,
+    Plan,
+    Processus,
+    User,
+)
 from app.routers.ged.references import sync_reference
 from app.schemas.cours import CourseUpdate, LessonUpdate
 from app.schemas.entities import CourseCreate, LessonCreate
@@ -93,12 +103,20 @@ class CourseService:
         )
 
     @staticmethod
-    def create_course(db: Session, course_data: CourseCreate, gpao: Session | None = None) -> Course:
+    def create_course(
+        db: Session,
+        course_data: CourseCreate,
+        gpao: Session | None = None,
+        assignee: dict[str, str] | None = None,
+        assignees: list[dict[str, str]] | None = None,
+    ) -> Course:
         """Créer un nouveau cours."""
         auteur, processus_id, ligne_id, plan_id, fonction_id = CourseService._validate_course_references(
             db, course_data, gpao
         )
 
+        resolved_assignees = assignees if assignees is not None else ([assignee] if assignee else [])
+        primary_assignee = resolved_assignees[0] if resolved_assignees else None
         course = Course(
             titre=course_data.titre,
             description=course_data.description,
@@ -106,12 +124,24 @@ class CourseService:
             public_cible=course_data.public_cible,
             niveau=course_data.niveau,
             ton=course_data.ton,
+            pdf_url=course_data.pdf_url,
             processus_id=processus_id,
             ligne_id=ligne_id,
             plan_id=plan_id,
             fonction_id=fonction_id,
+            assignation_id=primary_assignee["id"] if primary_assignee else None,
+            assignation_matricule=primary_assignee["matricule"] if primary_assignee else None,
+            assignation_nom=primary_assignee["nom"] if primary_assignee else None,
             cree_par=auteur,
             statut=CourseService.STATUT_BROUILLON,
+            assignations=[
+                CourseAssignment(
+                    utilisateur_id=assignee_data["id"],
+                    matricule=assignee_data["matricule"],
+                    nom=assignee_data["nom"],
+                )
+                for assignee_data in resolved_assignees
+            ],
         )
 
         for module_data in course_data.modules:
@@ -161,15 +191,47 @@ class CourseService:
         return list(db.execute(statement).scalars().all())
 
     @staticmethod
-    def update_course(db: Session, course_id: str, course_data: CourseUpdate) -> Optional[Course]:
+    def update_course(
+        db: Session,
+        course_id: str,
+        course_data: CourseUpdate,
+        assignee: dict[str, str] | None = None,
+        assignation_demandee: bool = False,
+        assignees: list[dict[str, str]] | None = None,
+    ) -> Optional[Course]:
         """Mettre à jour un cours."""
         course = db.get(Course, course_id)
         if not course:
             return None
 
-        for key, value in course_data.model_dump(exclude_none=True).items():
+        update_values = course_data.model_dump(
+            exclude_unset=True, exclude={"assignation_id", "assignation_ids", "statut"}
+        )
+        for key, value in update_values.items():
             if hasattr(course, key):
                 setattr(course, key, value)
+
+        if assignation_demandee:
+            resolved_assignees = assignees if assignees is not None else ([assignee] if assignee else [])
+            primary_assignee = resolved_assignees[0] if resolved_assignees else None
+            course.assignation_id = primary_assignee["id"] if primary_assignee else None
+            course.assignation_matricule = primary_assignee["matricule"] if primary_assignee else None
+            course.assignation_nom = primary_assignee["nom"] if primary_assignee else None
+            course.assignations = [
+                CourseAssignment(
+                    utilisateur_id=assignee_data["id"],
+                    matricule=assignee_data["matricule"],
+                    nom=assignee_data["nom"],
+                )
+                for assignee_data in resolved_assignees
+            ]
+
+        if (update_values or assignation_demandee) and course.statut in {
+            "SOUMIS_N1",
+            "VALIDE_N1",
+            "CORRECTION_REQUISE",
+        }:
+            course.statut = "BROUILLON"
 
         db.commit()
         db.refresh(course)

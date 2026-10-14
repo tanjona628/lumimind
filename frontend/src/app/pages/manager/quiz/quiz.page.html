@@ -1,15 +1,13 @@
 <section
-  class="flex min-h-0 flex-1 flex-col overflow-y-auto bg-[#f6f8f6] px-[18px] py-[26px] sm:px-[30px] lg:px-[38px]"
->
+  class="flex min-h-0 flex-1 flex-col overflow-y-auto bg-[#f6f8f6] px-[18px] py-[26px] sm:px-[30px] lg:px-[38px]">
   <div class="mx-auto w-full max-w-[1220px]">
+    @if (!quizSelectionne) {
     <!-- Titre de page et accès à la génération de quiz. -->
     <header
       class="mb-[24px] flex flex-col gap-[18px] rounded-[26px] border border-[#e6ece7] bg-gradient-to-br from-white via-[#fbfdfb] to-[#f3faf4] p-[22px] shadow-[0_16px_36px_-28px_rgba(30,30,30,0.33)] sm:flex-row sm:items-end sm:justify-between"
     >
       <div>
-        <h1
-          class="mt-[8px] text-[clamp(2.2rem,3.2vw,3.8rem)] font-black tracking-[-0.06em] text-[#1E1E1E]"
-        >
+        <h1 class="mt-[8px] text-[clamp(2.2rem,3.2vw,3.8rem)] font-black tracking-[-0.06em] text-[#1E1E1E]">
           Banque de Quiz
         </h1>
       </div>
@@ -32,402 +30,194 @@
         </button>
       </div>
     </header>
-
-    <!-- Éditeur de quiz et réglages pédagogiques. -->
     @if (editeurOuvert) {
-      <section
-        class="mb-[22px] rounded-[20px] border border-[#dfe9e1] bg-white p-[18px] shadow-[0_16px_32px_-24px_rgba(45,122,82,0.25)] sm:p-[24px]"
-      >
-        <div class="flex flex-wrap items-start justify-between gap-[16px] border-b border-[#edf1ef] pb-[16px]">
-          <div>
-            <p class="m-0 text-[0.62rem] font-bold uppercase tracking-[0.14em] text-[#2e6d4d]">
-              Créateur de quiz · contrat JSON Lumimind versionné
-            </p>
-            <h2 class="mt-[6px] text-[1.3rem] font-bold text-[#1E1E1E]">
-              {{ quizIdEnCours ? 'Modifier le brouillon' : 'Nouveau quiz' }}
-            </h2>
-          </div>
-          <button type="button" class="rounded-[9px] border border-[#dfe9e1] px-[11px] py-[8px] text-[0.7rem] font-bold" (click)="editeurOuvert = false">Fermer</button>
-        </div>
-        <div class="mt-[16px] grid gap-[12px] sm:grid-cols-2">
-          <label class="text-[0.68rem] font-bold text-[#44524c]">Titre du quiz *
-            <input [(ngModel)]="quizSettings.title" maxlength="255" class="mt-[6px] w-full rounded-[9px] border border-[#dfe9e1] px-[11px] py-[9px] font-normal" placeholder="Ex. Sécurité — évaluation initiale" />
-          </label>
-          <label class="text-[0.68rem] font-bold text-[#44524c] sm:col-span-2">Description / consignes
-            <textarea [(ngModel)]="quizSettings.description" rows="2" class="mt-[6px] w-full rounded-[9px] border border-[#dfe9e1] px-[11px] py-[9px] font-normal" placeholder="Présentez les objectifs et les consignes du quiz"></textarea>
-          </label>
-          <label class="text-[0.68rem] font-bold text-[#44524c]">Document source
-            <select [(ngModel)]="quizSettings.documentId" (ngModelChange)="quizSettings.courseId = ''" class="mt-[6px] w-full rounded-[9px] border border-[#dfe9e1] bg-white px-[11px] py-[9px] font-normal">
-              <option value="">Aucun document</option>
-              @for (document of documents; track document.id) { <option [value]="document.id">{{ document.titre }}</option> }
-            </select>
-          </label>
-          <label class="text-[0.68rem] font-bold text-[#44524c]">Cours associé
-            <select [(ngModel)]="quizSettings.courseId" (ngModelChange)="quizSettings.documentId = ''" class="mt-[6px] w-full rounded-[9px] border border-[#dfe9e1] bg-white px-[11px] py-[9px] font-normal">
-              <option value="">Aucun cours</option>
-              @for (course of cours; track course.id) { <option [value]="course.id">{{ course.titre }}</option> }
-            </select>
-          </label>
-        </div>
-        <button type="button" class="mt-[12px] rounded-[9px] border border-[#dfe9e1] bg-[#f7faf8] px-[11px] py-[8px] text-[0.66rem] font-bold text-[#2e6d4d]" (click)="chargerExempleQuiz()">Charger l’exemple : sécurité machine</button>
-        <div class="mt-[20px] flex flex-wrap gap-[8px] border-b border-[#edf1ef]">
-          <button type="button" class="border-b-2 px-[12px] py-[10px] text-[0.7rem] font-bold" [class.border-[#2e6d4d]]="ongletEditeur === 'questions'" [class.text-[#2e6d4d]]="ongletEditeur === 'questions'" [class.border-transparent]="ongletEditeur !== 'questions'" (click)="ongletEditeur = 'questions'">Questions ({{ questions.length }})</button>
-          <button type="button" class="border-b-2 px-[12px] py-[10px] text-[0.7rem] font-bold" [class.border-[#2e6d4d]]="ongletEditeur === 'parametres'" [class.text-[#2e6d4d]]="ongletEditeur === 'parametres'" [class.border-transparent]="ongletEditeur !== 'parametres'" (click)="ongletEditeur = 'parametres'">Comportement et notation</button>
-        </div>
-
-        @if (ongletEditeur === 'questions') {
-          @for (question of questions; track question.id; let index = $index) {
-            <article class="mt-[14px] rounded-[14px] border border-[#e6ece7] bg-[#fafcfb] p-[14px] sm:p-[18px]">
-              <div class="flex flex-wrap items-center justify-between gap-[10px]">
-                <h3 class="m-0 text-[0.85rem] font-bold text-[#1E1E1E]">Question {{ index + 1 }}</h3>
-                <div class="flex items-center gap-[8px]">
-                  <select [(ngModel)]="question.type" (ngModelChange)="changerTypeQuestion(question)" class="rounded-[8px] border border-[#dfe9e1] bg-white px-[10px] py-[8px] text-[0.68rem]">
-                    @for (type of typesQuestion; track type.value) { <option [value]="type.value">{{ type.label }}</option> }
-                  </select>
-                  <button type="button" class="rounded-[8px] border border-[#dfe9e1] px-[8px] py-[7px] text-[0.65rem] disabled:opacity-40" [disabled]="index === 0" (click)="deplacerQuestion(index, -1)" [attr.aria-label]="'Déplacer la question ' + (index + 1) + ' vers le haut'">↑</button>
-                  <button type="button" class="rounded-[8px] border border-[#dfe9e1] px-[8px] py-[7px] text-[0.65rem] disabled:opacity-40" [disabled]="index === questions.length - 1" (click)="deplacerQuestion(index, 1)" [attr.aria-label]="'Déplacer la question ' + (index + 1) + ' vers le bas'">↓</button>
-                  <button type="button" class="rounded-[8px] border border-red-200 px-[9px] py-[7px] text-[0.65rem] font-bold text-red-700 disabled:opacity-40" [disabled]="questions.length < 2" (click)="supprimerQuestion(index)">Supprimer</button>
-                </div>
-              </div>
-              <label class="mt-[12px] block text-[0.66rem] font-bold text-[#44524c]">Énoncé *
-                <textarea [(ngModel)]="question.title" rows="2" class="mt-[5px] w-full rounded-[8px] border border-[#dfe9e1] bg-white px-[10px] py-[8px] font-normal" placeholder="Rédigez la question"></textarea>
-              </label>
-              <label class="mt-[10px] block text-[0.66rem] font-bold text-[#44524c]">Aide ou contexte
-                <input [(ngModel)]="question.description" class="mt-[5px] w-full rounded-[8px] border border-[#dfe9e1] bg-white px-[10px] py-[8px] font-normal" placeholder="Texte d’aide affiché avec la question" />
-              </label>
-              @if (question.options.length > 0) {
-                <div class="mt-[12px]">
-                  <p class="text-[0.65rem] font-bold text-[#44524c]">Réponses / choix</p>
-                  @for (option of question.options; track option.id; let optionIndex = $index) {
-                    <div class="mt-[6px] flex items-center gap-[8px]">
-                      @if (question.type === 'SINGLE_CHOICE' || question.type === 'TRUE_FALSE' || question.type === 'DROPDOWN') {
-                        <input type="radio" [name]="question.id" [checked]="question.correctOptionIds.includes(option.id)" (change)="basculerBonneReponse(question, option.id)" aria-label="Réponse correcte" />
-                      } @else if (question.type === 'MULTIPLE_CHOICE') {
-                        <input type="checkbox" [checked]="question.correctOptionIds.includes(option.id)" (change)="basculerBonneReponse(question, option.id)" aria-label="Réponse correcte" />
-                      } @else {
-                        <span class="w-[18px] text-center text-[0.65rem] text-[#738078]">{{ optionIndex + 1 }}</span>
-                      }
-                      @if (question.type === 'RANKING') {
-                        <button type="button" class="rounded border border-[#dfe9e1] px-[5px] text-[0.6rem] disabled:opacity-40" [disabled]="optionIndex === 0" (click)="deplacerOption(question, optionIndex, -1)" aria-label="Monter">↑</button>
-                        <button type="button" class="rounded border border-[#dfe9e1] px-[5px] text-[0.6rem] disabled:opacity-40" [disabled]="optionIndex === question.options.length - 1" (click)="deplacerOption(question, optionIndex, 1)" aria-label="Descendre">↓</button>
-                      }
-                      <input [(ngModel)]="option.label" [readonly]="question.type === 'TRUE_FALSE'" class="min-w-0 flex-1 rounded-[8px] border border-[#dfe9e1] bg-white px-[9px] py-[7px] text-[0.7rem] readonly:bg-[#f1f3f1]" placeholder="Libellé de réponse" />
-                      @if (question.type === 'MULTIPLE_CHOICE') {
-                        <input type="number" min="0" max="100" step="1" [(ngModel)]="option.score" class="w-[72px] rounded-[8px] border border-[#dfe9e1] bg-white px-[7px] py-[7px] text-[0.65rem]" aria-label="Points partiels du choix" title="Points partiels" />
-                      }
-                      @if (question.type !== 'TRUE_FALSE') {
-                        <button type="button" class="px-[6px] text-[0.8rem] text-red-700" [attr.aria-label]="'Supprimer le choix ' + (optionIndex + 1)" (click)="supprimerOption(question, optionIndex)">×</button>
-                      }
-                    </div>
-                  }
-                  @if (question.type === 'MATRIX') {
-                    <div class="mt-[12px] grid gap-[12px] sm:grid-cols-2">
-                      <div>
-                        <p class="text-[0.65rem] font-bold text-[#44524c]">Lignes</p>
-                        @for (row of question.matrixRows; track row.id; let rowIndex = $index) {
-                          <div class="mt-[6px] flex gap-[6px]">
-                            <input [(ngModel)]="row.label" class="min-w-0 flex-1 rounded-[8px] border border-[#dfe9e1] bg-white px-[9px] py-[7px] text-[0.68rem]" [placeholder]="'Élément ' + (rowIndex + 1)" />
-                            <button type="button" class="text-red-700" (click)="supprimerElementMatrice(question, 'row', rowIndex)" aria-label="Supprimer la ligne">×</button>
-                          </div>
-                        }
-                        <button type="button" class="mt-[7px] text-[0.64rem] font-bold text-[#2e6d4d]" (click)="ajouterElementMatrice(question, 'row')">+ Ajouter une ligne</button>
-                      </div>
-                      <div>
-                        <p class="text-[0.65rem] font-bold text-[#44524c]">Colonnes / échelle de réponse</p>
-                        @for (column of question.matrixColumns; track column.id; let columnIndex = $index) {
-                          <div class="mt-[6px] flex gap-[6px]">
-                            <input [(ngModel)]="column.label" class="min-w-0 flex-1 rounded-[8px] border border-[#dfe9e1] bg-white px-[9px] py-[7px] text-[0.68rem]" [placeholder]="'Choix ' + (columnIndex + 1)" />
-                            <button type="button" class="text-red-700" (click)="supprimerElementMatrice(question, 'column', columnIndex)" aria-label="Supprimer la colonne">×</button>
-                          </div>
-                        }
-                        <button type="button" class="mt-[7px] text-[0.64rem] font-bold text-[#2e6d4d]" (click)="ajouterElementMatrice(question, 'column')">+ Ajouter une colonne</button>
-                      </div>
-                    </div>
-                  }
-                  @if (question.type !== 'TRUE_FALSE') {
-                    <button type="button" class="mt-[8px] text-[0.66rem] font-bold text-[#2e6d4d]" (click)="ajouterOption(question)">+ Ajouter un choix</button>
-                  }
-                </div>
-              }
-              @if (question.type === 'SHORT_TEXT' || question.type === 'NUMERIC') {
-                <label class="mt-[12px] block text-[0.66rem] font-bold text-[#44524c]">Réponse attendue / valeur correcte
-                  <input [(ngModel)]="question.correctAnswer" class="mt-[5px] w-full rounded-[8px] border border-[#dfe9e1] bg-white px-[10px] py-[8px] font-normal" />
-                </label>
-              }
-              @if (question.type === 'RATING' || question.type === 'NPS' || question.type === 'NUMERIC') {
-                <div class="mt-[10px] grid grid-cols-2 gap-[8px]">
-                  <label class="text-[0.63rem] font-bold text-[#44524c]">Minimum<input type="number" [(ngModel)]="question.minimum" class="mt-[4px] w-full rounded-[8px] border border-[#dfe9e1] bg-white px-[9px] py-[7px] font-normal" /></label>
-                  <label class="text-[0.63rem] font-bold text-[#44524c]">Maximum<input type="number" [(ngModel)]="question.maximum" class="mt-[4px] w-full rounded-[8px] border border-[#dfe9e1] bg-white px-[9px] py-[7px] font-normal" /></label>
-                </div>
-              }
-              <div class="mt-[12px] grid gap-[8px] sm:grid-cols-3">
-                <label class="flex items-center gap-[7px] text-[0.65rem]"><input type="checkbox" [(ngModel)]="question.required" /> Réponse obligatoire</label>
-                <label class="text-[0.65rem] font-bold text-[#44524c]">Points<input type="number" min="0" [(ngModel)]="question.points" class="mt-[4px] w-full rounded-[8px] border border-[#dfe9e1] bg-white px-[9px] py-[7px] font-normal" /></label>
-                <label class="text-[0.65rem] font-bold text-[#44524c]">Afficher si
-                  <select [(ngModel)]="question.showIfQuestionId" class="mt-[4px] w-full rounded-[8px] border border-[#dfe9e1] bg-white px-[9px] py-[7px] font-normal">
-                    <option value="">Toujours</option>
-                    @for (previous of questions.slice(0, index); track previous.id; let previousIndex = $index) { <option [value]="previous.id">Question {{ previousIndex + 1 }}</option> }
-                  </select>
-                </label>
-              </div>
-              @if (question.showIfQuestionId) {
-                <label class="mt-[8px] block text-[0.63rem] font-bold text-[#44524c]">Lorsque la réponse est
-                  <input [(ngModel)]="question.showIfValue" class="mt-[4px] w-full rounded-[8px] border border-[#dfe9e1] bg-white px-[9px] py-[7px] font-normal" placeholder="Valeur déclenchant l’affichage" />
-                </label>
-              }
-              <div class="mt-[10px] grid gap-[8px] sm:grid-cols-2">
-                <label class="text-[0.63rem] font-bold text-[#44524c]">Retour si correct<textarea [(ngModel)]="question.feedbackCorrect" rows="2" class="mt-[4px] w-full rounded-[8px] border border-[#dfe9e1] bg-white px-[9px] py-[7px] font-normal"></textarea></label>
-                <label class="text-[0.63rem] font-bold text-[#44524c]">Retour si incorrect<textarea [(ngModel)]="question.feedbackIncorrect" rows="2" class="mt-[4px] w-full rounded-[8px] border border-[#dfe9e1] bg-white px-[9px] py-[7px] font-normal"></textarea></label>
-              </div>
-            </article>
-          }
-          <div class="mt-[12px] flex flex-wrap gap-[8px]">
-            @for (type of typesQuestion; track type.value) {
-              <button type="button" class="rounded-[9px] border border-[#dfe9e1] bg-white px-[10px] py-[8px] text-[0.64rem] font-bold text-[#2e6d4d]" (click)="ajouterQuestion(type.value)">+ {{ type.label }}</button>
-            }
-          </div>
-        } @else {
-          <div class="mt-[14px] grid gap-[12px] sm:grid-cols-2">
-            <label class="text-[0.66rem] font-bold text-[#44524c]">Durée (minutes, vide = illimitée)<input type="number" min="1" [(ngModel)]="quizSettings.durationMinutes" class="mt-[5px] w-full rounded-[8px] border border-[#dfe9e1] px-[10px] py-[8px] font-normal" /></label>
-            <label class="text-[0.66rem] font-bold text-[#44524c]">Tentatives autorisées<input type="number" min="1" [(ngModel)]="quizSettings.attemptsAllowed" class="mt-[5px] w-full rounded-[8px] border border-[#dfe9e1] px-[10px] py-[8px] font-normal" /></label>
-            <label class="text-[0.66rem] font-bold text-[#44524c]">Note minimale de réussite (%)<input type="number" min="0" max="100" [(ngModel)]="quizSettings.passingGrade" class="mt-[5px] w-full rounded-[8px] border border-[#dfe9e1] px-[10px] py-[8px] font-normal" /></label>
-            <label class="text-[0.66rem] font-bold text-[#44524c]">Méthode de notation
-              <select [(ngModel)]="quizSettings.gradingMethod" class="mt-[5px] w-full rounded-[8px] border border-[#dfe9e1] bg-white px-[10px] py-[8px] font-normal">
-                <option value="HIGHEST">Meilleure tentative</option><option value="AVERAGE">Moyenne des tentatives</option><option value="FIRST">Première tentative</option><option value="LAST">Dernière tentative</option>
-              </select>
-            </label>
-            <label class="text-[0.66rem] font-bold text-[#44524c]">Niveau de difficulté
-              <select [(ngModel)]="quizSettings.difficulty" class="mt-[5px] w-full rounded-[8px] border border-[#dfe9e1] bg-white px-[10px] py-[8px] font-normal">
-                <option value="DEBUTANT">Débutant</option><option value="INTERMEDIAIRE">Intermédiaire</option><option value="AVANCE">Avancé</option>
-              </select>
-            </label>
-            <label class="text-[0.66rem] font-bold text-[#44524c]">Disponible à partir du<input type="datetime-local" [(ngModel)]="quizSettings.availableFrom" class="mt-[5px] w-full rounded-[8px] border border-[#dfe9e1] px-[10px] py-[8px] font-normal" /></label>
-            <label class="text-[0.66rem] font-bold text-[#44524c]">Disponible jusqu’au<input type="datetime-local" [(ngModel)]="quizSettings.availableUntil" class="mt-[5px] w-full rounded-[8px] border border-[#dfe9e1] px-[10px] py-[8px] font-normal" /></label>
-          </div>
-          <div class="mt-[14px] grid gap-[9px] sm:grid-cols-2">
-            <label class="flex items-center gap-[8px] text-[0.68rem]"><input type="checkbox" [(ngModel)]="quizSettings.shuffleQuestions" /> Mélanger l’ordre des questions</label>
-            <label class="flex items-center gap-[8px] text-[0.68rem]"><input type="checkbox" [(ngModel)]="quizSettings.shuffleAnswers" /> Mélanger les choix de réponse</label>
-            <label class="flex items-center gap-[8px] text-[0.68rem]"><input type="checkbox" [(ngModel)]="quizSettings.oneQuestionPerPage" /> Une question par page</label>
-            <label class="flex items-center gap-[8px] text-[0.68rem]"><input type="checkbox" [(ngModel)]="quizSettings.showFeedback" /> Afficher les retours après réponse</label>
-          </div>
-        }
-        @if (erreur) {
-          <p class="mt-[12px] rounded-[9px] bg-red-50 p-[10px] text-[0.7rem] text-red-700" role="alert">{{ erreur }}</p>
-        }
-        <div class="mt-[16px] flex flex-wrap items-center justify-between gap-[8px] border-t border-[#edf1ef] pt-[14px]">
-          <p class="m-0 max-w-[620px] text-[0.62rem] leading-5 text-[#607269]">Le brouillon est enregistré via l’API. Le JSON Lumimind v1 est un contrat interne ; un export/import IMS QTI ou LMS devra être ajouté pour garantir l’interopérabilité.</p>
-          <div class="flex flex-wrap gap-[8px]">
-            <button type="button" class="rounded-[9px] border border-[#dfe9e1] px-[12px] py-[9px] text-[0.68rem] font-bold" (click)="afficherApercuJson = !afficherApercuJson">{{ afficherApercuJson ? 'Masquer l’aperçu API' : 'Aperçu API' }}</button>
-            <button type="button" class="rounded-[9px] border border-[#2e6d4d] px-[12px] py-[9px] text-[0.68rem] font-bold text-[#2e6d4d]" (click)="telechargerPayload()">Exporter JSON</button>
-            <button type="button" class="rounded-[9px] bg-[#2e6d4d] px-[14px] py-[9px] text-[0.68rem] font-bold text-white disabled:cursor-wait disabled:opacity-60" [disabled]="sauvegardeEnCours" (click)="preparerBrouillon()">{{ sauvegardeEnCours ? 'Enregistrement...' : quizIdEnCours ? 'Mettre à jour le brouillon' : 'Enregistrer le brouillon' }}</button>
-          </div>
-        </div>
-        @if (afficherApercuJson) {
-          <pre class="mt-[12px] max-h-[360px] overflow-auto rounded-[10px] bg-[#18231d] p-[14px] text-[0.62rem] leading-5 text-[#d8f3df]">{{ payloadQuiz | json }}</pre>
-        }
-      </section>
+      <app-quiz-editor
+        [quizIdEnCours]="quizIdEnCours"
+        [quizSettings]="quizSettings"
+        [questions]="questions"
+        [typesQuestion]="typesQuestion"
+        [documents]="documents"
+        [cours]="cours"
+        [erreur]="erreur"
+        [sauvegardeEnCours]="sauvegardeEnCours"
+        [payloadQuiz]="payloadQuiz"
+        [ongletEditeur]="ongletEditeur"
+        (ongletEditeurChange)="ongletEditeur = $event"
+        (action)="traiterActionEditeur($event)"
+      ></app-quiz-editor>
     }
     @if (message) {
-      <p class="mb-[14px] rounded-[10px] border border-[#c8e6d0] bg-[#eff9f1] px-[12px] py-[10px] text-[0.7rem] text-[#267342]" role="status">{{ message }}</p>
+    <p class="mb-[14px] rounded-[10px] border border-[#c8e6d0] bg-[#eff9f1] px-[12px] py-[10px] text-[0.7rem] text-[#267342]"
+      role="status">{{ message }}</p>
     }
     @if (erreur && !editeurOuvert) {
-      <p class="mb-[14px] rounded-[10px] border border-red-200 bg-red-50 px-[12px] py-[10px] text-[0.7rem] text-red-700" role="alert">{{ erreur }}</p>
+    <p class="mb-[14px] rounded-[10px] border border-red-200 bg-red-50 px-[12px] py-[10px] text-[0.7rem] text-red-700"
+      role="alert">{{ erreur }}</p>
     }
 
     <!-- Filtres et recherche dans la banque de quiz. -->
     <div
-      class="mb-[22px] flex flex-col gap-[14px] rounded-[20px] border border-[#e6ece7] bg-white p-[16px] shadow-[0_12px_24px_-20px_rgba(30,30,30,0.2)] lg:flex-row lg:items-center lg:justify-between"
-    >
+      class="mb-[22px] flex flex-col gap-[14px] rounded-[20px] border border-[#e6ece7] bg-white p-[16px] shadow-[0_12px_24px_-20px_rgba(30,30,30,0.2)] lg:flex-row lg:items-center lg:justify-between">
       <div class="flex flex-wrap gap-[8px]">
         @for (filtre of filtres; track filtre) {
-          <button
-            type="button"
-            class="chip rounded-[12px] border px-[12px] py-[7px] text-[0.66rem] font-bold uppercase tracking-[0.08em]"
-            [class.is-active]="filtreActif === filtre"
-            [class.border-[#dfe9e1]]="filtreActif !== filtre"
-            [class.bg-white]="filtreActif !== filtre"
-            [class.text-[#4c5d56]]="filtreActif !== filtre"
-            (click)="setFiltre(filtre)"
-          >
-            {{ filtre }}
-          </button>
+        <button type="button"
+          class="chip rounded-[12px] border px-[12px] py-[7px] text-[0.66rem] font-bold uppercase tracking-[0.08em]"
+          [class.is-active]="filtreActif === filtre" [class.border-[#dfe9e1]]="filtreActif !== filtre"
+          [class.bg-white]="filtreActif !== filtre" [class.text-[#4c5d56]]="filtreActif !== filtre"
+          (click)="setFiltre(filtre)">
+          {{ filtre }}
+        </button>
         }
       </div>
 
       <label class="relative block w-full max-w-[320px]">
         <span class="sr-only">Recherche</span>
-        <input
-          [(ngModel)]="recherche"
-          type="search"
-          placeholder="Rechercher un quiz"
-          class="w-full rounded-[12px] border border-[#dfe9e1] bg-[#f7faf8] px-[12px] py-[10px] text-[0.74rem] text-[#1E1E1E] placeholder:text-[#607269] focus:border-[#9fd9b4] focus:outline-none focus:ring-4 focus:ring-[#afecc8]/25"
-        />
+        <input [(ngModel)]="recherche" type="search" placeholder="Rechercher un quiz"
+          class="w-full rounded-[12px] border border-[#dfe9e1] bg-[#f7faf8] px-[12px] py-[10px] text-[0.74rem] text-[#1E1E1E] placeholder:text-[#607269] focus:border-[#9fd9b4] focus:outline-none focus:ring-4 focus:ring-[#afecc8]/25" />
       </label>
     </div>
 
     @if (chargementQuiz) {
-      <p class="rounded-[14px] bg-white p-[18px] text-[0.76rem] text-[#607269]">
-        Chargement des quiz enregistrés...
-      </p>
+    <p class="rounded-[14px] bg-white p-[18px] text-[0.76rem] text-[#607269]">
+      Chargement des quiz enregistrés...
+    </p>
     } @else if (erreurChargement) {
-      <p
-        class="rounded-[14px] border border-red-200 bg-red-50 p-[18px] text-[0.76rem] text-red-700"
-        role="alert"
-      >
-        {{ erreurChargement }}
-      </p>
+    <p class="rounded-[14px] border border-red-200 bg-red-50 p-[18px] text-[0.76rem] text-red-700" role="alert">
+      {{ erreurChargement }}
+    </p>
     } @else {
-      <!-- Résultats : une carte par quiz réellement enregistré. -->
-      <div class="qa-grid grid gap-[18px]">
-        @for (quiz of quizsFiltres; track quiz.id) {
-          <article
-            class="quiz-card overflow-hidden rounded-[24px] border border-[#e6ece7] bg-white shadow-[0_12px_28px_-22px_rgba(30,30,30,0.28)]"
-          >
-            <div class="p-[18px]">
-              <div class="flex items-start justify-between gap-[12px]">
-                <div class="min-w-0 flex-1">
-                  <div
-                    class="mb-[12px] inline-flex items-center gap-[8px] rounded-[10px] border border-[#dfe9e1] bg-[#f8faf8] px-[9px] py-[5px] text-[0.58rem] font-bold uppercase tracking-[0.08em] text-[#435a4b]"
-                  >
-                    <span class="h-[6px] w-[6px] rounded-full bg-[#6bbd8a]"></span>
-                    {{ getCategorie(quiz) }}
-                  </div>
-                  <h2
-                    class="m-0 text-[1.15rem] font-bold leading-[1.3] tracking-[-0.04em] text-[#1E1E1E]"
-                  >
-                    {{ quiz.titre }}
-                  </h2>
-                </div>
-
-                <span
-                  class="rounded-full px-[8px] py-[5px] text-[0.57rem] font-bold uppercase tracking-[0.08em]"
-                  [ngClass]="getStatutClass(quiz.statut)"
-                >
-                  {{ libelleStatut(quiz.statut) }}
-                </span>
+    <!-- Résultats : une carte par quiz réellement enregistré. -->
+    <div class="qa-grid grid gap-[18px]">
+      @for (quiz of quizsFiltres; track quiz.id) {
+      <article
+        class="quiz-card overflow-hidden rounded-[24px] border border-[#e6ece7] bg-white shadow-[0_12px_28px_-22px_rgba(30,30,30,0.28)]">
+        <div class="p-[18px]">
+          <div class="flex items-start justify-between gap-[12px]">
+            <div class="min-w-0 flex-1">
+              <div
+                class="mb-[12px] inline-flex items-center gap-[8px] rounded-[10px] border border-[#dfe9e1] bg-[#f8faf8] px-[9px] py-[5px] text-[0.58rem] font-bold uppercase tracking-[0.08em] text-[#435a4b]">
+                <span class="h-[6px] w-[6px] rounded-full bg-[#6bbd8a]"></span>
+                {{ getCategorie(quiz) }}
               </div>
-
-              <div class="mt-[16px] flex items-center gap-[10px]">
-                <span
-                  class="rounded-[10px] px-[8px] py-[5px] text-[0.58rem] font-bold text-[#1E1E1E]"
-                  class="bg-[#DFF7E5]"
-                >
-                  {{ libelleNiveau(quiz.niveau) }}
-                </span>
-                <span class="text-[0.63rem] font-medium text-[#5d6d68]"
-                  >{{ quiz.questions.length }} questions</span
-                >
-              </div>
-
-              <p class="mt-[14px] truncate text-[0.68rem] text-[#607269]">
-                Source : {{ sourceQuiz(quiz) }}
-              </p>
+              <h2 class="m-0 text-[1.15rem] font-bold leading-[1.3] tracking-[-0.04em] text-[#1E1E1E]">
+                {{ quiz.titre }}
+              </h2>
             </div>
 
-            <div
-              class="flex items-center justify-between gap-[10px] border-t border-[#edf1ef] bg-[#fbfcfb] px-[18px] py-[14px]"
-            >
-              <span class="text-[0.61rem] text-[#607269]"
-                >Créé le {{ quiz.cree_le | date: 'short' }}</span
-              >
-              <div class="flex flex-wrap gap-[6px]">
-              @if (quiz.statut === 'BROUILLON') {
-                <button
-                  type="button"
-                  class="rounded-[10px] border border-[#dfe9e1] bg-white px-[10px] py-[8px] text-[0.62rem] font-bold text-[#2e6d4d] disabled:opacity-50"
-                  [disabled]="actionQuizEnCours === quiz.id"
-                  (click)="modifierQuiz(quiz)"
-                >
-                  Modifier
-                </button>
-                <button
-                  type="button"
-                  class="rounded-[10px] border border-[#a7dcb5] bg-[#CFF4D5] px-[10px] py-[8px] text-[0.62rem] font-bold text-[#1E1E1E] disabled:opacity-50"
-                  [disabled]="actionQuizEnCours === quiz.id"
-                  (click)="soumettreQuizPourValidation(quiz)"
-                >
-                  Valider
-                </button>
-              }
-              <button
-                type="button"
-                class="rounded-[10px] border border-[#dfe9e1] bg-white px-[12px] py-[8px] text-[0.62rem] font-bold uppercase tracking-[0.08em] text-[#1E1E1E] transition hover:border-[#9fd9b4] hover:bg-[#f4faf5]"
-                (click)="ouvrirQuiz(quiz)"
-              >
-                Consulter
-              </button>
-              </div>
-            </div>
-          </article>
-        }
-      </div>
+            <span class="rounded-full px-[8px] py-[5px] text-[0.57rem] font-bold uppercase tracking-[0.08em]"
+              [ngClass]="getStatutClass(quiz.statut)">
+              {{ libelleStatut(quiz.statut) }}
+            </span>
+          </div>
 
-      <!-- Aucun quiz enregistré ou aucun résultat pour les filtres actifs. -->
-      @if (quizsFiltres.length === 0) {
-        <div
-          class="mt-[22px] rounded-[20px] border border-dashed border-[#d7ddd8] bg-white/70 px-[18px] py-[48px] text-center text-[0.75rem] text-[#51615c]"
-        >
-          Aucun quiz ne correspond à votre recherche.
+          <div class="mt-[16px] flex items-center gap-[10px]">
+            <span class="rounded-[10px] px-[8px] py-[5px] text-[0.58rem] font-bold text-[#1E1E1E]" class="bg-[#DFF7E5]">
+              {{ libelleNiveau(quiz.niveau) }}
+            </span>
+            <span class="text-[0.63rem] font-medium text-[#5d6d68]">{{ quiz.questions.length }} questions</span>
+          </div>
+
+          <p class="mt-[14px] truncate text-[0.68rem] text-[#607269]">
+            Source : {{ sourceQuiz(quiz) }}
+          </p>
         </div>
+
+        <div
+          class="flex items-center justify-between gap-[10px] border-t border-[#edf1ef] bg-[#fbfcfb] px-[18px] py-[14px]">
+          <span class="text-[0.61rem] text-[#607269]">Créé le {{ quiz.cree_le | date: 'short' }}</span>
+          <div class="flex flex-wrap gap-[6px]">
+            @if (quiz.statut === 'BROUILLON') {
+            <button type="button"
+              class="rounded-[10px] border border-[#dfe9e1] bg-white px-[10px] py-[8px] text-[0.62rem] font-bold text-[#2e6d4d] disabled:opacity-50"
+              [disabled]="actionQuizEnCours === quiz.id" (click)="modifierQuiz(quiz)">
+              Modifier
+            </button>
+            <button type="button"
+              class="rounded-[10px] border border-[#a7dcb5] bg-[#CFF4D5] px-[10px] py-[8px] text-[0.62rem] font-bold text-[#1E1E1E] disabled:opacity-50"
+              [disabled]="actionQuizEnCours === quiz.id" (click)="soumettreQuizPourValidation(quiz)">
+              Valider
+            </button>
+            <button type="button"
+              class="rounded-[10px] border border-red-200 bg-white px-[10px] py-[8px] text-[0.62rem] font-bold text-red-700 disabled:opacity-50"
+              [disabled]="actionQuizEnCours === quiz.id" (click)="supprimerQuiz(quiz)">
+              Supprimer
+            </button>
+            }
+            <button type="button"
+              class="rounded-[10px] border border-[#dfe9e1] bg-white px-[12px] py-[8px] text-[0.62rem] font-bold uppercase tracking-[0.08em] text-[#1E1E1E] transition hover:border-[#9fd9b4] hover:bg-[#f4faf5]"
+              (click)="ouvrirQuiz(quiz)">
+              Consulter
+            </button>
+          </div>
+        </div>
+      </article>
       }
+    </div>
+
+    <!-- Aucun quiz enregistré ou aucun résultat pour les filtres actifs. -->
+    @if (quizsFiltres.length === 0) {
+    <div
+      class="mt-[22px] rounded-[20px] border border-dashed border-[#d7ddd8] bg-white/70 px-[18px] py-[48px] text-center text-[0.75rem] text-[#51615c]">
+      Aucun quiz ne correspond à votre recherche.
+    </div>
+    }
+    }
     }
 
     <!-- Fiche de consultation avec les énoncés, choix et réponses enregistrés. -->
     @if (quizSelectionne; as quiz) {
-      <section
-        class="mt-[24px] rounded-[20px] border border-[#dfe9e1] bg-white p-[18px] shadow-[0_14px_28px_-22px_rgba(30,30,30,0.24)] sm:p-[22px]"
-        aria-label="Détail du quiz"
-      >
-        <div
-          class="flex items-start justify-between gap-[14px] border-b border-[#edf1ef] pb-[14px]"
-        >
-          <div>
-            <p class="m-0 text-[0.6rem] font-bold uppercase tracking-[0.12em] text-[#2e6d4d]">
-              {{ libelleStatut(quiz.statut) }} · {{ quiz.questions.length }} question(s)
-            </p>
-            <h2 class="mt-[6px] text-[1.25rem] font-bold text-[#1E1E1E]">{{ quiz.titre }}</h2>
-            @if (quiz.description) {
-              <p class="mt-[6px] text-[0.74rem] leading-6 text-[#607269]">{{ quiz.description }}</p>
-            }
-          </div>
-          <button
-            type="button"
-            class="rounded-[9px] border border-[#dfe9e1] px-[11px] py-[8px] text-[0.68rem] font-bold"
-            (click)="fermerQuiz()"
-          >
-            Fermer
-          </button>
+    <section
+      class="rounded-[20px] border border-[#dfe9e1] bg-white p-[18px] shadow-[0_14px_28px_-22px_rgba(30,30,30,0.24)] sm:p-[22px]"
+      aria-label="Détail du quiz">
+      <div class="mb-[18px] flex flex-wrap items-center justify-between gap-[12px] border-b border-[#edf1ef] pb-[14px]">
+        <div>
+          <p class="m-0 text-[0.6rem] font-bold uppercase tracking-[0.12em] text-[#2e6d4d]">Consultation du quiz</p>
+          <h1 class="mt-[5px] text-[1.25rem] font-bold text-[#1E1E1E]">{{ quiz.titre }}</h1>
         </div>
-
-        <div class="mt-[14px] grid gap-[10px]">
-          @for (question of quiz.questions; track $index; let index = $index) {
-            <article class="rounded-[12px] border border-[#edf1ef] bg-[#fafcfb] p-[14px]">
-              <div
-                class="flex flex-wrap items-center gap-[8px] text-[0.62rem] font-bold text-[#607269]"
-              >
-                <span>Question {{ index + 1 }}</span>
-                <span>{{ libelleTypeQuestion(question.type_question) }}</span>
-                <span>{{ question.points }} point(s)</span>
-              </div>
-              <p class="mt-[8px] text-[0.82rem] font-semibold text-[#1E1E1E]">
-                {{ question.enonce }}
-              </p>
-              @if (question.propositions.length > 0) {
-                <ul
-                  class="mt-[8px] list-disc space-y-[4px] pl-[20px] text-[0.74rem] text-[#44524c]"
-                >
-                  @for (proposition of question.propositions; track proposition) {
-                    <li>{{ proposition }}</li>
-                  }
-                </ul>
-              }
-              <p class="mt-[9px] text-[0.7rem] text-[#267342]">
-                Réponse correcte : {{ libelleReponse(question.reponse_correcte) }}
-              </p>
-            </article>
+        <button type="button" class="rounded-[9px] border border-[#dfe9e1] px-[11px] py-[8px] text-[0.68rem] font-bold"
+          (click)="fermerQuiz()">Retour à la banque de quiz</button>
+      </div>
+      <div class="flex items-start justify-between gap-[14px] border-b border-[#edf1ef] pb-[14px]">
+        <div>
+          <p class="m-0 text-[0.6rem] font-bold uppercase tracking-[0.12em] text-[#2e6d4d]">
+            {{ libelleStatut(quiz.statut) }} · {{ quiz.questions.length }} question(s)
+          </p>
+          <h2 class="mt-[6px] text-[1.25rem] font-bold text-[#1E1E1E]">{{ quiz.titre }}</h2>
+          @if (quiz.description) {
+          <p class="mt-[6px] text-[0.74rem] leading-6 text-[#607269]">{{ quiz.description }}</p>
           }
         </div>
-      </section>
+        <button type="button" class="rounded-[9px] border border-[#dfe9e1] px-[11px] py-[8px] text-[0.68rem] font-bold"
+          (click)="fermerQuiz()">
+          Fermer
+        </button>
+      </div>
+
+      <div class="mt-[14px] grid gap-[10px]">
+        @for (question of quiz.questions; track $index; let index = $index) {
+        <article class="rounded-[12px] border border-[#edf1ef] bg-[#fafcfb] p-[14px]">
+          <div class="flex flex-wrap items-center gap-[8px] text-[0.62rem] font-bold text-[#607269]">
+            <span>Question {{ index + 1 }}</span>
+            <span>{{ libelleTypeQuestion(question.type_question) }}</span>
+            <span>{{ question.points }} point(s)</span>
+          </div>
+          <p class="mt-[8px] text-[0.82rem] font-semibold text-[#1E1E1E]">
+            {{ question.enonce }}
+          </p>
+          @if (question.propositions.length > 0) {
+          <ul class="mt-[8px] list-disc space-y-[4px] pl-[20px] text-[0.74rem] text-[#44524c]">
+            @for (proposition of question.propositions; track proposition) {
+            <li>{{ proposition }}</li>
+            }
+          </ul>
+          }
+          <p class="mt-[9px] text-[0.7rem] text-[#267342]">
+            Réponse correcte : {{ libelleReponse(question) }}
+          </p>
+        </article>
+        }
+      </div>
+    </section>
     }
   </div>
 </section>

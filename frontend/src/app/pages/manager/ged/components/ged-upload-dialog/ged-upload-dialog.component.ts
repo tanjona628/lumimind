@@ -90,12 +90,6 @@ export class GedUploadDialogComponent implements OnInit {
   }
 
   private validerDocument(): boolean {
-    if (!this.processusProduction) {
-      this.erreur =
-        'Sélectionnez le processus PRODUCTION pour renseigner la classification PLPF.';
-      return false;
-    }
-
     if (!this.titre.trim() || !this.plpf.complete) {
       this.erreur = 'Complétez le titre et la classification PLPF.';
       return false;

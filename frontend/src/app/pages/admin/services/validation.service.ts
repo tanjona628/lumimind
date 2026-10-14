@@ -101,6 +101,28 @@ export class ValidationService {
     });
   }
 
+  demanderCorrection(
+    item: ValidationItem,
+    commentaire: string,
+    onSuccess: () => void,
+  ): void {
+    this.actionEnCours.set(true);
+    this.erreur.set('');
+    this.api.requestCourseCorrection(item.id, commentaire).subscribe({
+      next: () => {
+        this.validations.update((items) => items.filter((entry) => entry.id !== item.id));
+        onSuccess();
+        this.actionEnCours.set(false);
+      },
+      error: (error) => {
+        this.erreur.set(
+          error.error?.detail ?? 'Impossible de demander une correction pour ce cours.',
+        );
+        this.actionEnCours.set(false);
+      },
+    });
+  }
+
   private toItem(item: Course | Quiz | SurveyRecord, type: ValidationItem['type']): ValidationItem {
     const settings = (item as Quiz | SurveyRecord).settings ?? {};
     const titre = 'titre' in item ? item.titre : (settings.title ?? '');

@@ -36,6 +36,9 @@
         <article class="card">
           <div class="card-header">
             <span class="badge">{{ item.type }}</span>
+            @if (item.type === 'cours' && item.cours?.numero_version) {
+              <span class="version-tag">v{{ item.cours?.numero_version }}</span>
+            }
             <span class="date">{{ item.creeLe | date: 'dd/MM/yyyy' }}</span>
           </div>
           <h2>{{ item.titre }}</h2>
@@ -84,16 +87,27 @@
         <span class="reader-kicker">Aperçu apprenant · Cours en attente</span>
         <h1>{{ item.titre }}</h1>
       </div>
-      <button type="button" class="validate-button reader-validate" [disabled]="actionEnCours()" (click)="validerItem(item)">
-        {{ actionEnCours() ? 'Validation...' : 'Valider le cours' }}
-      </button>
+      <div class="reader-actions">
+        @if (correctionItemId !== item.id) {
+          <button
+            type="button"
+            class="correction-button"
+            (click)="ouvrirDemandeCorrection(item)"
+          >
+            Demander une correction
+          </button>
+        }
+        <button type="button" class="validate-button reader-validate" [disabled]="actionEnCours()" (click)="validerItem(item)">
+          {{ actionEnCours() ? 'Validation...' : 'Valider le cours' }}
+        </button>
+      </div>
     </header>
 
     <div class="reader-workspace">
       <aside class="reader-outline" aria-label="Arborescence du cours">
         <div class="outline-heading">
           <span>Parcours</span>
-          <span>{{ nombreLeconsApercue }} leçon(s)</span>
+          <span>{{ nombreLeconsApercue || (item.cours?.pdf_url ? 'Document PDF' : '0 leçon') }}</span>
         </div>
         @for (module of modulesApercu; track module.id; let moduleIndex = $index) {
           <section class="outline-module">
@@ -112,12 +126,50 @@
             }
           </section>
         } @empty {
-          <p class="outline-empty">Ce cours ne contient pas encore de leçon.</p>
+          @if (item.cours?.pdf_url) {
+            <section class="outline-module">
+              <h2><span>01</span>Document</h2>
+              <div class="outline-lesson active" aria-current="page">
+                <span>PDF</span>
+                <span>Document du cours</span>
+              </div>
+            </section>
+          } @else {
+            <p class="outline-empty">Ce cours ne contient pas encore de leçon.</p>
+          }
         }
       </aside>
 
-      <main class="reader-main">
-        @if (leconApercue; as lecon) {
+      <main
+        class="reader-main"
+        [class.reader-main-pdf]="!nombreLeconsApercue && !!item.cours?.pdf_url && !!pdfUrlApercu"
+      >
+        @if (correctionItemId === item.id) {
+          <form class="correction-form" (ngSubmit)="envoyerDemandeCorrection(item)">
+            <label>
+              Corrections demandées
+              <textarea
+                [(ngModel)]="commentaireCorrection"
+                name="commentaireCorrection"
+                required
+                maxlength="4000"
+                rows="3"
+              ></textarea>
+            </label>
+            <div class="correction-form-actions">
+              <button type="button" class="cancel-correction" (click)="annulerDemandeCorrection()">
+                Annuler
+              </button>
+              <button
+                type="submit"
+                class="correction-button"
+                [disabled]="actionEnCours() || !commentaireCorrection.trim()"
+              >
+                Envoyer la demande
+              </button>
+            </div>
+          </form>
+        } @else if (leconApercue; as lecon) {
           <div class="reader-position">
             <span>{{ lecon.titre }}</span>
             <span>Leçon {{ positionLeconApercue + 1 }} / {{ nombreLeconsApercue }}</span>
@@ -133,6 +185,16 @@
               <button type="button" [disabled]="positionLeconApercue >= nombreLeconsApercue - 1" (click)="naviguerLecon(1)">Leçon suivante →</button>
             </footer>
           </article>
+        } @else if (item.cours?.pdf_url && pdfUrlApercu) {
+          <div class="reader-pdf-heading">
+            <span>Document PDF</span>
+            <span>Aperçu apprenant</span>
+          </div>
+          <iframe
+            class="reader-pdf-frame"
+            [src]="pdfUrlApercu"
+            [title]="'Aperçu apprenant du PDF : ' + item.titre"
+          ></iframe>
         } @else {
           <article class="reader-paper reader-overview">
             <span class="reader-kicker">Présentation du cours</span>

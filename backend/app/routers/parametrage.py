@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import logging
+
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import MetaData, Table, func, or_, select
+from sqlalchemy import MetaData, String, Table, cast, func, or_, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
@@ -9,9 +11,10 @@ from app.core.gpao import SessionGpao, obtenir_session_gpao
 from app.dependencies import RoleChecker
 
 router = APIRouter(prefix="/api/parametrage", tags=["Paramétrage"])
+logger = logging.getLogger(__name__)
 allow_manager = RoleChecker(["manager", "admin", "superadmin"])
 
-VIEW_NAME = "vue_activite_gpao"
+VIEW_NAME = "vue_activite_geo"
 VIEW_SCHEMA = "geo"
 PROCESS_TABLE = "processus"
 PROCESS_SCHEMA = "public"
@@ -19,7 +22,7 @@ OPTIONS = {
     "lignes": {
         "ids": ("id_ligne",),
         "labels": ("lib_ligne",),
-        "parent_ids": ("id_processus",),
+        "parent_ids": (),
     },
     "plans": {
         "ids": ("id_plan",),
@@ -52,6 +55,7 @@ def _view(session: Session) -> Table:
                 autoload_with=session.bind,
             )
         except SQLAlchemyError as error:
+            logger.exception("Impossible d'inspecter la vue GPAO %s.%s", VIEW_SCHEMA, VIEW_NAME)
             raise HTTPException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
                 detail=f"Vue GPAO « {VIEW_NAME} » inaccessible.",
@@ -80,6 +84,7 @@ def _process_table(session: Session) -> Table:
             extend_existing=True,
         )
     except SQLAlchemyError as error:
+        logger.exception("Impossible d'inspecter la table GPAO %s.%s", PROCESS_SCHEMA, PROCESS_TABLE)
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail=f"Référentiel GPAO « {PROCESS_SCHEMA}.{PROCESS_TABLE} » inaccessible.",
@@ -87,25 +92,36 @@ def _process_table(session: Session) -> Table:
 
 
 def _read_processes(session: Session) -> list[dict[str, str]]:
-    table = _process_table(session)
-    id_column = table.c.get("id")
-    label_column = table.c.get("libelle_processus")
-    if id_column is None or label_column is None:
+    process_table = _process_table(session)
+    process_id = process_table.c.get("id")
+    process_label = process_table.c.get("libelle_processus")
+    if process_id is None or process_label is None:
+        available_columns = ", ".join(process_table.c.keys())
+        missing_columns = []
+        if process_id is None:
+            missing_columns.append("id")
+        if process_label is None:
+            missing_columns.append("libelle_processus")
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Colonnes id/libelle_processus absentes du référentiel processus.",
+            detail=(
+                f"Colonnes absentes dans {PROCESS_SCHEMA}.{PROCESS_TABLE}: "
+                f"{', '.join(missing_columns)}. "
+                f"Colonnes disponibles: {available_columns or 'aucune'}."
+            ),
         )
-    statement = (
-        select(id_column.label("id"), label_column.label("label"))
-        .where(id_column.is_not(None), label_column.is_not(None))
-        .order_by(label_column)
-    )
+    statement = select(
+        process_id.label("id"), process_label.label("label")
+    ).where(
+        process_id.is_not(None), process_label.is_not(None)
+    ).distinct().order_by(process_label)
     try:
         return [
             {"id": str(row["id"]), "label": str(row["label"])}
             for row in session.execute(statement).mappings().all()
         ]
     except SQLAlchemyError as error:
+        logger.exception("Impossible de lire le référentiel des processus GPAO")
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Impossible de lire le référentiel des processus.",
@@ -156,6 +172,41 @@ def _read_options(
         ) from error
 
 
+def _read_production_lines(session: Session) -> list[dict[str, str]]:
+    table = _view(session)
+    id_name = _column_name(table, ("id_ligne",))
+    label_name = _column_name(table, ("lib_ligne",))
+    activity_type_name = _column_name(table, ("id_type_act",))
+    if id_name is None or label_name is None or activity_type_name is None:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=f"Colonnes de ligne ou id_type_act absentes de la vue GPAO « {VIEW_NAME} ».",
+        )
+
+    id_column = table.c[id_name]
+    label_column = table.c[label_name]
+    statement = (
+        select(id_column.label("id"), label_column.label("label"))
+        .where(
+            table.c[activity_type_name] == "DP",
+            id_column.is_not(None),
+            label_column.is_not(None),
+        )
+        .distinct()
+        .order_by(label_column)
+    )
+    try:
+        return [
+            {"id": str(row["id"]), "label": str(row["label"])}
+            for row in session.execute(statement).mappings().all()
+        ]
+    except SQLAlchemyError as error:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=f"Impossible de lire les lignes de production depuis « {VIEW_NAME} ».",
+        ) from error
+
+
 @router.get("/processus", dependencies=[Depends(allow_manager)])
 def get_processus(session: Session = Depends(obtenir_session_gpao)):
     return _read_processes(session)
@@ -165,7 +216,13 @@ def get_processus(session: Session = Depends(obtenir_session_gpao)):
 def get_lignes(
     processus_id: str = Query(...), session: Session = Depends(obtenir_session_gpao)
 ):
-    return _read_options(session, "lignes")
+    processus = next(
+        (item for item in _read_processes(session) if item["id"] == processus_id),
+        None,
+    )
+    if processus and processus["label"].strip().casefold() == "production":
+        return _read_production_lines(session)
+    return _read_options(session, "lignes", processus_id)
 
 
 @router.get("/plans", dependencies=[Depends(allow_manager)])

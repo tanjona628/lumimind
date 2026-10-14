@@ -12,11 +12,56 @@ def safe_filename(filename: str) -> str:
     return cleaned or "document"
 
 
-def validate_upload(upload: UploadFile) -> str:
+def safe_folder_name(name: str) -> str:
+    cleaned = re.sub(r"[^\w.-]+", "_", name, flags=re.UNICODE).strip("._ ")
+    return cleaned.upper() or "PROCESSUS"
+
+
+def safe_path_segment(name: str) -> str:
+    cleaned = re.sub(r"[^\w.-]+", "_", name, flags=re.UNICODE).strip("._ ")
+    return cleaned or "NON_RENSEIGNE"
+
+
+def document_storage_path(
+    process_name: str,
+    version: int,
+    filename: str,
+    ligne_name: str | None = None,
+    plan_name: str | None = None,
+    fonction_name: str | None = None,
+) -> Path:
+    segments = [safe_folder_name(process_name)]
+    if process_name.strip().casefold() == "production":
+        levels = (ligne_name, plan_name, fonction_name)
+        if any(not value or not value.strip() for value in levels):
+            raise HTTPException(
+                status_code=409,
+                detail="La classification Production doit contenir une ligne, un plan et une fonction.",
+            )
+        segments.extend(safe_path_segment(value) for value in levels if value is not None)
+
+    category = Path(filename).suffix.lower().lstrip(".").upper()
+    folder = config.STORAGE_ROOT.joinpath(*segments, category)
+    safe_name = safe_filename(filename)
+    stem = f"v{version}_{Path(safe_name).stem}"
+    extension = Path(safe_name).suffix
+    destination = folder / f"{stem}{extension}"
+    collision = 2
+    while destination.exists():
+        destination = folder / f"{stem}_{collision}{extension}"
+        collision += 1
+    return destination
+
+
+def validate_upload(
+    upload: UploadFile,
+    allowed_extensions: set[str] | None = None,
+) -> str:
     filename = safe_filename(upload.filename or "document")
     extension = Path(filename).suffix.lower()
-    if extension not in config.ALLOWED_EXTENSIONS:
-        allowed = ", ".join(sorted(config.ALLOWED_EXTENSIONS))
+    allowed_extensions = allowed_extensions or config.ALLOWED_EXTENSIONS
+    if extension not in allowed_extensions:
+        allowed = ", ".join(sorted(allowed_extensions))
         raise HTTPException(
             status_code=400,
             detail=(

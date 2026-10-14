@@ -396,6 +396,17 @@ def update_quiz(
     return _read_quiz(quiz, reveal_answers=True)
 
 
+@router.delete("/{quiz_id}", status_code=status.HTTP_204_NO_CONTENT, dependencies=[Depends(allow_manager)])
+def delete_quiz(quiz_id: str, db: Session = Depends(obtenir_session)) -> None:
+    quiz = db.get(Quiz, quiz_id)
+    if quiz is None:
+        raise HTTPException(status_code=404, detail="Quiz introuvable.")
+    if quiz.statut != "BROUILLON":
+        raise HTTPException(status_code=409, detail="Seuls les brouillons peuvent être supprimés.")
+    db.delete(quiz)
+    db.commit()
+
+
 @router.post("/{quiz_id}/publier", dependencies=[Depends(RoleChecker(["admin", "superadmin"]))])
 def publish_quiz(quiz_id: str, db: Session = Depends(obtenir_session)) -> QuizRead:
     quiz = db.get(Quiz, quiz_id)

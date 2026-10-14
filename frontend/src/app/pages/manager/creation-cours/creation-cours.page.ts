@@ -1,5 +1,6 @@
 import { Component, HostListener, Input, OnInit, ViewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import { CourseMetadata } from '../../../core/models/cours.model';
 import { PlpfSelectComponent } from '../components/plpf-select/plpf-select.component';
 import { ArborescenceComponent } from './components/arborescence/arborescence.component';
@@ -9,9 +10,7 @@ import { ArborescenceService } from './services/arborescence.service';
 import { CoursSavingService } from './services/cours-saving.service';
 import {
   ApiService,
-  Course,
   CourseCreate,
-  GedDocument,
   ParametrageOption,
 } from '../../../services/api/api.services';
 
@@ -71,6 +70,7 @@ export class CreationCoursPage implements OnInit {
   @ViewChild(EditeurComponent) private editeurCours?: EditeurComponent;
   @Input() classificationPlpf = { processus: '', ligne: '', plan: '', fonction: '' };
   @Input() classificationIds = { processus: '', ligne: '', plan: '', fonction: '' };
+  @Input() assignationIdsInitial: string[] = [];
   @Input() metadonnees: CourseMetadata | null = null;
   @Input() courseId: string | null = null;
   titre = '';
@@ -83,11 +83,10 @@ export class CreationCoursPage implements OnInit {
   selectionCode = '';
   arborescenceGeneree = false;
   documentSelection: File | null = null;
-  sourceAjout: 'local' | 'ged' | 'cours' = 'local';
-  documentsInternes: GedDocument[] = [];
-  coursExistants: Course[] = [];
-  documentInterneSelectionne: GedDocument | null = null;
-  coursSourceSelectionne: Course | null = null;
+  pdfUrl = '';
+  pdfOuvert = false;
+  pdfUrlSecurisee: SafeResourceUrl | null = null;
+  erreurPdf = '';
   editorOuvert = false;
   iaOuvert = false;
   processus = '';
@@ -98,6 +97,7 @@ export class CreationCoursPage implements OnInit {
   lignesProduction: ParametrageOption[] = [];
   plans: ParametrageOption[] = [];
   fonctions: ParametrageOption[] = [];
+  assignationIds: string[] = [];
   chargementPlpf: 'processus' | 'ligne' | 'plan' | 'fonction' | null = null;
   sauvegardeEnCours = false;
   coursEnregistreId: string | null = null;
@@ -112,14 +112,13 @@ export class CreationCoursPage implements OnInit {
     private readonly api: ApiService,
     private readonly arborescenceService: ArborescenceService,
     private readonly coursSavingService: CoursSavingService,
+    private readonly sanitizer: DomSanitizer,
   ) {
     this.chargementPlpf = 'processus';
     this.api.getProcessus().subscribe({
       next: (options) => (this.processusOptions = options),
       complete: () => (this.chargementPlpf = null),
     });
-    this.api.getDocumentsGed().subscribe({ next: (documents) => (this.documentsInternes = documents) });
-    this.api.getCourses().subscribe({ next: (courses) => (this.coursExistants = courses) });
   }
 
   commencerRedimensionnement(event: PointerEvent): void {
@@ -160,6 +159,8 @@ export class CreationCoursPage implements OnInit {
   }
 
   ngOnInit(): void {
+    this.assignationIds = [...this.assignationIdsInitial];
+
     if (this.metadonnees) {
       this.titre = this.metadonnees.titre;
       this.description = this.metadonnees.description;
@@ -232,6 +233,9 @@ export class CreationCoursPage implements OnInit {
         this.ligneProduction = course.ligne_id ?? '';
         this.plan = course.plan_id ?? '';
         this.fonction = course.fonction_id ?? '';
+        this.pdfUrl = course.pdf_url ?? '';
+        this.assignationIds = course.assignations?.map((assignee) => assignee.id) ??
+          (course.assignation_id ? [course.assignation_id] : []);
         this.modules = (course.modules ?? []).map((module, moduleIndex) => ({
           code: String(moduleIndex + 1).padStart(2, '0'),
           titre: module.titre,
@@ -244,7 +248,12 @@ export class CreationCoursPage implements OnInit {
           })),
         }));
         this.selectionCode = this.modules.flatMap((module) => module.lecons)[0]?.code ?? '';
-        this.editorOuvert = true;
+        if (this.pdfUrl) {
+          this.ouvrirPdfCours();
+        } else {
+          this.editorOuvert = true;
+          this.pdfOuvert = false;
+        }
         this.iaOuvert = false;
       },
       error: (error) => {
@@ -378,12 +387,38 @@ export class CreationCoursPage implements OnInit {
 
   ouvrirEditeur(): void {
     this.editorOuvert = true;
+    this.pdfOuvert = false;
+    this.iaOuvert = false;
+  }
+
+  get peutOuvrirPdf(): boolean {
+    try {
+      const parsed = new URL(this.pdfUrl.trim());
+      return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+    } catch {
+      return false;
+    }
+  }
+
+  ouvrirPdfCours(): void {
+    const url = this.pdfUrl.trim();
+    if (!this.peutOuvrirPdf) {
+      this.erreurPdf = 'Saisissez un lien PDF commençant par http:// ou https://.';
+      return;
+    }
+
+    this.pdfUrl = url;
+    this.pdfUrlSecurisee = this.sanitizer.bypassSecurityTrustResourceUrl(url);
+    this.erreurPdf = '';
+    this.pdfOuvert = true;
+    this.editorOuvert = false;
     this.iaOuvert = false;
   }
 
   ouvrirInterfaceIa(): void {
     this.iaOuvert = true;
     this.editorOuvert = false;
+    this.pdfOuvert = false;
   }
 
   onDocumentSelected(event: Event): void {
@@ -395,43 +430,13 @@ export class CreationCoursPage implements OnInit {
     }
 
     this.documentSelection = file;
-    this.documentInterneSelectionne = null;
-    this.coursSourceSelectionne = null;
-    this.sourceAjout = 'local';
     this.editorOuvert = false;
     this.iaOuvert = false;
     console.log('Document sélectionné dans le projet :', file.name, file.type || 'Type non détecté');
   }
 
-  choisirDocumentInterne(document: GedDocument): void {
-    this.sourceAjout = 'ged';
-    this.documentInterneSelectionne = document;
-    this.coursSourceSelectionne = null;
-    this.documentSelection = null;
-    this.titre = document.titre;
-    this.description = document.description;
-  }
-
-  choisirSource(source: 'local' | 'ged' | 'cours'): void {
-    this.sourceAjout = source;
-    this.documentSelection = null;
-    this.documentInterneSelectionne = null;
-    this.coursSourceSelectionne = null;
-  }
-
-  choisirCoursExistant(course: Course): void {
-    this.sourceAjout = 'cours';
-    this.coursSourceSelectionne = course;
-    this.documentInterneSelectionne = null;
-    this.documentSelection = null;
-    this.titre = course.titre;
-    this.description = course.description ?? '';
-    this.publicCible = course.public_cible ?? this.publicCible;
-    this.niveau = course.niveau ?? this.niveau;
-  }
-
   get sourceSelectionnee(): boolean {
-    return !!this.documentSelection || !!this.documentInterneSelectionne || !!this.coursSourceSelectionne;
+    return !!this.documentSelection;
   }
 
   get documentSelectionNom(): string {
@@ -499,16 +504,16 @@ export class CreationCoursPage implements OnInit {
     }
 
     if (
-      !this.modules.length ||
-      this.modules.some(
+      (this.modules.length > 0 && this.modules.some(
         (module) =>
           !module.titre.trim() ||
           !module.lecons.length ||
           module.lecons.some((lecon) => !lecon.titre.trim() || !lecon.contenu.trim()),
-      )
+      )) ||
+      (this.modules.length === 0 && !this.pdfUrl.trim())
     ) {
       this.erreurSauvegarde =
-        'Chaque module doit contenir au moins une leçon rédigée avant l’enregistrement.';
+        'Ajoutez un PDF ou complétez les leçons avant l’enregistrement.';
       return;
     }
 
@@ -520,12 +525,15 @@ export class CreationCoursPage implements OnInit {
       ligne_id: this.ligneProduction || null,
       plan_id: this.plan || null,
       fonction_id: this.fonction || null,
+      assignation_ids: this.assignationIds,
+      assignation_id: this.assignationIds[0] ?? null,
       titre: this.titre,
       description: this.description || this.objectifs,
       objectifs: this.objectifs,
       public_cible: this.publicCible,
       niveau: this.niveau,
       ton: this.ton,
+      pdf_url: this.pdfUrl.trim() || null,
       modules: this.modules.map((module, moduleIndex) => ({
         titre: module.titre.trim(),
         ordre: moduleIndex + 1,

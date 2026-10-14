@@ -1,0 +1,18 @@
+{
+	"version": "2.0.0",
+	"tasks": [
+		{
+			"label": "Test course submission workflow",
+			"type": "shell",
+			"command": "python",
+			"args": [
+				"-m",
+				"pytest",
+				"backend/tests/test_courses.py::test_soumissions_cours_creent_des_versions_immutables",
+				"-q"
+			],
+			"isBackground": false,
+			"problemMatcher": []
+		}
+	]
+}

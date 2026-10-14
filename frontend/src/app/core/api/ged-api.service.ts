@@ -31,6 +31,10 @@ export class GedApiService {
     return this.http.post<GedDocument>(`${this.base}/documents/${documentId}/versions`, formData);
   }
 
+  deleteDocument(documentId: string): Observable<void> {
+    return this.http.delete<void>(`${this.base}/documents/${documentId}`);
+  }
+
   getDownloadUrl(documentId: string, versionId: string): string {
     return `${this.base}/documents/${documentId}/versions/${versionId}/download`;
   }

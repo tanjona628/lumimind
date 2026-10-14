@@ -13,6 +13,7 @@ ALLOWED_EXTENSIONS = {
     ".ogg", ".ogv", ".pdf", ".png", ".ppt", ".pptx", ".svg", ".txt",
     ".wav", ".webm", ".webp", ".xls", ".xlsx",
 }
+GED_DOCUMENT_EXTENSIONS = {".docx", ".pdf", ".xlsx"}
 
 MEDIA_CONTENT_TYPES = {
     ".aac": "audio/aac",

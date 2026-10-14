@@ -161,6 +161,38 @@ class AssessmentRead(ApiModel):
     mis_a_jour_le: datetime | None = None
 
 
+class EvaluationTestCreate(ApiModel):
+    titre: str = Field(min_length=1, max_length=255)
+    description: str = ""
+    type_test: Literal["COGNITIF", "EMBAUCHE"]
+    duree_minutes: int | None = Field(default=None, ge=1, le=600)
+    processus_id: str = Field(min_length=1, max_length=100)
+    ligne_id: str | None = Field(default=None, min_length=1, max_length=100)
+    plan_id: str | None = Field(default=None, min_length=1, max_length=100)
+    fonction_id: str | None = Field(default=None, min_length=1, max_length=100)
+    questions: list[AssessmentQuestion] = Field(min_length=1, max_length=200)
+
+
+class EvaluationTestRead(ApiModel):
+    id: str
+    titre: str
+    description: str | None = None
+    type_test: Literal["COGNITIF", "EMBAUCHE"]
+    duree_minutes: int | None = None
+    processus_id: str
+    processus_label: str
+    ligne_id: str | None = None
+    ligne_label: str | None = None
+    plan_id: str | None = None
+    plan_label: str | None = None
+    fonction_id: str | None = None
+    fonction_label: str | None = None
+    questions: list[dict[str, Any]]
+    statut: str
+    cree_par: str
+    cree_le: datetime
+
+
 class DocumentCreate(PlpfIds):
     titre: str = Field(min_length=1, max_length=255)
     description: str | None = None

@@ -106,7 +106,7 @@ class Fonction(Base):
 
 class Course(Base):
     __tablename__ = "cours"
-    __table_args__ = (CheckConstraint("statut IN ('BROUILLON','SOUMIS_N1','VALIDE_N1','REJETE_N1','SOUMIS_N2','VALIDE_N2','REJETE_N2','PUBLIE','ARCHIVE')", name="ck_cours_statut"),)
+    __table_args__ = (CheckConstraint("statut IN ('BROUILLON','SOUMIS_N1','VALIDE_N1','REJETE_N1','SOUMIS_N2','VALIDE_N2','REJETE_N2','CORRECTION_REQUISE','PUBLIE','ARCHIVE')", name="ck_cours_statut"),)
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uuid_value)
     titre: Mapped[str] = mapped_column(String(255), nullable=False)
     description: Mapped[str | None] = mapped_column(Text)
@@ -114,10 +114,15 @@ class Course(Base):
     public_cible: Mapped[str | None] = mapped_column(Text)
     niveau: Mapped[str | None] = mapped_column(String(50))
     ton: Mapped[str | None] = mapped_column(String(50))
+    pdf_url: Mapped[str | None] = mapped_column(Text)
     processus_id: Mapped[str] = mapped_column(ForeignKey("processus.id", ondelete="RESTRICT"), nullable=False)
     ligne_id: Mapped[str | None] = mapped_column(ForeignKey("lignes_production.id", ondelete="RESTRICT"), nullable=True)
     plan_id: Mapped[str | None] = mapped_column(ForeignKey("plans.id", ondelete="RESTRICT"), nullable=True)
     fonction_id: Mapped[str | None] = mapped_column(ForeignKey("fonctions.id", ondelete="RESTRICT"), nullable=True)
+    assignation_id: Mapped[str | None] = mapped_column(String(255))
+    assignation_matricule: Mapped[str | None] = mapped_column(String(100))
+    assignation_nom: Mapped[str | None] = mapped_column(String(255))
+    numero_version: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     statut: Mapped[str] = mapped_column(String(40), default="BROUILLON", nullable=False)
     cree_par: Mapped[str] = mapped_column(ForeignKey("utilisateurs.id", ondelete="RESTRICT"), nullable=False)
     cree_le: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
@@ -126,6 +131,44 @@ class Course(Base):
     modules: Mapped[list[CourseModule]] = relationship(
         back_populates="course", cascade="all, delete-orphan", order_by="CourseModule.ordre"
     )
+    assignations: Mapped[list[CourseAssignment]] = relationship(
+        back_populates="course", cascade="all, delete-orphan", order_by="CourseAssignment.nom"
+    )
+    validations: Mapped[list[CourseValidation]] = relationship(
+        back_populates="course",
+        cascade="all, delete-orphan",
+        order_by="CourseValidation.date_action",
+    )
+
+    @property
+    def assignation_ids(self) -> list[str]:
+        return [assignation.utilisateur_id for assignation in self.assignations]
+
+    @property
+    def commentaire_correction(self) -> str | None:
+        if self.statut != "CORRECTION_REQUISE":
+            return None
+        return next(
+            (
+                validation.commentaire
+                for validation in reversed(self.validations)
+                if validation.statut == "CORRECTION_REQUISE"
+            ),
+            None,
+        )
+
+
+class CourseAssignment(Base):
+    __tablename__ = "cours_assignations"
+    __table_args__ = (Index("ix_cours_assignations_utilisateur_id", "utilisateur_id"),)
+
+    cours_id: Mapped[str] = mapped_column(
+        ForeignKey("cours.id", ondelete="CASCADE"), primary_key=True
+    )
+    utilisateur_id: Mapped[str] = mapped_column(String(255), primary_key=True)
+    matricule: Mapped[str | None] = mapped_column(String(100))
+    nom: Mapped[str] = mapped_column(String(255), nullable=False)
+    course: Mapped[Course] = relationship(back_populates="assignations")
 
 
 class CourseModule(Base):
@@ -192,6 +235,21 @@ class CourseValidation(Base):
     commentaire: Mapped[str | None] = mapped_column(Text)
     valide_par: Mapped[str | None] = mapped_column(ForeignKey("utilisateurs.id", ondelete="RESTRICT"))
     date_action: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    course: Mapped[Course] = relationship(back_populates="validations")
+
+
+class CourseVersion(Base):
+    __tablename__ = "versions_cours"
+    __table_args__ = (
+        UniqueConstraint("cours_id", "numero_version", name="uq_versions_cours_numero"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uuid_value)
+    cours_id: Mapped[str] = mapped_column(ForeignKey("cours.id", ondelete="RESTRICT"), nullable=False)
+    numero_version: Mapped[int] = mapped_column(Integer, nullable=False)
+    snapshot: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    soumis_par: Mapped[str] = mapped_column(ForeignKey("utilisateurs.id", ondelete="RESTRICT"), nullable=False)
+    soumis_le: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
 
 class Document(Base):
@@ -203,9 +261,9 @@ class Document(Base):
     mots_cles: Mapped[str | None] = mapped_column(Text)
     statut: Mapped[str] = mapped_column(String(30), default="ACTIF", nullable=False)
     processus_id: Mapped[str] = mapped_column(ForeignKey("processus.id", ondelete="RESTRICT"), nullable=False)
-    ligne_id: Mapped[str] = mapped_column(ForeignKey("lignes_production.id", ondelete="RESTRICT"), nullable=False)
-    plan_id: Mapped[str] = mapped_column(ForeignKey("plans.id", ondelete="RESTRICT"), nullable=False)
-    fonction_id: Mapped[str] = mapped_column(ForeignKey("fonctions.id", ondelete="RESTRICT"), nullable=False)
+    ligne_id: Mapped[str | None] = mapped_column(ForeignKey("lignes_production.id", ondelete="RESTRICT"), nullable=True)
+    plan_id: Mapped[str | None] = mapped_column(ForeignKey("plans.id", ondelete="RESTRICT"), nullable=True)
+    fonction_id: Mapped[str | None] = mapped_column(ForeignKey("fonctions.id", ondelete="RESTRICT"), nullable=True)
     version_courante_id: Mapped[str | None] = mapped_column(ForeignKey("versions_documents.id", ondelete="RESTRICT"))
     cree_par: Mapped[str] = mapped_column(ForeignKey("utilisateurs.id", ondelete="RESTRICT"), nullable=False)
     cree_le: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
@@ -338,6 +396,27 @@ class Survey(Base):
     mis_a_jour_le: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
     )
+
+
+class EvaluationTest(Base):
+    __tablename__ = "tests_evaluation"
+    __table_args__ = (
+        CheckConstraint("type_test IN ('COGNITIF','EMBAUCHE')", name="ck_tests_evaluation_type"),
+        CheckConstraint("statut = 'BROUILLON'", name="ck_tests_evaluation_statut"),
+    )
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uuid_value)
+    titre: Mapped[str] = mapped_column(String(255), nullable=False)
+    description: Mapped[str | None] = mapped_column(Text)
+    type_test: Mapped[str] = mapped_column(String(30), nullable=False)
+    duree_minutes: Mapped[int | None] = mapped_column(Integer)
+    processus_id: Mapped[str] = mapped_column(ForeignKey("processus.id", ondelete="RESTRICT"), nullable=False)
+    ligne_id: Mapped[str | None] = mapped_column(ForeignKey("lignes_production.id", ondelete="RESTRICT"), nullable=True)
+    plan_id: Mapped[str | None] = mapped_column(ForeignKey("plans.id", ondelete="RESTRICT"), nullable=True)
+    fonction_id: Mapped[str | None] = mapped_column(ForeignKey("fonctions.id", ondelete="RESTRICT"), nullable=True)
+    questions: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list, nullable=False)
+    statut: Mapped[str] = mapped_column(String(20), default="BROUILLON", nullable=False)
+    cree_par: Mapped[str] = mapped_column(ForeignKey("utilisateurs.id", ondelete="RESTRICT"), nullable=False)
+    cree_le: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
 
 class AnswerChoice(Base):

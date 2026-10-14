@@ -12,11 +12,20 @@ from app.schemas.cours import LessonCreate, LessonUpdate
 
 
 class LessonService:
+    STATUTS_A_REOUVRIR = {"SOUMIS_N1", "VALIDE_N1", "CORRECTION_REQUISE"}
+
+    @staticmethod
+    def _reouvrir_cours(course: Course) -> None:
+        if course.statut in LessonService.STATUTS_A_REOUVRIR:
+            course.statut = "BROUILLON"
+
     @staticmethod
     def add_lesson(db: Session, course_id: str, lesson_data: LessonCreate) -> Lesson:
-        if db.get(Course, course_id) is None:
+        course = db.get(Course, course_id)
+        if course is None:
             raise ValueError(f"Cours avec ID {course_id} introuvable")
 
+        LessonService._reouvrir_cours(course)
         lesson = Lesson(
             cours_id=course_id,
             titre=lesson_data.titre,
@@ -46,9 +55,14 @@ class LessonService:
         lesson = db.get(Lesson, lesson_id)
         if lesson is None:
             return None
-        for champ, valeur in lesson_data.model_dump(exclude_none=True).items():
+        update_values = lesson_data.model_dump(exclude_none=True)
+        for champ, valeur in update_values.items():
             if hasattr(lesson, champ):
                 setattr(lesson, champ, valeur)
+        if update_values:
+            course = db.get(Course, lesson.cours_id)
+            if course is not None:
+                LessonService._reouvrir_cours(course)
         db.commit()
         db.refresh(lesson)
         return lesson
@@ -58,6 +72,9 @@ class LessonService:
         lesson = db.get(Lesson, lesson_id)
         if lesson is None:
             return False
+        course = db.get(Course, lesson.cours_id)
+        if course is not None:
+            LessonService._reouvrir_cours(course)
         db.delete(lesson)
         db.commit()
         return True

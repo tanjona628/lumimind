@@ -45,12 +45,25 @@ La commande `upgrade head` ne supprime pas les tables existantes. Elle applique
 les migrations manquantes sur la base indiquée par `DATABASE_URL`.
 
 Le script utilise l'environnement Infisical `dev` par défaut. Ajoutez-y ces clés
-backend avant le premier lancement : `DEBUG`, `DATABASE_URL`, `SECRET_KEY`,
-`ACCESS_TOKEN_EXPIRE_MINUTES`, `ORIGINES_CORS`, `KEYCLOAK_URL`,
-`KEYCLOAK_REALM`, `KEYCLOAK_CLIENT_ID`, `KEYCLOAK_CLIENT_SECRET`,
+backend avant le premier lancement : `DEBUG`, `DATABASE_URL`, `GPAO_DATABASE_URL`,
+`SECRET_KEY`, `ACCESS_TOKEN_EXPIRE_MINUTES`, `ORIGINES_CORS`, `KEYCLOAK_URL`,
+`KEYCLOAK_REALM`, `KEYCLOAK_CLIENT_ID`,
+`KEYCLOAK_ADMIN_CLIENT_ID`, `KEYCLOAK_ADMIN_CLIENT_SECRET`,
 `KEYCLOAK_GROUP_APPRENANT`, `KEYCLOAK_GROUP_MANAGER` et
-`KEYCLOAK_GROUP_SUPERADMIN`. Les valeurs du fichier `.env` local ne sont plus
-chargées par l'application.
+`KEYCLOAK_GROUP_SUPERADMIN`. `GPAO_DATABASE_URL` doit permettre à l'API de lire
+`public.processus` et `geo.vue_activite_geo`, utilisés pour le paramétrage PLPF.
+Les valeurs du fichier `.env` local ne sont plus chargées par l'application.
+
+Le client `KEYCLOAK_ADMIN_CLIENT_ID` doit être un client confidentiel Keycloak
+avec l'authentification client et les comptes de service activés. Son compte de
+service doit avoir les rôles `query-users` et `view-users` de `realm-management`
+dans le realm configuré. Son secret va dans `KEYCLOAK_ADMIN_CLIENT_SECRET` ; ne
+pas réutiliser le client public utilisé par le frontend.
+
+`KEYCLOAK_CLIENT_ID` désigne le client frontend (`lumimind`) : le backend s'en
+sert uniquement pour valider l'audience et lire les rôles des jetons utilisateur.
+Le client frontend reste public et n'a pas de secret. Seul le client Admin possède
+un secret, conservé côté backend dans Infisical.
 
 Pour choisir un autre environnement, définissez `INFISICAL_ENV`. Si le projet
 n'est pas associé par `.infisical.json`, définissez aussi

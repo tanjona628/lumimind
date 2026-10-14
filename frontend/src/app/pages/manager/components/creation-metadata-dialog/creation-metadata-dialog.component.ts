@@ -20,6 +20,7 @@ import { prefillMetadata } from './prefill-metadata';
 })
 export class CreationMetadataDialogComponent implements OnInit {
   @Input({ required: true }) selection!: PlpfSelection;
+  @Input() initialMetadata: CourseMetadata | null = null;
 
   @Output() retour = new EventEmitter<void>();
   @Output() valider = new EventEmitter<CourseMetadata>();
@@ -28,7 +29,9 @@ export class CreationMetadataDialogComponent implements OnInit {
   erreur = '';
 
   ngOnInit(): void {
-    this.metadata = prefillMetadata(this.selection);
+    this.metadata = this.initialMetadata
+      ? { ...this.initialMetadata }
+      : prefillMetadata(this.selection);
   }
 
   /** Niveaux PLPF effectivement renseignés, pour le récapitulatif. */

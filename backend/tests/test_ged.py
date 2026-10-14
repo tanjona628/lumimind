@@ -41,7 +41,8 @@ def ged_client(tmp_path, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient
 
     with test_sessions() as session:
         session.add_all([
-            Processus(id="processus-local", source_gpao_id="processus-gpao", code="P1", libelle="Processus"),
+            Processus(id="processus-local", source_gpao_id="processus-gpao", code="P1", libelle="Production"),
+            Processus(id="processus-admin", source_gpao_id="processus-admin-gpao", code="ADM", libelle="Administration"),
             LigneProduction(id="ligne-locale", processus_id="processus-local", source_gpao_id="ligne-gpao", code="L1", libelle="Ligne"),
             Plan(id="plan-local", ligne_id="ligne-locale", source_gpao_id="plan-gpao", code="PL1", libelle="Plan"),
             Fonction(id="fonction-locale", plan_id="plan-local", source_gpao_id="fonction-gpao", code="F1", libelle="Fonction"),
@@ -51,11 +52,10 @@ def ged_client(tmp_path, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient
     monkeypatch.setattr(
         ged_documents,
         "resolve_plpf",
-        lambda _db, _gpao, _processus, _ligne, _plan, _fonction: (
-            "processus-local",
-            "ligne-locale",
-            "plan-local",
-            "fonction-locale",
+        lambda _db, _gpao, processus_id, _ligne, _plan, _fonction: (
+            ("processus-admin", None, None, None)
+            if processus_id == "processus-admin-gpao"
+            else ("processus-local", "ligne-locale", "plan-local", "fonction-locale")
         ),
     )
 
@@ -88,7 +88,9 @@ def test_ged_persiste_document_versions_historique_et_fichiers(ged_client: TestC
     assert document["titre"] == "Procédure test"
     assert document["version_count"] == 1
     version_one = document["versions"][0]
-    assert (config.STORAGE_ROOT / document["id"] / "v1_procedure.pdf").read_bytes() == b"pdf version 1"
+    document_directory = config.STORAGE_ROOT / "PRODUCTION" / "Ligne" / "Plan" / "Fonction" / "PDF"
+    assert (document_directory / "v1_procedure.pdf").read_bytes() == b"pdf version 1"
+    assert document["id"] not in str((document_directory / "v1_procedure.pdf").relative_to(config.STORAGE_ROOT))
 
     versioned = ged_client.post(
         f"/api/ged/documents/{document['id']}/versions",
@@ -97,6 +99,7 @@ def test_ged_persiste_document_versions_historique_et_fichiers(ged_client: TestC
     )
     assert versioned.status_code == 201, versioned.text
     assert versioned.json()["current_version"] == 2
+    assert (document_directory / "v2_procedure.pdf").read_bytes() == b"pdf version 2"
 
     listed = ged_client.get("/api/ged/documents")
     assert listed.status_code == 200
@@ -111,6 +114,38 @@ def test_ged_persiste_document_versions_historique_et_fichiers(ged_client: TestC
     )
     assert download.status_code == 200
     assert download.content == b"pdf version 1"
+
+    deleted = ged_client.delete(f"/api/ged/documents/{document['id']}")
+    assert deleted.status_code == 204, deleted.text
+    assert ged_client.get("/api/ged/documents").json() == []
+    assert not document_directory.exists()
+    assert ged_client.get(
+        f"/api/ged/documents/{document['id']}/versions/{version_one['id']}/download"
+    ).status_code == 404
+
+
+def test_ged_accepte_un_processus_hors_production_sans_lpf(ged_client: TestClient):
+    uploaded = ged_client.post(
+        "/api/ged/documents",
+        data={"titre": "Guide administratif", "processus_id": "processus-admin-gpao"},
+        files={"file": ("guide.xlsx", b"xlsx content", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")},
+    )
+
+    assert uploaded.status_code == 201, uploaded.text
+    document = uploaded.json()
+    assert document["processus_label"] == "Administration"
+    assert document["ligne_id"] is None
+    assert document["plan_id"] is None
+    assert document["fonction_id"] is None
+    path = config.STORAGE_ROOT / "ADMINISTRATION" / "XLSX" / "v1_guide.xlsx"
+    assert path.read_bytes() == b"xlsx content"
+
+
+def test_document_storage_path_hors_production_nutilise_pas_de_dossiers_uuid(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "STORAGE_ROOT", tmp_path / "ged")
+    path = ged_documents.document_storage_path("Administration", 1, "guide.pdf")
+
+    assert path.relative_to(config.STORAGE_ROOT).parts == ("ADMINISTRATION", "PDF", "v1_guide.pdf")
 
 
 def test_ged_stocke_les_photos_dans_media(ged_client: TestClient):

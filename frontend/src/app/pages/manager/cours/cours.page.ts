@@ -11,6 +11,8 @@ import {
 
 type CoursCatalogue = Omit<CoursApercu, 'statut'> & {
   statut: string;
+  numero_version: number;
+  commentaire_correction: string | null;
   ligneId: string;
   planId: string;
   fonctionId: string;
@@ -18,6 +20,8 @@ type CoursCatalogue = Omit<CoursApercu, 'statut'> & {
   ligneLabel: string;
   planLabel: string;
   fonctionLabel: string;
+  assignationMatricule: string;
+  assignationNom: string;
 };
 
 type PlpfNiveau = 'processus' | 'ligne' | 'plan' | 'fonction';
@@ -99,6 +103,8 @@ export class CoursPage implements OnInit {
       titre: course.titre,
       description: course.description ?? '',
       statut: course.statut,
+      numero_version: course.numero_version ?? 0,
+      commentaire_correction: course.commentaire_correction ?? null,
       categorie: course.processus_source_id ?? course.processus_id,
       ligneId: course.ligne_source_id ?? course.ligne_id ?? '',
       planId: course.plan_source_id ?? course.plan_id ?? '',
@@ -107,6 +113,12 @@ export class CoursPage implements OnInit {
       ligneLabel: course.ligne_label ?? '',
       planLabel: course.plan_label ?? '',
       fonctionLabel: course.fonction_label ?? '',
+      assignationMatricule:
+        course.assignations?.map((assignee) => assignee.matricule).filter(Boolean).join(', ') ??
+        course.assignation_matricule ?? '',
+      assignationNom:
+        course.assignations?.map((assignee) => assignee.nom).join(', ') ??
+        course.assignation_nom ?? '',
       duree: `${modules.length} module${modules.length === 1 ? '' : 's'} · ${nombreLecons} leçon${nombreLecons === 1 ? '' : 's'}`,
       objectifs: course.objectifs ? [course.objectifs] : [],
       modules,
@@ -230,7 +242,16 @@ export class CoursPage implements OnInit {
     this.api.submitCourseForValidation(cours.id).subscribe({
       next: (course) => {
         this.cours.update((items) =>
-          items.map((item) => (item.id === course.id ? { ...item, statut: course.statut } : item)),
+          items.map((item) =>
+            item.id === course.id
+              ? {
+                  ...item,
+                  statut: course.statut,
+                  numero_version: course.numero_version ?? item.numero_version,
+                  commentaire_correction: course.commentaire_correction ?? null,
+                }
+              : item,
+          ),
         );
         this.selectedCourse = null;
       },
@@ -287,6 +308,7 @@ export class CoursPage implements OnInit {
       SOUMIS_N1: 'Soumis N1',
       VALIDE_N1: 'Validé N1',
       REJETE_N1: 'Rejeté N1',
+      CORRECTION_REQUISE: 'Correction requise',
       SOUMIS_N2: 'Soumis N2',
       VALIDE_N2: 'Validé N2',
       REJETE_N2: 'Rejeté N2',

@@ -6,6 +6,12 @@ export interface CourseModule {
   lecons: Lesson[];
 }
 
+export interface CourseAssignment {
+  id: string;
+  matricule: string | null;
+  nom: string;
+}
+
 export interface Course {
   id: string;
   titre: string;
@@ -14,10 +20,16 @@ export interface Course {
   public_cible?: string;
   niveau?: string;
   ton?: string;
+  pdf_url?: string | null;
   processus_id: string;
   ligne_id: string | null;
   plan_id: string | null;
   fonction_id: string | null;
+  assignation_id?: string | null;
+  assignation_matricule?: string | null;
+  assignation_nom?: string | null;
+  assignation_ids?: string[];
+  assignations?: CourseAssignment[];
   statut: string;
   cree_par: string;
   cree_le: string;

@@ -1,0 +1,209 @@
+<section class="flex min-h-0 flex-1 flex-col overflow-y-auto bg-[#f6f8f6] px-[18px] py-[26px] sm:px-[30px] lg:px-[38px]">
+  <div class="mx-auto w-full max-w-[1220px]">
+    <header class="mb-[22px] flex flex-wrap items-end justify-between gap-[16px] border-b border-[#dfe9e1] pb-[18px]">
+      <div>
+        <p class="m-0 text-[0.62rem] font-bold uppercase tracking-[0.14em] text-[#2e6d4d]">Évaluations</p>
+        <h1 class="mt-[5px] text-[1.8rem] font-bold text-[#1e1e1e]">Tests</h1>
+        <p class="mt-[6px] text-[0.72rem] text-[#607269]">Création de tests cognitifs et de recrutement avec classification PLPF.</p>
+      </div>
+      @if (!creationOuverte) {
+        <button type="button" class="rounded-[8px] border border-[#a7dcb5] bg-[#cff4d5] px-[14px] py-[9px] text-[0.7rem] font-bold text-ink" (click)="nouveauTest()">＋ Nouveau test</button>
+      }
+    </header>
+
+    @if (message) {
+      <p class="mb-[14px] rounded-[6px] border border-[#c8e6d0] bg-[#eff9f1] px-[12px] py-[9px] text-[0.7rem] text-[#267342]" role="status">{{ message }}</p>
+    }
+    @if (erreurChargement) {
+      <p class="mb-[14px] rounded-[6px] border border-red-200 bg-red-50 px-[12px] py-[9px] text-[0.7rem] text-red-800" role="alert">{{ erreurChargement }}</p>
+    }
+
+    @if (creationOuverte) {
+      <section class="mb-[24px] rounded-[8px] border border-[#dfe9e1] bg-white p-[18px] sm:p-[22px]">
+        <div class="flex flex-wrap items-start justify-between gap-[12px] border-b border-[#edf1ef] pb-[14px]">
+          <div>
+            <p class="m-0 text-[0.6rem] font-bold uppercase tracking-[0.12em] text-[#2e6d4d]">Nouveau brouillon</p>
+            <h2 class="mt-[5px] text-[1.15rem] font-semibold text-[#1e1e1e]">Paramétrer le test</h2>
+          </div>
+          <div class="flex flex-wrap gap-[8px]">
+            <button type="button" class="rounded-[6px] border border-[#dfe9e1] bg-[#f7faf8] px-[10px] py-[7px] text-[0.66rem] font-semibold text-[#2e6d4d]" (click)="chargerExempleTest()">Charger l’exemple cognitif</button>
+            <button type="button" class="rounded-[6px] border border-[#dfe9e1] px-[10px] py-[7px] text-[0.66rem] font-semibold" (click)="creationOuverte = false">Fermer</button>
+          </div>
+        </div>
+
+        <div class="mt-[16px] grid gap-[12px] sm:grid-cols-2">
+          <label class="text-[0.68rem] font-semibold text-[#44524c]">Titre du test *
+            <input [(ngModel)]="titre" maxlength="255" class="mt-[5px] w-full rounded-[6px] border border-lineStrong px-[10px] py-[8px] font-normal" placeholder="Ex. Raisonnement numérique" />
+          </label>
+          <label class="text-[0.68rem] font-semibold text-[#44524c]">Type de test *
+            <select [(ngModel)]="typeTest" class="mt-[5px] w-full rounded-[6px] border border-lineStrong bg-white px-[10px] py-[8px] font-normal">
+              <option value="COGNITIF">Test cognitif</option>
+              <option value="EMBAUCHE">Test de recrutement</option>
+            </select>
+          </label>
+          <label class="text-[0.68rem] font-semibold text-[#44524c] sm:col-span-2">Description / consignes
+            <textarea [(ngModel)]="description" rows="2" class="mt-[5px] w-full rounded-[6px] border border-lineStrong px-[10px] py-[8px] font-normal" placeholder="Présentez les consignes du test"></textarea>
+          </label>
+          <label class="text-[0.68rem] font-semibold text-[#44524c]">Durée en minutes (facultative)
+            <input type="number" min="1" max="600" [(ngModel)]="dureeMinutes" class="mt-[5px] w-full rounded-[6px] border border-lineStrong px-[10px] py-[8px] font-normal" />
+          </label>
+        </div>
+
+        <fieldset class="mt-[18px] border-t border-[#edf1ef] pt-[14px]">
+          <legend class="px-[5px] text-[0.7rem] font-bold text-[#1e1e1e]">Processus obligatoire · LPF obligatoire pour Production</legend>
+          <div class="grid gap-[10px] sm:grid-cols-2" [class.lg:grid-cols-4]="plpf.processusProduction" [class.lg:grid-cols-1]="!plpf.processusProduction">
+            <label class="text-[0.65rem] font-semibold text-[#44524c]">Processus
+              <app-plpf-select [options]="plpf.processusOptions" [value]="plpf.processusId" placeholder="Sélectionner un processus" [disabled]="plpf.chargement === 'processus'" (valueChange)="plpf.choisirProcessus($event, (m) => (erreur = m))"></app-plpf-select>
+            </label>
+            @if (plpf.processusProduction) {
+            <label class="text-[0.65rem] font-semibold text-[#44524c]">Ligne
+              <app-plpf-select [options]="plpf.lignesOptions" [value]="plpf.ligneId" placeholder="Sélectionner une ligne" [disabled]="!plpf.processusId || plpf.chargement === 'ligne'" (valueChange)="plpf.choisirLigne($event, (m) => (erreur = m))"></app-plpf-select>
+            </label>
+            <label class="text-[0.65rem] font-semibold text-[#44524c]">Plan
+              <app-plpf-select [options]="plpf.plansOptions" [value]="plpf.planId" placeholder="Sélectionner un plan" [disabled]="!plpf.ligneId || plpf.chargement === 'plan'" (valueChange)="plpf.choisirPlan($event, (m) => (erreur = m))"></app-plpf-select>
+            </label>
+            <label class="text-[0.65rem] font-semibold text-[#44524c]">Fonction
+              <app-plpf-select [options]="plpf.fonctionsOptions" [value]="plpf.fonctionId" placeholder="Sélectionner une fonction" [disabled]="!plpf.planId || plpf.chargement === 'fonction'" (valueChange)="plpf.choisirFonction($event)"></app-plpf-select>
+            </label>
+            }
+          </div>
+          @if (plpf.processusId && !plpf.processusProduction) {
+            <p class="mt-[8px] text-[0.64rem] text-muted">Les champs ligne, plan et fonction ne sont requis que pour le processus Production.</p>
+          }
+        </fieldset>
+
+        <div class="mt-[18px] border-t border-[#edf1ef] pt-[14px]">
+          <div class="flex flex-wrap items-center justify-between gap-[10px]">
+            <h3 class="m-0 text-[0.8rem] font-bold text-[#1e1e1e]">Questions ({{ questions.length }})</h3>
+            <label class="flex items-center gap-[7px] text-[0.65rem] font-semibold text-[#44524c]">Ajouter une question
+              <select #questionType (change)="ajouterQuestion(questionType.value); questionType.value = 'SINGLE_CHOICE'" class="rounded-[6px] border border-lineStrong bg-white px-[8px] py-[6px] font-normal">
+                @for (type of typesQuestion; track type.value) { <option [value]="type.value">{{ type.label }}</option> }
+              </select>
+            </label>
+          </div>
+
+          @for (question of questions; track question.id; let index = $index) {
+            <article class="mt-[12px] rounded-[6px] border border-[#e6ece7] bg-[#fafcfb] p-[12px]">
+              <div class="flex flex-wrap items-center justify-between gap-[8px]">
+                <h4 class="m-0 text-[0.72rem] font-bold">Question {{ index + 1 }}</h4>
+                <div class="flex items-center gap-[8px]">
+                  <select [(ngModel)]="question.type" (ngModelChange)="changerTypeQuestion(question)" class="rounded-[6px] border border-lineStrong bg-white px-[8px] py-[6px] text-[0.65rem]">
+                    @for (type of typesQuestion; track type.value) { <option [value]="type.value">{{ type.label }}</option> }
+                  </select>
+                  <button type="button" class="text-[0.65rem] font-semibold text-red-700" [disabled]="questions.length === 1" (click)="supprimerQuestion(index)">Supprimer</button>
+                </div>
+              </div>
+              <label class="mt-[9px] block text-[0.66rem] font-semibold text-[#44524c]">Énoncé *
+                <textarea [(ngModel)]="question.title" rows="2" class="mt-[4px] w-full rounded-[6px] border border-lineStrong px-[9px] py-[7px] font-normal"></textarea>
+              </label>
+              @if (question.type === 'SINGLE_CHOICE' || question.type === 'MULTIPLE_CHOICE' || question.type === 'TRUE_FALSE') {
+                <div class="mt-[8px]">
+                  <p class="m-0 text-[0.64rem] font-semibold text-[#44524c]">Choix et bonne réponse</p>
+                  @for (option of question.options; track option.id; let optionIndex = $index) {
+                    <div class="mt-[5px] flex items-center gap-[7px]">
+                      @if (question.type === 'MULTIPLE_CHOICE') {
+                        <input type="checkbox" [checked]="question.correctOptionIds.includes(option.id)" (change)="basculerBonneReponse(question, option.id)" [attr.aria-label]="'Bonne réponse ' + (optionIndex + 1)" />
+                      } @else {
+                        <input type="radio" [name]="question.id" [checked]="question.correctOptionIds.includes(option.id)" (change)="basculerBonneReponse(question, option.id)" [attr.aria-label]="'Bonne réponse ' + (optionIndex + 1)" />
+                      }
+                      <input [(ngModel)]="option.label" [readonly]="question.type === 'TRUE_FALSE'" class="min-w-0 flex-1 rounded-[6px] border border-lineStrong bg-white px-[8px] py-[6px] text-[0.68rem] font-normal" [placeholder]="'Choix ' + (optionIndex + 1)" />
+                      @if (question.type !== 'TRUE_FALSE') {
+                        <button type="button" class="px-[5px] text-red-700" (click)="supprimerOption(question, optionIndex)" [attr.aria-label]="'Supprimer le choix ' + (optionIndex + 1)">×</button>
+                      }
+                    </div>
+                  }
+                  @if (question.type !== 'TRUE_FALSE') {
+                    <button type="button" class="mt-[7px] text-[0.64rem] font-semibold text-[#2e6d4d]" (click)="ajouterOption(question)">+ Ajouter un choix</button>
+                  }
+                </div>
+              }
+              @if (question.type === 'SHORT_TEXT' || question.type === 'NUMERIC') {
+                <label class="mt-[8px] block text-[0.66rem] font-semibold text-[#44524c]">Réponse attendue *
+                  <input [(ngModel)]="question.correctAnswer" [type]="question.type === 'NUMERIC' ? 'number' : 'text'" class="mt-[4px] w-full rounded-[6px] border border-lineStrong px-[9px] py-[7px] font-normal" />
+                </label>
+              }
+            </article>
+          }
+        </div>
+
+        @if (erreur) {
+          <p class="mt-[14px] rounded-[6px] border border-red-200 bg-red-50 px-[11px] py-[9px] text-[0.68rem] text-red-800" role="alert">{{ erreur }}</p>
+        }
+        <div class="mt-[18px] flex justify-end gap-[8px] border-t border-[#edf1ef] pt-[14px]">
+          <button type="button" class="rounded-[6px] border border-lineStrong bg-white px-[13px] py-[8px] text-[0.68rem] font-semibold" (click)="creationOuverte = false">Annuler</button>
+          <button type="button" class="rounded-[6px] border border-[#2e6d4d] bg-[#2e6d4d] px-[14px] py-[8px] text-[0.68rem] font-semibold text-white disabled:opacity-50" [disabled]="sauvegardeEnCours || plpf.chargement !== null" (click)="enregistrerTest()">{{ sauvegardeEnCours ? 'Enregistrement...' : 'Enregistrer le brouillon' }}</button>
+        </div>
+      </section>
+    }
+
+    @if (chargementTests) {
+      <p class="border border-line bg-white p-[14px] text-[0.72rem] text-muted">Chargement des tests...</p>
+    } @else if (tests.length === 0) {
+      <div class="border border-dashed border-line bg-white/60 px-[18px] py-[36px] text-center">
+        <h2 class="m-0 text-[0.9rem] font-semibold text-ink">Aucun test créé</h2>
+        <p class="mt-[6px] text-[0.7rem] text-muted">Les brouillons créés apparaîtront ici.</p>
+      </div>
+    } @else {
+      <div class="overflow-x-auto border border-line bg-white">
+        <table class="w-full min-w-[680px] border-collapse text-left text-[0.68rem]">
+          <thead class="bg-[#f6f8f6] text-[0.58rem] uppercase text-muted">
+            <tr><th class="px-[12px] py-[9px]">Test</th><th class="px-[12px] py-[9px]">Type</th><th class="px-[12px] py-[9px]">PLPF</th><th class="px-[12px] py-[9px]">Questions</th><th class="px-[12px] py-[9px]">État</th><th class="px-[12px] py-[9px]">Actions</th></tr>
+          </thead>
+          <tbody>
+            @for (test of tests; track test.id) {
+              <tr class="border-t border-line">
+                <td class="px-[12px] py-[10px] font-semibold text-ink">{{ test.titre }}</td>
+                <td class="px-[12px] py-[10px]">{{ test.type_test === 'COGNITIF' ? 'Cognitif' : 'Recrutement' }}</td>
+                <td class="px-[12px] py-[10px]">
+                  {{ test.processus_label }}
+                  @if (test.ligne_label) { / {{ test.ligne_label }} }
+                  @if (test.plan_label) { / {{ test.plan_label }} }
+                  @if (test.fonction_label) { / {{ test.fonction_label }} }
+                </td>
+                <td class="px-[12px] py-[10px]">{{ test.questions.length }}</td>
+                <td class="px-[12px] py-[10px]">{{ test.statut === 'SOUMIS_N1' ? 'Soumis N1' : 'Brouillon' }}</td>
+                <td class="px-[12px] py-[10px]">
+                  <div class="flex gap-[6px]">
+                    <button type="button" class="rounded-[6px] border border-lineStrong bg-white px-[9px] py-[6px] font-semibold" (click)="consulterTest(test)">Consulter</button>
+                    @if (test.statut === 'BROUILLON') {
+                      <button type="button" class="rounded-[6px] border border-red-200 bg-white px-[9px] py-[6px] font-semibold text-red-700 disabled:opacity-50" [disabled]="actionTestEnCours === test.id" (click)="supprimerTest(test)">Supprimer</button>
+                    }
+                  </div>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+
+    @if (testSelectionne; as test) {
+      <section class="mt-[18px] border border-line bg-white p-[16px] sm:p-[20px]" aria-label="Consultation du test">
+        <header class="flex flex-wrap items-start justify-between gap-[12px] border-b border-line pb-[12px]">
+          <div>
+            <p class="m-0 text-[0.6rem] font-bold uppercase tracking-[0.1em] text-[#2e6d4d]">{{ test.statut === 'SOUMIS_N1' ? 'Soumis N1 · consultation' : 'Brouillon · consultation' }}</p>
+            <h2 class="mt-[5px] text-[1.1rem] font-bold text-ink">{{ test.titre }}</h2>
+            @if (test.description) { <p class="mt-[5px] text-[0.7rem] text-muted">{{ test.description }}</p> }
+          </div>
+          <button type="button" class="rounded-[6px] border border-lineStrong bg-white px-[10px] py-[7px] font-semibold" (click)="fermerConsultation()">Fermer</button>
+        </header>
+        <div class="mt-[12px] grid gap-[10px]">
+          @for (question of test.questions; track question.id; let index = $index) {
+            <article class="border border-line bg-[#fafcfb] p-[12px]">
+              <p class="m-0 text-[0.58rem] font-bold uppercase text-muted">Question {{ index + 1 }} · {{ question.type }}</p>
+              <h3 class="mt-[5px] text-[0.75rem] font-semibold text-ink">{{ question.title }}</h3>
+              @if (question.options.length) {
+                <ul class="mt-[7px] list-disc space-y-[3px] pl-[18px] text-[0.68rem] text-[#44524c]">
+                  @for (option of question.options; track option.id) {
+                    <li>{{ option.label }} @if (question.correctOptionIds.includes(option.id)) { <strong class="text-[#267342">· Réponse correcte</strong> }</li>
+                  }
+                </ul>
+              }
+              @if (question.correctAnswer) { <p class="mt-[7px] text-[0.68rem] text-[#267342]">Réponse attendue : {{ question.correctAnswer }}</p> }
+            </article>
+          }
+        </div>
+      </section>
+    }
+  </div>
+</section>

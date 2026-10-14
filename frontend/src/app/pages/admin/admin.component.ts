@@ -1,6 +1,7 @@
 import { ChangeDetectorRef, Component, inject, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 
 import { EvaluationService } from './services/evaluation.service';
 import { ValidationService } from './services/validation.service';
@@ -23,7 +24,11 @@ export class AdminComponent implements OnInit {
   sousMenuActif: 'Cours' | 'Quiz' | 'Tests & Sondages' = 'Cours';
 
   coursApercu: ValidationItem | null = null;
+  pdfUrlApercu: SafeResourceUrl | null = null;
   leconActiveId: string | null = null;
+  correctionItemId: string | null = null;
+  commentaireCorrection = '';
+  private readonly sanitizer = inject(DomSanitizer);
 
   ngOnInit(): void {
     this.validationService.chargerItems();
@@ -54,11 +59,15 @@ export class AdminComponent implements OnInit {
   ouvrirApercuCours(item: ValidationItem): void {
     if (!item.cours) return;
     this.coursApercu = item;
+    this.pdfUrlApercu = item.cours.pdf_url
+      ? this.sanitizer.bypassSecurityTrustResourceUrl(item.cours.pdf_url)
+      : null;
     this.leconActiveId = this.modulesApercu.flatMap((m) => m.lecons)[0]?.id ?? null;
   }
 
   fermerApercuCours(): void {
     this.coursApercu = null;
+    this.pdfUrlApercu = null;
     this.leconActiveId = null;
   }
 
@@ -173,6 +182,26 @@ export class AdminComponent implements OnInit {
         }
       }
       // this.changeDetector.markForCheck();
+    });
+  }
+
+  ouvrirDemandeCorrection(item: ValidationItem): void {
+    this.correctionItemId = item.id;
+    this.commentaireCorrection = '';
+  }
+
+  annulerDemandeCorrection(): void {
+    this.correctionItemId = null;
+    this.commentaireCorrection = '';
+  }
+
+  envoyerDemandeCorrection(item: ValidationItem): void {
+    const commentaire = this.commentaireCorrection.trim();
+    if (!commentaire || item.type !== 'cours') return;
+
+    this.validationService.demanderCorrection(item, commentaire, () => {
+      this.annulerDemandeCorrection();
+      if (this.coursApercu?.id === item.id) this.fermerApercuCours();
     });
   }
 }

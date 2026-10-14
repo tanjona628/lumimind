@@ -31,9 +31,9 @@
 
     <!-- Filtres de statut et recherche des cours. -->
     <div
-      class="mb-[22px] flex flex-col gap-[14px] rounded-[20px] border border-[#e6ece7] bg-white p-[16px] shadow-[0_12px_24px_-20px_rgba(30,30,30,0.2)] lg:flex-row lg:items-center lg:justify-between"
+      class="mb-[22px] grid gap-[14px] rounded-[20px] border border-[#e6ece7] bg-white p-[16px] shadow-[0_12px_24px_-20px_rgba(30,30,30,0.2)] xl:grid-cols-[minmax(0,1fr)_285px] xl:items-start"
     >
-        <div class="flex flex-col gap-[10px]">
+        <div class="flex min-w-0 flex-col gap-[10px]">
           <div class="flex flex-wrap items-center gap-[8px]">
             @for (filtre of filtres; track filtre) {
               <button
@@ -54,8 +54,8 @@
           </div>
 
           <!-- Filtre PLPF en cascade : chaque niveau affine le suivant. -->
-          <div class="flex flex-wrap items-center gap-[8px]">
-            <div class="w-full sm:max-w-[240px]">
+          <div class="grid min-w-0 grid-cols-1 gap-[8px] sm:grid-cols-2 xl:grid-cols-4">
+            <div class="min-w-0 w-full">
               <app-plpf-select
                 [options]="processusOptions"
                 [value]="filtreProcessus"
@@ -64,7 +64,7 @@
                 (valueChange)="onFiltreProcessusChange($event)"
               ></app-plpf-select>
             </div>
-            <div class="w-full sm:max-w-[240px]">
+            <div class="min-w-0 w-full">
               <app-plpf-select
                 [options]="lignesOptions"
                 [value]="filtreLigne"
@@ -74,7 +74,7 @@
                 (valueChange)="onFiltreLigneChange($event)"
               ></app-plpf-select>
             </div>
-            <div class="w-full sm:max-w-[240px]">
+            <div class="min-w-0 w-full">
               <app-plpf-select
                 [options]="plansOptions"
                 [value]="filtrePlan"
@@ -84,7 +84,7 @@
                 (valueChange)="onFiltrePlanChange($event)"
               ></app-plpf-select>
             </div>
-            <div class="w-full sm:max-w-[240px]">
+            <div class="min-w-0 w-full">
               <app-plpf-select
                 [options]="fonctionsOptions"
                 [value]="filtreFonction"
@@ -98,7 +98,7 @@
         </div>
 
       <label
-        class="relative flex w-full items-center gap-[10px] rounded-[14px] border border-[#dfe5df] bg-[#f7faf8] px-[13px] py-[10px] shadow-[0_2px_10px_rgba(30,30,30,0.02)] transition-all duration-200 focus-within:border-[#9fd9b4] focus-within:shadow-[0_0_0_3px_rgba(175,236,200,0.42)] sm:max-w-[285px]"
+        class="relative flex w-full items-center gap-[10px] rounded-[14px] border border-[#dfe5df] bg-[#f7faf8] px-[13px] py-[10px] shadow-[0_2px_10px_rgba(30,30,30,0.02)] transition-all duration-200 focus-within:border-[#9fd9b4] focus-within:shadow-[0_0_0_3px_rgba(175,236,200,0.42)] xl:max-w-[285px]"
       >
         <span class="pointer-events-none text-[0.9rem] text-[#1E1E1E]/55">⌕</span>
         <span class="sr-only">Rechercher un cours</span>
@@ -174,13 +174,13 @@
             >
               Continuer le cours
             </button>
-            @if (selectedCourse.statut === 'BROUILLON') {
+            @if (selectedCourse.statut === 'BROUILLON' || selectedCourse.statut === 'CORRECTION_REQUISE') {
               <button
                 type="button"
                 class="inline-flex items-center justify-center rounded-[14px] border border-[#a7dcb5] bg-[#CFF4D5] px-[18px] py-[11px] text-[13px] font-bold text-[#1E1E1E] shadow-[0_12px_20px_-14px_rgba(45,122,82,0.55)] transition hover:bg-[#bfeec9]"
                 (click)="soumettrePourValidation(selectedCourse)"
               >
-                Valider
+                {{ selectedCourse.statut === 'CORRECTION_REQUISE' ? 'Soumettre la correction' : 'Soumettre à validation' }}
               </button>
             }
           </div>
@@ -193,8 +193,18 @@
           <div class="mt-[20px] grid gap-[18px] lg:grid-cols-[1.1fr_0.9fr]">
             <div>
               <div class="mb-[16px] border-b border-[#edf1ef] pb-[12px] text-[12px] text-[#1E1E1E]/65">
-                {{ selectedCourse.duree }} · {{ libelleStatut(selectedCourse.statut) }}
+                {{ selectedCourse.duree }} · {{ libelleStatut(selectedCourse.statut) }}{{ selectedCourse.numero_version ? ' · v' + selectedCourse.numero_version : '' }}
               </div>
+              @if (selectedCourse.commentaire_correction) {
+                <p class="mb-[16px] border-l-[3px] border-[#d7a35c] bg-[#fff8eb] px-[12px] py-[10px] text-[0.74rem] text-[#68420f]">
+                  Correction demandée : {{ selectedCourse.commentaire_correction }}
+                </p>
+              }
+              @if (selectedCourse.assignationMatricule) {
+                <p class="mb-[16px] text-[0.72rem] text-[#53615c]">
+                  Assigné à <strong class="text-[#1E1E1E]">{{ selectedCourse.assignationMatricule }} · {{ selectedCourse.assignationNom }}</strong>
+                </p>
+              }
 
               <div class="rounded-[20px] border border-[#e6ece7] bg-[#f8faf8] p-[18px]">
                 <h3 class="m-0 text-[13px] font-bold uppercase tracking-[0.12em] text-[#1E1E1E]/70">
@@ -300,6 +310,9 @@
                   [class.text-[#1E1E1E]]="true"
                 >
                   {{ libelleStatut(cours.statut) }}
+                  @if (cours.numero_version) {
+                    · v{{ cours.numero_version }}
+                  }
                 </span>
               </div>
 
@@ -336,7 +349,6 @@
 @if (coursASupprimer) {
   <div
     class="fixed inset-0 z-[100] flex items-center justify-center bg-[#1E1E1E]/50 px-[16px] py-[24px]"
-    (click)="annulerSuppression()"
   >
     <section
       class="w-full max-w-[440px] rounded-[16px] border border-[#e6ece7] bg-white p-[24px] shadow-[0_24px_80px_rgba(0,0,0,0.25)]"

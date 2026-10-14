@@ -44,9 +44,9 @@
               <span>{{ fichier ? 'Changer le fichier' : 'Ajouter un fichier' }}</span>
             </span>
             <span class="file-upload-meta">
-              {{ fichier ? nomFichier : 'PDF, DOCX, XLSX ou image' }}
+              {{ fichier ? nomFichier : 'Fichiers DOCX, PDF ou XLSX' }}
             </span>
-            <input type="file" (change)="choisirFichier($event)" class="sr-only" />
+            <input type="file" accept=".docx,.pdf,.xlsx" (change)="choisirFichier($event)" class="sr-only" />
           </span>
         </label>
 
@@ -109,7 +109,7 @@
     } @else {
       <label class="mt-[16px]">
         Nouveau fichier
-        <input type="file" (change)="choisirFichier($event)" />
+        <input type="file" accept=".docx,.pdf,.xlsx" (change)="choisirFichier($event)" />
       </label>
     }
 

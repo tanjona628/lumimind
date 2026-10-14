@@ -9,8 +9,9 @@ from sqlalchemy.pool import StaticPool
 from app import dependencies
 from app.config import settings
 from app.core.base import Base, obtenir_session
+from app.core.gpao import obtenir_session_gpao_optionnelle
 from app.main import app
-from app.models.entities import Processus, User
+from app.models.entities import Fonction, LigneProduction, Plan, Processus, User
 
 
 @pytest.fixture
@@ -39,6 +40,41 @@ def assessment_client() -> Generator[TestClient, None, None]:
                 libelle="Test",
             )
         )
+        session.add(
+            Processus(
+                id="test-processus-production",
+                source_gpao_id="test-gpao-production",
+                code="PROD",
+                libelle="Production",
+            )
+        )
+        session.add(
+            LigneProduction(
+                id="test-ligne",
+                processus_id="test-processus",
+                source_gpao_id="test-gpao-ligne",
+                code="L1",
+                libelle="Ligne test",
+            )
+        )
+        session.add(
+            Plan(
+                id="test-plan",
+                ligne_id="test-ligne",
+                source_gpao_id="test-gpao-plan",
+                code="P1",
+                libelle="Plan test",
+            )
+        )
+        session.add(
+            Fonction(
+                id="test-fonction",
+                plan_id="test-plan",
+                source_gpao_id="test-gpao-fonction",
+                code="F1",
+                libelle="Fonction test",
+            )
+        )
         session.commit()
 
     def test_session() -> Generator[Session, None, None]:
@@ -48,6 +84,7 @@ def assessment_client() -> Generator[TestClient, None, None]:
     token = _roles("manager")
     app.dependency_overrides[dependencies.decode_access_token] = lambda: token
     app.dependency_overrides[obtenir_session] = test_session
+    app.dependency_overrides[obtenir_session_gpao_optionnelle] = lambda: None
     with TestClient(app) as client:
         yield client
     app.dependency_overrides.clear()
@@ -162,6 +199,31 @@ def _survey_payload() -> dict:
     }
 
 
+def _test_payload() -> dict:
+    return {
+        "titre": "Test de raisonnement",
+        "description": "Évaluation cognitive de base.",
+        "type_test": "COGNITIF",
+        "duree_minutes": 25,
+        "processus_id": "test-gpao-processus",
+        "ligne_id": "test-gpao-ligne",
+        "plan_id": "test-gpao-plan",
+        "fonction_id": "test-gpao-fonction",
+        "questions": [
+            {
+                "id": "q-1",
+                "type": "SINGLE_CHOICE",
+                "title": "Combien font 2 + 2 ?",
+                "options": [
+                    {"id": "a", "label": "3"},
+                    {"id": "b", "label": "4"},
+                ],
+                "correctOptionIds": ["b"],
+            }
+        ],
+    }
+
+
 def test_manager_persists_full_quiz_contract_and_learner_cannot_read_answer_key(
     assessment_client: TestClient,
 ):
@@ -218,6 +280,23 @@ def test_quiz_requires_submission_before_admin_validation(assessment_client: Tes
     validated = assessment_client.post(f"/api/quizzes/{quiz_id}/valider")
     assert validated.status_code == 200
     assert validated.json()["statut"] == "PUBLIE"
+
+
+def test_quiz_draft_can_be_deleted_but_submitted_quiz_is_read_only(
+    assessment_client: TestClient,
+):
+    draft = assessment_client.post("/api/quizzes", json=_quiz_payload()).json()
+    deleted = assessment_client.delete(f"/api/quizzes/{draft['id']}")
+    assert deleted.status_code == 204
+
+    submitted = assessment_client.post("/api/quizzes", json=_quiz_payload()).json()
+    submission = assessment_client.post(
+        f"/api/quizzes/{submitted['id']}/soumettre-validation"
+    )
+    assert submission.status_code == 200
+
+    cannot_delete = assessment_client.delete(f"/api/quizzes/{submitted['id']}")
+    assert cannot_delete.status_code == 409
 
 
 def test_quiz_can_be_linked_to_a_course_and_link_is_persisted(assessment_client: TestClient):
@@ -329,6 +408,17 @@ def test_survey_requires_submission_before_admin_validation(assessment_client: T
     assert validated.json()["statut"] == "PUBLIE"
 
 
+def test_submitted_survey_cannot_be_deleted(assessment_client: TestClient):
+    created = assessment_client.post("/api/surveys", json=_survey_payload()).json()
+    submitted = assessment_client.post(
+        f"/api/surveys/{created['id']}/soumettre-validation"
+    )
+    assert submitted.status_code == 200
+
+    cannot_delete = assessment_client.delete(f"/api/surveys/{created['id']}")
+    assert cannot_delete.status_code == 409
+
+
 def test_admin_can_load_lists_and_create_assessment_content(
     assessment_client: TestClient,
 ):
@@ -339,6 +429,51 @@ def test_admin_can_load_lists_and_create_assessment_content(
     assert assessment_client.get("/api/surveys").status_code == 200
     assert assessment_client.post("/api/quizzes", json=_quiz_payload()).status_code == 201
     assert assessment_client.post("/api/surveys", json=_survey_payload()).status_code == 201
+
+
+def test_test_creation_requires_plpf_only_for_production_and_lists_saved_drafts(
+    assessment_client: TestClient,
+):
+    created = assessment_client.post("/api/tests", json=_test_payload())
+
+    assert created.status_code == 201, created.text
+    test = created.json()
+    assert test["statut"] == "BROUILLON"
+    assert test["type_test"] == "COGNITIF"
+    assert test["processus_label"] == "Test"
+    assert test["ligne_label"] == "Ligne test"
+    assert test["plan_label"] == "Plan test"
+    assert test["fonction_label"] == "Fonction test"
+    assert test["questions"][0]["correctOptionIds"] == ["b"]
+
+    listed = assessment_client.get("/api/tests")
+    assert listed.status_code == 200
+    assert [item["id"] for item in listed.json()] == [test["id"]]
+
+    no_lpf = _test_payload()
+    for field in ("ligne_id", "plan_id", "fonction_id"):
+        no_lpf.pop(field)
+    non_production = assessment_client.post("/api/tests", json=no_lpf)
+    assert non_production.status_code == 201, non_production.text
+    assert non_production.json()["ligne_id"] is None
+    assert non_production.json()["plan_id"] is None
+    assert non_production.json()["fonction_id"] is None
+
+    production_without_lpf = _test_payload()
+    production_without_lpf["processus_id"] = "test-gpao-production"
+    for field in ("ligne_id", "plan_id", "fonction_id"):
+        production_without_lpf.pop(field)
+    response = assessment_client.post("/api/tests", json=production_without_lpf)
+    assert response.status_code == 422
+
+
+def test_test_draft_can_be_deleted(assessment_client: TestClient):
+    created = assessment_client.post("/api/tests", json=_test_payload())
+    assert created.status_code == 201
+
+    deleted = assessment_client.delete(f"/api/tests/{created.json()['id']}")
+
+    assert deleted.status_code == 204
 
 
 def test_survey_remains_independent_from_courses(assessment_client: TestClient):

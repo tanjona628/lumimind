@@ -2,6 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { of } from 'rxjs';
 
 import { ApiService, Quiz } from '../../services/api/api.services';
+import { ValidationItem } from './models/admin.models';
 import { AdminComponent } from './admin.component';
 
 describe('AdminComponent', () => {
@@ -161,5 +162,74 @@ describe('AdminComponent', () => {
     expect(resultat?.questions[0].estCorrect).toBe(false);
     expect(resultat?.questions[1].pointsObtenus).toBe(0);
     expect(resultat?.questions[2].estCorrect).toBe(false);
+  });
+
+  it('accepts the expected answer for a short-text question ignoring case and extra spaces', () => {
+    const question = {
+      id: 'q-short-text',
+      type: 'SHORT_TEXT' as const,
+      title: 'Quel cadenas doit être utilisé ?',
+      enonce: 'Quel cadenas doit être utilisé ?',
+      type_question: 'REPONSE_COURTE',
+      propositions: [],
+      points: 2,
+      correctAnswer: 'Cadenas personnel',
+      reponse_correcte: 'Cadenas personnel',
+    };
+    const quizOuvert: Quiz = { ...quiz, id: 'quiz-open', questions: [question], settings: {} };
+
+    component.ouvrirApercuQuiz({
+      id: quizOuvert.id,
+      type: 'quiz',
+      titre: quizOuvert.titre,
+      description: quizOuvert.description ?? '',
+      statut: quizOuvert.statut,
+      creeLe: quizOuvert.cree_le,
+      quiz: quizOuvert,
+    });
+    component.repondre(question, '  CADENAS   personnel  ');
+
+    component.corrigerQuiz();
+
+    expect(component.resultatQuiz?.questions[0].estCorrect).toBe(true);
+    expect(component.resultatQuiz?.questions[0].reponsesUtilisateur).toEqual([
+      '  CADENAS   personnel  ',
+    ]);
+    expect(component.resultatQuiz?.questions[0].reponseCorrecte).toEqual([
+      'Cadenas personnel',
+    ]);
+    expect(component.resultatQuiz?.noteObtenue).toBe(2);
+  });
+
+  it('opens a learner PDF preview when the course has no lessons', () => {
+    const coursePdf: ValidationItem = {
+      id: 'course-pdf',
+      type: 'cours',
+      titre: 'Formation PDF',
+      description: '',
+      statut: 'SOUMIS_N1',
+      creeLe: '2026-10-14T00:00:00Z',
+      cours: {
+        id: 'course-pdf',
+        titre: 'Formation PDF',
+        processus_id: 'processus-1',
+        ligne_id: null,
+        plan_id: null,
+        fonction_id: null,
+        statut: 'SOUMIS_N1',
+        cree_par: 'manager-1',
+        cree_le: '2026-10-14T00:00:00Z',
+        pdf_url: 'http://192.168.12.172:3000/uploads/formation.pdf',
+        modules: [],
+        lecons: [],
+      },
+    };
+
+    component.ouvrirApercuCours(coursePdf);
+    fixture.detectChanges();
+
+    expect(component.pdfUrlApercu).toBeTruthy();
+    expect(fixture.nativeElement.querySelector('.reader-pdf-frame')).toBeTruthy();
+    expect(fixture.nativeElement.textContent).toContain('Document PDF');
   });
 });

@@ -41,14 +41,33 @@
         (click)="menu.children ? menuToggled.emit(menu.label) : menuSelected.emit(menu.label)"
       >
         <span
-          class="nav-icon grid h-[24px] w-[24px] shrink-0 place-items-center rounded-[8px] bg-white/35 text-[0.8rem] text-[#1E1E1E] transition-all duration-200 group-hover:bg-white/65"
+          class="nav-icon grid h-[24px] w-[24px] shrink-0 place-items-center rounded-[8px] bg-white/35 text-[#1E1E1E] transition-all duration-200 group-hover:bg-white/65"
           [style.color]="
             menuActif === menu.label || menu.children?.includes(menuActif) ? '#1E1E1E' : null
           "
           [class.bg-[#F8FCF8]]="menuActif === menu.label || menu.children?.includes(menuActif)"
           [class.text-[#1E1E1E]]="menuActif === menu.label || menu.children?.includes(menuActif)"
         >
-          {{ menu.icon }}
+          @switch (menu.icon) {
+            @case ('archive') {
+              <svg lucideArchive class="h-[16px] w-[16px]" [strokeWidth]="1.8"></svg>
+            }
+            @case ('book-open') {
+              <svg lucideBookOpen class="h-[16px] w-[16px]" [strokeWidth]="1.8"></svg>
+            }
+            @case ('clipboard-list') {
+              <svg lucideClipboardList class="h-[16px] w-[16px]" [strokeWidth]="1.8"></svg>
+            }
+            @case ('list-checks') {
+              <svg lucideListChecks class="h-[16px] w-[16px]" [strokeWidth]="1.8"></svg>
+            }
+            @case ('layers') {
+              <svg lucideLayers class="h-[16px] w-[16px]" [strokeWidth]="1.8"></svg>
+            }
+            @case ('shield-check') {
+              <svg lucideShieldCheck class="h-[16px] w-[16px]" [strokeWidth]="1.8"></svg>
+            }
+          }
         </span>
 
         <span class="flex-1">{{ menu.label }}</span>
