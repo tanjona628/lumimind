@@ -1,3 +1,4 @@
+import asyncio
 from collections.abc import Iterator
 
 import pytest
@@ -8,9 +9,11 @@ from sqlalchemy.orm import Session, sessionmaker
 from app.core.base import Base, obtenir_session
 from app.dependencies import decode_access_token, get_roles
 from app.main import app
-from app.models.entities import Survey, TrainingSession
+from app.models.entities import CourseValidation, CourseVersion, Survey, TrainingSession
 from app.models.plpf import Fonction, LigneProduction, Plan, Processus
 from app.routers.courses import cours as courses_router
+from app.services import course_pdf_storage
+from app.services import keycloak as keycloak_service
 
 JETON = {
     "sub": "cours-test-manager",
@@ -170,6 +173,58 @@ def test_plusieurs_utilisateurs_peuvent_etre_assignes_a_un_cours(
     assert course["assignation_nom"] == "Ada Lovelace"
 
 
+def test_tous_les_utilisateurs_keycloak_peuvent_etre_assignes_avec_exclusions(
+    cours_client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    users = [
+        {"id": f"keycloak-user-{index}", "matricule": f"EMP-{index:03}", "nom": f"User {index}"}
+        for index in range(3)
+    ]
+
+    async def fake_all_assignable_users():
+        return users
+
+    monkeypatch.setattr(courses_router, "get_all_assignable_users", fake_all_assignable_users)
+    created = cours_client.post(
+        "/api/courses",
+        json={
+            "titre": "Cours pour tous",
+            **PLPF_LOCAL,
+            "assigner_tous_utilisateurs": True,
+            "assignation_exclue_ids": ["keycloak-user-1"],
+        },
+    )
+
+    assert created.status_code == 201, created.text
+    assert created.json()["assignation_ids"] == ["keycloak-user-0", "keycloak-user-2"]
+
+
+def test_chargement_complet_keycloak_parcourt_toutes_les_pages(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    first_page = [
+        {"id": f"keycloak-user-{index}", "username": f"EMP-{index:03}", "firstName": "User"}
+        for index in range(99)
+    ]
+    first_page.append({"id": "", "username": ""})
+    second_page = [{"id": "keycloak-user-100", "username": "EMP-100", "firstName": "User"}]
+    requested_offsets: list[int] = []
+
+    async def fake_fetch_keycloak_users(search: str, first: int, max_results: int):
+        assert search == ""
+        assert max_results == 100
+        requested_offsets.append(first)
+        return first_page if first == 0 else second_page if first == 100 else []
+
+    monkeypatch.setattr(keycloak_service, "_fetch_keycloak_users", fake_fetch_keycloak_users)
+    users = asyncio.run(keycloak_service.get_all_assignable_users())
+
+    assert requested_offsets == [0, 100]
+    assert len(users) == 100
+    assert "keycloak-user-100" in {user["id"] for user in users}
+
+
 def test_cours_pdf_sans_lecons_est_persistant(cours_client: TestClient):
     pdf_url = "https://example.com/formation.pdf"
     created = cours_client.post(
@@ -184,6 +239,45 @@ def test_cours_pdf_sans_lecons_est_persistant(cours_client: TestClient):
     fetched = cours_client.get(f"/api/courses/{created.json()['id']}")
     assert fetched.status_code == 200
     assert fetched.json()["pdf_url"] == pdf_url
+
+
+def test_cours_stocke_et_sert_le_pdf_televerse(
+    cours_client: TestClient,
+    tmp_path,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    monkeypatch.setattr(course_pdf_storage, "COURSE_PDF_ROOT", tmp_path / "storage" / "ged" / "cours")
+    created = cours_client.post(
+        "/api/courses",
+        json={"titre": "Support local", **PLPF_LOCAL},
+    )
+    assert created.status_code == 201, created.text
+    course_id = created.json()["id"]
+    pdf_bytes = b"%PDF-1.7\nPDF test content"
+
+    uploaded = cours_client.post(
+        f"/api/courses/{course_id}/pdf",
+        files={"file": ("formation.pdf", pdf_bytes, "application/pdf")},
+    )
+
+    assert uploaded.status_code == 200, uploaded.text
+    assert uploaded.json()["pdf_url"] == f"/api/courses/{course_id}/pdf"
+    downloaded = cours_client.get(uploaded.json()["pdf_url"])
+    assert downloaded.status_code == 200
+    assert downloaded.content == pdf_bytes
+    assert downloaded.headers["content-type"] == "application/pdf"
+
+    replacement_bytes = b"%PDF-1.7\nReplacement PDF"
+    replaced = cours_client.post(
+        f"/api/courses/{course_id}/pdf",
+        files={"file": ("replacement.pdf", replacement_bytes, "application/pdf")},
+    )
+    assert replaced.status_code == 200
+    assert cours_client.get(replaced.json()["pdf_url"]).content == replacement_bytes
+
+    deleted = cours_client.delete(f"/api/courses/{course_id}")
+    assert deleted.status_code == 200
+    assert cours_client.get(replaced.json()["pdf_url"]).status_code == 404
 
 
 def test_lien_pdf_refuse_un_protocole_non_http(cours_client: TestClient):
@@ -340,6 +434,107 @@ def test_creation_cours_enregistre_modules_et_lecons(cours_client: TestClient):
     assert fetched.json()["modules"][0]["lecons"][0]["contenu_texte"] == "Contenu réel de la leçon"
 
 
+def test_creation_cours_enregistre_les_sous_chapitres_et_pages_pdf(cours_client: TestClient):
+    created = cours_client.post(
+        "/api/courses",
+        json={
+            "titre": "Cours avec plan PDF",
+            **PLPF_LOCAL,
+            "modules": [
+                {
+                    "titre": "Partie 1",
+                    "ordre": 1,
+                    "page_pdf": 5,
+                    "lecons": [
+                        {
+                            "titre": "Chapitre 1",
+                            "page_pdf": 7,
+                            "sous_chapitres": [
+                                {
+                                    "titre": "Sous-chapitre 1.1",
+                                    "page_pdf": 9,
+                                    "contenu_texte": "Contenu du sous-chapitre",
+                                }
+                            ],
+                        }
+                    ],
+                }
+            ],
+        },
+    )
+
+    assert created.status_code == 201, created.text
+    module = created.json()["modules"][0]
+    chapter = module["lecons"][0]
+    subchapter = chapter["sous_chapitres"][0]
+    assert module["page_pdf"] == 5
+    assert chapter["page_pdf"] == 7
+    assert subchapter["page_pdf"] == 9
+    assert subchapter["parent_id"] == chapter["id"]
+
+    fetched = cours_client.get(f"/api/courses/{created.json()['id']}")
+    assert fetched.status_code == 200, fetched.text
+    assert fetched.json()["modules"][0]["lecons"][0]["sous_chapitres"][0]["contenu_texte"] == (
+        "Contenu du sous-chapitre"
+    )
+
+
+def test_mise_a_jour_cours_conserve_les_identifiants_de_larborescence(
+    cours_client: TestClient,
+):
+    created = cours_client.post(
+        "/api/courses",
+        json={
+            "titre": "Cours hiérarchique",
+            **PLPF_LOCAL,
+            "modules": [
+                {
+                    "titre": "Partie 1",
+                    "ordre": 1,
+                    "lecons": [{"titre": "Chapitre 1", "ordre": 1}],
+                }
+            ],
+        },
+    )
+    assert created.status_code == 201, created.text
+    module = created.json()["modules"][0]
+    chapter = module["lecons"][0]
+
+    updated = cours_client.put(
+        f"/api/courses/{created.json()['id']}",
+        json={
+            "modules": [
+                {
+                    "id": module["id"],
+                    "titre": "Partie renommée",
+                    "ordre": 1,
+                    "lecons": [
+                        {
+                            "id": chapter["id"],
+                            "titre": "Chapitre 1",
+                            "sous_chapitres": [{"titre": "Nouvelle section", "page_pdf": 12}],
+                        }
+                    ],
+                },
+                {
+                    "titre": "Partie ajoutée",
+                    "ordre": 2,
+                    "lecons": [{"titre": "Nouveau chapitre"}],
+                },
+            ]
+        },
+    )
+
+    assert updated.status_code == 200, updated.text
+    updated_module = updated.json()["modules"][0]
+    updated_chapter = updated_module["lecons"][0]
+    assert updated_module["id"] == module["id"]
+    assert updated_chapter["id"] == chapter["id"]
+    assert updated_chapter["sous_chapitres"][0]["titre"] == "Nouvelle section"
+    assert updated.json()["modules"][1]["titre"] == "Partie ajoutée"
+    assert updated.json()["modules"][1]["lecons"][0]["titre"] == "Nouveau chapitre"
+
+
 def test_suppression_cours_et_confirmation_de_son_absence(cours_client: TestClient):
     created = cours_client.post(
         "/api/courses",
@@ -363,6 +558,44 @@ def test_suppression_cours_et_confirmation_de_son_absence(cours_client: TestClie
     deleted = cours_client.delete(f"/api/courses/{course_id}")
     assert deleted.status_code == 200, deleted.text
     assert cours_client.get(f"/api/courses/{course_id}").status_code == 404
+
+
+def test_suppression_cours_efface_versions_et_validations_associees(cours_client: TestClient):
+    created = cours_client.post(
+        "/api/courses",
+        json={"titre": "Cours avec historique", **PLPF_LOCAL},
+    )
+    assert created.status_code == 201, created.text
+    course_id = created.json()["id"]
+    submitted = cours_client.post(f"/api/courses/{course_id}/soumettre-validation")
+    assert submitted.status_code == 200, submitted.text
+
+    session_factory = app.dependency_overrides[obtenir_session]
+    generator = session_factory()
+    db = next(generator)
+    try:
+        db.add(
+            CourseValidation(
+                cours_id=course_id,
+                niveau=1,
+                statut="VALIDE_N1",
+            )
+        )
+        db.commit()
+    finally:
+        generator.close()
+
+    deleted = cours_client.delete(f"/api/courses/{course_id}")
+
+    assert deleted.status_code == 200, deleted.text
+    assert cours_client.get(f"/api/courses/{course_id}").status_code == 404
+    generator = session_factory()
+    db = next(generator)
+    try:
+        assert db.query(CourseVersion).filter_by(cours_id=course_id).count() == 0
+        assert db.query(CourseValidation).filter_by(cours_id=course_id).count() == 0
+    finally:
+        generator.close()
 
 
 def test_suppression_cours_utilise_par_une_session_est_refusee(cours_client: TestClient):

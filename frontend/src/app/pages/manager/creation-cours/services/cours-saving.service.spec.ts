@@ -2,7 +2,7 @@ import { of } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { CoursApiService } from '../../../../core/api/cours-api.service';
-import { Course, Lesson } from '../../../../core/models/cours.model';
+import { Course, CourseCreate, CourseModuleCreate } from '../../../../core/models/cours.model';
 import { ModuleCours } from '../creation-cours.models';
 import { CoursSavingService } from './cours-saving.service';
 
@@ -31,63 +31,63 @@ describe('CoursSavingService', () => {
     api = {
       createCourse: vi.fn(() => of(course)),
       updateCourse: vi.fn(() => of(course)),
-      updateLesson: vi.fn(() => of({} as Lesson)),
-      addLesson: vi.fn(() => of({} as Lesson)),
+      uploadCoursePdf: vi.fn(() => of(course)),
     } as unknown as CoursApiService;
     service = new CoursSavingService(api);
   });
 
-  it('met à jour le cours et ses leçons existantes sans en créer un nouveau', () => {
-    const modules: ModuleCours[] = [
+  it('met à jour le cours et envoie sa structure imbriquée dans la même requête', () => {
+    const modules: CourseModuleCreate[] = [
       {
-        code: '01',
+        id: 'module-1',
         titre: 'Module 1',
+        ordre: 1,
         lecons: [
           {
             id: 'lesson-123',
-            code: '01.1',
-            titre: 'Ancienne leçon',
-            complete: true,
-            contenu: 'Nouveau contenu',
+            titre: 'Chapitre',
+            contenu_texte: 'Contenu chapitre',
+            sous_chapitres: [
+              { id: 'lesson-456', titre: 'Sous-chapitre', contenu_texte: 'Contenu imbriqué' },
+            ],
           },
         ],
       },
     ];
 
-    service.sauvegarder(course, modules, 'course-123').subscribe();
+    service.sauvegarder({ ...course, modules } as CourseCreate, 'course-123').subscribe();
 
     expect(api.updateCourse).toHaveBeenCalledWith('course-123', expect.objectContaining({
       titre: 'Cours existant',
+      modules,
     }));
-    expect(api.updateLesson).toHaveBeenCalledWith(
-      'course-123',
-      'lesson-123',
-      expect.objectContaining({
-        titre: 'Ancienne leçon',
-        contenu_texte: 'Nouveau contenu',
-      }),
-    );
   });
 
-  it('crée uniquement les leçons qui n’ont pas encore d’identifiant', () => {
-    const modules: ModuleCours[] = [
+  it('crée le cours avec le plan complet dans le payload', () => {
+    const modules: CourseModuleCreate[] = [
       {
-        code: '01',
         titre: 'Module 1',
+        ordre: 1,
         lecons: [
-          { code: '01.1', titre: 'Nouvelle leçon', complete: true, contenu: 'contenu' },
+          {
+            titre: 'Chapitre',
+            contenu_texte: 'Contenu',
+            sous_chapitres: [{ titre: 'Sous-chapitre' }],
+          },
         ],
       },
     ];
 
-    service.sauvegarder(course, modules, 'course-123').subscribe();
+    service.sauvegarder({ ...course, modules } as CourseCreate).subscribe();
 
-    expect(api.addLesson).toHaveBeenCalledWith(
-      'course-123',
-      expect.objectContaining({
-        titre: 'Nouvelle leçon',
-        contenu_texte: 'contenu',
-      }),
-    );
+    expect(api.createCourse).toHaveBeenCalledWith(expect.objectContaining({ modules }));
+  });
+
+  it('téléverse le PDF vers le cours concerné', () => {
+    const pdf = new File(['%PDF-1.7'], 'formation.pdf', { type: 'application/pdf' });
+
+    service.sauvegarderPdf('course-123', pdf).subscribe();
+
+    expect(api.uploadCoursePdf).toHaveBeenCalledWith('course-123', pdf);
   });
 });

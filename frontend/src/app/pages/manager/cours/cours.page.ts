@@ -1,8 +1,9 @@
-import { Component, EventEmitter, HostListener, OnInit, Output, signal } from '@angular/core';
-import { finalize, map, timeout } from 'rxjs';
+import { Component, EventEmitter, OnInit, Output, signal, computed } from '@angular/core';
+import { CommonModule } from '@angular/common';
+import { finalize, map, take, timeout } from 'rxjs';
 import { ApiService, Course, ParametrageOption } from '../../../services/api/api.services';
 
-import { PlpfSelectComponent } from '../components/plpf-select/plpf-select.component';
+import { QuizPage } from '../quiz/quiz.page';
 import {
   CoursApercu,
   LIBELLES_STATUT,
@@ -11,8 +12,8 @@ import {
 
 type CoursCatalogue = Omit<CoursApercu, 'statut'> & {
   statut: string;
-  numero_version: number;
-  commentaire_correction: string | null;
+  numero_version?: number;
+  commentaire_correction?: string | null;
   ligneId: string;
   planId: string;
   fonctionId: string;
@@ -20,13 +21,12 @@ type CoursCatalogue = Omit<CoursApercu, 'statut'> & {
   ligneLabel: string;
   planLabel: string;
   fonctionLabel: string;
-  assignationMatricule: string;
-  assignationNom: string;
+  assignationMatricule?: string;
+  assignationNom?: string;
 };
 
 type PlpfNiveau = 'processus' | 'ligne' | 'plan' | 'fonction';
 
-/** Champs id/libellé de chaque niveau PLPF dans un cours du catalogue. */
 const CHAMPS_PLPF: Record<PlpfNiveau, [keyof CoursCatalogue, keyof CoursCatalogue]> = {
   processus: ['categorie', 'processusLabel'],
   ligne: ['ligneId', 'ligneLabel'],
@@ -34,10 +34,17 @@ const CHAMPS_PLPF: Record<PlpfNiveau, [keyof CoursCatalogue, keyof CoursCatalogu
   fonction: ['fonctionId', 'fonctionLabel'],
 };
 
+interface ProcessusTable {
+  processusId: string;
+  processusLabel: string;
+  cours: CoursCatalogue[];
+  isOpen: boolean;
+}
+
 @Component({
   selector: 'app-manager-cours',
   standalone: true,
-  imports: [PlpfSelectComponent],
+  imports: [CommonModule, QuizPage],
   templateUrl: './cours.page.html',
 })
 export class CoursPage implements OnInit {
@@ -48,21 +55,65 @@ export class CoursPage implements OnInit {
   readonly chargement = signal(true);
   readonly erreurChargement = signal('');
 
-  filtreActif = 'Tous';
-  recherche = '';
-  filtreProcessus = '';
-  filtreLigne = '';
-  filtrePlan = '';
-  filtreFonction = '';
   selectedCourse: CoursCatalogue | null = null;
+  quizsDuCoursOuverts = false;
+  quizsCoursEnChargement = false;
+  erreurChargementQuizsCours = '';
+  private quizCountByCourse = new Map<string, number>();
   coursASupprimer: CoursCatalogue | null = null;
   suppressionEnCours = false;
   erreurAction = '';
+
+  processusTables = signal<ProcessusTable[]>([]);
 
   constructor(private readonly api: ApiService) {}
 
   ngOnInit(): void {
     this.chargerCours();
+    this.chargerQuizsCours();
+  }
+
+  chargerQuizsCours(): void {
+    this.quizsCoursEnChargement = true;
+    this.erreurChargementQuizsCours = '';
+    this.api
+      .getQuizzes()
+      .pipe(
+        timeout({ first: 20_000 }),
+        take(1),
+        finalize(() => (this.quizsCoursEnChargement = false)),
+      )
+      .subscribe({
+        next: (quizs) => {
+          this.quizCountByCourse = new Map();
+          for (const quiz of quizs) {
+            if (!quiz.cours_id) continue;
+            this.quizCountByCourse.set(
+              quiz.cours_id,
+              (this.quizCountByCourse.get(quiz.cours_id) ?? 0) + 1,
+            );
+          }
+        },
+        error: (error) => {
+          this.erreurChargementQuizsCours =
+            (error.name === 'TimeoutError' && 'Le chargement des quiz prend trop de temps.') ||
+            error.error?.detail ||
+            'Impossible de charger les quiz associés aux cours.';
+        },
+      });
+  }
+
+  nombreQuiz(coursId: string): number {
+    return this.quizCountByCourse.get(coursId) ?? 0;
+  }
+
+  ouvrirQuizsCours(): void {
+    this.quizsDuCoursOuverts = true;
+  }
+
+  fermerQuizsCours(): void {
+    this.quizsDuCoursOuverts = false;
+    this.chargerQuizsCours();
   }
 
   chargerCours(): void {
@@ -76,18 +127,41 @@ export class CoursPage implements OnInit {
         finalize(() => this.chargement.set(false)),
       )
       .subscribe({
-      next: (courses) => this.cours.set(courses),
-      error: (error) => {
-        this.erreurChargement.set(
-          error.status === 401 || error.status === 403
-            ? 'Votre session ne permet pas de consulter les cours. Connectez-vous avec un compte autorisé.'
-            : error.name === 'TimeoutError'
-              ? 'Le serveur met trop de temps à répondre. Réessayez.'
-              : error.error?.detail ??
-                'Impossible de charger les cours depuis la base de données.',
-        );
-      },
-    });
+        next: (courses) => {
+          this.cours.set(courses);
+          this.buildProcessusTables(courses);
+        },
+        error: (error) => {
+          this.erreurChargement.set(
+            error.status === 401 || error.status === 403
+              ? 'Votre session ne permet pas de consulter les cours. Connectez-vous avec un compte autorisé.'
+              : error.name === 'TimeoutError'
+                ? 'Le serveur met trop de temps à répondre. Réessayez.'
+                : error.error?.detail ??
+                  'Impossible de charger les cours depuis la base de données.',
+          );
+        },
+      });
+  }
+
+  private buildProcessusTables(courses: CoursCatalogue[]): void {
+    const groupes = new Map<string, { label: string; cours: CoursCatalogue[] }>();
+    for (const cours of courses) {
+      const key = cours.categorie || 'sans-processus';
+      const label = cours.processusLabel || 'Sans processus';
+      const groupe = groupes.get(key) || { label, cours: [] };
+      groupe.cours.push(cours);
+      groupes.set(key, groupe);
+    }
+    const tables: ProcessusTable[] = [...groupes.entries()]
+      .map(([processusId, { label, cours }]) => ({
+        processusId,
+        processusLabel: label,
+        cours: cours.sort((a, b) => a.titre.localeCompare(b.titre, 'fr')),
+        isOpen: true,
+      }))
+      .sort((a, b) => a.processusLabel.localeCompare(b.processusLabel, 'fr'));
+    this.processusTables.set(tables);
   }
 
   private adapterCours(course: Course): CoursCatalogue {
@@ -126,110 +200,12 @@ export class CoursPage implements OnInit {
     };
   }
 
-  get filtres(): string[] {
-    return ['Tous', ...new Set(this.cours().map((cours) => this.libelleStatut(cours.statut)))];
-  }
-
-  /** Options PLPF déduites des cours : les identifiants locaux sont cohérents avec ceux stockés. */
-  get processusOptions(): ParametrageOption[] {
-    return this.optionsPlpf(this.cours(), 'processus');
-  }
-
-  get lignesOptions(): ParametrageOption[] {
-    return this.optionsPlpf(this.coursParPlpf('processus'), 'ligne');
-  }
-
-  get plansOptions(): ParametrageOption[] {
-    return this.optionsPlpf(this.coursParPlpf('processus', 'ligne'), 'plan');
-  }
-
-  get fonctionsOptions(): ParametrageOption[] {
-    return this.optionsPlpf(this.coursParPlpf('processus', 'ligne', 'plan'), 'fonction');
-  }
-
-  private get filtrePlpf(): Record<PlpfNiveau, string> {
-    return {
-      processus: this.filtreProcessus,
-      ligne: this.filtreLigne,
-      plan: this.filtrePlan,
-      fonction: this.filtreFonction,
-    };
-  }
-
-  private idPlpf(cours: CoursCatalogue, niveau: PlpfNiveau): string {
-    const [idKey] = CHAMPS_PLPF[niveau];
-    return String(cours[idKey] ?? '');
-  }
-
-  private coursParPlpf(...niveaux: PlpfNiveau[]): CoursCatalogue[] {
-    return this.cours().filter((cours) =>
-      niveaux.every((niveau) => this.filtrePlpf[niveau] === '' || this.idPlpf(cours, niveau) === this.filtrePlpf[niveau]),
+  toggleProcessusTable(processusId: string): void {
+    this.processusTables.update((tables) =>
+      tables.map((t) =>
+        t.processusId === processusId ? { ...t, isOpen: !t.isOpen } : t,
+      ),
     );
-  }
-
-  private optionsPlpf(cours: CoursCatalogue[], niveau: PlpfNiveau): ParametrageOption[] {
-    const [idKey, labelKey] = CHAMPS_PLPF[niveau];
-    const options = new Map<string, ParametrageOption>();
-    for (const item of cours) {
-      const id = String(item[idKey] ?? '');
-      if (id) {
-        const label = String(item[labelKey] ?? id);
-        options.set(id, { id, label });
-      }
-    }
-    return [...options.values()].sort((gauche, droite) =>
-      gauche.label.localeCompare(droite.label, 'fr'),
-    );
-  }
-
-  get coursFiltres(): CoursCatalogue[] {
-    const terme = this.recherche.trim().toLocaleLowerCase('fr');
-    return this.cours().filter((cours) => {
-      const statutCorrespond =
-        this.filtreActif === 'Tous' || this.libelleStatut(cours.statut) === this.filtreActif;
-      const plpfCorrespond =
-        (!this.filtreProcessus || cours.categorie === this.filtreProcessus) &&
-        (!this.filtreLigne || cours.ligneId === this.filtreLigne) &&
-        (!this.filtrePlan || cours.planId === this.filtrePlan) &&
-        (!this.filtreFonction || cours.fonctionId === this.filtreFonction);
-      const texte = `${cours.titre} ${cours.description} ${cours.objectifs?.join(' ') ?? ''} ${cours.processusLabel} ${cours.ligneLabel} ${cours.planLabel} ${cours.fonctionLabel}`;
-      return statutCorrespond && plpfCorrespond && texte.toLocaleLowerCase('fr').includes(terme);
-    });
-  }
-
-  setFiltre(filtre: string): void {
-    this.filtreActif = filtre;
-    this.selectedCourse = null;
-  }
-
-  onFiltreProcessusChange(processusId: string): void {
-    this.filtreProcessus = processusId;
-    this.filtreLigne = '';
-    this.filtrePlan = '';
-    this.filtreFonction = '';
-    this.selectedCourse = null;
-  }
-
-  onFiltreLigneChange(ligneId: string): void {
-    this.filtreLigne = ligneId;
-    this.filtrePlan = '';
-    this.filtreFonction = '';
-    this.selectedCourse = null;
-  }
-
-  onFiltrePlanChange(planId: string): void {
-    this.filtrePlan = planId;
-    this.filtreFonction = '';
-    this.selectedCourse = null;
-  }
-
-  onFiltreFonctionChange(fonctionId: string): void {
-    this.filtreFonction = fonctionId;
-    this.selectedCourse = null;
-  }
-
-  rechercherCours(texte: string): void {
-    this.recherche = texte.trim();
   }
 
   ouvrirCours(cours: CoursCatalogue): void {
@@ -253,6 +229,7 @@ export class CoursPage implements OnInit {
               : item,
           ),
         );
+        this.buildProcessusTables(this.cours());
         this.selectedCourse = null;
       },
       error: (error) => {
@@ -264,7 +241,9 @@ export class CoursPage implements OnInit {
 
   demanderSuppression(cours: CoursCatalogue): void {
     this.coursASupprimer = cours;
-    this.erreurAction = '';
+    this.erreurAction = this.nombreQuiz(cours.id)
+      ? `Ce cours est associé à ${this.nombreQuiz(cours.id)} quiz. La suppression est bloquée pour protéger ces quiz.`
+      : '';
   }
 
   annulerSuppression(): void {
@@ -276,26 +255,29 @@ export class CoursPage implements OnInit {
   confirmerSuppression(): void {
     const cours = this.coursASupprimer;
     if (!cours || this.suppressionEnCours) return;
+    if (this.nombreQuiz(cours.id) > 0) {
+      this.erreurAction = `Ce cours est associé à ${this.nombreQuiz(cours.id)} quiz. La suppression est bloquée pour protéger ces quiz.`;
+      return;
+    }
     this.suppressionEnCours = true;
     this.erreurAction = '';
     this.api.deleteCourse(cours.id).subscribe({
       next: () => {
         this.cours.update((items) => items.filter((item) => item.id !== cours.id));
+        this.buildProcessusTables(this.cours());
         this.selectedCourse = null;
         this.coursASupprimer = null;
         this.suppressionEnCours = false;
       },
       error: (error) => {
         this.erreurAction =
-          error.error?.detail ?? 'Impossible de supprimer ce cours. Réessayez plus tard.';
+          error.error?.detail ??
+          (error.status === 409
+            ? 'Ce cours est encore utilisé par un quiz ou une autre donnée.'
+            : 'Impossible de supprimer ce cours. Réessayez plus tard.');
         this.suppressionEnCours = false;
       },
     });
-  }
-
-  @HostListener('document:keydown.escape')
-  fermerConfirmationAvecEchap(): void {
-    this.annulerSuppression();
   }
 
   fermerDetail(): void {
@@ -316,5 +298,27 @@ export class CoursPage implements OnInit {
       ARCHIVE: 'Archivé',
     };
     return statutsApi[statut] ?? LIBELLES_STATUT[statut as keyof typeof LIBELLES_STATUT] ?? statut;
+  }
+
+  getStatutClass(statut: string): string {
+    switch (statut) {
+      case 'PUBLIE':
+        return 'bg-[#C9F0D2] text-[#1E1E1E]';
+      case 'VALIDE_N1':
+      case 'VALIDE_N2':
+        return 'bg-[#CFF4D5] text-[#1E1E1E]';
+      case 'SOUMIS_N1':
+      case 'SOUMIS_N2':
+        return 'bg-[#FFF3CD] text-[#1E1E1E]';
+      case 'CORRECTION_REQUISE':
+        return 'bg-[#FDE2E2] text-[#C0392B]';
+      case 'REJETE_N1':
+      case 'REJETE_N2':
+        return 'bg-[#FDE2E2] text-[#C0392B]';
+      case 'ARCHIVE':
+        return 'bg-[#E8E8E8] text-[#1E1E1E]/60';
+      default:
+        return 'bg-[#EFF4F0] text-[#1E1E1E]';
+    }
   }
 }

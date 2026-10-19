@@ -84,16 +84,37 @@
         ></textarea>
       </label>
 
-      <label class="champ">
-        <span class="champ-label">Population cible</span>
-        <input
-          name="public_cible"
-          type="text"
-          class="champ-input"
-          placeholder="Ex. Opérateurs de ligne - Production &amp; Qualité"
-          [(ngModel)]="metadata.public_cible"
-        />
-      </label>
+      <fieldset class="champ border-0 p-0">
+        <legend class="champ-label">Création du contenu <em>*</em></legend>
+        <div class="mt-[8px] grid gap-[10px] sm:grid-cols-2">
+          <label class="flex cursor-pointer items-start gap-[10px] rounded-[12px] border border-[#dfe9e1] bg-white px-[12px] py-[11px] transition has-[:checked]:border-[#5d8f6d] has-[:checked]:bg-[#f1faf3]">
+            <input
+              name="modeCreation"
+              type="radio"
+              value="manuelle"
+              class="mt-[2px] accent-[#2e6d4d]"
+              [(ngModel)]="metadata.modeCreation"
+            />
+            <span>
+              <strong class="block text-[0.76rem] text-[#1E1E1E]">Manuelle</strong>
+              <small class="mt-[3px] block text-[0.68rem] font-normal normal-case tracking-normal text-[#68756e]">Construire les modules et les leçons dans l’éditeur.</small>
+            </span>
+          </label>
+          <label class="flex cursor-pointer items-start gap-[10px] rounded-[12px] border border-[#dfe9e1] bg-white px-[12px] py-[11px] transition has-[:checked]:border-[#5d8f6d] has-[:checked]:bg-[#f1faf3]">
+            <input
+              name="modeCreation"
+              type="radio"
+              value="pdf"
+              class="mt-[2px] accent-[#2e6d4d]"
+              [(ngModel)]="metadata.modeCreation"
+            />
+            <span>
+              <strong class="block text-[0.76rem] text-[#1E1E1E]">PDF</strong>
+              <small class="mt-[3px] block text-[0.68rem] font-normal normal-case tracking-normal text-[#68756e]">Importer un PDF et sa table des matières.</small>
+            </span>
+          </label>
+        </div>
+      </fieldset>
 
       <footer class="mt-[8px] flex flex-wrap justify-between gap-[10px] border-t border-[#dfe9e1] pt-[18px]">
         <button

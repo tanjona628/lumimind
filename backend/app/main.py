@@ -4,13 +4,11 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import settings
-from app.routers import courses, document_editor, ged, manager, parametrage, quizzes, surveys, tests_evaluation, user
-from app.routers.ged.medias import cleanup_temp_media
+from app.routers import courses, manager, parametrage, quizzes, surveys, tests_evaluation, user
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     parametrage.precharger_tables()
-    cleanup_temp_media()
     yield
 
 
@@ -32,8 +30,6 @@ for router in (
     quizzes.router,
     surveys.router,
     tests_evaluation.router,
-    ged.router,
-    document_editor.router,
 ):
     app.include_router(router)
 

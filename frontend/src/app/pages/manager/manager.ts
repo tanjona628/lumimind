@@ -15,6 +15,7 @@ import { AuthService } from '../../core/auth/auth.service';
 import { CourseMetadata } from '../../core/models/cours.model';
 import {
   ApiService,
+  AssignableGroup,
   AssignableKeycloakUser,
   ParametrageOption,
 } from '../../services/api/api.services';
@@ -25,9 +26,7 @@ import { ManagerSidebarComponent } from './components/sidebar/sidebar.component'
 import { CoursPage } from './cours/cours.page';
 import { CreationCoursPage } from './creation-cours/creation-cours.page';
 import { PlpfSelection } from './shared/plpf-selection.service';
-import { GedPage } from './ged/ged.page';
 import { QuizPage } from './quiz/quiz.page';
-import { QuizGenerationPage } from './quiz-generation/quiz-generation.page';
 import { SondagePage } from './sondage/sondage.page';
 import { TestsPage } from './tests/tests.page';
 import { AdminComponent } from '../admin/admin.component';
@@ -43,9 +42,7 @@ import { AdminComponent } from '../admin/admin.component';
     PlpfSelectComponent,
     CoursPage,
     CreationCoursPage,
-    GedPage,
-    QuizPage,
-    QuizGenerationPage,
+    // QuizPage,
     SondagePage,
     TestsPage,
     AdminComponent,
@@ -67,7 +64,6 @@ export class ManagerComponent {
   // Contenu actif affiché dans le dashboard manager.
   menuActif = 'Cours & Formations';
   creationCoursOuverte = false;
-  generationQuizOuverte = false;
   popupCreationOuvert = false;
   popupMetadonneesOuvert = false;
   popupAssignationOuvert = false;
@@ -76,6 +72,12 @@ export class ManagerComponent {
   utilisateursInitiaux: AssignableKeycloakUser[] = [];
   assignationCoursIds: string[] = [];
   utilisateursSelectionnes: AssignableKeycloakUser[] = [];
+  groupesAssignables: AssignableGroup[] = [];
+  groupeAssignationId = '';
+  chargementGroupes = false;
+  utilisateursGroupeSuivantsDisponibles = false;
+  tousUtilisateursSelectionnes = false;
+  utilisateursExclusDeTous: AssignableKeycloakUser[] = [];
   rechercheAssignation = '';
   chargementAssignation = false;
   chargementPageAssignation = false;
@@ -95,30 +97,9 @@ export class ManagerComponent {
   chargementPlpf: 'processus' | 'ligne' | 'plan' | 'fonction' | null = null;
 
   private readonly menusManager = [
-    { label: 'Banque Documentaire', icon: 'archive' },
     { label: 'Cours & Formations', icon: 'book-open' },
     { label: 'Sondages', icon: 'clipboard-list' },
     { label: 'Tests', icon: 'list-checks' },
-    {
-      label: 'Contenus',
-      icon: 'layers',
-      children: ['Banque de Quiz'],
-    },
-    // {
-    //   label: 'Validations (N1 / N2)',
-    //   icon: '✓',
-    //   children: ['En attente N1 (Contenu)', 'En attente N2 (Quiz)'],
-    // },
-    // {
-    //   label: 'Sessions & Diffusion',
-    //   icon: '◷',
-    //   children: ['Planification & Publications', 'Inscriptions & Ciblage'],
-    // },
-    // {
-    //   label: 'Suivi & Rapports',
-    //   icon: '▥',
-    //   children: ['Résultats des cours', 'Réponses aux sondages'],
-    // },
   ];
 
   get menus(): Array<{ label: string; icon: string; children?: string[] }> {
@@ -160,10 +141,13 @@ export class ManagerComponent {
           }
 
           this.chargementAssignation = true;
-          return this.api.getAssignableCourseUsers(search).pipe(
+          const users$ = this.groupeAssignationId
+            ? this.api.getAssignableGroupUsers(this.groupeAssignationId, search)
+            : this.api.getAssignableCourseUsers(search);
+          return users$.pipe(
             catchError((error) => {
               this.erreurAssignation =
-                error.error?.detail ?? 'Impossible de rechercher les utilisateurs Keycloak.';
+                error.error?.detail ?? 'Impossible de rechercher les utilisateurs GPAO.';
               return of([] as AssignableKeycloakUser[]);
             }),
             finalize(() => (this.chargementAssignation = false)),
@@ -178,7 +162,6 @@ export class ManagerComponent {
   selectionnerMenu(label: string): void {
     this.menuActif = label;
     this.creationCoursOuverte = false;
-    this.generationQuizOuverte = false;
     this.popupCreationOuvert = false;
     this.popupMetadonneesOuvert = false;
     this.popupAssignationOuvert = false;
@@ -195,6 +178,12 @@ export class ManagerComponent {
     this.sidebarOuvert = false;
     this.assignationCoursIds = [];
     this.utilisateursSelectionnes = [];
+    this.groupesAssignables = [];
+    this.groupeAssignationId = '';
+    this.chargementGroupes = false;
+    this.utilisateursGroupeSuivantsDisponibles = false;
+    this.tousUtilisateursSelectionnes = false;
+    this.utilisateursExclusDeTous = [];
     this.rechercheAssignation = '';
     this.assignationCoursIds = [];
     this.utilisateursSelectionnes = [];
@@ -209,6 +198,44 @@ export class ManagerComponent {
     return this.utilisateursAssignables;
   }
 
+  get assignationExclueIds(): string[] {
+    return this.utilisateursExclusDeTous.map((user) => user.id);
+  }
+
+  get selectionTousPartielle(): boolean {
+    return this.tousUtilisateursSelectionnes && this.utilisateursExclusDeTous.length > 0;
+  }
+
+  get tousUtilisateursCoches(): boolean {
+    return this.tousUtilisateursSelectionnes && this.utilisateursExclusDeTous.length === 0;
+  }
+
+  estUtilisateurAssigne(user: AssignableKeycloakUser): boolean {
+    if (this.tousUtilisateursSelectionnes) {
+      return !this.assignationExclueIds.includes(user.id);
+    }
+    return this.assignationCoursIds.includes(user.id);
+  }
+
+  basculerSelectionTousUtilisateurs(): void {
+    if (this.selectionTousPartielle) {
+      this.utilisateursExclusDeTous = [];
+      return;
+    }
+    if (this.tousUtilisateursSelectionnes) {
+      this.tousUtilisateursSelectionnes = false;
+      this.utilisateursExclusDeTous = [];
+      this.assignationCoursIds = [];
+      this.utilisateursSelectionnes = [];
+      return;
+    }
+
+    this.tousUtilisateursSelectionnes = true;
+    this.utilisateursExclusDeTous = [];
+    this.assignationCoursIds = [];
+    this.utilisateursSelectionnes = [];
+  }
+
   rechercherAssignation(search: string): void {
     this.rechercheAssignation$.next(search);
   }
@@ -216,7 +243,9 @@ export class ManagerComponent {
   chargerPlusUtilisateurs(): void {
     if (
       this.chargementPageAssignation ||
-      !this.utilisateursSuivantsDisponibles ||
+      !(this.groupeAssignationId
+        ? this.utilisateursGroupeSuivantsDisponibles
+        : this.utilisateursSuivantsDisponibles) ||
       this.rechercheAssignation.trim()
     ) {
       return;
@@ -224,25 +253,70 @@ export class ManagerComponent {
 
     this.chargementPageAssignation = true;
     this.erreurAssignation = '';
-    this.api
-      .getAssignableCourseUsers('', this.utilisateursInitiaux.length)
+    const users$ = this.groupeAssignationId
+      ? this.api.getAssignableGroupUsers(this.groupeAssignationId, '', this.utilisateursInitiaux.length)
+      : this.api.getAssignableCourseUsers('', this.utilisateursInitiaux.length);
+    users$
       .pipe(finalize(() => (this.chargementPageAssignation = false)))
       .subscribe({
         next: (users) => {
           this.utilisateursInitiaux = [...this.utilisateursInitiaux, ...users];
-          this.utilisateursSuivantsDisponibles = users.length === 100;
+          if (this.groupeAssignationId) {
+            this.utilisateursGroupeSuivantsDisponibles = users.length === 100;
+          } else {
+            this.utilisateursSuivantsDisponibles = users.length === 100;
+          }
           if (this.rechercheAssignation.trim().length < 2) {
             this.utilisateursAssignables = [...this.utilisateursInitiaux];
           }
         },
         error: (error) => {
           this.erreurAssignation =
-            error.error?.detail ?? 'Impossible de charger les utilisateurs Keycloak.';
+            error.error?.detail ?? 'Impossible de charger les utilisateurs GPAO.';
         },
       });
   }
 
+  chargerGroupesAssignables(): void {
+    this.chargementGroupes = true;
+    this.api.getAssignableGroups().subscribe({
+      next: (groups) => (this.groupesAssignables = groups),
+      error: (error) => {
+        this.erreurAssignation = error.error?.detail ?? 'Impossible de charger les groupes GPAO.';
+      },
+      complete: () => (this.chargementGroupes = false),
+    });
+  }
+
+  selectionnerGroupe(groupId: string): void {
+    this.groupeAssignationId = groupId;
+    this.utilisateursAssignables = [];
+    this.utilisateursInitiaux = [];
+    this.utilisateursSuivantsDisponibles = false;
+    this.utilisateursGroupeSuivantsDisponibles = true;
+    this.rechercheAssignation = '';
+    this.erreurAssignation = '';
+    this.effacerAssignations();
+    if (groupId) {
+      this.chargerPlusUtilisateurs();
+    } else {
+      this.utilisateursSuivantsDisponibles = true;
+      this.chargerPlusUtilisateurs();
+    }
+  }
+
   basculerAssignation(user: AssignableKeycloakUser): void {
+    if (this.tousUtilisateursSelectionnes) {
+      if (this.estUtilisateurAssigne(user)) {
+        this.utilisateursExclusDeTous = [...this.utilisateursExclusDeTous, user];
+      } else {
+        this.utilisateursExclusDeTous = this.utilisateursExclusDeTous.filter(
+          (excluded) => excluded.id !== user.id,
+        );
+      }
+      return;
+    }
+
     if (this.assignationCoursIds.includes(user.id)) {
       this.retirerAssignation(user.id);
       return;
@@ -253,6 +327,12 @@ export class ManagerComponent {
   }
 
   retirerAssignation(userId: string): void {
+    if (this.tousUtilisateursSelectionnes) {
+      this.utilisateursExclusDeTous = this.utilisateursExclusDeTous.filter(
+        (user) => user.id !== userId,
+      );
+      return;
+    }
     this.assignationCoursIds = this.assignationCoursIds.filter((id) => id !== userId);
     this.utilisateursSelectionnes = this.utilisateursSelectionnes.filter(
       (user) => user.id !== userId,
@@ -260,6 +340,8 @@ export class ManagerComponent {
   }
 
   effacerAssignations(): void {
+    this.tousUtilisateursSelectionnes = false;
+    this.utilisateursExclusDeTous = [];
     this.assignationCoursIds = [];
     this.utilisateursSelectionnes = [];
   }
@@ -271,13 +353,6 @@ export class ManagerComponent {
     this.popupCreationOuvert = false;
     this.popupMetadonneesOuvert = false;
     this.popupAssignationOuvert = false;
-    this.sidebarOuvert = false;
-  }
-
-  commencerGenerationQuiz(): void {
-    this.menuActif = 'Banque de Quiz';
-    this.generationQuizOuverte = true;
-    this.creationCoursOuverte = false;
     this.sidebarOuvert = false;
   }
 
@@ -331,6 +406,7 @@ export class ManagerComponent {
     this.metadonneesCours = metadonnees;
     this.popupMetadonneesOuvert = false;
     this.popupAssignationOuvert = true;
+    this.chargerGroupesAssignables();
     if (this.utilisateursInitiaux.length === 0) {
       this.chargerPlusUtilisateurs();
     }

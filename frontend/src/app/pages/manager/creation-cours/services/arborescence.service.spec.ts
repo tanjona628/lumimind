@@ -22,8 +22,44 @@ describe('ArborescenceService', () => {
     );
 
     expect(modules[0].lecons).toEqual([
-      { code: '01.1', titre: 'Leçon 1', complete: false, contenu: '' },
+      {
+        code: '01.1',
+        titre: 'Chapitre 1',
+        complete: false,
+        contenu: '',
+        sousChapitres: [],
+      },
     ]);
+  });
+
+  it('ajoute et renomme un sous-chapitre', () => {
+    const modules = service.ajouterSousChapitre(
+      [
+        {
+          code: '01',
+          titre: 'Module 1',
+          lecons: [
+            {
+              code: '01.1',
+              titre: 'Chapitre 1',
+              complete: false,
+              contenu: '',
+            },
+          ],
+        },
+      ],
+      '01.1',
+    );
+
+    const sousChapitre = modules[0].lecons[0].sousChapitres?.[0];
+    expect(sousChapitre?.titre).toBe('Sous-chapitre 1');
+
+    const renomme = service.mettreAJourTitre(modules, {
+      type: 'lecon',
+      code: '01.1.1',
+      titre: 'Section renommée',
+    });
+    expect(renomme[0].lecons[0].sousChapitres?.[0].titre).toBe('Section renommée');
   });
 
   it('supprime un module et réinitialise la sélection si nécessaire', () => {

@@ -2,58 +2,109 @@
 
 from __future__ import annotations
 
-import asyncio
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
+from fastapi.responses import FileResponse
 from sqlalchemy import select
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.core.base import obtenir_session
 from app.core.gpao import obtenir_session_gpao_optionnelle
+from app.core.reference import obtenir_session_reference_optionnelle
 from app.dependencies import RoleChecker
-from app.models.entities import CourseValidation, CourseVersion, Fonction, LigneProduction, Plan, Processus, Quiz
+from app.models.entities import Course, CourseValidation, CourseVersion, Fonction, LigneProduction, Plan, Processus
 from app.models.utilisateur import User
 from app.routers.courses.dependencies import allow_manager, allow_user, current_user
-from app.routers.ged.medias import extract_media_ids, persist_course_media, remove_course_media
 from app.schemas.cours import (
     CourseCorrectionRequest,
-    CourseCreate,
+    CourseCreateRequest,
     CourseListItem,
     CourseRead,
     CourseUpdate,
     CourseVersionRead,
 )
 from app.services.course_service import CourseService
-from app.services.keycloak import fetch_assignable_user, search_assignable_users
+from app.services.course_pdf_storage import course_pdf_path, delete_course_pdf, save_course_pdf
+from app.services.gpao_groups import (
+    GpaoGroupsConfigurationError,
+    list_all_assignable_users,
+    list_assignable_users,
+    list_group_users,
+    list_groups,
+)
 
 router = APIRouter(dependencies=[Depends(allow_user)])
 
 
-async def _resolve_assignations(user_ids: list[str]) -> list[dict[str, str]]:
+def _matricule_key(value: object) -> str:
+    normalized = str(value or "").strip().casefold()
+    if normalized.isdigit():
+        return normalized.lstrip("0") or "0"
+    return normalized
+
+
+def _resolve_assignations(user_ids: list[str], gpao: Session) -> list[dict[str, str | None]]:
     unique_ids = list(dict.fromkeys(user_id.strip() for user_id in user_ids if user_id.strip()))
-    semaphore = asyncio.Semaphore(10)
-
-    async def fetch(user_id: str) -> dict[str, str] | None:
-        async with semaphore:
-            return await fetch_assignable_user(user_id)
-
-    users = await asyncio.gather(*(fetch(user_id) for user_id in unique_ids))
-    if any(user is None for user in users):
-        raise HTTPException(status_code=422, detail="Un utilisateur assigné est introuvable dans Keycloak.")
-    return [user for user in users if user is not None]
+    available = {
+        _matricule_key(user["matricule"]): user
+        for user in list_all_assignable_users(gpao)
+        if user.get("matricule")
+    }
+    assignees = [available[_matricule_key(user_id)] for user_id in unique_ids if _matricule_key(user_id) in available]
+    if len(assignees) != len(unique_ids):
+        raise HTTPException(status_code=422, detail="Un utilisateur assigné est introuvable dans la base GPAO.")
+    return assignees
 
 
 @router.get("/utilisateurs-assignables", dependencies=[Depends(allow_manager)])
 async def get_assignable_course_users(
     search: str = Query("", max_length=100),
     first: int = Query(0, ge=0),
+    gpao: Session = Depends(obtenir_session_gpao_optionnelle),
 ):
     search = search.strip()
     if search and len(search) < 2:
         raise HTTPException(status_code=422, detail="La recherche doit contenir au moins 2 caractères.")
-    return await search_assignable_users(search, first)
+    if gpao is None:
+        raise HTTPException(status_code=503, detail="La base GPAO n'est pas configuree.")
+    try:
+        return list_assignable_users(gpao, search, first, 100 if not search else 10)
+    except (GpaoGroupsConfigurationError, SQLAlchemyError) as error:
+        raise HTTPException(status_code=503, detail=str(error)) from error
+
+
+@router.get("/groupes-assignables", dependencies=[Depends(allow_manager)])
+def get_assignable_groups(
+    search: str = Query("", max_length=100),
+    skip: int = Query(0, ge=0),
+    limit: int = Query(100, ge=1, le=100),
+    reference: Session = Depends(obtenir_session_reference_optionnelle),
+):
+    if reference is None:
+        raise HTTPException(status_code=503, detail="La base reference n'est pas configuree.")
+    try:
+        return list_groups(reference, search.strip(), skip, limit)
+    except (GpaoGroupsConfigurationError, SQLAlchemyError) as error:
+        raise HTTPException(status_code=503, detail=str(error)) from error
+
+
+@router.get("/groupes-assignables/{group_id}/utilisateurs", dependencies=[Depends(allow_manager)])
+async def get_assignable_group_users(
+    group_id: str,
+    search: str = Query("", max_length=100),
+    skip: int = Query(0, ge=0),
+    limit: int = Query(100, ge=1, le=100),
+    reference: Session = Depends(obtenir_session_reference_optionnelle),
+    gpao: Session = Depends(obtenir_session_gpao_optionnelle),
+):
+    if reference is None or gpao is None:
+        raise HTTPException(status_code=503, detail="Les bases reference et GPAO doivent etre configurees.")
+    try:
+        return list_group_users(reference, gpao, group_id, search.strip(), skip, limit)
+    except (GpaoGroupsConfigurationError, SQLAlchemyError) as error:
+        raise HTTPException(status_code=503, detail=str(error)) from error
 
 
 def _avec_libelles_plpf(db: Session, courses: list[Any]) -> list[CourseListItem]:
@@ -119,25 +170,30 @@ def _avec_libelles_plpf(db: Session, courses: list[Any]) -> list[CourseListItem]
 
 @router.post("", status_code=status.HTTP_201_CREATED, dependencies=[Depends(allow_manager)])
 async def create_course(
-    course_data: CourseCreate,
+    course_data: CourseCreateRequest,
     db: Session = Depends(obtenir_session),
     gpao: Session | None = Depends(obtenir_session_gpao_optionnelle),
     user: User = Depends(current_user),
 ):
-    requested_ids = course_data.assignation_ids or (
-        [course_data.assignation_id] if course_data.assignation_id else []
-    )
-    assignees = await _resolve_assignations(requested_ids)
+    if course_data.assigner_tous_utilisateurs:
+        if gpao is None:
+            raise HTTPException(status_code=503, detail="La base GPAO n'est pas configuree.")
+        exclusions = set(course_data.assignation_exclue_ids)
+        assignees = [
+            user
+            for user in list_all_assignable_users(gpao)
+            if user["id"] not in exclusions
+        ]
+    else:
+        requested_ids = course_data.assignation_ids or (
+            [course_data.assignation_id] if course_data.assignation_id else []
+        )
+        if requested_ids and gpao is None:
+            raise HTTPException(status_code=503, detail="La base GPAO n'est pas configuree.")
+        assignees = _resolve_assignations(requested_ids, gpao) if gpao is not None else []
     course_data.cree_par = user.id
-    media_ids = {
-        media_id
-        for module in course_data.modules
-        for lesson in module.lecons
-        for media_id in extract_media_ids(lesson.contenu_texte)
-    }
     try:
         course = CourseService.create_course(db, course_data, gpao, assignees=assignees)
-        persist_course_media(media_ids)
         return CourseRead.model_validate(course)
     except ValueError as error:
         raise HTTPException(status_code=400, detail=str(error)) from error
@@ -172,11 +228,45 @@ def get_course(course_id: str, db: Session = Depends(obtenir_session)):
     return CourseRead.model_validate(course)
 
 
+@router.post("/{course_id}/pdf", dependencies=[Depends(allow_manager)])
+async def upload_course_pdf(
+    course_id: str,
+    file: UploadFile = File(...),
+    db: Session = Depends(obtenir_session),
+):
+    course = CourseService.get_course(db, course_id)
+    if course is None:
+        raise HTTPException(status_code=404, detail="Cours introuvable")
+
+    await save_course_pdf(course_id, file)
+    course.pdf_url = f"/api/courses/{course_id}/pdf"
+    db.commit()
+    db.refresh(course)
+    return CourseRead.model_validate(course)
+
+
+@router.get("/{course_id}/pdf", dependencies=[Depends(allow_user)])
+def get_course_pdf(course_id: str, db: Session = Depends(obtenir_session)):
+    course = db.get(Course, course_id)
+    if course is None or course.pdf_url != f"/api/courses/{course_id}/pdf":
+        raise HTTPException(status_code=404, detail="PDF du cours introuvable.")
+
+    path = course_pdf_path(course_id)
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail="PDF du cours introuvable.")
+    return FileResponse(
+        path,
+        media_type="application/pdf",
+        headers={"Content-Disposition": "inline", "X-Content-Type-Options": "nosniff"},
+    )
+
+
 @router.put("/{course_id}", dependencies=[Depends(allow_manager)])
 async def update_course(
     course_id: str,
     course_data: CourseUpdate,
     db: Session = Depends(obtenir_session),
+    gpao: Session | None = Depends(obtenir_session_gpao_optionnelle),
 ):
     assignation_demandee = (
         "assignation_ids" in course_data.model_fields_set
@@ -187,7 +277,9 @@ async def update_course(
         if "assignation_ids" in course_data.model_fields_set and course_data.assignation_ids is not None
         else ([course_data.assignation_id] if course_data.assignation_id else [])
     )
-    assignees = await _resolve_assignations(requested_ids) if assignation_demandee else None
+    if assignation_demandee and requested_ids and gpao is None:
+        raise HTTPException(status_code=503, detail="La base GPAO n'est pas configuree.")
+    assignees = _resolve_assignations(requested_ids, gpao) if assignation_demandee and gpao is not None else None
     course = CourseService.update_course(
         db, course_id, course_data, assignation_demandee=assignation_demandee, assignees=assignees
     )
@@ -296,18 +388,6 @@ def request_course_correction(
 
 @router.delete("/{course_id}", dependencies=[Depends(allow_manager)])
 def delete_course(course_id: str, db: Session = Depends(obtenir_session)):
-    if db.scalar(select(Quiz.id).where(Quiz.cours_id == course_id)):
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Ce cours est associé à un quiz et ne peut pas être supprimé.",
-        )
-
-    media_ids = {
-        media_id
-        for lesson in CourseService.get_lessons(db, course_id)
-        for media_id in extract_media_ids(lesson.contenu_texte)
-    }
-
     try:
         success = CourseService.delete_course(db, course_id)
     except IntegrityError as error:
@@ -315,12 +395,12 @@ def delete_course(course_id: str, db: Session = Depends(obtenir_session)):
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail=(
-                "Ce cours est encore utilisé par d’autres données et ne peut pas être "
+                "Ce cours est encore utilisé par d'autres données et ne peut pas être "
                 "supprimé. Aucune donnée n'a été supprimée."
             ),
         ) from error
     if not success:
         raise HTTPException(status_code=404, detail="Cours introuvable")
 
-    remove_course_media(media_ids)
+    delete_course_pdf(course_id)
     return {"message": "Cours supprimé avec succès"}

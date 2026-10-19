@@ -24,6 +24,7 @@ export class AdminComponent implements OnInit {
   sousMenuActif: 'Cours' | 'Quiz' | 'Tests & Sondages' = 'Cours';
 
   coursApercu: ValidationItem | null = null;
+  evaluationApercu: ValidationItem | null = null;
   pdfUrlApercu: SafeResourceUrl | null = null;
   leconActiveId: string | null = null;
   correctionItemId: string | null = null;
@@ -118,36 +119,32 @@ export class AdminComponent implements OnInit {
   }
 
   get itemType(): string | null {
-    if (!this.coursApercu && this.evaluationService.questionsEvaluation.length === 0) return null;
     if (this.coursApercu) return 'cours';
-    // Si on a une évaluation ouverte, le type est basé sur la première question
-    return 'quiz';
+    return this.evaluationApercu?.type ?? null;
   }
 
   get apercuItem(): ValidationItem | null {
     if (this.coursApercu) return this.coursApercu;
-    // Pour quiz/sondage, on ne garde pas l'item complet dans le service,
-    // on expose juste un objet minimal pour le template
-    if (this.evaluationService.questionsEvaluation.length > 0) {
-      return { id: '', type: 'quiz', titre: '', description: '', statut: '', creeLe: '' } as ValidationItem;
-    }
-    return null;
+    return this.evaluationApercu;
   }
 
   // ── Quiz / Sondage aperçu ───────────────────────────────────────────────────
 
   ouvrirApercuQuiz(item: ValidationItem): void {
     if (!item.quiz) return;
+    this.evaluationApercu = item;
     this.evaluationService.charger(item.quiz.questions);
   }
 
   ouvrirApercuSondage(item: ValidationItem): void {
     if (!item.sondage) return;
+    this.evaluationApercu = item;
     this.evaluationService.charger(item.sondage.questions as unknown as QuizQuestion[]);
   }
 
   fermerApercuEvaluation(): void {
     this.evaluationService.reinitialiser();
+    this.evaluationApercu = null;
   }
 
   // Délégués vers EvaluationService
@@ -197,11 +194,12 @@ export class AdminComponent implements OnInit {
 
   envoyerDemandeCorrection(item: ValidationItem): void {
     const commentaire = this.commentaireCorrection.trim();
-    if (!commentaire || item.type !== 'cours') return;
+    if (!commentaire || !['cours', 'sondage'].includes(item.type)) return;
 
     this.validationService.demanderCorrection(item, commentaire, () => {
       this.annulerDemandeCorrection();
       if (this.coursApercu?.id === item.id) this.fermerApercuCours();
+      if (this.evaluationApercu?.id === item.id) this.fermerApercuEvaluation();
     });
   }
 }

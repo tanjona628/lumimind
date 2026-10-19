@@ -115,6 +115,7 @@ class Course(Base):
     niveau: Mapped[str | None] = mapped_column(String(50))
     ton: Mapped[str | None] = mapped_column(String(50))
     pdf_url: Mapped[str | None] = mapped_column(Text)
+    source_modules: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list, nullable=False)
     processus_id: Mapped[str] = mapped_column(ForeignKey("processus.id", ondelete="RESTRICT"), nullable=False)
     ligne_id: Mapped[str | None] = mapped_column(ForeignKey("lignes_production.id", ondelete="RESTRICT"), nullable=True)
     plan_id: Mapped[str | None] = mapped_column(ForeignKey("plans.id", ondelete="RESTRICT"), nullable=True)
@@ -178,6 +179,7 @@ class CourseModule(Base):
     cours_id: Mapped[str] = mapped_column(ForeignKey("cours.id", ondelete="CASCADE"), nullable=False)
     titre: Mapped[str] = mapped_column(String(255), nullable=False)
     ordre: Mapped[int] = mapped_column(Integer, nullable=False)
+    page_pdf: Mapped[int | None] = mapped_column(Integer)
     course: Mapped[Course] = relationship(back_populates="modules")
     lecons: Mapped[list[Lesson]] = relationship(
         back_populates="module",
@@ -190,7 +192,22 @@ class CourseModule(Base):
 class Lesson(Base):
     __tablename__ = "lecons"
     __table_args__ = (
-        UniqueConstraint("module_id", "ordre", name="uq_lecons_module_ordre"),
+        Index(
+            "uq_lecons_module_ordre",
+            "module_id",
+            "ordre",
+            unique=True,
+            postgresql_where=text("module_id IS NOT NULL AND parent_id IS NULL"),
+            sqlite_where=text("module_id IS NOT NULL AND parent_id IS NULL"),
+        ),
+        Index(
+            "uq_lecons_parent_ordre",
+            "parent_id",
+            "ordre",
+            unique=True,
+            postgresql_where=text("parent_id IS NOT NULL"),
+            sqlite_where=text("parent_id IS NOT NULL"),
+        ),
         CheckConstraint("ordre > 0"),
         Index(
             "uq_lecons_legacy_cours_ordre",
@@ -204,14 +221,25 @@ class Lesson(Base):
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uuid_value)
     cours_id: Mapped[str] = mapped_column(ForeignKey("cours.id", ondelete="RESTRICT"), nullable=False)
     module_id: Mapped[str | None] = mapped_column(ForeignKey("modules_cours.id", ondelete="CASCADE"))
+    parent_id: Mapped[str | None] = mapped_column(ForeignKey("lecons.id", ondelete="CASCADE"))
     titre: Mapped[str] = mapped_column(String(255), nullable=False)
     ordre: Mapped[int] = mapped_column(Integer, nullable=False)
+    page_pdf: Mapped[int | None] = mapped_column(Integer)
     contenu_texte: Mapped[str | None] = mapped_column(Text)
     duree_estimee: Mapped[int | None] = mapped_column(Integer)
     statut: Mapped[str] = mapped_column(String(40), default="BROUILLON", nullable=False)
     course: Mapped[Course] = relationship(back_populates="lecons")
     module: Mapped[CourseModule | None] = relationship(
         back_populates="lecons", foreign_keys=[module_id]
+    )
+    parent: Mapped[Lesson | None] = relationship(
+        back_populates="sous_chapitres", remote_side="Lesson.id", foreign_keys=[parent_id]
+    )
+    sous_chapitres: Mapped[list[Lesson]] = relationship(
+        back_populates="parent",
+        cascade="all, delete-orphan",
+        order_by="Lesson.ordre",
+        foreign_keys=[parent_id],
     )
 
 
@@ -383,7 +411,7 @@ class Quiz(Base):
 class Survey(Base):
     __tablename__ = "sondages"
     __table_args__ = (
-        CheckConstraint("statut IN ('BROUILLON','SOUMIS_N1','PUBLIE','ARCHIVE')", name="ck_sondages_statut"),
+        CheckConstraint("statut IN ('BROUILLON','SOUMIS_N1','CORRECTION_REQUISE','PUBLIE','ARCHIVE')", name="ck_sondages_statut"),
     )
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uuid_value)
     titre: Mapped[str] = mapped_column(String(255), nullable=False)
@@ -391,6 +419,7 @@ class Survey(Base):
     settings: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
     questions: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list, nullable=False)
     statut: Mapped[str] = mapped_column(String(20), default="BROUILLON", nullable=False)
+    commentaire_correction: Mapped[str | None] = mapped_column(Text)
     cree_par: Mapped[str] = mapped_column(ForeignKey("utilisateurs.id", ondelete="RESTRICT"), nullable=False)
     cree_le: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     mis_a_jour_le: Mapped[datetime] = mapped_column(

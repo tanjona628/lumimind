@@ -62,7 +62,6 @@ class QuizCreate(ApiModel):
     description: str | None = None
     cours_id: str | None = None
     lecon_id: str | None = None
-    document_id: str | None = None
     questions: list[dict[str, Any]] = Field(min_length=1)
     niveau: str = "INTERMEDIAIRE"
     langue: str = "fr"
@@ -71,8 +70,6 @@ class QuizCreate(ApiModel):
 
 
 class QuizGenerationRequest(ApiModel):
-    document_ids: list[str] = Field(default_factory=list, max_length=100)
-    document_id: str | None = None
     cours_id: str | None = None
     lecon_id: str | None = None
     titre: str = Field(default="Nouveau quiz", min_length=1, max_length=255)
@@ -82,13 +79,6 @@ class QuizGenerationRequest(ApiModel):
     langue: Literal["fr", "en", "es"] = "fr"
     ton: Literal["NEUTRE", "FORMEL", "PEDAGOGIQUE"] = "PEDAGOGIQUE"
     explications: Literal["AUCUNE", "COURTES", "DETAILLEES"] = "DETAILLEES"
-
-    @model_validator(mode="after")
-    def inclure_document_historique(self) -> "QuizGenerationRequest":
-        if self.document_id and self.document_id not in self.document_ids:
-            self.document_ids = [self.document_id, *self.document_ids]
-        return self
-
 
 class QuizRead(QuizCreate):
     id: str
@@ -159,6 +149,18 @@ class AssessmentRead(ApiModel):
     cree_par: str
     cree_le: datetime
     mis_a_jour_le: datetime | None = None
+    commentaire_correction: str | None = None
+
+
+class SurveyCorrectionRequest(ApiModel):
+    commentaire: str = Field(min_length=1, max_length=4000)
+
+    @model_validator(mode="after")
+    def valider_commentaire(self) -> SurveyCorrectionRequest:
+        self.commentaire = self.commentaire.strip()
+        if not self.commentaire:
+            raise ValueError("Le commentaire de correction est obligatoire.")
+        return self
 
 
 class EvaluationTestCreate(ApiModel):
@@ -193,52 +195,12 @@ class EvaluationTestRead(ApiModel):
     cree_le: datetime
 
 
-class DocumentCreate(PlpfIds):
-    titre: str = Field(min_length=1, max_length=255)
-    description: str | None = None
-    thematique: str | None = None
-    mots_cles: str | None = None
-    cree_par: str
-
-
-class DocumentVersionRead(ApiModel):
-    id: str
-    document_id: str
-    numero_version: int
-    nom_fichier: str
-    mime_type: str
-    taille_octets: int
-    hash_sha256: str
-    commentaire: str | None = None
-    depose_par: str
-    date_upload: datetime
-
-
-class DocumentRead(DocumentCreate):
-    id: str
-    statut: str
-    cree_le: datetime
-    version_courante_id: str | None = None
-    versions: list[DocumentVersionRead] = []
-
-
 class ValidationCreate(ApiModel):
     cours_id: str
     niveau: int = Field(ge=1, le=2)
     statut: str
     commentaire: str | None = None
     valide_par: str | None = None
-
-
-class HistoryRead(ApiModel):
-    id: str
-    document_id: str | None = None
-    version_id: str | None = None
-    utilisateur_id: str
-    action: str
-    ip_adresse: str | None = None
-    details: dict = {}
-    date_action: datetime
 
 
 class SessionCreate(ApiModel):

@@ -1,30 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { normaliserUrlMedia, normaliserUrlsMedia } from './editeur.config';
+import { creerConfigTinyMce } from './editeur.config';
 
-describe('normaliserUrlsMedia', () => {
-  it('garde les chemins API relatifs sur la même origine', () => {
-    expect(
-      normaliserUrlsMedia(
-        '<img src="/api/ged/media/abc123"><img src="http://localhost:8000/api/ged/media/def456">',
-        'http://localhost:8000/api',
-      ),
-    ).toBe(
-      '<img src="/api/ged/media/abc123"><img src="/api/ged/media/def456">',
-    );
-  });
+describe('creerConfigTinyMce', () => {
+  it('ne propose plus d’insertion ou de téléversement d’images et de médias', () => {
+    const config = creerConfigTinyMce();
 
-  it('laisse intactes les URL externes et les données locales', () => {
-    const contenu = '<img src="https://cdn.example.com/image.jpg"><img src="data:image/png;base64,aaa">';
-
-    expect(normaliserUrlsMedia(contenu, 'http://localhost:8000/api')).toBe(contenu);
-  });
-
-  it('normalise les URL renvoyées par le téléversement vers un média relatif', () => {
-    expect(
-      normaliserUrlMedia(
-        'http://localhost:8000/api/ged/media/abc123',
-        'http://localhost:8000/api',
-      ),
-    ).toBe('/api/ged/media/abc123');
+    expect(config.plugins).not.toContain('image');
+    expect(config.plugins).not.toContain('media');
+    expect(config.toolbar).not.toContain('image');
+    expect(config.toolbar).not.toContain('media');
+    expect(config.file_picker_callback).toBeUndefined();
   });
 });

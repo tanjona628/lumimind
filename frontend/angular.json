@@ -38,19 +38,17 @@
                 "glob": "**/*",
                 "input": "node_modules/tinymce",
                 "output": "/tinymce"
+              },
+              {
+                "glob": "pdf.worker.min.mjs",
+                "input": "node_modules/pdfjs-dist/build",
+                "output": "/assets"
               }
             ],
             "styles": ["src/styles.scss"],
-            "server": "src/main.server.ts",
-            "scripts": [
-              "node_modules/tinymce/tinymce.min.js"
-            ],
-            "outputMode": "server",
+            "outputMode": "static",
             "security": {
               "allowedHosts": []
-            },
-            "ssr": {
-              "entry": "src/server.ts"
             }
           },
           "configurations": {
@@ -96,7 +94,7 @@
           "options": {
             "proxyConfig": "proxy.config.json",
             "headers": {
-              "Content-Security-Policy": "default-src 'self'; img-src 'self' data: blob: http://localhost:8000; media-src 'self' data: blob: http://localhost:8000 http://192.168.12.170; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; connect-src 'self' http://localhost:8000 http://192.168.12.170 http://localhost:4200 ws://localhost:4200; frame-src 'self' http://192.168.12.170 http://192.168.12.172:3000;"
+              "Content-Security-Policy": "default-src 'self'; img-src 'self' data: blob: http://localhost:8000; media-src 'self' data: blob: http://localhost:8000 http://192.168.12.170; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; connect-src 'self' http://localhost:8000 http://192.168.12.170 http://localhost:4200 ws://localhost:4200; frame-src 'self' blob: http://192.168.12.170 http://192.168.12.172:3000;"
             }
           },
           "defaultConfiguration": "development"

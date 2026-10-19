@@ -3,7 +3,7 @@ import { HttpClient } from '@angular/common/http';
 import { Observable } from 'rxjs';
 
 import { environment } from '../../../environments/env.dev';
-import { Course, CourseCreate, Lesson, LessonCreate } from '../models/cours.model';
+import { Course, CourseCreate, CourseUpdate, Lesson, LessonCreate } from '../models/cours.model';
 
 @Injectable({ providedIn: 'root' })
 export class CoursApiService {
@@ -27,8 +27,14 @@ export class CoursApiService {
     return this.http.post<Course>(this.base, course);
   }
 
-  updateCourse(courseId: string, course: Partial<Course>): Observable<Course> {
+  updateCourse(courseId: string, course: CourseUpdate): Observable<Course> {
     return this.http.put<Course>(`${this.base}/${courseId}`, course);
+  }
+
+  uploadCoursePdf(courseId: string, file: File): Observable<Course> {
+    const formData = new FormData();
+    formData.append('file', file, file.name);
+    return this.http.post<Course>(`${this.base}/${courseId}/pdf`, formData);
   }
 
   deleteCourse(courseId: string): Observable<{ message: string }> {

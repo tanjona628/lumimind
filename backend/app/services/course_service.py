@@ -1,12 +1,14 @@
 from typing import Any, Optional
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.models.entities import (
     Course,
     CourseAssignment,
     CourseModule,
+    CourseValidation,
+    CourseVersion,
     Fonction,
     Lesson,
     LigneProduction,
@@ -14,8 +16,8 @@ from app.models.entities import (
     Processus,
     User,
 )
-from app.routers.ged.references import sync_reference
-from app.schemas.cours import CourseUpdate, LessonUpdate
+from app.services.plpf_references import sync_reference
+from app.schemas.cours import CourseLessonCreate, CourseModuleCreate, CourseUpdate, LessonUpdate
 from app.schemas.entities import CourseCreate, LessonCreate
 
 
@@ -23,6 +25,122 @@ class CourseService:
     """Service pour la gestion des cours."""
 
     STATUT_BROUILLON = "BROUILLON"
+    ORDRE_TEMPORAIRE = 1_000_000
+
+    @staticmethod
+    def _creer_sous_chapitres(
+        db: Session,
+        course: Course,
+        module: CourseModule,
+        parent: Lesson,
+        sous_chapitres: list[CourseLessonCreate],
+    ) -> None:
+        for ordre, data in enumerate(sous_chapitres, start=1):
+            lesson = Lesson(
+                cours_id=course.id,
+                module_id=module.id,
+                parent_id=parent.id,
+                titre=data.titre,
+                ordre=ordre,
+                page_pdf=data.page_pdf,
+                contenu_texte=data.contenu_texte,
+                duree_estimee=data.duree_estimee,
+                statut=CourseService.STATUT_BROUILLON,
+                course=course,
+                module=module,
+                parent=parent,
+            )
+            db.add(lesson)
+            db.flush()
+            CourseService._creer_sous_chapitres(db, course, module, lesson, data.sous_chapitres)
+
+    @staticmethod
+    def _synchroniser_lecons(
+        db: Session,
+        course: Course,
+        module: CourseModule,
+        parent: Lesson | None,
+        lecons: list[CourseLessonCreate],
+    ) -> None:
+        statement = select(Lesson).where(Lesson.module_id == module.id)
+        if parent is None:
+            statement = statement.where(Lesson.parent_id.is_(None))
+        else:
+            statement = statement.where(Lesson.parent_id == parent.id)
+        existantes = list(db.execute(statement).scalars())
+        par_id = {lecon.id: lecon for lecon in existantes}
+        conservees: set[str] = set()
+
+        # Libère les ordres actuels avant de réattribuer 1..N sans collision.
+        for index, lecon in enumerate(existantes, start=1):
+            lecon.ordre = CourseService.ORDRE_TEMPORAIRE + index
+        if existantes:
+            db.flush()
+
+        for ordre, data in enumerate(lecons, start=1):
+            lecon = par_id.get(data.id) if data.id else None
+            if lecon is None:
+                lecon = Lesson(
+                    cours_id=course.id,
+                    module_id=module.id,
+                )
+            lecon.titre = data.titre
+            lecon.ordre = ordre
+            lecon.page_pdf = data.page_pdf
+            lecon.contenu_texte = data.contenu_texte
+            lecon.duree_estimee = data.duree_estimee
+            lecon.course = course
+            lecon.module = module
+            lecon.parent = parent
+            lecon.statut = CourseService.STATUT_BROUILLON
+            db.add(lecon)
+            db.flush()
+            conservees.add(lecon.id)
+            CourseService._synchroniser_lecons(
+                db, course, module, lecon, data.sous_chapitres
+            )
+
+        for lecon in existantes:
+            if lecon.id not in conservees:
+                db.delete(lecon)
+
+    @staticmethod
+    def _synchroniser_modules(
+        db: Session,
+        course: Course,
+        modules: list[CourseModuleCreate],
+    ) -> None:
+        existants = {module.id: module for module in course.modules}
+        conserves: set[str] = set()
+
+        # Même précaution pour le réordonnancement des modules existants.
+        for index, module in enumerate(existants.values(), start=1):
+            module.ordre = CourseService.ORDRE_TEMPORAIRE + index
+        if existants:
+            db.flush()
+
+        for ordre, data in enumerate(modules, start=1):
+            module = existants.get(data.id) if data.id else None
+            if module is None:
+                module = CourseModule(
+                    cours_id=course.id,
+                    titre=data.titre,
+                    ordre=ordre,
+                    page_pdf=data.page_pdf,
+                    course=course,
+                )
+                db.add(module)
+                db.flush()
+            else:
+                module.titre = data.titre
+                module.ordre = ordre
+                module.page_pdf = data.page_pdf
+            conserves.add(module.id)
+            CourseService._synchroniser_lecons(db, course, module, None, data.lecons)
+
+        for module in existants.values():
+            if module.id not in conserves:
+                db.delete(module)
 
     @staticmethod
     def _resolve_reference(
@@ -125,6 +243,7 @@ class CourseService:
             niveau=course_data.niveau,
             ton=course_data.ton,
             pdf_url=course_data.pdf_url,
+            source_modules=[module.model_dump(mode="json") for module in course_data.source_modules],
             processus_id=processus_id,
             ligne_id=ligne_id,
             plan_id=plan_id,
@@ -144,25 +263,34 @@ class CourseService:
             ],
         )
 
+        db.add(course)
+        db.flush()
         for module_data in course_data.modules:
             module = CourseModule(
                 titre=module_data.titre,
                 ordre=module_data.ordre,
+                page_pdf=module_data.page_pdf,
                 course=course,
             )
+            db.add(module)
+            db.flush()
             for lesson_order, lesson_data in enumerate(module_data.lecons, start=1):
-                module.lecons.append(
-                    Lesson(
-                        titre=lesson_data.titre,
-                        ordre=lesson_order,
-                        contenu_texte=lesson_data.contenu_texte,
-                        duree_estimee=lesson_data.duree_estimee,
-                        statut=CourseService.STATUT_BROUILLON,
-                        course=course,
-                    )
+                lesson = Lesson(
+                    titre=lesson_data.titre,
+                    ordre=lesson_order,
+                    page_pdf=lesson_data.page_pdf,
+                    contenu_texte=lesson_data.contenu_texte,
+                    duree_estimee=lesson_data.duree_estimee,
+                    statut=CourseService.STATUT_BROUILLON,
+                    course=course,
+                    module=module,
+                )
+                db.add(lesson)
+                db.flush()
+                CourseService._creer_sous_chapitres(
+                    db, course, module, lesson, lesson_data.sous_chapitres
                 )
 
-        db.add(course)
         db.commit()
         db.refresh(course)
         return course
@@ -205,7 +333,8 @@ class CourseService:
             return None
 
         update_values = course_data.model_dump(
-            exclude_unset=True, exclude={"assignation_id", "assignation_ids", "statut"}
+            exclude_unset=True,
+            exclude={"assignation_id", "assignation_ids", "modules", "source_modules", "statut"},
         )
         for key, value in update_values.items():
             if hasattr(course, key):
@@ -226,6 +355,14 @@ class CourseService:
                 for assignee_data in resolved_assignees
             ]
 
+        if "modules" in course_data.model_fields_set and course_data.modules is not None:
+            CourseService._synchroniser_modules(db, course, course_data.modules)
+
+        if "source_modules" in course_data.model_fields_set and course_data.source_modules is not None:
+            course.source_modules = [
+                module.model_dump(mode="json") for module in course_data.source_modules
+            ]
+
         if (update_values or assignation_demandee) and course.statut in {
             "SOUMIS_N1",
             "VALIDE_N1",
@@ -244,6 +381,8 @@ class CourseService:
         if not course:
             return False
 
+        db.execute(delete(CourseValidation).where(CourseValidation.cours_id == course_id))
+        db.execute(delete(CourseVersion).where(CourseVersion.cours_id == course_id))
         db.delete(course)
         db.commit()
         return True

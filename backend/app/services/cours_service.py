@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.models.entities import Fonction, LigneProduction, Plan, Processus
 from app.models.cours import Course, CourseModule, Lesson
-from app.routers.ged.references import sync_reference
+from app.services.plpf_references import sync_reference
 from app.schemas.cours import CourseCreate
 
 def _resoudre_reference(

@@ -3,6 +3,7 @@ export interface CourseModule {
   cours_id: string;
   titre: string;
   ordre: number;
+  page_pdf?: number | null;
   lecons: Lesson[];
 }
 
@@ -35,17 +36,25 @@ export interface Course {
   cree_le: string;
   lecons?: Lesson[];
   modules?: CourseModule[];
+  source_modules?: CourseModuleCreate[];
 }
 
 /** `cree_par` est renseigné par le backend à partir du jeton, pas par le client. */
 export interface CourseModuleCreate {
+  id?: string;
   titre: string;
   ordre: number;
-  lecons: Array<{
-    titre: string;
-    contenu_texte?: string | null;
-    duree_estimee?: number | null;
-  }>;
+  page_pdf?: number | null;
+  lecons: CourseLessonCreate[];
+}
+
+export interface CourseLessonCreate {
+  id?: string;
+  titre: string;
+  page_pdf?: number | null;
+  contenu_texte?: string | null;
+  duree_estimee?: number | null;
+  sous_chapitres?: CourseLessonCreate[];
 }
 
 export type CourseCreate = Omit<Course, 'id' | 'statut' | 'cree_le' | 'cree_par' | 'lecons' | 'modules'> & {
@@ -55,14 +64,16 @@ export type CourseCreate = Omit<Course, 'id' | 'statut' | 'cree_le' | 'cree_par'
   modules?: CourseModuleCreate[];
 };
 
-export type CourseUpdate = Partial<Omit<Course, 'id' | 'statut' | 'cree_le' | 'cree_par' | 'modules'>>;
+export type CourseUpdate = Partial<
+  Omit<Course, 'id' | 'statut' | 'cree_le' | 'cree_par' | 'modules'>
+> & { modules?: CourseModuleCreate[] };
 
 /** Métadonnées saisies par le formateur avant l'ouverture de l'éditeur. */
 export interface CourseMetadata {
   titre: string;
   description: string;
   objectifs: string;
-  public_cible: string;
+  modeCreation: 'manuelle' | 'pdf';
 }
 
 export interface Lesson {
@@ -70,9 +81,13 @@ export interface Lesson {
   cours_id: string;
   titre: string;
   ordre: number;
+  module_id?: string | null;
+  parent_id?: string | null;
+  page_pdf?: number | null;
   contenu_texte?: string;
   duree_estimee?: number;
   statut: string;
+  sous_chapitres?: Lesson[];
 }
 
 export type LessonCreate = Omit<Lesson, 'id' | 'statut'>;

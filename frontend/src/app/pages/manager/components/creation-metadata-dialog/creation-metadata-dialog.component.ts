@@ -25,7 +25,7 @@ export class CreationMetadataDialogComponent implements OnInit {
   @Output() retour = new EventEmitter<void>();
   @Output() valider = new EventEmitter<CourseMetadata>();
 
-  metadata: CourseMetadata = { titre: '', description: '', objectifs: '', public_cible: '' };
+  metadata: CourseMetadata = { titre: '', description: '', objectifs: '', modeCreation: 'manuelle' };
   erreur = '';
 
   ngOnInit(): void {
@@ -63,7 +63,7 @@ export class CreationMetadataDialogComponent implements OnInit {
       titre,
       description: this.metadata.description.trim(),
       objectifs: this.metadata.objectifs.trim(),
-      public_cible: this.metadata.public_cible.trim(),
+      modeCreation: this.metadata.modeCreation,
     });
   }
 }

@@ -233,7 +233,8 @@ def test_manager_persists_full_quiz_contract_and_learner_cannot_read_answer_key(
     assert response.status_code == 201
     quiz = response.json()
     assert quiz["settings"]["attemptsAllowed"] == 2
-    assert quiz["document_id"] == "ged-document-outside-sql"
+    assert "document_id" not in quiz
+    assert "documentId" not in quiz["settings"]
     assert quiz["questions"][0]["correctOptionIds"] == ["o-1"]
 
     updated_payload = _quiz_payload()
@@ -241,7 +242,8 @@ def test_manager_persists_full_quiz_contract_and_learner_cannot_read_answer_key(
     updated = assessment_client.put(f"/api/quizzes/{quiz['id']}", json=updated_payload)
     assert updated.status_code == 200
     assert updated.json()["titre"] == "Consignation — version mise à jour"
-    assert updated.json()["document_id"] == "ged-document-outside-sql"
+    assert "document_id" not in updated.json()
+    assert "documentId" not in updated.json()["settings"]
     quiz = updated.json()
 
     app.dependency_overrides[dependencies.decode_access_token] = lambda: _roles("apprenant")
@@ -346,7 +348,7 @@ def test_quiz_generation_accepts_prepared_options_until_local_ai_is_connected(
     response = assessment_client.post(
         "/api/quizzes/generer",
         json={
-            "document_ids": ["ged-1", "ged-2"],
+            "cours_id": "course-source",
             "titre": "Quiz transversal",
             "nombre_questions": 8,
             "difficulte": "INTERMEDIAIRE",
@@ -406,6 +408,44 @@ def test_survey_requires_submission_before_admin_validation(assessment_client: T
     validated = assessment_client.post(f"/api/surveys/{survey_id}/valider")
     assert validated.status_code == 200
     assert validated.json()["statut"] == "PUBLIE"
+
+
+def test_survey_correction_can_be_requested_and_resubmitted(assessment_client: TestClient):
+    created = assessment_client.post("/api/surveys", json=_survey_payload())
+    survey_id = created.json()["id"]
+    submitted = assessment_client.post(f"/api/surveys/{survey_id}/soumettre-validation")
+    assert submitted.status_code == 200
+    forbidden = assessment_client.post(
+        f"/api/surveys/{survey_id}/demander-correction",
+        json={"commentaire": "Commentaire réservé à l’administration."},
+    )
+    assert forbidden.status_code == 403
+
+    app.dependency_overrides[dependencies.decode_access_token] = lambda: _roles("admin")
+    correction = assessment_client.post(
+        f"/api/surveys/{survey_id}/demander-correction",
+        json={"commentaire": "Préciser la période concernée."},
+    )
+    assert correction.status_code == 200
+    assert correction.json()["statut"] == "CORRECTION_REQUISE"
+    assert correction.json()["commentaire_correction"] == "Préciser la période concernée."
+
+    app.dependency_overrides[dependencies.decode_access_token] = lambda: _roles("manager")
+    listed = assessment_client.get("/api/surveys")
+    assert listed.status_code == 200
+    assert listed.json()[0]["commentaire_correction"] == "Préciser la période concernée."
+
+    updated_payload = _survey_payload()
+    updated_payload["settings"]["title"] = "Retour formation révisé"
+    updated = assessment_client.put(f"/api/surveys/{survey_id}", json=updated_payload)
+    assert updated.status_code == 200
+    assert updated.json()["statut"] == "BROUILLON"
+    assert updated.json()["commentaire_correction"] == "Préciser la période concernée."
+
+    resubmitted = assessment_client.post(f"/api/surveys/{survey_id}/soumettre-validation")
+    assert resubmitted.status_code == 200
+    assert resubmitted.json()["statut"] == "SOUMIS_N1"
+    assert resubmitted.json()["commentaire_correction"] is None
 
 
 def test_submitted_survey_cannot_be_deleted(assessment_client: TestClient):

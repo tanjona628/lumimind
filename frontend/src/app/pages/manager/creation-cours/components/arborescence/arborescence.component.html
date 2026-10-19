@@ -7,7 +7,7 @@
 
   <!-- Arbre des modules et leçons, avec édition des titres. -->
   <div class="explorer-body">
-    <div class="tree">
+    <div cdkDropList id="arborescence-source" class="tree" [cdkDropListSortingDisabled]="true">
       @for (module of modules; track module.code) {
         <div>
           @if (estEnEdition('module', module.code)) {
@@ -44,21 +44,24 @@
             </div>
           } @else {
             <div
+              cdkDrag
+              [cdkDragData]="{ type: 'module', code: module.code }"
               class="tree-row module-row"
               [class.selected]="selectionCode.startsWith(module.code)"
             >
-              <button type="button" class="tree-main-action" (click)="toggleModule(module.code)">
+              <span cdkDragHandle class="drag-grip" title="Glisser vers la gestion des modules" aria-hidden="true">⠿</span>
+              <button type="button" class="tree-main-action" (click)="leconSelectionnee.emit(module.code)">
                 <span class="tree-chevron">{{ modulesOuverts.has(module.code) ? '▾' : '▸' }}</span>
                 <span class="tree-icon">📁</span>
                 <span class="tree-label">{{ module.titre }}</span>
-                <span class="tree-count">{{ module.lecons.length }}</span>
+                <span class="tree-count">{{ module.pagePdf ? 'p. ' + module.pagePdf : module.lecons.length }}</span>
               </button>
               <button
                 type="button"
                 class="tree-action"
-                title="Ajouter une leçon"
-                aria-label="Ajouter une leçon"
-                (click)="leconAjoute.emit(module.code)"
+                title="Ajouter un chapitre"
+                aria-label="Ajouter un chapitre"
+                (click)="modulesOuverts.add(module.code); leconAjoute.emit(module.code)"
               >
                 ＋
               </button>
@@ -74,8 +77,8 @@
               <button
                 type="button"
                 class="tree-action"
-                title="Supprimer le module et ses leçons"
-                aria-label="Supprimer le module et ses leçons"
+                title="Supprimer le module et ses chapitres"
+                aria-label="Supprimer le module et ses chapitres"
                 (click)="$event.stopPropagation(); moduleSupprime.emit(module.code)"
               >
                 ×
@@ -85,69 +88,9 @@
 
           @if (modulesOuverts.has(module.code)) {
             <div class="tree-children">
-              @for (lecon of module.lecons; track lecon.code) {
-                @if (estEnEdition('lecon', lecon.code)) {
-                  <div class="tree-row lesson-row editing-row">
-                    <span class="tree-icon">{{ lecon.complete ? '◉' : '◌' }}</span>
-                    <input
-                      type="text"
-                      class="tree-input"
-                      aria-label="Renommer la leçon"
-                      [(ngModel)]="titreEnEdition"
-                      (keydown.enter)="terminerEdition($event)"
-                      (keydown.escape)="annulerEdition()"
-                      (click)="$event.stopPropagation()"
-                    />
-                    <button
-                      type="button"
-                      class="tree-action save-action"
-                      title="Enregistrer le titre"
-                      aria-label="Enregistrer le titre"
-                      (click)="terminerEdition($event)"
-                    >
-                      ✓
-                    </button>
-                    <button
-                      type="button"
-                      class="tree-action"
-                      title="Annuler"
-                      aria-label="Annuler"
-                      (click)="annulerEdition(); $event.stopPropagation()"
-                    >
-                      ×
-                    </button>
-                  </div>
-                } @else {
-                  <div class="tree-row lesson-row" [class.selected]="selectionCode === lecon.code">
-                    <button
-                      type="button"
-                      class="tree-main-action"
-                      (click)="leconSelectionnee.emit(lecon.code)"
-                    >
-                      <span class="tree-icon">{{ lecon.complete ? '◉' : '◌' }}</span>
-                      <span class="tree-label">{{ lecon.titre }}</span>
-                    </button>
-                    <button
-                      type="button"
-                      class="tree-action"
-                      title="Renommer la leçon"
-                      aria-label="Renommer la leçon"
-                      (click)="commencerEdition('lecon', lecon.code, lecon.titre, $event)"
-                    >
-                      ✎
-                    </button>
-                    <button
-                      type="button"
-                      class="tree-action"
-                      title="Supprimer la leçon"
-                      aria-label="Supprimer la leçon"
-                      (click)="$event.stopPropagation(); leconSupprime.emit({ moduleCode: module.code, leconCode: lecon.code })"
-                    >
-                      ×
-                    </button>
-                  </div>
-                }
-              }
+                <ng-container
+                  *ngTemplateOutlet="lessonNodes; context: { $implicit: module.lecons, moduleCode: module.code, level: 0 }"
+                ></ng-container>
             </div>
           }
         </div>
@@ -156,19 +99,64 @@
           Ajoutez un module pour commencer la structure.
         </p>
       }
+
+      <ng-template #lessonNodes let-lessons let-moduleCode="moduleCode" let-level="level">
+        @for (lecon of lessons; track lecon.code) {
+          <div>
+            @if (estEnEdition('lecon', lecon.code)) {
+              <div class="tree-row lesson-row editing-row" [style.margin-left.px]="16 + level * 12">
+                <span class="tree-icon">{{ lecon.complete ? '◉' : '◌' }}</span>
+                <input
+                  type="text"
+                  class="tree-input"
+                  aria-label="Renommer le chapitre"
+                  [(ngModel)]="titreEnEdition"
+                  (keydown.enter)="terminerEdition($event)"
+                  (keydown.escape)="annulerEdition()"
+                  (click)="$event.stopPropagation()"
+                />
+                <button type="button" class="tree-action save-action" title="Enregistrer le titre" aria-label="Enregistrer le titre" (click)="terminerEdition($event)">✓</button>
+                <button type="button" class="tree-action" title="Annuler" aria-label="Annuler" (click)="annulerEdition(); $event.stopPropagation()">×</button>
+              </div>
+            } @else {
+              <div
+                cdkDrag
+                [cdkDragData]="{ type: 'lecon', code: lecon.code }"
+                class="tree-row lesson-row"
+                [class.selected]="selectionCode === lecon.code"
+                [style.margin-left.px]="16 + level * 12"
+              >
+                <span cdkDragHandle class="drag-grip" title="Glisser vers la gestion des modules" aria-hidden="true">⠿</span>
+                @if (lecon.sousChapitres?.length) {
+                  <button type="button" class="tree-chevron" [attr.aria-expanded]="modulesOuverts.has(lecon.code)" [attr.aria-label]="(modulesOuverts.has(lecon.code) ? 'Réduire ' : 'Développer ') + lecon.titre" (click)="toggleModule(lecon.code)">
+                    {{ modulesOuverts.has(lecon.code) ? '▾' : '▸' }}
+                  </button>
+                } @else {
+                  <span class="tree-chevron"></span>
+                }
+                <button type="button" class="tree-main-action" (click)="leconSelectionnee.emit(lecon.code)">
+                  <span class="tree-icon">{{ lecon.complete ? '◉' : '◌' }}</span>
+                  <span class="tree-label">{{ lecon.titre }}</span>
+                  @if (lecon.pagePdf) {
+                    <span class="tree-count">p. {{ lecon.pagePdf }}</span>
+                  }
+                </button>
+                <button type="button" class="tree-action" title="Ajouter un sous-chapitre" aria-label="Ajouter un sous-chapitre" (click)="modulesOuverts.add(lecon.code); sousChapitreAjoute.emit(lecon.code)">＋</button>
+                <button type="button" class="tree-action" title="Renommer le chapitre" aria-label="Renommer le chapitre" (click)="commencerEdition('lecon', lecon.code, lecon.titre, $event)">✎</button>
+                <button type="button" class="tree-action" title="Supprimer le chapitre" aria-label="Supprimer le chapitre" (click)="$event.stopPropagation(); leconSupprime.emit({ moduleCode: moduleCode, leconCode: lecon.code })">×</button>
+              </div>
+            }
+            @if (lecon.sousChapitres?.length && modulesOuverts.has(lecon.code)) {
+              <div class="tree-children">
+                <ng-container
+                  *ngTemplateOutlet="lessonNodes; context: { $implicit: lecon.sousChapitres, moduleCode: moduleCode, level: level + 1 }"
+                ></ng-container>
+              </div>
+            }
+          </div>
+        }
+      </ng-template>
     </div>
   </div>
 
-  <!-- Actions de structuration et validation de l’arbre. -->
-  <div class="explorer-footer">
-    @if (erreurValidation) {
-      <p class="text-[11px] text-red-700" role="alert">{{ erreurValidation }}</p>
-    }
-    <button type="button" class="add-module" (click)="moduleAjoute.emit()">
-      ＋ Ajouter un module
-    </button>
-    <button type="button" class="add-module validate-tree" (click)="validerArborescence()">
-      ✓ Valider l’arborescence
-    </button>
-  </div>
 </aside>

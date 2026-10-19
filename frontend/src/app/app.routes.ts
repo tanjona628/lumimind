@@ -1,28 +1,32 @@
 import { Routes } from '@angular/router';
 
 import { roleGuard } from './core/guards/role.guards';
-import { UserComponent } from './pages/apprenant/apprenant';
-import { ManagerComponent } from './pages/manager/manager';
-import { RedirectComponent } from './pages/redirect/redirect.component';
-import { UnauthorizedComponent } from './pages/unauthorized/unauthorized.component';
 
 export const routes: Routes = [
   { path: '', pathMatch: 'full', redirectTo: 'redirect' },
-  { path: 'unauthorized', component: UnauthorizedComponent },
-  { path: 'redirect', component: RedirectComponent },
+  {
+    path: 'unauthorized',
+    loadComponent: () =>
+      import('./pages/unauthorized/unauthorized.component').then((module) => module.UnauthorizedComponent),
+  },
+  {
+    path: 'redirect',
+    loadComponent: () =>
+      import('./pages/redirect/redirect.component').then((module) => module.RedirectComponent),
+  },
   {
     path: 'admin',
-    component: ManagerComponent,
+    loadComponent: () => import('./pages/manager/manager').then((module) => module.ManagerComponent),
     canActivate: [roleGuard(['admin'])],
   },
   {
     path: 'manager',
-    component: ManagerComponent,
+    loadComponent: () => import('./pages/manager/manager').then((module) => module.ManagerComponent),
     canActivate: [roleGuard(['manager'])],
   },
   {
     path: 'apprenant',
-    component: UserComponent,
+    loadComponent: () => import('./pages/apprenant/apprenant').then((module) => module.UserComponent),
     canActivate: [roleGuard(['apprenant'])],
   },
 ];

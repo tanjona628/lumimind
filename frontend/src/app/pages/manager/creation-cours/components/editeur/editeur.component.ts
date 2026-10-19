@@ -13,21 +13,12 @@ import {
 import { FormsModule } from '@angular/forms';
 import { DomSanitizer, SafeHtml, SafeResourceUrl } from '@angular/platform-browser';
 import { isPlatformBrowser } from '@angular/common';
-import { EditorModule } from '@tinymce/tinymce-angular';
+import { EditorModule, TINYMCE_SCRIPT_SRC } from '@tinymce/tinymce-angular';
 import DOMPurify from 'dompurify';
 import { LeconCours, ModuleCours } from '../../creation-cours.models';
-import { FileUploadService } from '../../../../../core/api/file-upload.service';
-import { environment } from '../../../../../../environments/env.dev';
 import {
-  choisirFichier,
   creerConfigTinyMce,
-  FilePickerCallback,
-  FilePickerHandler,
-  normaliserUrlMedia,
-  normaliserUrlsMedia,
 } from './editeur.config';
-
-const LIMITE_MEDIA_OCTETS = 10 * 1024 * 1024;
 
 const ENTITES_HTML: Record<string, string> = {
   '&': '&amp;',
@@ -41,6 +32,7 @@ const ENTITES_HTML: Record<string, string> = {
   selector: 'app-editeur-cours',
   standalone: true,
   imports: [FormsModule, EditorModule],
+  providers: [{ provide: TINYMCE_SCRIPT_SRC, useValue: '/tinymce/tinymce.min.js' }],
   templateUrl: './editeur.component.html',
   styleUrls: ['./editeur.component.scss'],
 })
@@ -51,13 +43,14 @@ export class EditeurComponent implements OnChanges, OnDestroy {
   @Input() titreCours = '';
   @Input() modulesCours: ModuleCours[] = [];
   @Input() selectionCode = '';
+  @Input() pdfNavigationVersion = 0;
   @Output() contenuSauvegarde = new EventEmitter<string>();
   @Output() leconSelectionnee = new EventEmitter<string>();
+  @Output() retourImportDocument = new EventEmitter<void>();
 
   // Variable liée au contenu du cours
   contenuCours: string = '<p>Saisissez le contenu de votre cours ici...</p>';
   chargementDocument = false;
-  chargementMedia = false;
   erreurLectureDocument = '';
   modeAffichage: 'apercu' | 'edition' = 'apercu';
   documentUrl: string | null = null;
@@ -66,13 +59,13 @@ export class EditeurComponent implements OnChanges, OnDestroy {
 
   constructor(
     private readonly sanitizer: DomSanitizer,
-    private readonly fileUpload: FileUploadService,
   ) {}
 
   ngOnChanges(changes: SimpleChanges): void {
     if (changes['documentSelection']) {
       this.libererApercu();
       this.preparerApercu();
+      this.actualiserDestinationPdf();
       if (this.documentSelection) {
         void this.chargerDocumentSelectionne();
       } else {
@@ -82,26 +75,63 @@ export class EditeurComponent implements OnChanges, OnDestroy {
     }
 
     if (changes['contenuInitial']) {
-      this.contenuCours = normaliserUrlsMedia(this.contenuInitial || '<p></p>', environment.apiUrl);
+      this.contenuCours = this.contenuInitial || '<p></p>';
     }
 
     if (changes['ouvrirEnEdition']) {
-      this.modeAffichage = this.ouvrirEnEdition ? 'edition' : 'apercu';
+      this.modeAffichage =
+        this.typeDocument === 'pdf' ? 'apercu' : this.ouvrirEnEdition ? 'edition' : 'apercu';
+    }
+
+    if (changes['selectionCode'] || changes['modulesCours'] || changes['pdfNavigationVersion']) {
+      this.actualiserDestinationPdf();
     }
   }
 
   get leconsCours(): LeconCours[] {
-    return this.modulesCours.flatMap((module) => module.lecons);
+    const aplatir = (lecons: LeconCours[]): LeconCours[] =>
+      lecons.flatMap((lecon) => [lecon, ...aplatir(lecon.sousChapitres ?? [])]);
+    return this.modulesCours.flatMap((module) => aplatir(module.lecons));
   }
 
   get leconApercue(): LeconCours | undefined {
-    return this.leconsCours.find((lecon) => lecon.code === this.selectionCode) ?? this.leconsCours[0];
+    const leconSelectionne = this.leconsCours.find((lecon) => lecon.code === this.selectionCode);
+    if (leconSelectionne) {
+      return leconSelectionne;
+    }
+
+    const moduleSelectionne = this.modulesCours.find((module) => module.code === this.selectionCode);
+    const leconsDuModule = moduleSelectionne?.lecons ?? [];
+    const aplatir = (items: LeconCours[]): LeconCours[] =>
+      items.flatMap((item) => [item, ...aplatir(item.sousChapitres ?? [])]);
+
+    return aplatir(leconsDuModule)[0] ?? this.leconsCours[0];
+  }
+
+  get pagePdfSelectionne(): number | undefined {
+    const leconSelectionne = this.leconsCours.find((lecon) => lecon.code === this.selectionCode);
+    if (leconSelectionne?.pagePdf) {
+      return leconSelectionne.pagePdf;
+    }
+
+    const moduleSelectionne = this.modulesCours.find((module) => module.code === this.selectionCode);
+    return moduleSelectionne?.pagePdf ?? this.leconApercue?.pagePdf;
   }
 
   get moduleApercu(): ModuleCours | undefined {
     return this.modulesCours.find((module) =>
-      module.lecons.some((lecon) => lecon.code === this.leconApercue?.code),
+      this.leconsCours.some(
+        (lecon) => lecon.code === this.leconApercue?.code && this.contientLecon(module, lecon.code),
+      ),
     );
+  }
+
+  private contientLecon(module: ModuleCours, code: string): boolean {
+    const chercher = (lecons: LeconCours[]): boolean =>
+      lecons.some(
+        (lecon) => lecon.code === code || chercher(lecon.sousChapitres ?? []),
+      );
+    return chercher(module.lecons);
   }
 
   get positionLeconApercue(): number {
@@ -117,18 +147,16 @@ export class EditeurComponent implements OnChanges, OnDestroy {
   get contenuApercuSecurise(): SafeHtml {
     const contenu =
       this.leconApercue?.contenu || '<p>Cette leçon ne contient pas encore de contenu.</p>';
-    const contenuNormalise = normaliserUrlsMedia(contenu, environment.apiUrl);
     const contenuNettoye = isPlatformBrowser(this.platformId)
-      ? DOMPurify.sanitize(contenuNormalise)
-      : (this.sanitizer.sanitize(SecurityContext.HTML, contenuNormalise) ?? '');
+      ? DOMPurify.sanitize(contenu)
+      : (this.sanitizer.sanitize(SecurityContext.HTML, contenu) ?? '');
     return this.sanitizer.bypassSecurityTrustHtml(contenuNettoye);
   }
 
   get contenuDocumentSecurise(): SafeHtml {
-    const contenuNormalise = normaliserUrlsMedia(this.contenuCours, environment.apiUrl);
     const contenuNettoye = isPlatformBrowser(this.platformId)
-      ? DOMPurify.sanitize(contenuNormalise)
-      : (this.sanitizer.sanitize(SecurityContext.HTML, contenuNormalise) ?? '');
+      ? DOMPurify.sanitize(this.contenuCours)
+      : (this.sanitizer.sanitize(SecurityContext.HTML, this.contenuCours) ?? '');
     return this.sanitizer.bypassSecurityTrustHtml(contenuNettoye);
   }
 
@@ -176,11 +204,26 @@ export class EditeurComponent implements OnChanges, OnDestroy {
     this.modeAffichage = 'edition';
   }
 
+  ouvrirOuModifierDocument(): void {
+    if (this.typeDocument === 'pdf') {
+      this.retourImportDocument.emit();
+      return;
+    }
+    this.modifierDocument();
+  }
+
   private preparerApercu(): void {
     if (!this.documentSelection || this.typeDocument === 'texte') return;
 
     this.documentUrl = URL.createObjectURL(this.documentSelection);
     this.documentUrlSecurisee = this.sanitizer.bypassSecurityTrustResourceUrl(this.documentUrl);
+  }
+
+  private actualiserDestinationPdf(): void {
+    if (!this.documentUrl || this.typeDocument !== 'pdf') return;
+    const page = this.pagePdfSelectionne;
+    const url = page ? `${this.documentUrl}#page=${page}` : this.documentUrl;
+    this.documentUrlSecurisee = this.sanitizer.bypassSecurityTrustResourceUrl(url);
   }
 
   private libererApercu(): void {
@@ -214,40 +257,7 @@ export class EditeurComponent implements OnChanges, OnDestroy {
     }
   }
 
-  private readonly filePickerHandler: FilePickerHandler = (callback, _value, meta) => {
-    void this.selectionnerMedia(callback, meta['filetype'] === 'image');
-  };
-  readonly tinyMceConfig = creerConfigTinyMce(this.filePickerHandler);
-
-  private async selectionnerMedia(callback: FilePickerCallback, image: boolean): Promise<void> {
-    const fichier = await choisirFichier(
-      image ? 'image/png,image/jpeg,image/gif,image/webp,image/avif' : 'video/*,audio/*',
-    );
-    if (!fichier) {
-      return;
-    }
-
-    if (fichier.size > LIMITE_MEDIA_OCTETS) {
-      this.erreurLectureDocument = 'Le fichier média doit faire 10 Mio ou moins.';
-      return;
-    }
-
-    this.chargementMedia = true;
-    this.erreurLectureDocument = '';
-    this.fileUpload.upload(fichier).subscribe({
-      next: ({ url, filename }) =>
-        callback(normaliserUrlMedia(url, environment.apiUrl), { title: filename }),
-      error: (error) => {
-        this.erreurLectureDocument =
-          error.error?.detail ??
-          `Le téléversement ${image ? 'de l’image' : 'du média'} a échoué.`;
-        this.chargementMedia = false;
-      },
-      complete: () => {
-        this.chargementMedia = false;
-      },
-    });
-  }
+  readonly tinyMceConfig = creerConfigTinyMce();
 
   sauvegarderCours(): void {
     this.contenuSauvegarde.emit(this.contenuCours);

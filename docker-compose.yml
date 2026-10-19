@@ -11,18 +11,6 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/data
 
-  onlyoffice:
-    image: onlyoffice/documentserver:latest
-    ports:
-      - "8082:80"
-    environment:
-      JWT_ENABLED: "true"
-      JWT_SECRET: ${ONLYOFFICE_JWT_SECRET:-dev_onlyoffice_secret}
-    volumes:
-      - onlyoffice_data:/var/www/onlyoffice/Data
-      - onlyoffice_logs:/var/log/onlyoffice
-    restart: unless-stopped
-
 volumes:
   postgres_data:
   onlyoffice_data:

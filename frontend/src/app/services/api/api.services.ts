@@ -47,33 +47,6 @@ export class ApiService {
     });
   }
 
-  // Gestion électronique des documents
-  getDocumentsGed(): Observable<GedDocument[]> {
-    return this.http.get<GedDocument[]>(this.endpoint('/ged/documents'));
-  }
-
-  getDocumentHistory(documentId: string): Observable<GedHistoryEntry[]> {
-    return this.http.get<GedHistoryEntry[]>(this.endpoint(`/ged/documents/${documentId}/history`));
-  }
-
-  uploadDocument(formData: FormData): Observable<GedDocument> {
-    return this.http.post<GedDocument>(this.endpoint('/ged/documents'), formData);
-  }
-
-  uploadDocumentVersion(documentId: string, formData: FormData): Observable<GedDocument> {
-    return this.http.post<GedDocument>(this.endpoint(`/ged/documents/${documentId}/versions`), formData);
-  }
-
-  getGedDownloadUrl(documentId: string, versionId: string): string {
-    return this.endpoint(`/ged/documents/${documentId}/versions/${versionId}/download`);
-  }
-
-  downloadGedVersion(documentId: string, versionId: string): Observable<Blob> {
-    return this.http.get(this.getGedDownloadUrl(documentId, versionId), {
-      responseType: 'blob',
-    });
-  }
-
   // Cours et leçons
   getCourses(skip: number = 0, limit: number = 100): Observable<Course[]> {
     return this.http.get<Course[]>(this.endpoint('/courses'), { params: { skip, limit } });
@@ -85,6 +58,12 @@ export class ApiService {
 
   getCourse(courseId: string): Observable<Course> {
     return this.http.get<Course>(this.endpoint(`/courses/${courseId}`));
+  }
+
+  getCoursePdf(courseId: string): Observable<Blob> {
+    return this.http.get(this.endpoint(`/courses/${courseId}/pdf`), {
+      responseType: 'blob',
+    });
   }
 
   createCourse(courseData: CourseCreate): Observable<Course> {
@@ -142,6 +121,19 @@ export class ApiService {
     return this.http.get<AssignableKeycloakUser[]>(
       this.endpoint('/courses/utilisateurs-assignables'),
       { params: { search: search.trim(), first } },
+    );
+  }
+
+  getAssignableGroups(search = '', skip = 0, limit = 100): Observable<AssignableGroup[]> {
+    return this.http.get<AssignableGroup[]>(this.endpoint('/courses/groupes-assignables'), {
+      params: { search: search.trim(), skip, limit },
+    });
+  }
+
+  getAssignableGroupUsers(groupId: string, search = '', skip = 0, limit = 100): Observable<AssignableGroupUser[]> {
+    return this.http.get<AssignableGroupUser[]>(
+      this.endpoint(`/courses/groupes-assignables/${encodeURIComponent(groupId)}/utilisateurs`),
+      { params: { search: search.trim(), skip, limit } },
     );
   }
 
@@ -204,6 +196,12 @@ export class ApiService {
     return this.http.post<SurveyRecord>(this.endpoint(`/surveys/${id}/valider`), {});
   }
 
+  requestSurveyCorrection(id: string, commentaire: string): Observable<SurveyRecord> {
+    return this.http.post<SurveyRecord>(this.endpoint(`/surveys/${id}/demander-correction`), {
+      commentaire,
+    });
+  }
+
   deleteSurvey(id: string): Observable<void> {
     return this.http.delete<void>(this.endpoint(`/surveys/${id}`));
   }
@@ -217,49 +215,18 @@ export class ApiService {
   }
 }
 
-// Contrats de paramétrage et de GED
+// Contrat de paramétrage
 export interface ParametrageOption {
   id: string | number;
   label: string;
 }
 
-export interface GedVersion {
+export interface AssignableGroup {
   id: string;
-  number: number;
-  filename: string;
-  size: number;
-  sha256: string;
-  mime_type: string;
-  comment: string;
-  uploaded_by: string;
-  uploaded_at: string;
+  label: string;
 }
 
-export interface GedDocument {
-  id: string;
-  titre: string;
-  description: string;
-  processus_id: string;
-  ligne_id: string | null;
-  plan_id: string | null;
-  fonction_id: string | null;
-  assignation_id?: string | null;
-  assignation_matricule?: string | null;
-  assignation_nom?: string | null;
-  created_at: string;
-  created_by: string;
-  current_version: number;
-  version_count: number;
-  versions: GedVersion[];
-}
-
-export interface GedHistoryEntry {
-  id: string;
-  action: string;
-  user_id: string;
-  date: string;
-  details: string;
-}
+export interface AssignableGroupUser extends AssignableKeycloakUser {}
 
 // Contrats de cours et de leçons
 export interface Course {
@@ -295,6 +262,7 @@ export interface Course {
   cree_le: string;
   lecons?: Lesson[];
   modules?: CourseModule[];
+  source_modules?: CourseModuleCreate[];
 }
 
 export interface CourseCreate {
@@ -312,21 +280,29 @@ export interface CourseCreate {
   cree_par?: string;
   assignation_id?: string | null;
   assignation_ids?: string[];
+  assigner_tous_utilisateurs?: boolean;
+  assignation_exclue_ids?: string[];
   assignation_matricule?: string | null;
   assignation_nom?: string | null;
   modules?: CourseModuleCreate[];
+  source_modules?: CourseModuleCreate[];
 }
 
 export interface CourseModuleCreate {
+  id?: string;
   titre: string;
   ordre: number;
+  page_pdf?: number | null;
   lecons: CourseLessonCreate[];
 }
 
 export interface CourseLessonCreate {
+  id?: string;
   titre: string;
+  page_pdf?: number | null;
   contenu_texte?: string | null;
   duree_estimee?: number | null;
+  sous_chapitres?: CourseLessonCreate[];
 }
 
 export interface CourseModule {
@@ -334,6 +310,7 @@ export interface CourseModule {
   cours_id: string;
   titre: string;
   ordre: number;
+  page_pdf?: number | null;
   lecons: Lesson[];
 }
 
@@ -342,9 +319,13 @@ export interface Lesson {
   cours_id: string;
   titre: string;
   ordre: number;
+  module_id?: string | null;
+  parent_id?: string | null;
+  page_pdf?: number | null;
   contenu_texte?: string;
   duree_estimee?: number;
   statut: string;
+  sous_chapitres?: Lesson[];
 }
 
 export interface LessonCreate {
@@ -383,7 +364,8 @@ export interface QuizQuestion {
 export interface SurveyRecord extends AssessmentDraftPayload<SurveyEditorSettings> {
   id: string;
   cours_id: string | null;
-  statut: 'BROUILLON' | 'SOUMIS_N1' | 'PUBLIE' | 'ARCHIVE';
+  statut: 'BROUILLON' | 'SOUMIS_N1' | 'CORRECTION_REQUISE' | 'PUBLIE' | 'ARCHIVE';
+  commentaire_correction: string | null;
   cree_par: string;
   cree_le: string;
   mis_a_jour_le: string | null;
@@ -394,7 +376,6 @@ export interface QuizCreate {
   description?: string;
   cours_id?: string;
   lecon_id?: string;
-  document_id?: string;
   questions: QuizQuestion[];
   niveau: string;
   langue: string;
@@ -410,8 +391,6 @@ export interface Quiz extends QuizCreate {
 }
 
 export interface QuizGenerationRequest {
-  document_ids?: string[];
-  document_id?: string;
   cours_id?: string;
   lecon_id?: string;
   titre: string;
@@ -466,7 +445,6 @@ export interface AssessmentQuestionDraft {
 export interface QuizEditorSettings {
   title: string;
   description: string;
-  documentId: string;
   courseId: string;
   language: string;
   difficulty: string;

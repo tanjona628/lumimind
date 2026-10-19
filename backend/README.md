@@ -46,6 +46,7 @@ les migrations manquantes sur la base indiquée par `DATABASE_URL`.
 
 Le script utilise l'environnement Infisical `dev` par défaut. Ajoutez-y ces clés
 backend avant le premier lancement : `DEBUG`, `DATABASE_URL`, `GPAO_DATABASE_URL`,
+`REFERENCE_DATABASE_URL`,
 `SECRET_KEY`, `ACCESS_TOKEN_EXPIRE_MINUTES`, `ORIGINES_CORS`, `KEYCLOAK_URL`,
 `KEYCLOAK_REALM`, `KEYCLOAK_CLIENT_ID`,
 `KEYCLOAK_ADMIN_CLIENT_ID`, `KEYCLOAK_ADMIN_CLIENT_SECRET`,
@@ -53,6 +54,9 @@ backend avant le premier lancement : `DEBUG`, `DATABASE_URL`, `GPAO_DATABASE_URL
 `KEYCLOAK_GROUP_SUPERADMIN`. `GPAO_DATABASE_URL` doit permettre à l'API de lire
 `public.processus` et `geo.vue_activite_geo`, utilisés pour le paramétrage PLPF.
 Les valeurs du fichier `.env` local ne sont plus chargées par l'application.
+
+`REFERENCE_DATABASE_URL` doit pointer vers la base `reference` contenant les vues
+`ged.geo_groupe_gpao` et `ged.matricule_gpao_groupe`, utilisées pour l'assignation par groupe.
 
 Le client `KEYCLOAK_ADMIN_CLIENT_ID` doit être un client confidentiel Keycloak
 avec l'authentification client et les comptes de service activés. Son compte de

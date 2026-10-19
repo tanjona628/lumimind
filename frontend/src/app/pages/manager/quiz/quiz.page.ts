@@ -1,13 +1,13 @@
 import { CommonModule } from '@angular/common';
-import { ChangeDetectorRef, Component, EventEmitter, inject, Output } from '@angular/core';
+import { ChangeDetectorRef, Component, EventEmitter, inject, Input, Output } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { finalize, take, timeout } from 'rxjs';
 import {
   AssessmentDraftPayload,
   AssessmentQuestionDraft,
   AssessmentQuestionType,
   ApiService,
   Course,
-  GedDocument,
   ParametrageOption,
   Quiz,
   QuizEditorSettings,
@@ -57,14 +57,13 @@ import { QuizEditorComponent, QuizEditorAction } from './editor/quiz-editor.comp
   ],
 })
 export class QuizPage {
-  @Output() generationDemandee = new EventEmitter<void>();
+  @Output() retourCours = new EventEmitter<void>();
+  @Output() quizsModifies = new EventEmitter<void>();
+  @Input() coursContextuelId: string | null = null;
+  @Input() coursContextuelTitre: string | null = null;
   private readonly changeDetector = inject(ChangeDetectorRef);
 
   constructor(private readonly api: ApiService) {
-    this.api.getDocumentsGed().subscribe({
-      next: (documents) => (this.documents = documents),
-      error: () => (this.erreurChargement = 'Impossible de charger les documents sources.'),
-    });
     this.api.getCourses().subscribe({
       next: (courses) => (this.cours = courses),
       error: () => (this.erreurChargement = 'Impossible de charger les cours.'),
@@ -76,7 +75,6 @@ export class QuizPage {
     this.chargerQuiz();
   }
 
-  documents: GedDocument[] = [];
   cours: Course[] = [];
   quizs: Quiz[] = [];
   quizSelectionne: Quiz | null = null;
@@ -138,7 +136,6 @@ export class QuizPage {
     return {
       title: '',
       description: '',
-      documentId: '',
       courseId: '',
       language: 'fr',
       difficulty: 'INTERMEDIAIRE',
@@ -212,8 +209,26 @@ export class QuizPage {
     this.message = '';
     this.ongletEditeur = 'questions';
     this.quizIdEnCours = null;
-    this.quizSettings = this.nouveauxParametresQuiz();
+    this.quizSettings = {
+      ...this.nouveauxParametresQuiz(),
+      ...(this.coursContextuelId
+        ? {
+            title: this.nomQuizDuCours,
+            courseId: this.coursContextuelId,
+          }
+        : {}),
+    };
     this.questions = [this.questionVide()];
+  }
+
+  get nomQuizDuCours(): string {
+    const nomCours = (this.coursContextuelTitre ?? 'cours')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLocaleLowerCase('fr')
+      .replace(/[^a-z0-9]+/g, '_')
+      .replace(/^_+|_+$/g, '');
+    return `quiz-${nomCours || 'cours'}`;
   }
 
   modifierQuiz(quiz: Quiz): void {
@@ -277,8 +292,7 @@ export class QuizPage {
       ...settings,
       title: settings.title ?? quiz.titre,
       description: settings.description ?? quiz.description ?? '',
-      documentId: settings.documentId ?? quiz.document_id ?? '',
-      courseId: settings.courseId ?? quiz.cours_id ?? '',
+      courseId: this.coursContextuelId ?? settings.courseId ?? quiz.cours_id ?? '',
       language: settings.language ?? quiz.langue,
       difficulty: settings.difficulty ?? quiz.niveau,
       durationMinutes: settings.durationMinutes ?? quiz.duree_minutes ?? null,
@@ -347,11 +361,10 @@ export class QuizPage {
   chargerExempleQuiz(): void {
     this.quizSettings = {
       ...this.nouveauxParametresQuiz(),
-      title: 'Évaluation sécurité — premiers gestes',
+      title: this.coursContextuelId ? this.nomQuizDuCours : 'Évaluation sécurité — premiers gestes',
       description:
         'Quiz de validation sur les règles élémentaires de sécurité. Répondez à chaque question sans rédaction libre.',
-      documentId: this.documents[0]?.id ?? '',
-      courseId: this.documents.length ? '' : (this.cours[0]?.id ?? ''),
+      courseId: this.coursContextuelId ?? this.cours[0]?.id ?? '',
       durationMinutes: 8,
       attemptsAllowed: 2,
       passingGrade: 70,
@@ -502,14 +515,17 @@ export class QuizPage {
 
   preparerBrouillon(): void {
     this.message = '';
+    if (this.coursContextuelId) {
+      this.quizSettings.title = this.nomQuizDuCours;
+      this.quizSettings.courseId = this.coursContextuelId;
+    }
     if (
       !this.quizSettings.title.trim() ||
-      (!this.quizSettings.documentId && !this.quizSettings.courseId) ||
       this.questions.length === 0 ||
       this.questions.some((question) => !question.title.trim())
     ) {
       this.erreur =
-        'Renseignez un titre, une source (document ou cours), au moins une question et chaque énoncé.';
+        'Renseignez un titre, au moins une question et chaque énoncé.';
       return;
     }
     if (
@@ -572,19 +588,30 @@ export class QuizPage {
     const save = this.quizIdEnCours
       ? this.api.updateQuiz(this.quizIdEnCours, this.payloadQuiz)
       : this.api.createAssessmentQuiz(this.payloadQuiz);
-    save.subscribe({
+    save
+      .pipe(
+        timeout({ first: 30_000 }),
+        take(1),
+        finalize(() => {
+          this.sauvegardeEnCours = false;
+          this.changeDetector.markForCheck();
+        }),
+      )
+      .subscribe({
       next: (quiz) => {
         this.quizs = [quiz, ...this.quizs.filter((item) => item.id !== quiz.id)];
-        this.sauvegardeEnCours = false;
         this.editeurOuvert = false;
         this.quizIdEnCours = quiz.id;
         this.message = 'Le quiz a été enregistré en brouillon.';
+        this.quizsModifies.emit();
       },
       error: (error) => {
-        this.sauvegardeEnCours = false;
-        this.erreur = error.error?.detail ?? 'Impossible d’enregistrer le brouillon du quiz.';
+        this.erreur =
+          (error.name === 'TimeoutError' && 'L’enregistrement prend trop de temps.') ||
+          error.error?.detail ||
+          'Impossible d’enregistrer le brouillon du quiz.';
       },
-    });
+      });
   }
 
   telechargerPayload(): void {
@@ -602,6 +629,7 @@ export class QuizPage {
   get quizsFiltres(): Quiz[] {
     const terme = this.recherche.trim().toLowerCase();
     return this.quizs.filter((quiz) => {
+      if (this.coursContextuelId && quiz.cours_id !== this.coursContextuelId) return false;
       const branche = this.getCategorie(quiz);
       const matchFiltre = this.filtreActif === 'Tous' || branche === this.filtreActif;
       const matchRecherche =
@@ -614,13 +642,6 @@ export class QuizPage {
   }
 
   getCategorie(quiz: Quiz): string {
-    if (quiz.document_id) {
-      const document = this.documents.find((item) => item.id === quiz.document_id);
-      const processus = this.processusOptions.find(
-        (item) => String(item.id) === document?.processus_id,
-      );
-      return processus?.label ?? 'Autres';
-    }
     return quiz.cours_id || quiz.lecon_id ? 'Cours' : 'Autres';
   }
 
@@ -647,12 +668,10 @@ export class QuizPage {
   }
 
   sourceQuiz(quiz: Quiz): string {
-    if (quiz.document_id) {
-      return (
-        this.documents.find((document) => document.id === quiz.document_id)?.titre ?? 'Document'
-      );
+    if (quiz.cours_id) {
+      return this.cours.find((course) => course.id === quiz.cours_id)?.titre ?? 'Cours associé';
     }
-    return quiz.cours_id ? 'Cours associé' : quiz.lecon_id ? 'Leçon associée' : 'Aucune source';
+    return quiz.lecon_id ? 'Leçon associée' : 'Aucune source';
   }
 
   ouvrirQuiz(quiz: Quiz): void {
@@ -698,17 +717,29 @@ export class QuizPage {
     this.actionQuizEnCours = quiz.id;
     this.erreur = '';
     this.message = '';
-    this.api.deleteQuiz(quiz.id).subscribe({
+    this.api
+      .deleteQuiz(quiz.id)
+      .pipe(
+        timeout({ first: 30_000 }),
+        take(1),
+        finalize(() => {
+          this.actionQuizEnCours = null;
+          this.changeDetector.markForCheck();
+        }),
+      )
+      .subscribe({
       next: () => {
         this.quizs = this.quizs.filter((item) => item.id !== quiz.id);
         this.message = 'Le brouillon du quiz a été supprimé.';
-        this.actionQuizEnCours = null;
+        this.quizsModifies.emit();
       },
       error: (error) => {
-        this.erreur = error.error?.detail ?? 'Impossible de supprimer le brouillon du quiz.';
-        this.actionQuizEnCours = null;
+        this.erreur =
+          (error.name === 'TimeoutError' && 'La suppression prend trop de temps.') ||
+          error.error?.detail ||
+          'Impossible de supprimer le brouillon du quiz.';
       },
-    });
+      });
   }
 
   fermerQuiz(): void {

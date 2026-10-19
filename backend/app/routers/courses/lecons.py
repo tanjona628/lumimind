@@ -9,7 +9,6 @@ from sqlalchemy.orm import Session
 
 from app.core.base import obtenir_session
 from app.routers.courses.dependencies import allow_manager, allow_user
-from app.routers.ged.medias import extract_media_ids, persist_course_media
 from app.schemas.cours import LessonCreate, LessonRead, LessonUpdate
 from app.services.lecon_service import LessonService
 
@@ -33,7 +32,6 @@ def add_lesson(
 ):
     try:
         lesson = LessonService.add_lesson(db, course_id, lesson_data)
-        persist_course_media(extract_media_ids(lesson.contenu_texte))
         return LessonRead.model_validate(lesson)
     except ValueError as error:
         raise HTTPException(status_code=400, detail=str(error)) from error
@@ -49,7 +47,6 @@ def update_lesson(
     lesson = LessonService.update_lesson(db, lesson_id, lesson_data)
     if lesson is None:
         raise HTTPException(status_code=404, detail="Leçon introuvable")
-    persist_course_media(extract_media_ids(lesson.contenu_texte))
     return LessonRead.model_validate(lesson)
 
 

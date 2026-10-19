@@ -1,10 +1,4 @@
 <div class="container-editeur">
-  @if (chargementMedia) {
-    <div class="mb-[14px] rounded-[12px] border border-[#dfe9e1] bg-[#f4faf6] px-[14px] py-[10px] text-[0.74rem] text-[#294d38]" role="status">
-      Téléversement du média en cours...
-    </div>
-  }
-
   <!-- États de lecture et fichier actuellement sélectionné. -->
   @if (chargementDocument) {
     <div
@@ -17,15 +11,6 @@
       class="mb-[14px] rounded-[12px] border border-red-200 bg-red-50 px-[14px] py-[10px] text-[0.74rem] text-red-700"
     >
       {{ erreurLectureDocument }}
-    </div>
-  }
-
-  @if (documentSelection) {
-    <div
-      class="mb-[14px] rounded-[12px] border border-[#dfe9e1] bg-[#f4faf6] px-[14px] py-[10px] text-[0.74rem] text-[#294d38]"
-    >
-      Document sélectionné : <strong>{{ documentSelection.name }}</strong>
-      <span class="document-format">{{ formatDocument }}</span>
     </div>
   }
 
@@ -43,15 +28,27 @@
       type="button"
       [attr.aria-pressed]="modeAffichage === 'edition'"
       [class.active]="modeAffichage === 'edition'"
-      (click)="modifierDocument()"
+      (click)="ouvrirOuModifierDocument()"
     >
-      Modifier
+      {{ typeDocument === 'pdf' ? 'Ouvrir' : 'Modifier' }}
     </button>
   </div>
 
   <!-- Aperçu selon le format ou éditeur de texte enrichi. -->
   @if (modeAffichage === 'apercu') {
-    @if (leconApercue; as lecon) {
+    @if (documentSelection && typeDocument === 'pdf') {
+      <section
+        class="document-preview"
+        [class.pdf-document-preview]="typeDocument === 'pdf'"
+        aria-label="Aperçu du document"
+      >
+        @if (documentUrl) {
+          @for (version of [pdfNavigationVersion]; track version) {
+            <iframe [src]="documentUrlSecurisee" title="Aperçu PDF" class="pdf-preview"></iframe>
+          }
+        }
+      </section>
+    } @else if (leconApercue; as lecon) {
       <section class="course-reader-preview" aria-label="Aperçu apprenant du cours">
         <header class="reader-topbar">
           <div class="reader-course-heading">
@@ -86,7 +83,11 @@
         </main>
       </section>
     } @else if (documentSelection) {
-      <section class="document-preview" aria-label="Aperçu du document">
+      <section
+        class="document-preview"
+        [class.pdf-document-preview]="typeDocument === 'pdf'"
+        aria-label="Aperçu du document"
+      >
         @if (typeDocument === 'texte') {
           <article class="text-preview" [innerHTML]="contenuDocumentSecurise"></article>
         } @else if (typeDocument === 'pdf' && documentUrl) {

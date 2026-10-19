@@ -229,6 +229,11 @@
         <h1>{{ questionActive?.title ?? '' }}</h1>
       </div>
       <div class="reader-actions">
+        @if (itemType === 'sondage' && correctionItemId !== apercuItem?.id) {
+          <button type="button" class="correction-button" (click)="ouvrirDemandeCorrection(apercuItem!)">
+            Demander une correction
+          </button>
+        }
         @if (itemType === 'quiz') {
           <button type="button" class="preview-button" (click)="corrigerQuiz()">Corriger le quiz</button>
         }
@@ -261,7 +266,32 @@
       </aside>
 
       <main class="reader-main">
-        @if (questionActive; as question) {
+        @if (itemType === 'sondage' && correctionItemId === apercuItem?.id) {
+          <form class="correction-form" (ngSubmit)="envoyerDemandeCorrection(apercuItem!)">
+            <label>
+              Corrections demandées
+              <textarea
+                [(ngModel)]="commentaireCorrection"
+                name="commentaireCorrectionSondage"
+                required
+                maxlength="4000"
+                rows="3"
+              ></textarea>
+            </label>
+            <div class="correction-form-actions">
+              <button type="button" class="cancel-correction" (click)="annulerDemandeCorrection()">
+                Annuler
+              </button>
+              <button
+                type="submit"
+                class="correction-button"
+                [disabled]="actionEnCours() || !commentaireCorrection.trim()"
+              >
+                Envoyer la demande
+              </button>
+            </div>
+          </form>
+        } @else if (questionActive; as question) {
           <div class="reader-position">
             <span>{{ typeQuestion(question) }}</span>
             <span>Question {{ positionQuestionActive + 1 }} / {{ questionsEvaluation.length }}</span>

@@ -70,8 +70,6 @@ def _date_setting(value: Any, label: str) -> None:
 def _validate_quiz_settings(settings: dict[str, Any], questions: list[dict[str, Any]]) -> None:
     if not str(settings.get("title", "")).strip():
         raise HTTPException(status_code=422, detail="Le titre du quiz est obligatoire.")
-    if not settings.get("documentId") and not settings.get("courseId"):
-        raise HTTPException(status_code=422, detail="Une source (document ou cours) est obligatoire.")
     attempts = settings.get("attemptsAllowed", 1)
     if isinstance(attempts, bool) or not isinstance(attempts, int) or attempts < 1 or attempts > 100:
         raise HTTPException(status_code=422, detail="Le nombre de tentatives doit être entre 1 et 100.")
@@ -250,6 +248,8 @@ def _public_questions(questions: list[dict[str, Any]], reveal_answers: bool) -> 
 
 
 def _read_quiz(quiz: Quiz, reveal_answers: bool) -> QuizRead:
+    settings = dict(quiz.settings or {})
+    settings.pop("documentId", None)
     return QuizRead.model_validate(
         {
             "id": quiz.id,
@@ -257,12 +257,11 @@ def _read_quiz(quiz: Quiz, reveal_answers: bool) -> QuizRead:
             "description": quiz.description,
             "cours_id": quiz.cours_id,
             "lecon_id": quiz.lecon_id,
-            "document_id": quiz.document_id or (quiz.settings or {}).get("documentId") or None,
             "questions": _public_questions(quiz.questions, reveal_answers),
             "niveau": quiz.niveau,
             "langue": quiz.langue,
             "duree_minutes": quiz.duree_minutes,
-            "settings": quiz.settings or {},
+            "settings": settings,
             "statut": quiz.statut,
             "cree_par": quiz.cree_par,
             "cree_le": quiz.cree_le,
@@ -281,7 +280,8 @@ def _canonical_request(payload: dict[str, Any]) -> tuple[dict[str, Any], list[di
             ) from error
         if draft.kind != "QUIZ":
             raise HTTPException(status_code=422, detail="Le type de contenu doit être QUIZ.")
-        settings = draft.settings
+        settings = dict(draft.settings)
+        settings.pop("documentId", None)
         questions = [question.model_dump() for question in draft.questions]
         _validate_quiz_settings(settings, questions)
         return settings, questions
@@ -293,7 +293,7 @@ def _canonical_request(payload: dict[str, Any]) -> tuple[dict[str, Any], list[di
     settings = dict(legacy.settings)
     settings.setdefault("title", legacy.titre)
     settings.setdefault("description", legacy.description or "")
-    settings.setdefault("documentId", legacy.document_id or "")
+    settings.pop("documentId", None)
     settings.setdefault("courseId", legacy.cours_id or "")
     settings.setdefault("language", legacy.langue)
     settings.setdefault("difficulty", legacy.niveau)
@@ -313,7 +313,6 @@ def _create_quiz(settings: dict[str, Any], questions: list[dict[str, Any]], crea
     return Quiz(
         titre=str(settings["title"]).strip(),
         description=str(settings.get("description") or ""),
-        # GED documents currently live in the GED service rather than the SQL documents table.
         document_id=None,
         cours_id=settings.get("courseId") or None,
         niveau=str(settings.get("difficulty") or "INTERMEDIAIRE"),

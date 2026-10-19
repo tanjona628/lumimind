@@ -1,4 +1,5 @@
 from datetime import datetime
+import re
 from urllib.parse import urlsplit
 
 from pydantic import Field, field_validator
@@ -9,8 +10,10 @@ from app.schemas.base import ApiModel
 class LessonCreate(ApiModel):
     cours_id: str
     module_id: str | None = None
+    parent_id: str | None = None
     titre: str = Field(min_length=1, max_length=255)
     ordre: int = Field(gt=0)
+    page_pdf: int | None = Field(default=None, ge=1)
     contenu_texte: str | None = None
     duree_estimee: int | None = Field(default=None, ge=0)
 
@@ -21,26 +24,34 @@ class LessonRead(LessonCreate):
 
 
 class CourseLessonCreate(ApiModel):
+    id: str | None = None
     titre: str = Field(min_length=1, max_length=255)
+    page_pdf: int | None = Field(default=None, ge=1)
     contenu_texte: str | None = None
     duree_estimee: int | None = Field(default=None, ge=0)
+    sous_chapitres: list[CourseLessonCreate] = Field(default_factory=list, max_length=100)
 
 
 class CourseModuleCreate(ApiModel):
+    id: str | None = None
     titre: str = Field(min_length=1, max_length=255)
     ordre: int = Field(gt=0)
-    lecons: list[CourseLessonCreate] = Field(min_length=1, max_length=100)
+    page_pdf: int | None = Field(default=None, ge=1)
+    lecons: list[CourseLessonCreate] = Field(default_factory=list, max_length=100)
 
 
 class CourseModuleLessonRead(ApiModel):
     id: str
     cours_id: str
     module_id: str | None = None
+    parent_id: str | None = None
     titre: str
     ordre: int
+    page_pdf: int | None = None
     contenu_texte: str | None = None
     duree_estimee: int | None = None
     statut: str
+    sous_chapitres: list[CourseModuleLessonRead] = Field(default_factory=list)
 
 
 class CourseModuleRead(ApiModel):
@@ -48,7 +59,18 @@ class CourseModuleRead(ApiModel):
     cours_id: str
     titre: str
     ordre: int
+    page_pdf: int | None = None
     lecons: list[CourseModuleLessonRead] = Field(default_factory=list)
+
+    @field_validator("lecons", mode="before")
+    @classmethod
+    def garder_les_chapitres_racine(cls, value: Any) -> Any:
+        lessons = value or []
+        return [
+            lesson
+            for lesson in lessons
+            if (lesson.get("parent_id") if isinstance(lesson, dict) else lesson.parent_id) is None
+        ]
 
 
 class CourseAssignmentRead(ApiModel):
@@ -74,17 +96,29 @@ class CourseCreate(ApiModel):
     # Renseigné côté route à partir du jeton : le client ne l'envoie pas.
     cree_par: str | None = None
     modules: list[CourseModuleCreate] = Field(default_factory=list, max_length=100)
+    source_modules: list[CourseModuleCreate] = Field(default_factory=list, max_length=100)
 
     @field_validator("pdf_url")
     @classmethod
     def validate_pdf_url(cls, value: str | None) -> str | None:
-        if value is None or not value.strip():
-            return None
-        normalized = value.strip()
-        parsed = urlsplit(normalized)
-        if parsed.scheme not in {"http", "https"} or not parsed.netloc:
-            raise ValueError("Le lien PDF doit être une URL HTTP ou HTTPS valide.")
+        return _validate_pdf_url(value)
+
+
+def _validate_pdf_url(value: str | None) -> str | None:
+    if value is None or not value.strip():
+        return None
+    normalized = value.strip()
+    if re.fullmatch(r"/api/courses/[0-9a-fA-F-]{36}/pdf", normalized):
         return normalized
+    parsed = urlsplit(normalized)
+    if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+        raise ValueError("Le lien PDF doit être une URL HTTP ou HTTPS valide.")
+    return normalized
+
+
+class CourseCreateRequest(CourseCreate):
+    assigner_tous_utilisateurs: bool = False
+    assignation_exclue_ids: list[str] = Field(default_factory=list)
 
 
 class CourseRead(CourseCreate):
@@ -99,6 +133,7 @@ class CourseRead(CourseCreate):
     assignations: list[CourseAssignmentRead] = Field(default_factory=list)
     lecons: list[LessonRead] = Field(default_factory=list)
     modules: list[CourseModuleRead] = Field(default_factory=list)
+    source_modules: list[CourseModuleCreate] = Field(default_factory=list)
 
 
 class CourseListItem(CourseRead):
@@ -128,7 +163,14 @@ class CourseUpdate(ApiModel):
     fonction_id: str | None = None
     assignation_id: str | None = Field(default=None, min_length=1, max_length=255)
     assignation_ids: list[str] | None = Field(default=None, max_length=100)
+    modules: list[CourseModuleCreate] | None = Field(default=None, max_length=100)
+    source_modules: list[CourseModuleCreate] | None = Field(default=None, max_length=100)
     statut: str | None = None
+
+    @field_validator("pdf_url")
+    @classmethod
+    def validate_pdf_url(cls, value: str | None) -> str | None:
+        return _validate_pdf_url(value)
 
 
 class CourseCorrectionRequest(ApiModel):
@@ -153,6 +195,8 @@ class CourseVersionRead(ApiModel):
 class LessonUpdate(ApiModel):
     titre: str | None = Field(default=None, min_length=1, max_length=255)
     ordre: int | None = Field(default=None, gt=0)
+    parent_id: str | None = None
+    page_pdf: int | None = Field(default=None, ge=1)
     contenu_texte: str | None = None
     duree_estimee: int | None = Field(default=None, ge=0)
     statut: str | None = None

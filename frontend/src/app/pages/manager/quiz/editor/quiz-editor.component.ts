@@ -7,7 +7,6 @@ import {
   AssessmentQuestionDraft,
   AssessmentQuestionType,
   Course,
-  GedDocument,
   QuizEditorSettings,
 } from '../../../../services/api/api.services';
 import { AssessmentEditorAction } from '../../shared/assessment-editor-action';
@@ -27,8 +26,9 @@ export class QuizEditorComponent {
   @Input() quizSettings!: QuizEditorSettings;
   @Input() questions: AssessmentQuestionDraft[] = [];
   @Input() typesQuestion: Array<{ value: AssessmentQuestionType; label: string }> = [];
-  @Input() documents: GedDocument[] = [];
   @Input() cours: Course[] = [];
+    @Input() coursContextuelId: string | null = null;
+    @Input() coursContextuelTitre: string | null = null;
   @Input() erreur = '';
   @Input() sauvegardeEnCours = false;
   @Input() payloadQuiz!: AssessmentDraftPayload<QuizEditorSettings>;

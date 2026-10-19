@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from app.core.base import obtenir_session
 from app.dependencies import RoleChecker, decode_access_token
 from app.models.entities import Survey, User
-from app.schemas.entities import AssessmentDraftCreate, AssessmentRead
+from app.schemas.entities import AssessmentDraftCreate, AssessmentRead, SurveyCorrectionRequest
 
 router = APIRouter(prefix="/api/surveys", tags=["Sondages"])
 allow_manager = RoleChecker(["manager", "admin", "superadmin"])
@@ -140,6 +140,7 @@ def _read(survey: Survey) -> AssessmentRead:
             "settings": settings,
             "questions": survey.questions,
             "statut": survey.statut,
+            "commentaire_correction": survey.commentaire_correction,
             "cree_par": survey.cree_par,
             "cree_le": survey.cree_le,
             "mis_a_jour_le": survey.mis_a_jour_le,
@@ -185,14 +186,15 @@ def update_survey(
     survey = db.get(Survey, survey_id)
     if survey is None:
         raise HTTPException(status_code=404, detail="Sondage introuvable.")
-    if survey.statut != "BROUILLON":
-        raise HTTPException(status_code=409, detail="Seuls les brouillons peuvent être modifiés.")
+    if survey.statut not in {"BROUILLON", "CORRECTION_REQUISE"}:
+        raise HTTPException(status_code=409, detail="Seuls les brouillons ou sondages à corriger peuvent être modifiés.")
     draft = _parse_draft(payload)
     settings = {key: value for key, value in draft.settings.items() if key != "courseId"}
     survey.titre = str(draft.settings["title"]).strip()
     survey.description = str(settings.get("description") or "")
     survey.settings = settings
     survey.questions = [question.model_dump() for question in draft.questions]
+    survey.statut = "BROUILLON"
     db.commit()
     db.refresh(survey)
     return _read(survey)
@@ -217,6 +219,29 @@ def submit_survey_for_validation(survey_id: str, db: Session = Depends(obtenir_s
     if survey.statut != "BROUILLON":
         raise HTTPException(status_code=409, detail="Seuls les brouillons peuvent être soumis à validation.")
     survey.statut = "SOUMIS_N1"
+    survey.commentaire_correction = None
+    db.commit()
+    db.refresh(survey)
+    return _read(survey)
+
+
+@router.post(
+    "/{survey_id}/demander-correction",
+    dependencies=[Depends(RoleChecker(["admin", "superadmin"]))],
+)
+def request_survey_correction(
+    survey_id: str,
+    correction: SurveyCorrectionRequest,
+    db: Session = Depends(obtenir_session),
+) -> AssessmentRead:
+    survey = db.get(Survey, survey_id)
+    if survey is None:
+        raise HTTPException(status_code=404, detail="Sondage introuvable.")
+    if survey.statut != "SOUMIS_N1":
+        raise HTTPException(status_code=409, detail="Ce sondage n’est pas en attente de validation.")
+
+    survey.statut = "CORRECTION_REQUISE"
+    survey.commentaire_correction = correction.commentaire
     db.commit()
     db.refresh(survey)
     return _read(survey)

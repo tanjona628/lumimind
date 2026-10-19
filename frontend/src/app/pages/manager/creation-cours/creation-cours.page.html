@@ -1,5 +1,6 @@
 <div class="flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-paper text-ink">
   <div
+    cdkDropListGroup
     class="course-layout grid h-full min-h-0 flex-1 overflow-y-auto lg:overflow-hidden"
     [style.--arborescence-width]="largeurArborescence + 'px'"
   >
@@ -10,9 +11,8 @@
       [selectionCode]="selectionCode"
       (leconSelectionnee)="selectionnerLecon($event)"
       (titreModifie)="mettreAJourTitre($event)"
-      (moduleAjoute)="ajouterModule()"
       (leconAjoute)="ajouterLecon($event)"
-      (arborescenceValidee)="validerArborescence()"
+      (sousChapitreAjoute)="ajouterSousChapitre($event)"
       (moduleSupprime)="supprimerModule($event)"
       (leconSupprime)="supprimerLecon($event)"
     />
@@ -173,6 +173,21 @@
                 </button>
                 <div>
                   <p class="m-0 text-[0.82rem] font-semibold text-[#1E1E1E]">
+
+          @if (documentSelectionEstPdf) {
+            <div class="mt-[12px] flex flex-wrap items-center justify-between gap-[10px] rounded-[10px] border border-[#dfe9e1] bg-white px-[12px] py-[10px]">
+              @if (chargementPlanPdf) {
+                <p class="m-0 text-[0.72rem] text-[#53615c]" role="status">Lecture de la table des matières...</p>
+              } @else if (planPdfExtrait?.length) {
+                <p class="m-0 text-[0.72rem] text-[#53615c]">{{ planPdfExtrait?.length }} module(s), {{ nombreElementsPlanPdf }} chapitre(s) détecté(s)</p>
+                <button type="button" class="rounded-[9px] border border-[#a7dcb5] bg-[#CFF4D5] px-[12px] py-[8px] text-[0.68rem] font-bold text-[#1E1E1E]" (click)="importerPlanPdfDansArborescence()">
+                  {{ modules.length ? 'Remplacer l’arborescence' : 'Importer la table des matières' }}
+                </button>
+              } @else if (erreurPlanPdf) {
+                <p class="m-0 text-[0.7rem] text-[#53615c]" role="status">{{ erreurPlanPdf }}</p>
+              }
+            </div>
+          }
                     Glissez votre document ici
                   </p>
                   <p class="mt-[4px] text-[0.72rem] text-[#5a695f]">
@@ -187,6 +202,21 @@
                   Choisir un fichier
                 </button>
               </div>
+          }
+
+          @if (documentSelectionEstPdf) {
+            <div class="mt-[12px] flex flex-wrap items-center justify-between gap-[10px] rounded-[10px] border border-[#dfe9e1] bg-white px-[12px] py-[10px]">
+              @if (chargementPlanPdf) {
+                <p class="m-0 text-[0.72rem] text-[#53615c]" role="status">Lecture de la table des matières...</p>
+              } @else if (planPdfExtrait?.length) {
+                <p class="m-0 text-[0.72rem] text-[#53615c]">{{ planPdfExtrait?.length }} module(s), {{ nombreElementsPlanPdf }} chapitre(s) détecté(s)</p>
+                <button type="button" class="rounded-[9px] border border-[#a7dcb5] bg-[#CFF4D5] px-[12px] py-[8px] text-[0.68rem] font-bold text-[#1E1E1E]" (click)="importerPlanPdfDansArborescence()">
+                  {{ modules.length ? 'Remplacer l’arborescence' : 'Importer la table des matières' }}
+                </button>
+              } @else if (erreurPlanPdf) {
+                <p class="m-0 text-[0.7rem] text-[#53615c]" role="status">{{ erreurPlanPdf }}</p>
+              }
+            </div>
           }
 
           <div class="mt-[14px] grid gap-[10px] border-t border-[#e7ede8] pt-[14px] sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
@@ -222,7 +252,7 @@
             [disabled]="!sourceSelectionnee"
             (click)="ouvrirEditeur()"
           >
-            Modifier
+            {{ documentSelectionEstPdf ? 'Afficher le PDF' : 'Modifier' }}
           </button>
         </div>
         </section>
@@ -268,11 +298,13 @@
         }
         @if (pdfOuvert && pdfUrlSecurisee) {
           <section class="flex min-h-0 flex-1 flex-col bg-[#e9eeea]" aria-label="Aperçu du PDF du cours">
-            <iframe
-              class="h-full min-h-0 flex-1 border-0 bg-white"
-              [src]="pdfUrlSecurisee"
-              [title]="'PDF du cours ' + titre"
-            ></iframe>
+            @for (version of [pdfNavigationVersion]; track version) {
+              <iframe
+                class="h-full min-h-0 flex-1 border-0 bg-white"
+                [src]="pdfUrlSecurisee"
+                [title]="'PDF du cours ' + titre"
+              ></iframe>
+            }
           </section>
         } @else {
           <app-editeur-cours
@@ -282,8 +314,10 @@
             [titreCours]="titre"
             [modulesCours]="modules"
             [selectionCode]="selectionCode"
+            [pdfNavigationVersion]="pdfNavigationVersion"
             (contenuSauvegarde)="mettreAJourContenu($event)"
             (leconSelectionnee)="selectionnerLeconDepuisApercu($event)"
+            (retourImportDocument)="retournerAImportDocument()"
             class="block h-full min-h-0 overflow-hidden"
           />
         }
@@ -314,5 +348,14 @@
         <div class="flex h-full min-h-0 flex-1 bg-[#f6f8f6]"></div>
       }
     </div>
+
+    <app-gestion-modules
+      class="block h-full min-h-0 border-l border-line"
+      [modules]="modulesGestion"
+      [sourceModules]="modules"
+      (moduleAjoute)="ajouterModule()"
+      (structureValidee)="validerArborescence()"
+      (modulesChange)="mettreAJourModules($event)"
+    />
   </div>
 </div>

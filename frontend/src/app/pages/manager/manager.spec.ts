@@ -28,6 +28,9 @@ describe('Manager', () => {
           useValue: {
             getProcessus: () => of([]),
             getAssignableCourseUsers: (_search: string) => of([]),
+            getAssignableGroups: () => of([]),
+            getAssignableGroupUsers: () => of([]),
+            getQuizzes: () => of([]),
             getCourses: () => of([]),
             getLignesProduction: () => of([]),
             getPlans: () => of([]),
@@ -60,7 +63,7 @@ describe('Manager', () => {
       titre: 'Formation initiale',
       description: '',
       objectifs: '',
-      public_cible: '',
+      modeCreation: 'manuelle',
     });
     fixture.detectChanges();
 
@@ -87,6 +90,56 @@ describe('Manager', () => {
     ]);
   });
 
+  it('selects every Keycloak user and keeps future search results selected', () => {
+    const firstUser = { id: 'user-1', matricule: 'EMP-001', nom: 'Élodie Martin' };
+    const userFromSearch = { id: 'user-101', matricule: 'EMP-101', nom: 'Sam Lee' };
+
+    component.basculerSelectionTousUtilisateurs();
+    component.utilisateursAssignables = [userFromSearch];
+
+    expect(component.tousUtilisateursCoches).toBe(true);
+    expect(component.estUtilisateurAssigne(userFromSearch)).toBe(true);
+
+    component.basculerAssignation(userFromSearch);
+    expect(component.estUtilisateurAssigne(userFromSearch)).toBe(false);
+    expect(component.assignationExclueIds).toEqual(['user-101']);
+
+    component.utilisateursAssignables = [firstUser];
+    expect(component.estUtilisateurAssigne(firstUser)).toBe(true);
+
+    component.basculerSelectionTousUtilisateurs();
+    expect(component.utilisateursExclusDeTous).toEqual([]);
+    expect(component.tousUtilisateursCoches).toBe(true);
+
+    component.basculerSelectionTousUtilisateurs();
+    expect(component.tousUtilisateursSelectionnes).toBe(false);
+  });
+
+  it('renders visible and searched users as checked after selecting all Keycloak users', () => {
+    component.popupAssignationOuvert = true;
+    component.utilisateursAssignables = [
+      { id: 'user-1', matricule: 'EMP-001', nom: 'Élodie Martin' },
+    ];
+    component.basculerSelectionTousUtilisateurs();
+    fixture.detectChanges();
+
+    let checkboxes = Array.from(
+      fixture.nativeElement.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'),
+    );
+    expect(checkboxes.length).toBe(2);
+    expect(checkboxes.every((checkbox) => checkbox.checked)).toBe(true);
+
+    component.utilisateursAssignables = [
+      { id: 'user-101', matricule: 'EMP-101', nom: 'Sam Lee' },
+    ];
+    fixture.detectChanges();
+
+    checkboxes = Array.from(
+      fixture.nativeElement.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'),
+    );
+    expect(checkboxes.every((checkbox) => checkbox.checked)).toBe(true);
+  });
+
   it('should open an existing course in the editor', () => {
     component.ouvrirCours('course-123');
 
@@ -96,7 +149,7 @@ describe('Manager', () => {
 
   it('should close every popup when a menu entry is selected', () => {
     component.commencerCreationCours();
-    component.selectionnerMenu('Banque Documentaire');
+    component.selectionnerMenu('Sondages');
 
     expect(component.popupCreationOuvert).toBe(false);
     expect(component.popupMetadonneesOuvert).toBe(false);

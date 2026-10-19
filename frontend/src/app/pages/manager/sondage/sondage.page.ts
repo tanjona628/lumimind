@@ -13,7 +13,8 @@ import {
 interface SurveyListItem {
   id: string;
   payload: AssessmentDraftPayload<SurveyEditorSettings>;
-  status: 'Brouillon' | 'En attente' | 'Actif' | 'Archivé';
+  status: 'Brouillon' | 'En attente' | 'Correction requise' | 'Actif' | 'Archivé';
+  commentaireCorrection: string | null;
   updatedAt: string;
 }
 
@@ -54,6 +55,7 @@ export class SondagePage {
   erreur = '';
   erreurChargement = '';
   message = '';
+  commentaireCorrectionSondage = '';
   chargement = false;
   actionEnCours: string | null = null;
   sondageIdEnCours: string | null = null;
@@ -61,7 +63,7 @@ export class SondagePage {
   sondageSettings: SurveyEditorSettings = this.nouveauxParametres();
   questions: AssessmentQuestionDraft[] = [];
 
-  readonly filtres = ['Tous', 'Brouillon', 'En attente', 'Actif', 'Archivé'];
+  readonly filtres = ['Tous', 'Brouillon', 'En attente', 'Correction requise', 'Actif', 'Archivé'];
   readonly typesQuestion: Array<{ value: AssessmentQuestionType; label: string }> = [
     { value: 'SINGLE_CHOICE', label: 'Choix unique' },
     { value: 'MULTIPLE_CHOICE', label: 'Choix multiples' },
@@ -157,6 +159,8 @@ export class SondagePage {
           ? 'Archivé'
           : survey.statut === 'SOUMIS_N1'
             ? 'En attente'
+            : survey.statut === 'CORRECTION_REQUISE'
+              ? 'Correction requise'
             : 'Brouillon';
     return {
       id: survey.id,
@@ -170,6 +174,7 @@ export class SondagePage {
         questions: survey.questions,
       },
       status,
+      commentaireCorrection: survey.commentaire_correction,
       updatedAt: survey.mis_a_jour_le
         ? new Date(survey.mis_a_jour_le).toLocaleString('fr-FR')
         : new Date(survey.cree_le).toLocaleString('fr-FR'),
@@ -206,6 +211,7 @@ export class SondagePage {
     this.sondageIdEnCours = null;
     this.sondageSettings = this.nouveauxParametres();
     this.questions = [this.questionVide()];
+    this.commentaireCorrectionSondage = '';
   }
 
   chargerExempleSondage(): void {
@@ -398,7 +404,7 @@ export class SondagePage {
   }
 
   ouvrirSondage(sondage: SurveyListItem): void {
-    if (sondage.status !== 'Brouillon') return;
+    if (sondage.status !== 'Brouillon' && sondage.status !== 'Correction requise') return;
     this.sondageSettings = { ...sondage.payload.settings };
     this.questions = sondage.payload.questions.map((question) => ({
       ...question,
@@ -407,6 +413,7 @@ export class SondagePage {
     }));
     this.editeurOuvert = true;
     this.sondageIdEnCours = sondage.id;
+    this.commentaireCorrectionSondage = sondage.commentaireCorrection ?? '';
     this.ongletEditeur = 'questions';
     this.afficherApercuJson = false;
     this.erreur = '';
@@ -432,6 +439,7 @@ export class SondagePage {
         const updated = this.afficherSondage(survey);
         this.sondages = this.sondages.map((item) => (item.id === updated.id ? updated : item));
         this.message = 'Le sondage a été soumis à la validation.';
+        this.commentaireCorrectionSondage = '';
         this.actionEnCours = null;
       },
       error: (error) => {
@@ -480,6 +488,8 @@ export class SondagePage {
       case 'Actif':
         return 'bg-[#DFF7E5] text-[#1E1E1E]';
       case 'Brouillon':
+        return 'bg-[#FFF1D6] text-[#6E4B00]';
+      case 'Correction requise':
         return 'bg-[#FFF1D6] text-[#6E4B00]';
       case 'En attente':
         return 'bg-[#CFF4D5] text-[#1E1E1E]';

@@ -12,7 +12,7 @@ from app.core.base import obtenir_session
 from app.core.gpao import obtenir_session_gpao_optionnelle
 from app.dependencies import RoleChecker, decode_access_token
 from app.models.entities import EvaluationTest, Fonction, LigneProduction, Plan, Processus, User
-from app.routers.ged.references import sync_reference
+from app.services.plpf_references import sync_reference
 from app.schemas.entities import EvaluationTestCreate, EvaluationTestRead
 
 router = APIRouter(prefix="/api/tests", tags=["Tests"])

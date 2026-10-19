@@ -1,6 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { signal, computed } from '@angular/core';
-import { forkJoin, timeout, finalize } from 'rxjs';
+import { Observable, forkJoin, timeout, finalize } from 'rxjs';
 
 import { ApiService, Course, Quiz, SurveyRecord } from '../../../services/api/api.services';
 import { ValidationItem } from '../models/admin.models';
@@ -108,7 +108,18 @@ export class ValidationService {
   ): void {
     this.actionEnCours.set(true);
     this.erreur.set('');
-    this.api.requestCourseCorrection(item.id, commentaire).subscribe({
+    const request: Observable<unknown> | null = item.type === 'sondage'
+      ? this.api.requestSurveyCorrection(item.id, commentaire)
+      : item.type === 'cours'
+        ? this.api.requestCourseCorrection(item.id, commentaire)
+        : null;
+    if (!request) {
+      this.erreur.set('La demande de correction n’est pas disponible pour ce contenu.');
+      this.actionEnCours.set(false);
+      return;
+    }
+
+    request.subscribe({
       next: () => {
         this.validations.update((items) => items.filter((entry) => entry.id !== item.id));
         onSuccess();
@@ -116,7 +127,7 @@ export class ValidationService {
       },
       error: (error) => {
         this.erreur.set(
-          error.error?.detail ?? 'Impossible de demander une correction pour ce cours.',
+          error.error?.detail ?? 'Impossible de demander une correction pour ce contenu.',
         );
         this.actionEnCours.set(false);
       },

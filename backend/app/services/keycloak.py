@@ -77,17 +77,17 @@ def _public_user(user: dict[str, Any]) -> dict[str, str]:
     }
 
 
-async def search_assignable_users(search: str, first: int = 0) -> list[dict[str, str]]:
-    search = search.strip()
-    if search and len(search) < 2:
-        return []
-
+async def _fetch_keycloak_users(
+    search: str,
+    first: int,
+    max_results: int,
+) -> list[dict[str, Any]]:
     admin_token = await get_admin_token()
     url = f"{settings.keycloak_base_url}/admin/realms/{settings.keycloak_realm}/users"
     headers = {"Authorization": f"Bearer {admin_token}"}
     params: dict[str, str | int] = {
-        "first": first if not search else 0,
-        "max": 100 if not search else 10,
+        "first": first,
+        "max": max_results,
         "briefRepresentation": "false",
     }
     if search:
@@ -102,19 +102,45 @@ async def search_assignable_users(search: str, first: int = 0) -> list[dict[str,
             )
             response.raise_for_status()
             users = response.json()
-            return sorted(
-                (
-                    mapped
-                    for mapped in (_public_user(user) for user in users)
-                    if mapped["id"] and mapped["matricule"]
-                ),
-                key=lambda user: (user["nom"].casefold(), user["matricule"].casefold()),
-            )
+            if not isinstance(users, list):
+                raise TypeError("La réponse Keycloak doit être une liste d’utilisateurs.")
+            return users
         except (httpx.HTTPError, ValueError, TypeError) as error:
             raise HTTPException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
                 detail="Impossible de rechercher les utilisateurs assignables dans Keycloak.",
             ) from error
+
+
+def _utilisateurs_publics(users: list[dict[str, Any]]) -> list[dict[str, str]]:
+    return sorted(
+        (
+            mapped
+            for mapped in (_public_user(user) for user in users)
+            if mapped["id"] and mapped["matricule"]
+        ),
+        key=lambda user: (user["nom"].casefold(), user["matricule"].casefold()),
+    )
+
+
+async def search_assignable_users(search: str, first: int = 0) -> list[dict[str, str]]:
+    search = search.strip()
+    if search and len(search) < 2:
+        return []
+    users = await _fetch_keycloak_users(search, first if not search else 0, 100 if not search else 10)
+    return _utilisateurs_publics(users)
+
+
+async def get_all_assignable_users() -> list[dict[str, str]]:
+    users: list[dict[str, Any]] = []
+    first = 0
+    while True:
+        page = await _fetch_keycloak_users("", first, 100)
+        users.extend(page)
+        if len(page) < 100:
+            break
+        first += len(page)
+    return _utilisateurs_publics(users)
 
 
 async def fetch_assignable_user(user_id: str) -> dict[str, str] | None:

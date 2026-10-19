@@ -1,0 +1,145 @@
+<aside class="module-panel">
+  <div class="module-panel-header">
+    <div>
+      <p class="module-eyebrow">Structure</p>
+    </div>
+    <span class="module-count">{{ modules.length }}</span>
+  </div>
+
+  <div class="module-panel-body">
+    @for (module of modules; track module.code) {
+      <article class="module-row">
+        <div
+          cdkDropList
+          [id]="'gestion-module-' + module.code"
+          class="module-source-list"
+          [cdkDropListConnectedTo]="listesConnectees()"
+          [cdkDropListData]="sourceModule()"
+          [cdkDropListEnterPredicate]="refuserDepot"
+        >
+          <div cdkDrag [cdkDragData]="elementModule(module)" class="module-card-header">
+            <span class="drag-handle" cdkDragHandle aria-hidden="true">⠿</span>
+            <button
+              type="button"
+              class="tree-toggle"
+              [attr.aria-label]="(estOuvert(module.code) ? 'Replier ' : 'Ouvrir ') + module.titre"
+              (click)="basculerOuverture(module.code, $event)"
+            >{{ estOuvert(module.code) ? '▾' : '▸' }}</button>
+            <span class="module-icon">▣</span>
+            @if (editionCode === module.code) {
+              <input
+                class="title-input"
+                [(ngModel)]="titreEnEdition"
+                (keydown.enter)="enregistrerEdition($event)"
+                (keydown.escape)="annulerEdition()"
+                (click)="$event.stopPropagation()"
+                aria-label="Modifier le nom du module"
+              />
+            } @else {
+              <strong>{{ module.titre }}</strong>
+            }
+            <span class="module-card-count">{{ module.lecons.length }}</span>
+            @if (editionCode === module.code) {
+              <button type="button" class="row-action" (click)="enregistrerEdition($event)" aria-label="Enregistrer">✓</button>
+              <button type="button" class="row-action" (click)="annulerEdition(); $event.stopPropagation()" aria-label="Annuler">×</button>
+            } @else {
+              <button type="button" class="row-action" (click)="commencerEdition(module.code, module.titre, $event)" aria-label="Renommer">✎</button>
+              <button type="button" class="row-action danger" (click)="supprimerElement(module.code, $event)" aria-label="Supprimer">×</button>
+            }
+          </div>
+        </div>
+
+        @if (estOuvert(module.code)) {
+          <div
+            cdkDropList
+            [id]="'gestion-module-' + module.code + '-chapitres'"
+            class="drop-zone lesson-drop-zone module-lesson-target"
+            [cdkDropListConnectedTo]="listesConnectees()"
+            [cdkDropListData]="cibleLecons(module.code)"
+            [cdkDropListEnterPredicate]="autoriserDepot"
+            (cdkDropListDropped)="deposer($event, cibleLecons(module.code))"
+          >
+            @for (lecon of module.lecons; track lecon.code) {
+              <div class="lesson-card">
+                <div cdkDrag [cdkDragData]="elementLecon(lecon)" class="lesson-card-header">
+                <span class="drag-handle" cdkDragHandle aria-hidden="true">⠿</span>
+                <button type="button" class="tree-toggle" [attr.aria-label]="(estOuvert(lecon.code) ? 'Replier ' : 'Ouvrir ') + lecon.titre" (click)="basculerOuverture(lecon.code, $event)">{{ estOuvert(lecon.code) ? '▾' : '▸' }}</button>
+                <span class="lesson-icon">◌</span>
+                @if (editionCode === lecon.code) {
+                  <input class="title-input" [(ngModel)]="titreEnEdition" (keydown.enter)="enregistrerEdition($event)" (keydown.escape)="annulerEdition()" (click)="$event.stopPropagation()" aria-label="Modifier le nom du chapitre" />
+                } @else {
+                  <span>{{ lecon.titre }}</span>
+                }
+                @if (editionCode === lecon.code) {
+                  <button type="button" class="row-action" (click)="enregistrerEdition($event)" aria-label="Enregistrer">✓</button>
+                  <button type="button" class="row-action" (click)="annulerEdition(); $event.stopPropagation()" aria-label="Annuler">×</button>
+                } @else {
+                  <button type="button" class="row-action" (click)="commencerEdition(lecon.code, lecon.titre, $event)" aria-label="Renommer">✎</button>
+                  <button type="button" class="row-action danger" (click)="supprimerElement(lecon.code, $event)" aria-label="Supprimer">×</button>
+                }
+                </div>
+
+                @if (estOuvert(lecon.code)) {
+                  <div
+                    cdkDropList
+                    [id]="'gestion-lecon-' + lecon.code"
+                    class="drop-zone child-drop-zone"
+                    [cdkDropListConnectedTo]="listesConnectees()"
+                    [cdkDropListData]="cibleLecons(lecon.code)"
+                    [cdkDropListEnterPredicate]="autoriserDepot"
+                    (cdkDropListDropped)="deposer($event, cibleLecons(lecon.code))"
+                  >
+                    @for (sousChapitre of lecon.sousChapitres ?? []; track sousChapitre.code) {
+                      <div cdkDrag [cdkDragData]="elementLecon(sousChapitre)" class="child-card">
+                        <span class="drag-handle" cdkDragHandle aria-hidden="true">⠿</span>
+                        @if (editionCode === sousChapitre.code) {
+                          <input class="title-input" [(ngModel)]="titreEnEdition" (keydown.enter)="enregistrerEdition($event)" (keydown.escape)="annulerEdition()" (click)="$event.stopPropagation()" aria-label="Modifier le nom du sous-chapitre" />
+                          <button type="button" class="row-action" (click)="enregistrerEdition($event)" aria-label="Enregistrer">✓</button>
+                          <button type="button" class="row-action" (click)="annulerEdition(); $event.stopPropagation()" aria-label="Annuler">×</button>
+                        } @else {
+                          <span class="child-title">{{ sousChapitre.titre }}</span>
+                          <button type="button" class="row-action" (click)="commencerEdition(sousChapitre.code, sousChapitre.titre, $event)" aria-label="Renommer">✎</button>
+                          <button type="button" class="row-action danger" (click)="supprimerElement(sousChapitre.code, $event)" aria-label="Supprimer">×</button>
+                        }
+                      </div>
+                    }
+                    @empty {
+                      <span class="drop-hint">Déposer un sous-chapitre</span>
+                    }
+                  </div>
+                }
+              </div>
+            }
+            <span class="drop-hint">Déposer un chapitre</span>
+          </div>
+        }
+      </article>
+    }
+
+    <div
+      cdkDropList
+      class="drop-zone module-drop-zone root-drop-zone"
+      id="gestion-modules-root"
+      [cdkDropListConnectedTo]="listesConnectees()"
+      [cdkDropListData]="cibleModules()"
+      [cdkDropListEnterPredicate]="autoriserDepot"
+      (cdkDropListDropped)="deposer($event, cibleModules())"
+    >
+      <div class="empty-state">
+        {{ modules.length ? 'Déposer ici pour créer un module' : 'Déposer un module ici' }}
+      </div>
+    </div>
+  </div>
+
+  <footer class="module-panel-footer">
+    @if (erreurValidation) {
+      <p class="validation-error" role="alert">{{ erreurValidation }}</p>
+    }
+    <button type="button" class="module-footer-action" (click)="moduleAjoute.emit()">
+      ＋ Ajouter un module
+    </button>
+    <button type="button" class="module-footer-action validate-action" (click)="validerStructure()">
+      ✓ Valider la structure
+    </button>
+  </footer>
+</aside>

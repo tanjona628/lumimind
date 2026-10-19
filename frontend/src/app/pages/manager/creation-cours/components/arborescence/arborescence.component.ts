@@ -1,11 +1,13 @@
+import { CommonModule } from '@angular/common';
 import { Component, EventEmitter, Input, Output } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { CdkDrag, CdkDragHandle, CdkDropList } from '@angular/cdk/drag-drop';
 import { ModuleCours } from '../../creation-cours.models';
 
 @Component({
   selector: 'app-arborescence-cours',
   standalone: true,
-  imports: [FormsModule],
+  imports: [CommonModule, FormsModule, CdkDrag, CdkDragHandle, CdkDropList],
   templateUrl: './arborescence.component.html',
   styleUrl: './arborescence.component.scss',
 })
@@ -14,15 +16,13 @@ export class ArborescenceComponent {
   @Input() selectionCode = '';
   @Output() leconSelectionnee = new EventEmitter<string>();
   @Output() titreModifie = new EventEmitter<{ type: 'module' | 'lecon'; code: string; titre: string }>();
-  @Output() moduleAjoute = new EventEmitter<void>();
   @Output() leconAjoute = new EventEmitter<string>();
+  @Output() sousChapitreAjoute = new EventEmitter<string>();
   @Output() moduleSupprime = new EventEmitter<string>();
   @Output() leconSupprime = new EventEmitter<{ moduleCode: string; leconCode: string }>();
-  @Output() arborescenceValidee = new EventEmitter<void>();
   modulesOuverts = new Set<string>();
   elementEnEdition: { type: 'module' | 'lecon'; code: string } | null = null;
   titreEnEdition = '';
-  erreurValidation = '';
 
   ngOnChanges(): void {
     if (!this.modulesOuverts.size) {
@@ -60,22 +60,4 @@ export class ArborescenceComponent {
     return this.elementEnEdition?.type === type && this.elementEnEdition.code === code;
   }
 
-  validerArborescence(): void {
-    const structureValide =
-      this.modules.length > 0 &&
-      this.modules.every(
-        (module) =>
-          module.titre.trim() &&
-          module.lecons.length > 0 &&
-          module.lecons.every((lecon) => lecon.titre.trim()),
-      );
-
-    if (!structureValide) {
-      this.erreurValidation = 'Ajoutez au moins un module et une leçon par module.';
-      return;
-    }
-
-    this.erreurValidation = '';
-    this.arborescenceValidee.emit();
-  }
 }

@@ -39,30 +39,46 @@
       }
       <!-- Routage local entre les vues métier du manager. -->
       @if (creationCoursOuverte) {
-        <app-creation-cours
-          [classificationPlpf]="classificationPlpf"
-          [classificationIds]="classificationIds"
-          [assignationIdsInitial]="assignationCoursIds"
-          [metadonnees]="metadonneesCours"
-          [courseId]="courseIdEnCours"
-        />
-      } @else if (menuActif === 'Banque Documentaire') {
-        <app-manager-ged />
-      } @else if (menuActif === 'Banque de Quiz' && generationQuizOuverte) {
-        <app-quiz-generation />
+        @defer {
+          <app-creation-cours
+            [classificationPlpf]="classificationPlpf"
+            [classificationIds]="classificationIds"
+            [assignationIdsInitial]="assignationCoursIds"
+            [assignerTousUtilisateursInitial]="tousUtilisateursSelectionnes"
+            [assignationExclueIdsInitial]="assignationExclueIds"
+            [metadonnees]="metadonneesCours"
+            [courseId]="courseIdEnCours"
+          />
+        } @placeholder {
+          <p class="m-0 p-[18px] text-[0.78rem] text-muted" role="status">Chargement de l’éditeur de cours…</p>
+        }
       } @else if (menuActif === 'Tests') {
-        <app-manager-tests />
-      } @else if (menuActif === 'Banque de Quiz') {
-        <app-manager-quiz (generationDemandee)="commencerGenerationQuiz()" />
+        @defer {
+          <app-manager-tests />
+        } @placeholder {
+          <p class="m-0 p-[18px] text-[0.78rem] text-muted" role="status">Chargement des tests…</p>
+        }
       } @else if (menuActif === 'Sondages') {
-        <app-manager-sondage />
+        @defer {
+          <app-manager-sondage />
+        } @placeholder {
+          <p class="m-0 p-[18px] text-[0.78rem] text-muted" role="status">Chargement des sondages…</p>
+        }
       } @else if (menuActif === 'Validation' && authService.hasRole('admin')) {
-        <app-admin />
+        @defer {
+          <app-admin />
+        } @placeholder {
+          <p class="m-0 p-[18px] text-[0.78rem] text-muted" role="status">Chargement des validations…</p>
+        }
       } @else {
-        <app-manager-cours
-          (creationDemandee)="commencerCreationCours()"
-          (coursContinue)="ouvrirCours($event)"
-        />
+        @defer {
+          <app-manager-cours
+            (creationDemandee)="commencerCreationCours()"
+            (coursContinue)="ouvrirCours($event)"
+          />
+        } @placeholder {
+          <p class="m-0 p-[18px] text-[0.78rem] text-muted" role="status">Chargement des cours…</p>
+        }
       }
     </main>
   </div>
@@ -243,13 +259,27 @@
 
         <div class="mt-[16px] flex shrink-0 flex-col gap-[10px] sm:flex-row sm:items-center sm:justify-between">
           <label class="min-w-0 flex-1 text-[0.62rem] font-bold uppercase tracking-[0.1em] text-[#44524c]">
-            Rechercher un utilisateur
+            Groupe GPAO
+            <select
+              [(ngModel)]="groupeAssignationId"
+              (ngModelChange)="selectionnerGroupe($event)"
+              class="mt-[6px] w-full rounded-[9px] border border-[#dfe9e1] bg-white px-[12px] py-[10px] text-[0.78rem] font-normal normal-case tracking-normal text-[#1E1E1E] focus:border-[#8fc8a0] focus:outline-none focus:ring-4 focus:ring-[#AFECC8]/25"
+              aria-label="Sélectionner un groupe GPAO"
+            >
+              <option value="">Tous les utilisateurs GPAO</option>
+              @for (group of groupesAssignables; track group.id) {
+                <option [value]="group.id">{{ group.label }}</option>
+              }
+            </select>
+          </label>
+          <label class="min-w-0 flex-1 text-[0.62rem] font-bold uppercase tracking-[0.1em] text-[#44524c]">
+            {{ groupeAssignationId ? 'Rechercher dans le groupe' : 'Rechercher un utilisateur' }}
             <input
               type="search"
               [(ngModel)]="rechercheAssignation"
               (ngModelChange)="rechercherAssignation($event)"
               class="mt-[6px] w-full rounded-[9px] border border-[#dfe9e1] bg-white px-[12px] py-[10px] text-[0.78rem] font-normal normal-case tracking-normal text-[#1E1E1E] placeholder:text-[#89938d] focus:border-[#8fc8a0] focus:outline-none focus:ring-4 focus:ring-[#AFECC8]/25"
-              placeholder="Nom ou matricule"
+              [placeholder]="groupeAssignationId ? 'Matricule' : 'Nom ou matricule'"
               aria-label="Rechercher un utilisateur par nom ou matricule"
             />
           </label>
@@ -264,15 +294,26 @@
         </div>
 
         <div class="mt-[12px] min-h-[220px] flex-1 overflow-y-auto rounded-[10px] border border-[#dfe9e1] bg-white p-[6px] sm:max-h-[52vh]">
+          <label class="flex w-full items-center gap-[12px] border-b border-[#dfe9e1] bg-[#f7faf8] px-[12px] py-[10px] text-left text-[0.72rem] font-bold text-[#364640]">
+            <input
+              type="checkbox"
+              class="h-[16px] w-[16px] shrink-0 accent-[#2e6d4d]"
+              [checked]="tousUtilisateursCoches"
+              [indeterminate]="selectionTousPartielle"
+              (change)="basculerSelectionTousUtilisateurs()"
+              aria-label="Sélectionner tous les utilisateurs GPAO"
+            />
+            {{ tousUtilisateursSelectionnes ? 'Tous les utilisateurs GPAO sélectionnés' : 'Sélectionner tous les utilisateurs GPAO' }}
+          </label>
           @for (user of utilisateursAssignablesFiltres; track user.id) {
             <label
               class="flex w-full items-center justify-between gap-[12px] border-b border-[#edf1ee] px-[12px] py-[10px] text-left transition last:border-b-0 hover:bg-[#f4faf5]"
-              [class.bg-[#eaf5ed]]="assignationCoursIds.includes(user.id)"
+              [class.bg-[#eaf5ed]]="estUtilisateurAssigne(user)"
             >
               <input
                 type="checkbox"
                 class="h-[16px] w-[16px] shrink-0 accent-[#2e6d4d]"
-                [checked]="assignationCoursIds.includes(user.id)"
+                [checked]="estUtilisateurAssigne(user)"
                 (change)="basculerAssignation(user)"
                 [attr.aria-label]="'Assigner à ' + user.nom + ', matricule ' + user.matricule"
               />
@@ -284,7 +325,7 @@
           } @empty {
             @if (!chargementAssignation && !chargementPageAssignation && !erreurAssignation) {
               <p class="m-0 px-[12px] py-[18px] text-[0.76rem] text-[#68756e]" role="status">
-                {{ rechercheAssignation.trim().length >= 2 ? 'Aucun utilisateur ne correspond à cette recherche.' : 'Aucun utilisateur disponible.' }}
+                {{ rechercheAssignation.trim().length >= 2 ? 'Aucun utilisateur ne correspond à cette recherche.' : (groupeAssignationId ? 'Aucun utilisateur dans ce groupe.' : 'Aucun utilisateur disponible.') }}
               </p>
             }
           }
@@ -299,7 +340,7 @@
             <p class="m-0 text-[0.68rem] text-[#68756e]">Jusqu'à 10 résultats</p>
           }
           <div class="flex shrink-0 items-center gap-[12px]">
-            @if (utilisateursSuivantsDisponibles && !rechercheAssignation.trim()) {
+            @if ((groupeAssignationId ? utilisateursGroupeSuivantsDisponibles : utilisateursSuivantsDisponibles) && !rechercheAssignation.trim()) {
               <button
                 type="button"
                 class="text-[0.68rem] font-semibold text-[#2e6d4d] underline-offset-2 hover:underline disabled:opacity-50"
@@ -309,7 +350,7 @@
                 Charger plus
               </button>
             }
-            @if (assignationCoursIds.length > 0) {
+            @if (tousUtilisateursSelectionnes || assignationCoursIds.length > 0) {
               <button
                 type="button"
                 class="text-[0.68rem] font-semibold text-[#9a3f37] underline-offset-2 hover:underline"
@@ -324,7 +365,26 @@
           <p class="mt-[5px] shrink-0 text-[0.7rem] text-red-700" role="alert">{{ erreurAssignation }}</p>
         }
 
-        @if (utilisateursSelectionnes.length > 0) {
+        @if (tousUtilisateursSelectionnes) {
+          <div class="mt-[10px] max-h-[112px] shrink-0 overflow-y-auto border-t border-[#dfe9e1] pt-[8px]" aria-live="polite">
+            <p class="m-0 mb-[4px] text-[0.58rem] font-bold uppercase tracking-[0.1em] text-[#68756e]">
+              Tous les utilisateurs sont sélectionnés
+              @if (utilisateursExclusDeTous.length > 0) {
+                ({{ utilisateursExclusDeTous.length }} exclus)
+              }
+            </p>
+            @for (user of utilisateursExclusDeTous; track user.id) {
+              <div class="flex items-center justify-between gap-[8px] py-[3px]">
+                <p class="m-0 min-w-0 break-words text-[0.7rem] font-semibold text-[#1E1E1E]">
+                  {{ user.nom }} <span class="font-normal text-[#68756e]">· {{ user.matricule }}</span>
+                </p>
+                <button type="button" class="shrink-0 text-[0.64rem] font-semibold text-[#2e6d4d] underline-offset-2 hover:underline" (click)="retirerAssignation(user.id)">
+                  Réinclure
+                </button>
+              </div>
+            }
+          </div>
+        } @else if (utilisateursSelectionnes.length > 0) {
           <div class="mt-[10px] max-h-[112px] shrink-0 overflow-y-auto border-t border-[#dfe9e1] pt-[8px]" aria-live="polite">
             <p class="m-0 mb-[4px] text-[0.58rem] font-bold uppercase tracking-[0.1em] text-[#68756e]">
               Personnes assignées ({{ utilisateursSelectionnes.length }})
@@ -359,7 +419,7 @@
             class="rounded-[10px] bg-[#1E1E1E] px-[16px] py-[9px] text-[0.72rem] font-bold text-white hover:bg-[#2a2a2a]"
             (click)="validerAssignation()"
           >
-            Continuer vers l’éditeur{{ assignationCoursIds.length ? ' (' + assignationCoursIds.length + ')' : '' }}
+            Continuer vers l’éditeur{{ tousUtilisateursSelectionnes ? ' (tous)' : assignationCoursIds.length ? ' (' + assignationCoursIds.length + ')' : '' }}
           </button>
         </footer>
       </section>

@@ -9,8 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.models.plpf import Fonction, LigneProduction, Plan, Processus
 
-# Les noms de colonnes varient légèrement entre les environnements GPAO :
-# chaque entrée liste des candidats et le premier présent dans la table est retenu.
+# Each entry lists candidate GPAO column names; the first match is used.
 REFERENCE_SPECS: dict[str, dict[str, Any]] = {
     "processus": {
         "schema": "public",
@@ -70,7 +69,7 @@ def column_name(table: Table, candidates: tuple[str, ...]) -> str | None:
 
 
 def source_table(session: Session, key: str) -> Table:
-    """Réflexe la table GPAO à la demande puis la réutilise."""
+    """Reflect a GPAO table on demand and reuse it."""
     spec = REFERENCE_SPECS[key]
     table_key = f"{spec['schema']}.{spec['table']}"
     cached = SOURCE_TABLES.get(table_key)
@@ -92,7 +91,7 @@ def source_table(session: Session, key: str) -> Table:
 
 
 def source_record(session: Session, key: str, source_id: str) -> dict[str, Any]:
-    """Lit une ligne GPAO en tolérant un identifiant numérique ou texte."""
+    """Read a GPAO row while accepting numeric or textual identifiers."""
     spec = REFERENCE_SPECS[key]
     table = source_table(session, key)
 
@@ -130,7 +129,7 @@ def _verifier_parent(
     table: Table,
     parent: Any,
 ) -> None:
-    """Vérifie que la ligne GPAO appartient bien au parent déjà synchronisé."""
+    """Verify that a GPAO child row belongs to the already synchronized parent."""
     parent_key = REFERENCE_SPECS[key]["parent"]
     if parent_key is None or parent is None:
         return
@@ -160,7 +159,7 @@ def sync_reference(
     source_id: str,
     parent: Any | None = None,
 ) -> Any:
-    """Recopie une référence GPAO vers la base locale (création ou mise à jour)."""
+    """Copy a GPAO reference into the local database, creating or updating it."""
     spec = REFERENCE_SPECS[key]
     table = source_table(gpao, key)
     row = source_record(gpao, key, source_id)
@@ -209,7 +208,7 @@ def resolve_plpf(
     plan_id: str | None,
     fonction_id: str | None,
 ) -> tuple[str, str | None, str | None, str | None]:
-    """Synchronise le processus et exige LPF uniquement pour Production."""
+    """Synchronize the process and require LPF only for Production."""
     processus = sync_reference(db, gpao, "processus", processus_id)
     if processus.libelle.strip().casefold() != "production":
         return processus.id, None, None, None
