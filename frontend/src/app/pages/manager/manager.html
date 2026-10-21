@@ -44,6 +44,7 @@
             [classificationPlpf]="classificationPlpf"
             [classificationIds]="classificationIds"
             [assignationIdsInitial]="assignationCoursIds"
+            [assignationGroupIdsInitial]="groupesAssignationIds"
             [assignerTousUtilisateursInitial]="tousUtilisateursSelectionnes"
             [assignationExclueIdsInitial]="assignationExclueIds"
             [metadonnees]="metadonneesCours"
@@ -102,13 +103,13 @@
             <p
               class="m-0 font-mono text-[0.58rem] font-semibold uppercase tracking-[0.18em] text-[#5d8f6d]"
             >
-              Nouveau cours
+              Nouveau cours - étape 1/4
             </p>
             <h2
               id="creation-plpf-title"
               class="mt-[8px] text-[1.8rem] font-semibold leading-[1.1] tracking-[-0.04em] text-[#1E1E1E]"
             >
-              Définir la classification PLPF
+              Assigner le processus
             </h2>
           </div>
           <button
@@ -120,6 +121,8 @@
             ×
           </button>
         </div>
+
+        <app-creation-progress class="mt-[14px]" [etapeActive]="1" />
 
         <p class="mt-[16px] text-[0.75rem] leading-6 text-[#4d5a54]">
           Ces informations permettent d’indexer le cours dans la bonne branche métier.
@@ -238,7 +241,7 @@
         <header class="flex shrink-0 items-start justify-between gap-[16px] border-b border-[#dfe9e1] pb-[16px]">
           <div class="min-w-0">
             <p class="m-0 font-mono text-[0.58rem] font-semibold uppercase tracking-[0.16em] text-[#5d8f6d]">
-              Nouveau cours - étape 3/3
+              Nouveau cours - étape 3/4
             </p>
             <h2 id="creation-assignation-title" class="mt-[6px] text-[1.5rem] font-semibold leading-tight text-[#1E1E1E] sm:text-[1.8rem]">
               Assigner le cours
@@ -257,29 +260,52 @@
           </button>
         </header>
 
+        <app-creation-progress class="mt-[14px] shrink-0 px-[18px] sm:px-[24px]" [etapeActive]="3" />
+
+        <p class="mt-[10px] text-[0.68rem] text-[#68756e]">Vous pouvez combiner plusieurs groupes GPAO et plusieurs utilisateurs.</p>
+
         <div class="mt-[16px] flex shrink-0 flex-col gap-[10px] sm:flex-row sm:items-center sm:justify-between">
           <label class="min-w-0 flex-1 text-[0.62rem] font-bold uppercase tracking-[0.1em] text-[#44524c]">
-            Groupe GPAO
-            <select
-              [(ngModel)]="groupeAssignationId"
-              (ngModelChange)="selectionnerGroupe($event)"
-              class="mt-[6px] w-full rounded-[9px] border border-[#dfe9e1] bg-white px-[12px] py-[10px] text-[0.78rem] font-normal normal-case tracking-normal text-[#1E1E1E] focus:border-[#8fc8a0] focus:outline-none focus:ring-4 focus:ring-[#AFECC8]/25"
-              aria-label="Sélectionner un groupe GPAO"
-            >
-              <option value="">Tous les utilisateurs GPAO</option>
-              @for (group of groupesAssignables; track group.id) {
-                <option [value]="group.id">{{ group.label }}</option>
+            Groupes GPAO
+            <div class="relative mt-[6px] text-left normal-case tracking-normal" (mouseleave)="fermerListeGroupes()">
+              <button type="button" class="flex w-full cursor-pointer items-center justify-between gap-[8px] rounded-[9px] border border-[#dfe9e1] bg-white px-[12px] py-[10px] text-[0.78rem] font-normal text-[#1E1E1E] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#8fc8a0]" [attr.aria-expanded]="groupesDropdownOuvert" (click)="basculerListeGroupes()">
+                <span class="truncate">
+                  @if (groupesAssignationIds.length > 0) {
+                    {{ groupesAssignationIds.length }} groupe{{ groupesAssignationIds.length === 1 ? '' : 's' }} sélectionné{{ groupesAssignationIds.length === 1 ? '' : 's' }}
+                  } @else {
+                    Tous les utilisateurs GPAO
+                  }
+                </span>
+                <span aria-hidden="true">▾</span>
+              </button>
+              @if (groupesDropdownOuvert) {
+              <div class="absolute left-0 top-full z-20 max-h-[240px] w-full min-w-[220px] overflow-y-auto rounded-[8px] border border-[#dfe9e1] bg-white p-[6px] shadow-[0_12px_24px_-12px_rgba(30,30,30,0.25)]">
+                <p class="m-0 px-[6px] py-[5px] text-[0.62rem] font-normal text-[#68756e]">Tous les membres des groupes cochés seront assignés.</p>
+                @for (group of groupesAssignables; track group.id) {
+                  <label class="flex cursor-pointer items-center gap-[8px] rounded-[5px] px-[6px] py-[7px] text-[0.7rem] font-normal text-[#364640] hover:bg-[#f4faf5]">
+                    <input
+                      type="checkbox"
+                      class="h-[15px] w-[15px] shrink-0 accent-[#2e6d4d]"
+                      [checked]="groupesAssignationIds.includes(group.id)"
+                      (change)="basculerSelectionGroupe(group.id)"
+                    />
+                    <span class="min-w-0 break-words">{{ group.label }}</span>
+                  </label>
+                } @empty {
+                  <p class="m-0 px-[6px] py-[8px] text-[0.68rem] font-normal text-[#68756e]">Aucun groupe disponible.</p>
+                }
+              </div>
               }
-            </select>
+            </div>
           </label>
           <label class="min-w-0 flex-1 text-[0.62rem] font-bold uppercase tracking-[0.1em] text-[#44524c]">
-            {{ groupeAssignationId ? 'Rechercher dans le groupe' : 'Rechercher un utilisateur' }}
+            Rechercher un utilisateur
             <input
               type="search"
               [(ngModel)]="rechercheAssignation"
               (ngModelChange)="rechercherAssignation($event)"
               class="mt-[6px] w-full rounded-[9px] border border-[#dfe9e1] bg-white px-[12px] py-[10px] text-[0.78rem] font-normal normal-case tracking-normal text-[#1E1E1E] placeholder:text-[#89938d] focus:border-[#8fc8a0] focus:outline-none focus:ring-4 focus:ring-[#AFECC8]/25"
-              [placeholder]="groupeAssignationId ? 'Matricule' : 'Nom ou matricule'"
+              placeholder="Nom ou matricule, tous groupes confondus"
               aria-label="Rechercher un utilisateur par nom ou matricule"
             />
           </label>
@@ -350,7 +376,7 @@
                 Charger plus
               </button>
             }
-            @if (tousUtilisateursSelectionnes || assignationCoursIds.length > 0) {
+            @if (tousUtilisateursSelectionnes || groupesAssignationIds.length > 0 || assignationCoursIds.length > 0) {
               <button
                 type="button"
                 class="text-[0.68rem] font-semibold text-[#9a3f37] underline-offset-2 hover:underline"
@@ -384,24 +410,52 @@
               </div>
             }
           </div>
-        } @else if (utilisateursSelectionnes.length > 0) {
+        } @else if (groupesAssignationIds.length > 0 || utilisateursSelectionnes.length > 0) {
           <div class="mt-[10px] max-h-[112px] shrink-0 overflow-y-auto border-t border-[#dfe9e1] pt-[8px]" aria-live="polite">
-            <p class="m-0 mb-[4px] text-[0.58rem] font-bold uppercase tracking-[0.1em] text-[#68756e]">
-              Personnes assignées ({{ utilisateursSelectionnes.length }})
-            </p>
-            @for (user of utilisateursSelectionnes; track user.id) {
-              <div class="flex items-center justify-between gap-[8px] py-[3px]">
-                <p class="m-0 min-w-0 break-words text-[0.7rem] font-semibold text-[#1E1E1E]">
-                  {{ user.nom }} <span class="font-normal text-[#68756e]">· {{ user.matricule }}</span>
-                </p>
-                <button
-                  type="button"
-                  class="shrink-0 text-[0.64rem] font-semibold text-[#2e6d4d] underline-offset-2 hover:underline"
-                  (click)="retirerAssignation(user.id)"
-                >
-                  Retirer
-                </button>
-              </div>
+            @if (groupesAssignationIds.length > 0) {
+              <p class="m-0 mb-[4px] text-[0.58rem] font-bold uppercase tracking-[0.1em] text-[#68756e]">
+                Groupes assignés ({{ groupesAssignationIds.length }})
+              </p>
+              @for (group of groupesAssignablesSelectionnes; track group.id) {
+                <div class="flex items-center justify-between gap-[8px] py-[3px]">
+                  <p class="m-0 min-w-0 break-words text-[0.7rem] font-semibold text-[#1E1E1E]">
+                    {{ group.label }} <span class="font-normal text-[#68756e]">· tous les membres</span>
+                  </p>
+                  <button type="button" class="shrink-0 text-[0.64rem] font-semibold text-[#2e6d4d] underline-offset-2 hover:underline" (click)="retirerGroupe(group.id)">
+                    Retirer
+                  </button>
+                </div>
+              }
+            }
+            @if (utilisateursSelectionnes.length > 0) {
+              <p class="m-0 mb-[4px] mt-[7px] border-t border-[#edf1ee] pt-[6px] text-[0.58rem] font-bold uppercase tracking-[0.1em] text-[#68756e]">
+                Personnes ajoutées individuellement ({{ utilisateursSelectionnes.length }})
+              </p>
+              @for (user of utilisateursSelectionnes; track user.id) {
+                <div class="flex items-center justify-between gap-[8px] py-[3px]">
+                  <p class="m-0 min-w-0 break-words text-[0.7rem] font-semibold text-[#1E1E1E]">
+                    {{ user.nom }} <span class="font-normal text-[#68756e]">· {{ user.matricule }}</span>
+                  </p>
+                  <button type="button" class="shrink-0 text-[0.64rem] font-semibold text-[#2e6d4d] underline-offset-2 hover:underline" (click)="retirerAssignation(user.id)">
+                    Retirer
+                  </button>
+                </div>
+              }
+            }
+            @if (utilisateursExclusDeTous.length > 0) {
+              <p class="m-0 mb-[4px] mt-[7px] border-t border-[#edf1ee] pt-[6px] text-[0.58rem] font-bold uppercase tracking-[0.1em] text-[#68756e]">
+                Personnes exclues ({{ utilisateursExclusDeTous.length }})
+              </p>
+              @for (user of utilisateursExclusDeTous; track user.id) {
+                <div class="flex items-center justify-between gap-[8px] py-[3px]">
+                  <p class="m-0 min-w-0 break-words text-[0.7rem] font-semibold text-[#1E1E1E]">
+                    {{ user.nom }} <span class="font-normal text-[#68756e]">· {{ user.matricule }}</span>
+                  </p>
+                  <button type="button" class="shrink-0 text-[0.64rem] font-semibold text-[#2e6d4d] underline-offset-2 hover:underline" (click)="retirerAssignation(user.id)">
+                    Réinclure
+                  </button>
+                </div>
+              }
             }
           </div>
         }
@@ -414,12 +468,20 @@
           >
             Retour aux métadonnées
           </button>
+          @if (!assignationValide) {
+            <p class="m-0 self-center text-[0.68rem] text-[#68756e]" role="status">
+              Sélectionnez au moins un utilisateur ou un groupe pour continuer.
+            </p>
+          }
           <button
             type="button"
             class="rounded-[10px] bg-[#1E1E1E] px-[16px] py-[9px] text-[0.72rem] font-bold text-white hover:bg-[#2a2a2a]"
+            [disabled]="!assignationValide"
+            [class.cursor-not-allowed]="!assignationValide"
+            [class.opacity-50]="!assignationValide"
             (click)="validerAssignation()"
           >
-            Continuer vers l’éditeur{{ tousUtilisateursSelectionnes ? ' (tous)' : assignationCoursIds.length ? ' (' + assignationCoursIds.length + ')' : '' }}
+            Continuer vers la création{{ resumeSelectionAssignation }}
           </button>
         </footer>
       </section>

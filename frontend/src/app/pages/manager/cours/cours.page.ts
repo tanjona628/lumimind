@@ -1,7 +1,8 @@
 import { Component, EventEmitter, OnInit, Output, signal, computed } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
 import { finalize, map, take, timeout } from 'rxjs';
-import { ApiService, Course, ParametrageOption } from '../../../services/api/api.services';
+import { ApiService, Course, CourseModule, ParametrageOption } from '../../../services/api/api.services';
 
 import { QuizPage } from '../quiz/quiz.page';
 import {
@@ -23,6 +24,7 @@ type CoursCatalogue = Omit<CoursApercu, 'statut'> & {
   fonctionLabel: string;
   assignationMatricule?: string;
   assignationNom?: string;
+  courseModules: CourseModule[];
 };
 
 type PlpfNiveau = 'processus' | 'ligne' | 'plan' | 'fonction';
@@ -44,7 +46,7 @@ interface ProcessusTable {
 @Component({
   selector: 'app-manager-cours',
   standalone: true,
-  imports: [CommonModule, QuizPage],
+  imports: [CommonModule, FormsModule, QuizPage],
   templateUrl: './cours.page.html',
 })
 export class CoursPage implements OnInit {
@@ -57,6 +59,9 @@ export class CoursPage implements OnInit {
 
   selectedCourse: CoursCatalogue | null = null;
   quizsDuCoursOuverts = false;
+  popupCreationQuizOuvert = false;
+  titreQuizInitial = '';
+  titreIntroductionQuizInitial = '';
   quizsCoursEnChargement = false;
   erreurChargementQuizsCours = '';
   private quizCountByCourse = new Map<string, number>();
@@ -107,12 +112,41 @@ export class CoursPage implements OnInit {
     return this.quizCountByCourse.get(coursId) ?? 0;
   }
 
-  ouvrirQuizsCours(): void {
+  ouvrirQuizsCours(cours?: CoursCatalogue): void {
+    if (cours) {
+      this.selectedCourse = cours;
+    }
+    if (this.selectedCourse) {
+      this.titreQuizInitial = this.nomQuizPourCours(this.selectedCourse.titre);
+    }
+    this.titreIntroductionQuizInitial = '';
+    this.popupCreationQuizOuvert = true;
+  }
+
+  private nomQuizPourCours(titreCours: string): string {
+    const nomCours = titreCours
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLocaleLowerCase('fr')
+      .replace(/[^a-z0-9]+/g, '_')
+      .replace(/^_+|_+$/g, '');
+    return `quiz-${nomCours || 'cours'}`;
+  }
+
+  annulerCreationQuiz(): void {
+    this.popupCreationQuizOuvert = false;
+  }
+
+  confirmerCreationQuiz(): void {
+    const titre = this.titreQuizInitial.trim();
+    if (!titre) return;
+    this.popupCreationQuizOuvert = false;
     this.quizsDuCoursOuverts = true;
   }
 
   fermerQuizsCours(): void {
     this.quizsDuCoursOuverts = false;
+    this.popupCreationQuizOuvert = false;
     this.chargerQuizsCours();
   }
 
@@ -196,6 +230,7 @@ export class CoursPage implements OnInit {
       duree: `${modules.length} module${modules.length === 1 ? '' : 's'} · ${nombreLecons} leçon${nombreLecons === 1 ? '' : 's'}`,
       objectifs: course.objectifs ? [course.objectifs] : [],
       modules,
+      courseModules: course.modules ?? [],
       image: '',
     };
   }

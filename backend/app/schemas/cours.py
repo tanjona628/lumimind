@@ -37,6 +37,7 @@ class CourseModuleCreate(ApiModel):
     titre: str = Field(min_length=1, max_length=255)
     ordre: int = Field(gt=0)
     page_pdf: int | None = Field(default=None, ge=1)
+    contenu_texte: str | None = None
     lecons: list[CourseLessonCreate] = Field(default_factory=list, max_length=100)
 
 
@@ -60,6 +61,7 @@ class CourseModuleRead(ApiModel):
     titre: str
     ordre: int
     page_pdf: int | None = None
+    contenu_texte: str | None = None
     lecons: list[CourseModuleLessonRead] = Field(default_factory=list)
 
     @field_validator("lecons", mode="before")
@@ -85,7 +87,7 @@ class CourseCreate(ApiModel):
     plan_id: str | None = None
     fonction_id: str | None = None
     assignation_id: str | None = Field(default=None, min_length=1, max_length=255)
-    assignation_ids: list[str] = Field(default_factory=list, max_length=100)
+    assignation_ids: list[str] = Field(default_factory=list)
     titre: str = Field(min_length=1, max_length=255)
     description: str | None = None
     objectifs: str | None = None
@@ -118,6 +120,7 @@ def _validate_pdf_url(value: str | None) -> str | None:
 
 class CourseCreateRequest(CourseCreate):
     assigner_tous_utilisateurs: bool = False
+    assignation_groupe_ids: list[str] = Field(default_factory=list, max_length=100)
     assignation_exclue_ids: list[str] = Field(default_factory=list)
 
 
@@ -128,6 +131,7 @@ class CourseRead(CourseCreate):
     commentaire_correction: str | None = None
     cree_le: datetime
     cree_par: str
+    assignation_ids: list[str] = Field(default_factory=list)
     assignation_matricule: str | None = None
     assignation_nom: str | None = None
     assignations: list[CourseAssignmentRead] = Field(default_factory=list)
@@ -162,7 +166,7 @@ class CourseUpdate(ApiModel):
     plan_id: str | None = None
     fonction_id: str | None = None
     assignation_id: str | None = Field(default=None, min_length=1, max_length=255)
-    assignation_ids: list[str] | None = Field(default=None, max_length=100)
+    assignation_ids: list[str] | None = None
     modules: list[CourseModuleCreate] | None = Field(default=None, max_length=100)
     source_modules: list[CourseModuleCreate] | None = Field(default=None, max_length=100)
     statut: str | None = None

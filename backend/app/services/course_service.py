@@ -127,6 +127,7 @@ class CourseService:
                     titre=data.titre,
                     ordre=ordre,
                     page_pdf=data.page_pdf,
+                    contenu_texte=data.contenu_texte,
                     course=course,
                 )
                 db.add(module)
@@ -135,6 +136,8 @@ class CourseService:
                 module.titre = data.titre
                 module.ordre = ordre
                 module.page_pdf = data.page_pdf
+                if "contenu_texte" in data.model_fields_set:
+                    module.contenu_texte = data.contenu_texte
             conserves.add(module.id)
             CourseService._synchroniser_lecons(db, course, module, None, data.lecons)
 
@@ -270,6 +273,7 @@ class CourseService:
                 titre=module_data.titre,
                 ordre=module_data.ordre,
                 page_pdf=module_data.page_pdf,
+                contenu_texte=module_data.contenu_texte,
                 course=course,
             )
             db.add(module)
@@ -326,19 +330,61 @@ class CourseService:
         assignee: dict[str, str] | None = None,
         assignation_demandee: bool = False,
         assignees: list[dict[str, str]] | None = None,
+        gpao: Session | None = None,
     ) -> Optional[Course]:
         """Mettre à jour un cours."""
         course = db.get(Course, course_id)
         if not course:
             return None
 
+        champs_plpf = {"processus_id", "ligne_id", "plan_id", "fonction_id"}
+        modification_plpf_demandee = bool(champs_plpf & course_data.model_fields_set)
         update_values = course_data.model_dump(
             exclude_unset=True,
-            exclude={"assignation_id", "assignation_ids", "modules", "source_modules", "statut"},
+            exclude={
+                "assignation_id",
+                "assignation_ids",
+                "modules",
+                "source_modules",
+                "statut",
+                *champs_plpf,
+            },
         )
         for key, value in update_values.items():
             if hasattr(course, key):
                 setattr(course, key, value)
+
+        if modification_plpf_demandee:
+            donnees_plpf = CourseCreate(
+                processus_id=(
+                    course_data.processus_id
+                    if "processus_id" in course_data.model_fields_set
+                    else course.processus_id
+                ),
+                ligne_id=(
+                    course_data.ligne_id
+                    if "ligne_id" in course_data.model_fields_set
+                    else course.ligne_id
+                ),
+                plan_id=(
+                    course_data.plan_id
+                    if "plan_id" in course_data.model_fields_set
+                    else course.plan_id
+                ),
+                fonction_id=(
+                    course_data.fonction_id
+                    if "fonction_id" in course_data.model_fields_set
+                    else course.fonction_id
+                ),
+                titre=course_data.titre or course.titre,
+            )
+            _, processus_id, ligne_id, plan_id, fonction_id = CourseService._validate_course_references(
+                db, donnees_plpf, gpao
+            )
+            course.processus_id = processus_id
+            course.ligne_id = ligne_id
+            course.plan_id = plan_id
+            course.fonction_id = fonction_id
 
         if assignation_demandee:
             resolved_assignees = assignees if assignees is not None else ([assignee] if assignee else [])
@@ -363,7 +409,7 @@ class CourseService:
                 module.model_dump(mode="json") for module in course_data.source_modules
             ]
 
-        if (update_values or assignation_demandee) and course.statut in {
+        if (update_values or assignation_demandee or modification_plpf_demandee) and course.statut in {
             "SOUMIS_N1",
             "VALIDE_N1",
             "CORRECTION_REQUISE",

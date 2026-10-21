@@ -8,6 +8,7 @@ import {
   AssessmentQuestionType,
   ApiService,
   Course,
+  CourseModule,
   ParametrageOption,
   Quiz,
   QuizEditorSettings,
@@ -61,6 +62,9 @@ export class QuizPage {
   @Output() quizsModifies = new EventEmitter<void>();
   @Input() coursContextuelId: string | null = null;
   @Input() coursContextuelTitre: string | null = null;
+  @Input() coursModules: CourseModule[] = [];
+  @Input() titreQuizInitial = '';
+  @Input() titreIntroductionQuizInitial = '';
   private readonly changeDetector = inject(ChangeDetectorRef);
 
   constructor(private readonly api: ApiService) {
@@ -92,6 +96,7 @@ export class QuizPage {
   processusOptions: ParametrageOption[] = [];
   recherche = '';
   filtreActif = 'Tous';
+  modulesOuverts = new Set<string>();
   readonly typesQuestion: Array<{ value: AssessmentQuestionType; label: string }> = [
     { value: 'SINGLE_CHOICE', label: 'Choix unique' },
     { value: 'MULTIPLE_CHOICE', label: 'Choix multiples' },
@@ -137,6 +142,7 @@ export class QuizPage {
       title: '',
       description: '',
       courseId: '',
+      moduleId: '',
       language: 'fr',
       difficulty: 'INTERMEDIAIRE',
       durationMinutes: 20,
@@ -203,7 +209,7 @@ export class QuizPage {
     };
   }
 
-  nouveauQuiz(): void {
+  nouveauQuiz(moduleId = ''): void {
     this.editeurOuvert = true;
     this.erreur = '';
     this.message = '';
@@ -214,11 +220,33 @@ export class QuizPage {
       ...(this.coursContextuelId
         ? {
             title: this.nomQuizDuCours,
+            description: this.titreIntroductionQuizInitial.trim(),
             courseId: this.coursContextuelId,
+            moduleId: (moduleId || this.coursModules[0]?.id) ?? '',
           }
         : {}),
     };
-    this.questions = [this.questionVide()];
+    this.questions = [];
+    if (moduleId) {
+      this.modulesOuverts.add(moduleId);
+      this.ajouterQuestion();
+    }
+  }
+
+  basculerModule(moduleId: string): void {
+    if (this.modulesOuverts.has(moduleId)) {
+      this.modulesOuverts.delete(moduleId);
+    } else {
+      this.modulesOuverts.add(moduleId);
+    }
+  }
+
+  moduleEstOuvert(moduleId: string): boolean {
+    return this.modulesOuverts.has(moduleId);
+  }
+
+  quizsDuModule(moduleId: string): Quiz[] {
+    return this.quizsFiltres.filter((quiz) => quiz.module_id === moduleId);
   }
 
   get nomQuizDuCours(): string {
@@ -290,9 +318,10 @@ export class QuizPage {
     this.quizSettings = {
       ...this.nouveauxParametresQuiz(),
       ...settings,
-      title: settings.title ?? quiz.titre,
+      title: this.coursContextuelId ? this.nomQuizDuCours : settings.title ?? quiz.titre,
       description: settings.description ?? quiz.description ?? '',
       courseId: this.coursContextuelId ?? settings.courseId ?? quiz.cours_id ?? '',
+      moduleId: settings.moduleId ?? quiz.module_id ?? '',
       language: settings.language ?? quiz.langue,
       difficulty: settings.difficulty ?? quiz.niveau,
       durationMinutes: settings.durationMinutes ?? quiz.duree_minutes ?? null,
@@ -365,6 +394,7 @@ export class QuizPage {
       description:
         'Quiz de validation sur les règles élémentaires de sécurité. Répondez à chaque question sans rédaction libre.',
       courseId: this.coursContextuelId ?? this.cours[0]?.id ?? '',
+      moduleId: this.quizSettings.moduleId || this.coursModules[0]?.id || '',
       durationMinutes: 8,
       attemptsAllowed: 2,
       passingGrade: 70,
@@ -518,6 +548,10 @@ export class QuizPage {
     if (this.coursContextuelId) {
       this.quizSettings.title = this.nomQuizDuCours;
       this.quizSettings.courseId = this.coursContextuelId;
+    }
+    if (this.coursContextuelId && !this.quizSettings.moduleId) {
+      this.erreur = 'Sélectionnez un module pour ce quiz.';
+      return;
     }
     if (
       !this.quizSettings.title.trim() ||

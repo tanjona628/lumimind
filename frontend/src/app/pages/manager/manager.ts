@@ -1,4 +1,4 @@
-import { Component, DestroyRef } from '@angular/core';
+import { ChangeDetectorRef, Component, DestroyRef } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import {
@@ -21,6 +21,7 @@ import {
 } from '../../services/api/api.services';
 import { PlpfSelectComponent } from './components/plpf-select/plpf-select.component';
 import { CreationMetadataDialogComponent } from './components/creation-metadata-dialog/creation-metadata-dialog.component';
+import { CreationProgressComponent } from './components/creation-progress/creation-progress.component';
 import { ManagerHeaderComponent } from './components/header/header.component';
 import { ManagerSidebarComponent } from './components/sidebar/sidebar.component';
 import { CoursPage } from './cours/cours.page';
@@ -37,6 +38,7 @@ import { AdminComponent } from '../admin/admin.component';
   imports: [
     FormsModule,
     CreationMetadataDialogComponent,
+    CreationProgressComponent,
     ManagerHeaderComponent,
     ManagerSidebarComponent,
     PlpfSelectComponent,
@@ -67,12 +69,14 @@ export class ManagerComponent {
   popupCreationOuvert = false;
   popupMetadonneesOuvert = false;
   popupAssignationOuvert = false;
+  groupesDropdownOuvert = false;
   selectionPlpf: PlpfSelection | null = null;
   utilisateursAssignables: AssignableKeycloakUser[] = [];
   utilisateursInitiaux: AssignableKeycloakUser[] = [];
   assignationCoursIds: string[] = [];
   utilisateursSelectionnes: AssignableKeycloakUser[] = [];
   groupesAssignables: AssignableGroup[] = [];
+  groupesAssignationIds: string[] = [];
   groupeAssignationId = '';
   chargementGroupes = false;
   utilisateursGroupeSuivantsDisponibles = false;
@@ -112,6 +116,7 @@ export class ManagerComponent {
     public authService: AuthService,
     private readonly api: ApiService,
     destroyRef: DestroyRef,
+    private readonly changeDetectorRef: ChangeDetectorRef,
   ) {
     this.chargementPlpf = 'processus';
     this.api.getProcessus().subscribe({
@@ -141,10 +146,7 @@ export class ManagerComponent {
           }
 
           this.chargementAssignation = true;
-          const users$ = this.groupeAssignationId
-            ? this.api.getAssignableGroupUsers(this.groupeAssignationId, search)
-            : this.api.getAssignableCourseUsers(search);
-          return users$.pipe(
+          return this.api.getAssignableCourseUsers(search).pipe(
             catchError((error) => {
               this.erreurAssignation =
                 error.error?.detail ?? 'Impossible de rechercher les utilisateurs GPAO.';
@@ -155,7 +157,10 @@ export class ManagerComponent {
         }),
         takeUntilDestroyed(destroyRef),
       )
-      .subscribe((users) => (this.utilisateursAssignables = users));
+      .subscribe((users) => {
+        this.utilisateursAssignables = users;
+        this.changeDetectorRef.markForCheck();
+      });
   }
   erreurPlpf = '';
 
@@ -165,6 +170,7 @@ export class ManagerComponent {
     this.popupCreationOuvert = false;
     this.popupMetadonneesOuvert = false;
     this.popupAssignationOuvert = false;
+    this.groupesDropdownOuvert = false;
     this.sidebarOuvert = false;
   }
 
@@ -179,6 +185,7 @@ export class ManagerComponent {
     this.assignationCoursIds = [];
     this.utilisateursSelectionnes = [];
     this.groupesAssignables = [];
+    this.groupesAssignationIds = [];
     this.groupeAssignationId = '';
     this.chargementGroupes = false;
     this.utilisateursGroupeSuivantsDisponibles = false;
@@ -198,6 +205,33 @@ export class ManagerComponent {
     return this.utilisateursAssignables;
   }
 
+  get groupesAssignablesSelectionnes(): AssignableGroup[] {
+    return this.groupesAssignables.filter((group) =>
+      this.groupesAssignationIds.includes(group.id),
+    );
+  }
+
+  get resumeSelectionAssignation(): string {
+    if (this.tousUtilisateursSelectionnes) {
+      return ' (tous les utilisateurs)';
+    }
+    const parties = [
+      this.groupesAssignationIds.length
+        ? `${this.groupesAssignationIds.length} groupe${this.groupesAssignationIds.length === 1 ? '' : 's'}`
+        : '',
+      this.assignationCoursIds.length
+        ? `${this.assignationCoursIds.length} personne${this.assignationCoursIds.length === 1 ? '' : 's'}`
+        : '',
+    ].filter(Boolean);
+    return parties.length ? ` (${parties.join(', ')})` : '';
+  }
+
+  get assignationValide(): boolean {
+    return this.tousUtilisateursSelectionnes ||
+      this.groupesAssignationIds.length > 0 ||
+      this.assignationCoursIds.length > 0;
+  }
+
   get assignationExclueIds(): string[] {
     return this.utilisateursExclusDeTous.map((user) => user.id);
   }
@@ -211,10 +245,41 @@ export class ManagerComponent {
   }
 
   estUtilisateurAssigne(user: AssignableKeycloakUser): boolean {
+    if (this.assignationExclueIds.includes(user.id)) {
+      return false;
+    }
     if (this.tousUtilisateursSelectionnes) {
-      return !this.assignationExclueIds.includes(user.id);
+      return true;
+    }
+    if (
+      this.groupeAssignationId &&
+      this.groupesAssignationIds.includes(this.groupeAssignationId) &&
+      this.utilisateursInitiaux.some((member) => member.id === user.id)
+    ) {
+      return true;
     }
     return this.assignationCoursIds.includes(user.id);
+  }
+
+  basculerSelectionGroupe(groupId: string): void {
+    if (this.tousUtilisateursSelectionnes) {
+      this.tousUtilisateursSelectionnes = false;
+      this.utilisateursExclusDeTous = [];
+      this.assignationCoursIds = [];
+      this.utilisateursSelectionnes = [];
+    }
+    const groupeDejaSelectionne = this.groupesAssignationIds.includes(groupId);
+    this.groupesAssignationIds = groupeDejaSelectionne
+      ? this.groupesAssignationIds.filter((id) => id !== groupId)
+      : [...this.groupesAssignationIds, groupId];
+    const groupeAFiltrer = groupeDejaSelectionne
+      ? this.groupeAssignationId === groupId
+        ? this.groupesAssignationIds[0] ?? ''
+        : this.groupeAssignationId
+      : groupId;
+    if (groupeAFiltrer !== this.groupeAssignationId) {
+      this.selectionnerGroupe(groupeAFiltrer);
+    }
   }
 
   basculerSelectionTousUtilisateurs(): void {
@@ -225,6 +290,7 @@ export class ManagerComponent {
     if (this.tousUtilisateursSelectionnes) {
       this.tousUtilisateursSelectionnes = false;
       this.utilisateursExclusDeTous = [];
+      this.groupesAssignationIds = [];
       this.assignationCoursIds = [];
       this.utilisateursSelectionnes = [];
       return;
@@ -232,6 +298,7 @@ export class ManagerComponent {
 
     this.tousUtilisateursSelectionnes = true;
     this.utilisateursExclusDeTous = [];
+    this.groupesAssignationIds = [];
     this.assignationCoursIds = [];
     this.utilisateursSelectionnes = [];
   }
@@ -257,7 +324,10 @@ export class ManagerComponent {
       ? this.api.getAssignableGroupUsers(this.groupeAssignationId, '', this.utilisateursInitiaux.length)
       : this.api.getAssignableCourseUsers('', this.utilisateursInitiaux.length);
     users$
-      .pipe(finalize(() => (this.chargementPageAssignation = false)))
+      .pipe(finalize(() => {
+        this.chargementPageAssignation = false;
+        this.changeDetectorRef.markForCheck();
+      }))
       .subscribe({
         next: (users) => {
           this.utilisateursInitiaux = [...this.utilisateursInitiaux, ...users];
@@ -269,22 +339,29 @@ export class ManagerComponent {
           if (this.rechercheAssignation.trim().length < 2) {
             this.utilisateursAssignables = [...this.utilisateursInitiaux];
           }
+          this.changeDetectorRef.markForCheck();
         },
         error: (error) => {
           this.erreurAssignation =
             error.error?.detail ?? 'Impossible de charger les utilisateurs GPAO.';
+          this.changeDetectorRef.markForCheck();
         },
       });
   }
 
   chargerGroupesAssignables(): void {
     this.chargementGroupes = true;
-    this.api.getAssignableGroups().subscribe({
-      next: (groups) => (this.groupesAssignables = groups),
+    this.api.getAssignableGroups().pipe(finalize(() => {
+      this.chargementGroupes = false;
+      this.changeDetectorRef.markForCheck();
+    })).subscribe({
+      next: (groups) => {
+        this.groupesAssignables = groups;
+        this.changeDetectorRef.markForCheck();
+      },
       error: (error) => {
         this.erreurAssignation = error.error?.detail ?? 'Impossible de charger les groupes GPAO.';
       },
-      complete: () => (this.chargementGroupes = false),
     });
   }
 
@@ -296,7 +373,6 @@ export class ManagerComponent {
     this.utilisateursGroupeSuivantsDisponibles = true;
     this.rechercheAssignation = '';
     this.erreurAssignation = '';
-    this.effacerAssignations();
     if (groupId) {
       this.chargerPlusUtilisateurs();
     } else {
@@ -305,10 +381,33 @@ export class ManagerComponent {
     }
   }
 
+  retirerGroupe(groupId: string): void {
+    this.groupesAssignationIds = this.groupesAssignationIds.filter((id) => id !== groupId);
+    if (this.groupeAssignationId === groupId) {
+      this.selectionnerGroupe(this.groupesAssignationIds[0] ?? '');
+    }
+  }
+
   basculerAssignation(user: AssignableKeycloakUser): void {
-    if (this.tousUtilisateursSelectionnes) {
+    if (
+      !this.tousUtilisateursSelectionnes &&
+      this.utilisateursExclusDeTous.some((excluded) => excluded.id === user.id)
+    ) {
+      this.utilisateursExclusDeTous = this.utilisateursExclusDeTous.filter(
+        (excluded) => excluded.id !== user.id,
+      );
+      return;
+    }
+    const membreDuGroupeAffiche =
+      this.groupeAssignationId &&
+      this.groupesAssignationIds.includes(this.groupeAssignationId) &&
+      this.utilisateursInitiaux.some((member) => member.id === user.id);
+    if (this.tousUtilisateursSelectionnes || membreDuGroupeAffiche) {
       if (this.estUtilisateurAssigne(user)) {
-        this.utilisateursExclusDeTous = [...this.utilisateursExclusDeTous, user];
+        this.utilisateursExclusDeTous = [
+          ...this.utilisateursExclusDeTous.filter((excluded) => excluded.id !== user.id),
+          user,
+        ];
       } else {
         this.utilisateursExclusDeTous = this.utilisateursExclusDeTous.filter(
           (excluded) => excluded.id !== user.id,
@@ -333,6 +432,12 @@ export class ManagerComponent {
       );
       return;
     }
+    if (this.utilisateursExclusDeTous.some((user) => user.id === userId)) {
+      this.utilisateursExclusDeTous = this.utilisateursExclusDeTous.filter(
+        (user) => user.id !== userId,
+      );
+      return;
+    }
     this.assignationCoursIds = this.assignationCoursIds.filter((id) => id !== userId);
     this.utilisateursSelectionnes = this.utilisateursSelectionnes.filter(
       (user) => user.id !== userId,
@@ -342,6 +447,7 @@ export class ManagerComponent {
   effacerAssignations(): void {
     this.tousUtilisateursSelectionnes = false;
     this.utilisateursExclusDeTous = [];
+    this.groupesAssignationIds = [];
     this.assignationCoursIds = [];
     this.utilisateursSelectionnes = [];
   }
@@ -353,6 +459,7 @@ export class ManagerComponent {
     this.popupCreationOuvert = false;
     this.popupMetadonneesOuvert = false;
     this.popupAssignationOuvert = false;
+    this.groupesDropdownOuvert = false;
     this.sidebarOuvert = false;
   }
 
@@ -406,6 +513,7 @@ export class ManagerComponent {
     this.metadonneesCours = metadonnees;
     this.popupMetadonneesOuvert = false;
     this.popupAssignationOuvert = true;
+    this.groupesDropdownOuvert = false;
     this.chargerGroupesAssignables();
     if (this.utilisateursInitiaux.length === 0) {
       this.chargerPlusUtilisateurs();
@@ -414,12 +522,28 @@ export class ManagerComponent {
 
   revenirAuxMetadonnees(): void {
     this.popupAssignationOuvert = false;
+    this.groupesDropdownOuvert = false;
     this.popupMetadonneesOuvert = true;
   }
 
   validerAssignation(): void {
+    if (!this.assignationValide) {
+      this.erreurAssignation = 'Assignez au moins un utilisateur ou un groupe avant de continuer.';
+      return;
+    }
+
+    this.erreurAssignation = '';
     this.popupAssignationOuvert = false;
+    this.groupesDropdownOuvert = false;
     this.creationCoursOuverte = true;
+  }
+
+  basculerListeGroupes(): void {
+    this.groupesDropdownOuvert = !this.groupesDropdownOuvert;
+  }
+
+  fermerListeGroupes(): void {
+    this.groupesDropdownOuvert = false;
   }
   //#endregion
 

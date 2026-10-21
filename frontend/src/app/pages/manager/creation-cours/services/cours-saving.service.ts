@@ -3,6 +3,7 @@ import { Observable } from 'rxjs';
 import { map } from 'rxjs/operators';
 
 import { CoursApiService } from '../../../../core/api/cours-api.service';
+import { DocxPreview } from '../../../../core/api/cours-api.service';
 import {
   Course,
   CourseCreate,
@@ -34,6 +35,18 @@ export class CoursSavingService {
 
   sauvegarderPdf(courseId: string, file: File): Observable<Course> {
     return this.api.uploadCoursePdf(courseId, file);
+  }
+
+  previsualiserDocx(file: File): Observable<DocxPreview> {
+    return this.api.previewCourseDocx(file);
+  }
+
+  chargerApercuDocx(previewId: string): Observable<Blob> {
+    return this.api.getDocxPreviewPdf(previewId);
+  }
+
+  sauvegarderDocx(courseId: string, file: File): Observable<Course> {
+    return this.api.uploadCourseDocx(courseId, file);
   }
 
   private aplatir(lecons: Lesson[]): Lesson[] {

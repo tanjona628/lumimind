@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.core.base import obtenir_session
 from app.dependencies import RoleChecker, decode_access_token, get_roles
-from app.models.entities import Course, Quiz, User
+from app.models.entities import Course, CourseModule, Quiz, User
 from app.schemas.entities import (
     AssessmentDraftCreate,
     AssessmentQuestion,
@@ -256,6 +256,7 @@ def _read_quiz(quiz: Quiz, reveal_answers: bool) -> QuizRead:
             "titre": quiz.titre,
             "description": quiz.description,
             "cours_id": quiz.cours_id,
+            "module_id": quiz.module_id,
             "lecon_id": quiz.lecon_id,
             "questions": _public_questions(quiz.questions, reveal_answers),
             "niveau": quiz.niveau,
@@ -295,6 +296,7 @@ def _canonical_request(payload: dict[str, Any]) -> tuple[dict[str, Any], list[di
     settings.setdefault("description", legacy.description or "")
     settings.pop("documentId", None)
     settings.setdefault("courseId", legacy.cours_id or "")
+    settings.setdefault("moduleId", legacy.module_id or "")
     settings.setdefault("language", legacy.langue)
     settings.setdefault("difficulty", legacy.niveau)
     settings.setdefault("durationMinutes", legacy.duree_minutes)
@@ -315,6 +317,7 @@ def _create_quiz(settings: dict[str, Any], questions: list[dict[str, Any]], crea
         description=str(settings.get("description") or ""),
         document_id=None,
         cours_id=settings.get("courseId") or None,
+        module_id=settings.get("moduleId") or None,
         niveau=str(settings.get("difficulty") or "INTERMEDIAIRE"),
         langue=str(settings.get("language") or "fr"),
         duree_minutes=settings.get("durationMinutes"),
@@ -323,6 +326,14 @@ def _create_quiz(settings: dict[str, Any], questions: list[dict[str, Any]], crea
         cree_par=creator,
         statut="BROUILLON",
     )
+
+
+def _validate_module(db: Session, course_id: str | None, module_id: str | None) -> None:
+    if not module_id:
+        return
+    module = db.get(CourseModule, module_id)
+    if module is None or module.cours_id != course_id:
+        raise HTTPException(status_code=422, detail="Le module sélectionné n'appartient pas à ce cours.")
 
 
 @router.get("", dependencies=[Depends(allow_assessment_reader)])
@@ -358,6 +369,7 @@ def create_quiz(
     course_id = settings.get("courseId")
     if course_id and db.get(Course, course_id) is None:
         raise HTTPException(status_code=422, detail="Le cours associé est introuvable.")
+    _validate_module(db, course_id, settings.get("moduleId"))
     quiz = _create_quiz(settings, questions, _user_id(token, db))
     db.add(quiz)
     db.commit()
@@ -380,11 +392,13 @@ def update_quiz(
     course_id = settings.get("courseId")
     if course_id and db.get(Course, course_id) is None:
         raise HTTPException(status_code=422, detail="Le cours associé est introuvable.")
+    _validate_module(db, course_id, settings.get("moduleId"))
     quiz.titre = str(settings["title"]).strip()
     quiz.description = str(settings.get("description") or "")
     # GED IDs are not SQL document IDs; keep the source in settings, as on creation.
     quiz.document_id = None
     quiz.cours_id = settings.get("courseId") or None
+    quiz.module_id = settings.get("moduleId") or None
     quiz.niveau = str(settings.get("difficulty") or "INTERMEDIAIRE")
     quiz.langue = str(settings.get("language") or "fr")
     quiz.duree_minutes = settings.get("durationMinutes")

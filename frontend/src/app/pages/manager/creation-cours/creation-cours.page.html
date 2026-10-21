@@ -1,7 +1,11 @@
 <div class="flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-paper text-ink">
+  @if (!courseId) {
+    <app-creation-progress class="shrink-0 border-b border-line bg-white px-[18px] py-[10px] sm:px-[22px]" [etapeActive]="4" />
+  }
   <div
     cdkDropListGroup
     class="course-layout grid h-full min-h-0 flex-1 overflow-y-auto lg:overflow-hidden"
+    [class.module-pdf-editor]="modeEditionModulesPdf"
     [style.--arborescence-width]="largeurArborescence + 'px'"
   >
     <!-- Navigation hiérarchique des modules et leçons. -->
@@ -38,10 +42,10 @@
         <section
           class="border-b border-line bg-white px-[22px] py-[18px] shadow-[0_12px_26px_-20px_rgba(30,30,30,0.18)]"
         >
-        <div class="flex flex-col gap-[16px] lg:flex-row lg:items-center lg:justify-between">
+        <div class="flex flex-col gap-[16px]">
           <div>
             <p class="m-0 text-[0.62rem] font-bold uppercase tracking-[0.18em] text-[#5d8f6d]">
-              Création du cours
+              {{ courseId ? 'Modification du cours' : 'Création du cours' }}
             </p>
             <h2
               class="mt-[6px] text-[1.8rem] font-semibold leading-[1.1] tracking-[-0.04em] text-[#1E1E1E]"
@@ -49,14 +53,6 @@
               Structure et leçons du cours
             </h2>
           </div>
-          <button
-            type="button"
-            class="inline-flex items-center justify-center rounded-[12px] bg-[#1E1E1E] px-[16px] py-[10px] text-[0.72rem] font-bold text-white disabled:cursor-not-allowed disabled:opacity-50"
-            [disabled]="sauvegardeEnCours || !arborescenceValidee"
-            (click)="sauvegarderCours()"
-          >
-            {{ sauvegardeEnCours ? 'Déploiement...' : 'Enregistrer et déployer le cours' }}
-          </button>
         </div>
         @if (erreurSauvegarde) {
           <p
@@ -66,12 +62,6 @@
             {{ erreurSauvegarde }}
           </p>
         }
-        @if (!arborescenceValidee) {
-          <p class="mt-[10px] text-right text-[0.7rem] font-semibold text-[#8a5a16]">
-            Validez l’arborescence avant de déployer le cours.
-          </p>
-        }
-
         <!-- Classification PLPF requise pour les processus de production. -->
         @if (processusEstProduction) {
           <div class="mt-[18px] border-t border-line pt-[16px]">
@@ -174,20 +164,6 @@
                 <div>
                   <p class="m-0 text-[0.82rem] font-semibold text-[#1E1E1E]">
 
-          @if (documentSelectionEstPdf) {
-            <div class="mt-[12px] flex flex-wrap items-center justify-between gap-[10px] rounded-[10px] border border-[#dfe9e1] bg-white px-[12px] py-[10px]">
-              @if (chargementPlanPdf) {
-                <p class="m-0 text-[0.72rem] text-[#53615c]" role="status">Lecture de la table des matières...</p>
-              } @else if (planPdfExtrait?.length) {
-                <p class="m-0 text-[0.72rem] text-[#53615c]">{{ planPdfExtrait?.length }} module(s), {{ nombreElementsPlanPdf }} chapitre(s) détecté(s)</p>
-                <button type="button" class="rounded-[9px] border border-[#a7dcb5] bg-[#CFF4D5] px-[12px] py-[8px] text-[0.68rem] font-bold text-[#1E1E1E]" (click)="importerPlanPdfDansArborescence()">
-                  {{ modules.length ? 'Remplacer l’arborescence' : 'Importer la table des matières' }}
-                </button>
-              } @else if (erreurPlanPdf) {
-                <p class="m-0 text-[0.7rem] text-[#53615c]" role="status">{{ erreurPlanPdf }}</p>
-              }
-            </div>
-          }
                     Glissez votre document ici
                   </p>
                   <p class="mt-[4px] text-[0.72rem] text-[#5a695f]">
@@ -199,19 +175,24 @@
                   class="inline-flex items-center justify-center rounded-[12px] border border-[#a7dcb5] bg-[#CFF4D5] px-[18px] py-[10px] text-[0.76rem] font-bold text-[#1E1E1E]"
                   (click)="documentInput.click()"
                 >
-                  Choisir un fichier
+                  Choisir un document
                 </button>
               </div>
           }
 
-          @if (documentSelectionEstPdf) {
+          @if (documentSelectionPeutExtraire) {
             <div class="mt-[12px] flex flex-wrap items-center justify-between gap-[10px] rounded-[10px] border border-[#dfe9e1] bg-white px-[12px] py-[10px]">
               @if (chargementPlanPdf) {
-                <p class="m-0 text-[0.72rem] text-[#53615c]" role="status">Lecture de la table des matières...</p>
+                <p class="m-0 text-[0.72rem] text-[#53615c]" role="status">{{ documentSelectionEstDocx ? 'Conversion et extraction du DOCX...' : 'Lecture de la table des matières...' }}</p>
               } @else if (planPdfExtrait?.length) {
-                <p class="m-0 text-[0.72rem] text-[#53615c]">{{ planPdfExtrait?.length }} module(s), {{ nombreElementsPlanPdf }} chapitre(s) détecté(s)</p>
+                <div>
+                  <p class="m-0 text-[0.72rem] text-[#53615c]">{{ planPdfExtrait?.length }} module(s), {{ nombreElementsPlanPdf }} leçon(s){{ documentSelectionEstDocx ? ' · ' + nombrePagesDocx + ' page(s)' : '' }}</p>
+                  @if (modeExtractionDocx === 'pages') {
+                    <p class="m-0 mt-[3px] text-[0.66rem] text-[#68756e]">Aucun titre hiérarchisé détecté : les pages deviennent des leçons.</p>
+                  }
+                </div>
                 <button type="button" class="rounded-[9px] border border-[#a7dcb5] bg-[#CFF4D5] px-[12px] py-[8px] text-[0.68rem] font-bold text-[#1E1E1E]" (click)="importerPlanPdfDansArborescence()">
-                  {{ modules.length ? 'Remplacer l’arborescence' : 'Importer la table des matières' }}
+                  {{ modules.length ? 'Remplacer l’arborescence' : 'Importer la structure' }}
                 </button>
               } @else if (erreurPlanPdf) {
                 <p class="m-0 text-[0.7rem] text-[#53615c]" role="status">{{ erreurPlanPdf }}</p>
@@ -276,46 +257,77 @@
               </p>
             }
           </div>
-          <button
-            type="button"
-            class="shrink-0 self-start rounded-[8px] bg-[#1E1E1E] px-[14px] py-[9px] text-[0.7rem] font-bold text-white disabled:cursor-not-allowed disabled:opacity-50 sm:self-auto"
-            [disabled]="sauvegardeEnCours || (!arborescenceValidee && !pdfUrl.trim())"
-            (click)="sauvegarderCours()"
-          >
-            {{
-              sauvegardeEnCours
-                ? 'Enregistrement...'
-                : coursEnregistreId
-                  ? 'Enregistrer les modifications'
-                  : 'Enregistrer le cours'
-            }}
-          </button>
+          <div class="flex shrink-0 flex-wrap items-center gap-[8px] self-start sm:self-auto">
+            @if (documentSelectionPeutExtraire && planPdfExtrait?.length) {
+              <button
+                type="button"
+                class="rounded-[8px] border border-[#2e6d4d] px-[12px] py-[9px] text-[0.68rem] font-bold text-[#2e6d4d]"
+                (click)="importerPlanPdfDansArborescence()"
+              >
+                Importer la structure
+              </button>
+            }
+          </div>
         </header>
         @if (erreurSauvegarde) {
           <p class="m-0 shrink-0 border-b border-red-200 bg-red-50 px-[18px] py-[8px] text-[0.72rem] text-red-700" role="alert">
             {{ erreurSauvegarde }}
           </p>
         }
-        @if (pdfOuvert && pdfUrlSecurisee) {
-          <section class="flex min-h-0 flex-1 flex-col bg-[#e9eeea]" aria-label="Aperçu du PDF du cours">
-            @for (version of [pdfNavigationVersion]; track version) {
-              <iframe
-                class="h-full min-h-0 flex-1 border-0 bg-white"
-                [src]="pdfUrlSecurisee"
-                [title]="'PDF du cours ' + titre"
-              ></iframe>
-            }
-          </section>
+        @if (pdfOuvert) {
+          @if (modeApercuPdf === 'pages') {
+            <div class="flex shrink-0 items-center justify-between gap-[12px] border-b border-line bg-white px-[18px] py-[8px] sm:px-[22px]">
+              <span class="text-[0.68rem] font-semibold text-[#53615c]">Pages A4 du module sélectionné</span>
+              <button type="button" class="rounded-[8px] border border-[#dfe9e1] px-[11px] py-[7px] text-[0.66rem] font-semibold text-[#364640] hover:bg-[#f4faf5]" (click)="afficherPdfSource()">
+                Voir le PDF source
+              </button>
+            </div>
+            <app-apercu-pages-module
+              [apercu]="apercuPagesModule"
+              [chargement]="chargementApercuPagesModule"
+              [erreur]="erreurApercuPagesModule"
+            />
+          } @else if (pdfUrlSecurisee) {
+            <div class="flex shrink-0 justify-end border-b border-line bg-white px-[18px] py-[8px] sm:px-[22px]">
+              <button type="button" class="rounded-[8px] border border-[#dfe9e1] px-[11px] py-[7px] text-[0.66rem] font-semibold text-[#364640] hover:bg-[#f4faf5]" (click)="afficherPagesA4()">
+                Voir les pages du module
+              </button>
+            </div>
+            <section class="flex min-h-0 flex-1 flex-col bg-[#e9eeea]" aria-label="PDF source du cours">
+              @for (version of [pdfNavigationVersion]; track version) {
+                <iframe
+                  class="h-full min-h-0 flex-1 border-0 bg-white"
+                  [src]="pdfUrlSecurisee"
+                  [title]="'PDF du cours ' + titre"
+                ></iframe>
+              }
+            </section>
+          } @else {
+            <p class="m-0 border-b border-line bg-white px-[18px] py-[12px] text-[0.72rem] text-[#53615c]" role="status">
+              Chargement du PDF source…
+            </p>
+          }
         } @else {
+          @if (modeEditionModulesPdf && chargementApercuPagesModule) {
+            <p class="m-0 shrink-0 border-b border-line bg-white px-[18px] py-[10px] text-[0.72rem] text-[#53615c]" role="status">
+              Rendu et chargement des pages du module…
+            </p>
+          } @else if (modeEditionModulesPdf && erreurApercuPagesModule) {
+            <p class="m-0 shrink-0 border-b border-red-200 bg-red-50 px-[18px] py-[10px] text-[0.72rem] text-red-700" role="alert">
+              {{ erreurApercuPagesModule }}
+            </p>
+          }
           <app-editeur-cours
-            [documentSelection]="documentSelection"
-            [contenuInitial]="leconSelectionnee?.contenu ?? ''"
-            [ouvrirEnEdition]="!!leconSelectionnee"
+            [documentSelection]="modeEditionModulesPdf ? null : documentPourApercu"
+            [contenuInitial]="modeEditionModulesPdf ? contenuModuleEditeur : (leconSelectionnee?.contenu ?? '')"
+            [ouvrirEnEdition]="modeEditionModulesPdf || !!leconSelectionnee"
+            [modeContenuModule]="modeEditionModulesPdf"
             [titreCours]="titre"
             [modulesCours]="modules"
             [selectionCode]="selectionCode"
             [pdfNavigationVersion]="pdfNavigationVersion"
             (contenuSauvegarde)="mettreAJourContenu($event)"
+            (sauvegardeDemandee)="sauvegarderCours()"
             (leconSelectionnee)="selectionnerLeconDepuisApercu($event)"
             (retourImportDocument)="retournerAImportDocument()"
             class="block h-full min-h-0 overflow-hidden"
@@ -349,13 +361,16 @@
       }
     </div>
 
-    <app-gestion-modules
+    @if (!modeEditionModulesPdf) {
+      <app-gestion-modules
       class="block h-full min-h-0 border-l border-line"
       [modules]="modulesGestion"
       [sourceModules]="modules"
       (moduleAjoute)="ajouterModule()"
-      (structureValidee)="validerArborescence()"
+      (moduleSelectionne)="selectionnerModuleStructure($event)"
+      (enregistrerCours)="enregistrerDepuisStructure()"
       (modulesChange)="mettreAJourModules($event)"
-    />
+      />
+    }
   </div>
 </div>

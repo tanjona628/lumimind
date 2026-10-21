@@ -5,6 +5,29 @@ import { Observable } from 'rxjs';
 import { environment } from '../../../environments/env.dev';
 import { Course, CourseCreate, CourseUpdate, Lesson, LessonCreate } from '../models/cours.model';
 
+export interface DocxPreviewLesson {
+  code: string;
+  titre: string;
+  complete: boolean;
+  contenu: string;
+  pagePdf?: number;
+  sousChapitres: DocxPreviewLesson[];
+}
+
+export interface DocxPreviewModule {
+  code: string;
+  titre: string;
+  pagePdf?: number;
+  lecons: DocxPreviewLesson[];
+}
+
+export interface DocxPreview {
+  preview_id: string;
+  modules: DocxPreviewModule[];
+  page_count: number;
+  mode: 'headings' | 'pages';
+}
+
 @Injectable({ providedIn: 'root' })
 export class CoursApiService {
   private readonly base = `${environment.apiUrl}/courses`;
@@ -35,6 +58,24 @@ export class CoursApiService {
     const formData = new FormData();
     formData.append('file', file, file.name);
     return this.http.post<Course>(`${this.base}/${courseId}/pdf`, formData);
+  }
+
+  previewCourseDocx(file: File): Observable<DocxPreview> {
+    const formData = new FormData();
+    formData.append('file', file, file.name);
+    return this.http.post<DocxPreview>(`${this.base}/docx/previews`, formData);
+  }
+
+  getDocxPreviewPdf(previewId: string): Observable<Blob> {
+    return this.http.get(`${this.base}/docx/previews/${encodeURIComponent(previewId)}/pdf`, {
+      responseType: 'blob',
+    });
+  }
+
+  uploadCourseDocx(courseId: string, file: File): Observable<Course> {
+    const formData = new FormData();
+    formData.append('file', file, file.name);
+    return this.http.post<Course>(`${this.base}/${courseId}/docx`, formData);
   }
 
   deleteCourse(courseId: string): Observable<{ message: string }> {

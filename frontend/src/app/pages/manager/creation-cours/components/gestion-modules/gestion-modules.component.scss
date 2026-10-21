@@ -92,13 +92,13 @@
 }
 
 .validate-action {
-  border-color: #2e6d4d;
-  background: #2e6d4d;
+  border-color: #1e1e1e;
+  background: #1e1e1e;
   color: #fff;
 }
 
 .validate-action:hover {
-  background: #24583e;
+  background: #2a2a2a;
 }
 
 .validation-error {
@@ -196,12 +196,30 @@
   background: #edf7ef;
 }
 
-.module-card-header strong,
+.module-title-button,
 .lesson-card-header span:last-child {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.module-title-button {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+}
+
+.module-title-button:hover,
+.module-title-button:focus-visible {
+  color: #2e6d4d;
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
 .module-icon {

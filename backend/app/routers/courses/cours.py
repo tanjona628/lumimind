@@ -14,7 +14,7 @@ from app.core.base import obtenir_session
 from app.core.gpao import obtenir_session_gpao_optionnelle
 from app.core.reference import obtenir_session_reference_optionnelle
 from app.dependencies import RoleChecker
-from app.models.entities import Course, CourseValidation, CourseVersion, Fonction, LigneProduction, Plan, Processus
+from app.models.entities import Course, CourseModule, CourseValidation, CourseVersion, Fonction, LigneProduction, Plan, Processus
 from app.models.utilisateur import User
 from app.routers.courses.dependencies import allow_manager, allow_user, current_user
 from app.schemas.cours import (
@@ -27,6 +27,8 @@ from app.schemas.cours import (
 )
 from app.services.course_service import CourseService
 from app.services.course_pdf_storage import course_pdf_path, delete_course_pdf, save_course_pdf
+from app.services.course_module_page_storage import course_module_page_path, save_course_module_page
+from app.services.course_docx import create_docx_preview, docx_preview_path, save_course_docx
 from app.services.gpao_groups import (
     GpaoGroupsConfigurationError,
     list_all_assignable_users,
@@ -56,6 +58,21 @@ def _resolve_assignations(user_ids: list[str], gpao: Session) -> list[dict[str, 
     if len(assignees) != len(unique_ids):
         raise HTTPException(status_code=422, detail="Un utilisateur assigné est introuvable dans la base GPAO.")
     return assignees
+
+
+def _resolve_group_assignations(
+    group_ids: list[str], reference: Session, gpao: Session
+) -> list[dict[str, str | None]]:
+    users_by_id: dict[str, dict[str, str | None]] = {}
+    for group_id in dict.fromkeys(group_ids):
+        skip = 0
+        while True:
+            users = list_group_users(reference, gpao, group_id, "", skip, 100)
+            users_by_id.update((user["id"], user) for user in users)
+            if len(users) < 100:
+                break
+            skip += len(users)
+    return list(users_by_id.values())
 
 
 @router.get("/utilisateurs-assignables", dependencies=[Depends(allow_manager)])
@@ -173,9 +190,33 @@ async def create_course(
     course_data: CourseCreateRequest,
     db: Session = Depends(obtenir_session),
     gpao: Session | None = Depends(obtenir_session_gpao_optionnelle),
+    reference: Session | None = Depends(obtenir_session_reference_optionnelle),
     user: User = Depends(current_user),
 ):
-    if course_data.assigner_tous_utilisateurs:
+    if course_data.assignation_groupe_ids:
+        if gpao is None or reference is None:
+            raise HTTPException(status_code=503, detail="Les bases reference et GPAO doivent etre configurees.")
+        try:
+            exclusions = set(course_data.assignation_exclue_ids)
+            assignees_by_id = {
+                user["id"]: user
+                for user in _resolve_group_assignations(
+                    course_data.assignation_groupe_ids, reference, gpao
+                )
+            }
+            requested_ids = course_data.assignation_ids or (
+                [course_data.assignation_id] if course_data.assignation_id else []
+            )
+            if requested_ids:
+                assignees_by_id.update(
+                    (user["id"], user) for user in _resolve_assignations(requested_ids, gpao)
+                )
+            assignees = [
+                user for user_id, user in assignees_by_id.items() if user_id not in exclusions
+            ]
+        except (GpaoGroupsConfigurationError, SQLAlchemyError) as error:
+            raise HTTPException(status_code=503, detail=str(error)) from error
+    elif course_data.assigner_tous_utilisateurs:
         if gpao is None:
             raise HTTPException(status_code=503, detail="La base GPAO n'est pas configuree.")
         exclusions = set(course_data.assignation_exclue_ids)
@@ -228,6 +269,37 @@ def get_course(course_id: str, db: Session = Depends(obtenir_session)):
     return CourseRead.model_validate(course)
 
 
+@router.post("/docx/previews", dependencies=[Depends(allow_manager)])
+async def preview_course_docx(file: UploadFile = File(...)):
+    return await create_docx_preview(file)
+
+
+@router.get("/docx/previews/{preview_id}/pdf", dependencies=[Depends(allow_manager)])
+def get_docx_preview_pdf(preview_id: str):
+    return FileResponse(
+        docx_preview_path(preview_id),
+        media_type="application/pdf",
+        headers={"Content-Disposition": "inline", "Cache-Control": "no-store"},
+    )
+
+
+@router.post("/{course_id}/docx", dependencies=[Depends(allow_manager)])
+async def upload_course_docx(
+    course_id: str,
+    file: UploadFile = File(...),
+    db: Session = Depends(obtenir_session),
+):
+    course = CourseService.get_course(db, course_id)
+    if course is None:
+        raise HTTPException(status_code=404, detail="Cours introuvable")
+
+    await save_course_docx(course_id, file)
+    course.pdf_url = f"/api/courses/{course_id}/pdf"
+    db.commit()
+    db.refresh(course)
+    return CourseRead.model_validate(course)
+
+
 @router.post("/{course_id}/pdf", dependencies=[Depends(allow_manager)])
 async def upload_course_pdf(
     course_id: str,
@@ -261,6 +333,42 @@ def get_course_pdf(course_id: str, db: Session = Depends(obtenir_session)):
     )
 
 
+@router.put(
+    "/{course_id}/modules/{module_id}/pages/{page_number}",
+    dependencies=[Depends(allow_manager)],
+)
+async def upload_course_module_page(
+    course_id: str,
+    module_id: str,
+    page_number: int,
+    file: UploadFile = File(...),
+    db: Session = Depends(obtenir_session),
+):
+    module = db.get(CourseModule, module_id)
+    if module is None or module.cours_id != course_id:
+        raise HTTPException(status_code=404, detail="Module introuvable dans ce cours.")
+
+    await save_course_module_page(course_id, module_id, page_number, file)
+    return {"url": f"/api/courses/{course_id}/modules/{module_id}/pages/{page_number}"}
+
+
+@router.get("/{course_id}/modules/{module_id}/pages/{page_number}")
+def get_course_module_page(
+    course_id: str,
+    module_id: str,
+    page_number: int,
+    db: Session = Depends(obtenir_session),
+):
+    module = db.get(CourseModule, module_id)
+    if module is None or module.cours_id != course_id:
+        raise HTTPException(status_code=404, detail="Module introuvable dans ce cours.")
+
+    path = course_module_page_path(course_id, module_id, page_number)
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail="Image de page introuvable.")
+    return FileResponse(path, media_type="image/webp", headers={"Cache-Control": "private, max-age=3600"})
+
+
 @router.put("/{course_id}", dependencies=[Depends(allow_manager)])
 async def update_course(
     course_id: str,
@@ -280,9 +388,17 @@ async def update_course(
     if assignation_demandee and requested_ids and gpao is None:
         raise HTTPException(status_code=503, detail="La base GPAO n'est pas configuree.")
     assignees = _resolve_assignations(requested_ids, gpao) if assignation_demandee and gpao is not None else None
-    course = CourseService.update_course(
-        db, course_id, course_data, assignation_demandee=assignation_demandee, assignees=assignees
-    )
+    try:
+        course = CourseService.update_course(
+            db,
+            course_id,
+            course_data,
+            assignation_demandee=assignation_demandee,
+            assignees=assignees,
+            gpao=gpao,
+        )
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
     if course is None:
         raise HTTPException(status_code=404, detail="Cours introuvable")
     return CourseRead.model_validate(course)

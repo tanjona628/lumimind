@@ -90,6 +90,69 @@ describe('Manager', () => {
     ]);
   });
 
+  it('keeps multiple selected groups for course assignment', () => {
+    component.basculerSelectionGroupe('group-1');
+    component.basculerSelectionGroupe('group-2');
+
+    expect(component.groupesAssignationIds).toEqual(['group-1', 'group-2']);
+
+    component.basculerSelectionGroupe('group-1');
+    expect(component.groupesAssignationIds).toEqual(['group-2']);
+  });
+
+  it('closes the group list when the pointer leaves its zone', () => {
+    component.groupesDropdownOuvert = true;
+
+    component.fermerListeGroupes();
+
+    expect(component.groupesDropdownOuvert).toBe(false);
+  });
+
+  it('opens and closes the group list from its trigger', () => {
+    component.basculerListeGroupes();
+    expect(component.groupesDropdownOuvert).toBe(true);
+
+    component.basculerListeGroupes();
+    expect(component.groupesDropdownOuvert).toBe(false);
+  });
+
+  it('does not continue to course creation without an assignment', () => {
+    component.popupAssignationOuvert = true;
+
+    component.validerAssignation();
+
+    expect(component.popupAssignationOuvert).toBe(true);
+    expect(component.creationCoursOuverte).toBe(false);
+    expect(component.erreurAssignation).toContain('Assignez au moins un utilisateur');
+  });
+
+  it('continues to course creation when a group is assigned', () => {
+    component.popupAssignationOuvert = true;
+    component.groupesAssignationIds = ['group-1'];
+
+    component.validerAssignation();
+
+    expect(component.popupAssignationOuvert).toBe(false);
+    expect(component.creationCoursOuverte).toBe(true);
+  });
+
+  it('adds users outside the selected group without removing the group assignment', () => {
+    const groupMember = { id: 'member-1', matricule: 'EMP-001', nom: 'Group member' };
+    const additionalUser = { id: 'user-2', matricule: 'EMP-002', nom: 'Additional user' };
+    component.groupesAssignationIds = ['group-1'];
+    component.groupeAssignationId = 'group-1';
+    component.utilisateursInitiaux = [groupMember];
+    component.utilisateursAssignables = [additionalUser];
+
+    component.basculerAssignation(additionalUser);
+
+    expect(component.estUtilisateurAssigne(groupMember)).toBe(true);
+    expect(component.estUtilisateurAssigne(additionalUser)).toBe(true);
+    expect(component.assignationCoursIds).toEqual(['user-2']);
+    expect(component.assignationExclueIds).toEqual([]);
+    expect(component.resumeSelectionAssignation).toBe(' (1 groupe, 1 personne)');
+  });
+
   it('selects every Keycloak user and keeps future search results selected', () => {
     const firstUser = { id: 'user-1', matricule: 'EMP-001', nom: 'Élodie Martin' };
     const userFromSearch = { id: 'user-101', matricule: 'EMP-101', nom: 'Sam Lee' };

@@ -28,7 +28,8 @@ export class GestionModulesComponent {
   @Input() sourceModules: ModuleCours[] = [];
   @Output() modulesChange = new EventEmitter<ModuleCours[]>();
   @Output() moduleAjoute = new EventEmitter<void>();
-  @Output() structureValidee = new EventEmitter<void>();
+  @Output() moduleSelectionne = new EventEmitter<string>();
+  @Output() enregistrerCours = new EventEmitter<void>();
   readonly elementsFermes = new Set<string>();
   editionCode = '';
   titreEnEdition = '';
@@ -43,23 +44,8 @@ export class GestionModulesComponent {
   refuserDepot = (): boolean => false;
 
   validerStructure(): void {
-    const aDesChapitres = this.modules.some((module) => module.lecons.length > 0);
-    const titresValides = (lecons: ModuleCours['lecons']): boolean =>
-      lecons.every(
-        (lecon) => lecon.titre.trim() && titresValides(lecon.sousChapitres ?? []),
-      );
-    const structureValide =
-      this.modules.length > 0 &&
-      this.modules.every((module) => module.titre.trim() && titresValides(module.lecons)) &&
-      aDesChapitres;
-
-    if (!structureValide) {
-      this.erreurValidation = 'Ajoutez au moins un chapitre et vérifiez les titres des modules.';
-      return;
-    }
-
     this.erreurValidation = '';
-    this.structureValidee.emit();
+    this.enregistrerCours.emit();
   }
 
   estOuvert(code: string): boolean {
@@ -123,6 +109,7 @@ export class GestionModulesComponent {
     cible: DepotCible,
   ): void {
     const element = event.item.data;
+    const cibleEffective = this.cibleSousChapitreAuPoint(event) ?? cible;
     const conteneurInterne = event.previousContainer.id.startsWith('gestion-');
     const depuisArborescence =
       event.previousContainer.id === 'arborescence-source' ||
@@ -133,14 +120,14 @@ export class GestionModulesComponent {
           this.sourceModules,
           element.code,
           element.type,
-          cible,
+          cibleEffective,
           event.currentIndex,
         )
       : this.arborescenceService.deplacerElement(
           this.modules,
           element.code,
           event.previousContainer.data as DepotSource,
-          cible,
+          cibleEffective,
           event.previousIndex,
           event.currentIndex,
         );
@@ -148,6 +135,18 @@ export class GestionModulesComponent {
     if (resultat) {
       this.modulesChange.emit(resultat);
     }
+  }
+
+  private cibleSousChapitreAuPoint(event: CdkDragDrop<DepotCible>): DepotCible | null {
+    if (typeof document === 'undefined') {
+      return null;
+    }
+
+    const element = document
+      .elementFromPoint(event.dropPoint.x, event.dropPoint.y)
+      ?.closest<HTMLElement>('[data-cible-sous-chapitre]');
+    const parentCode = element?.dataset['cibleSousChapitre'];
+    return parentCode ? { kind: 'lecons', parentCode } : null;
   }
 
   cibleModules(): DepotCible {

@@ -21,6 +21,7 @@
             Retour au cours
           </button>
         }
+        @if (!coursContextuelId) {
         <button
           type="button"
           class="inline-flex items-center justify-center gap-[8px] rounded-[14px] border border-[#a7dcb5] bg-[#CFF4D5] px-[18px] py-[11px] text-[0.78rem] font-bold text-[#1E1E1E] shadow-[0_12px_24px_-16px_rgba(45,122,82,0.55)] transition-all duration-200 hover:-translate-y-[1px] hover:shadow-[0_18px_28px_-18px_rgba(45,122,82,0.58)]"
@@ -29,6 +30,7 @@
           <span class="text-[1rem] leading-none">＋</span>
           Nouveau quiz
         </button>
+        }
       </div>
     </header>
     @if (editeurOuvert) {
@@ -40,6 +42,7 @@
         [cours]="cours"
           [coursContextuelId]="coursContextuelId"
           [coursContextuelTitre]="coursContextuelTitre"
+          [coursModules]="coursModules"
         [erreur]="erreur"
         [sauvegardeEnCours]="sauvegardeEnCours"
         [payloadQuiz]="payloadQuiz"
@@ -56,6 +59,49 @@
     <p class="mb-[14px] rounded-[10px] border border-red-200 bg-red-50 px-[12px] py-[10px] text-[0.7rem] text-red-700"
       role="alert">{{ erreur }}</p>
     }
+    @if (coursContextuelId && !editeurOuvert) {
+      <section class="mb-[22px] rounded-[18px] border border-[#e6ece7] bg-white p-[16px] shadow-[0_12px_24px_-20px_rgba(30,30,30,0.2)]">
+        <div class="mb-[12px] flex items-center justify-between gap-[10px]">
+          <div>
+            <p class="m-0 text-[0.58rem] font-bold uppercase tracking-[0.12em] text-[#2e6d4d]">Structure du cours</p>
+            <h2 class="mt-[4px] text-[1rem] font-bold text-[#1e1e1e]">Quiz par module</h2>
+          </div>
+          <span class="rounded-full bg-[#dff3e4] px-[9px] py-[5px] text-[0.62rem] font-bold text-[#2e6d4d]">{{ quizsFiltres.length }} quiz</span>
+        </div>
+        <div class="space-y-[8px]">
+          @for (module of coursModules; track module.id) {
+            <div class="overflow-hidden rounded-[12px] border border-[#dfe9e1] bg-[#f8faf8]">
+              <div class="flex items-center justify-between gap-[10px] px-[12px] py-[10px]">
+                <button type="button" class="flex min-w-0 flex-1 items-center gap-[8px] text-left" (click)="basculerModule(module.id)">
+                  <span class="text-[0.72rem] text-[#2e6d4d]">{{ moduleEstOuvert(module.id) ? '▾' : '▸' }}</span>
+                  <strong class="truncate text-[0.76rem] text-[#1e1e1e]">{{ module.titre }}</strong>
+                  <span class="shrink-0 rounded-full bg-white px-[7px] py-[3px] text-[0.58rem] font-bold text-[#607269]">{{ quizsDuModule(module.id).length }}</span>
+                </button>
+                <button type="button" class="shrink-0 rounded-[8px] bg-[#2e6d4d] px-[9px] py-[7px] text-[0.6rem] font-bold text-white" (click)="nouveauQuiz(module.id)">Nouvelle question</button>
+              </div>
+              @if (moduleEstOuvert(module.id)) {
+                <div class="border-t border-[#e6ece7] bg-white px-[12px] py-[8px]">
+                  @for (quiz of quizsDuModule(module.id); track quiz.id) {
+                    <div class="flex items-center justify-between gap-[8px] border-b border-[#edf1ef] py-[8px] last:border-b-0">
+                      <div class="min-w-0">
+                        <p class="m-0 truncate text-[0.7rem] font-semibold text-[#1e1e1e]">{{ quiz.titre }}</p>
+                        <p class="m-0 mt-[2px] text-[0.58rem] text-[#607269]">{{ quiz.questions.length }} question(s) · {{ libelleStatut(quiz.statut) }}</p>
+                      </div>
+                      <button type="button" class="shrink-0 text-[0.62rem] font-bold text-[#2e6d4d] underline-offset-2 hover:underline" (click)="modifierQuiz(quiz)">Modifier</button>
+                    </div>
+                  } @empty {
+                    <p class="m-0 py-[8px] text-[0.66rem] text-[#607269]">Aucun quiz dans ce module.</p>
+                  }
+                </div>
+              }
+            </div>
+          } @empty {
+            <p class="m-0 rounded-[10px] border border-dashed border-[#cbdacf] px-[12px] py-[18px] text-center text-[0.68rem] text-[#607269]">Aucun module dans ce cours.</p>
+          }
+        </div>
+      </section>
+    }
+    @if (!coursContextuelId) {
 
     <!-- Filtres et recherche dans la banque de quiz. -->
     <div
@@ -164,6 +210,7 @@
       class="mt-[22px] rounded-[20px] border border-dashed border-[#d7ddd8] bg-white/70 px-[18px] py-[48px] text-center text-[0.75rem] text-[#51615c]">
       {{ coursContextuelId ? 'Aucun quiz n’est encore associé à ce cours.' : 'Aucun quiz ne correspond à votre recherche.' }}
     </div>
+    }
     }
     }
     }

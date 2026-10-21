@@ -4,6 +4,10 @@ import { of } from 'rxjs';
 
 import { CreationCoursPage } from './creation-cours.page';
 import { ArborescenceService } from './services/arborescence.service';
+import { CreationCoursHelpersService } from './services/creation-cours-helpers.service';
+import { CreationCoursImportService } from './services/creation-cours-import.service';
+import { CreationCoursPersistenceService } from './services/creation-cours-persistence.service';
+import { CreationCoursSelectionService } from './services/creation-cours-selection.service';
 
 const createPage = (coursSavingService: unknown = {}) => {
   const api = {
@@ -14,10 +18,15 @@ const createPage = (coursSavingService: unknown = {}) => {
     api,
     new ArborescenceService(),
     coursSavingService as any,
+    new CreationCoursHelpersService(),
+    new CreationCoursImportService(),
+    new CreationCoursPersistenceService(),
+    new CreationCoursSelectionService(),
     {
       bypassSecurityTrustResourceUrl: vi.fn((value: string) => value),
       sanitize: vi.fn((_context: unknown, value: string) => value),
     } as any,
+    { markForCheck: vi.fn() } as any,
   );
 };
 
@@ -110,6 +119,22 @@ describe('CreationCoursPage', () => {
 
     expect(page.pdfUrlSecurisee).toContain('page=24');
     expect(page.pdfNavigationVersion).toBeGreaterThan(versionApresChapitreDeux);
+  });
+
+  it('ouvre les pages A4 en cliquant sur un module dans Structure', () => {
+    page.modules = [
+      { code: '01', titre: 'Module 1', pagePdf: 3, lecons: [] },
+    ];
+    const chargerApercu = vi
+      .spyOn(page as any, 'chargerApercuPagesModule')
+      .mockResolvedValue(undefined);
+
+    page.selectionnerModuleStructure('01');
+
+    expect(page.selectionCode).toBe('01');
+    expect(page.modeApercuPdf).toBe('pages');
+    expect(page.pdfOuvert).toBe(true);
+    expect(chargerApercu).toHaveBeenCalledWith('01');
   });
 
   it('autorise la sauvegarde des chapitres extraits quand le PDF local en est le contenu', () => {

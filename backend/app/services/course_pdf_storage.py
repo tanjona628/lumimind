@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import shutil
 from pathlib import Path
 from uuid import UUID, uuid4
 
@@ -50,6 +51,7 @@ async def save_course_pdf(course_id: str, upload: UploadFile) -> Path:
             raise HTTPException(status_code=400, detail="Le contenu du fichier n’est pas un PDF valide.")
 
         os.replace(temporary, destination)
+        destination.with_name("document.docx").unlink(missing_ok=True)
     except Exception:
         temporary.unlink(missing_ok=True)
         raise
@@ -59,8 +61,4 @@ async def save_course_pdf(course_id: str, upload: UploadFile) -> Path:
 
 def delete_course_pdf(course_id: str) -> None:
     path = course_pdf_path(course_id)
-    path.unlink(missing_ok=True)
-    try:
-        path.parent.rmdir()
-    except OSError:
-        pass
+    shutil.rmtree(path.parent, ignore_errors=True)

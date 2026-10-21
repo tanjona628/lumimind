@@ -3,18 +3,17 @@ import { FormsModule } from '@angular/forms';
 
 import { CourseMetadata } from '../../../../core/models/cours.model';
 import { PlpfSelection } from '../../shared/plpf-selection.service';
-import { prefillMetadata } from './prefill-metadata';
+import { CreationProgressComponent } from '../creation-progress/creation-progress.component';
 
 /**
  * Deuxième étape de la création d'un cours : saisie des métadonnées.
  *
- * Les champs sont préremplis à partir de la classification PLPF validée à
- * l'étape précédente ; le formateur les ajuste avant d'ouvrir l'éditeur.
+ * Les champs restent vierges à la création et sont conservés en modification.
  */
 @Component({
   selector: 'app-creation-metadata-dialog',
   standalone: true,
-  imports: [FormsModule],
+  imports: [FormsModule, CreationProgressComponent],
   templateUrl: './creation-metadata-dialog.component.html',
   styleUrl: './creation-metadata-dialog.component.css',
 })
@@ -31,7 +30,7 @@ export class CreationMetadataDialogComponent implements OnInit {
   ngOnInit(): void {
     this.metadata = this.initialMetadata
       ? { ...this.initialMetadata }
-      : prefillMetadata(this.selection);
+      : { titre: '', description: '', objectifs: '', modeCreation: 'manuelle' };
   }
 
   /** Niveaux PLPF effectivement renseignés, pour le récapitulatif. */

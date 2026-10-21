@@ -180,6 +180,7 @@ class CourseModule(Base):
     titre: Mapped[str] = mapped_column(String(255), nullable=False)
     ordre: Mapped[int] = mapped_column(Integer, nullable=False)
     page_pdf: Mapped[int | None] = mapped_column(Integer)
+    contenu_texte: Mapped[str | None] = mapped_column(Text)
     course: Mapped[Course] = relationship(back_populates="modules")
     lecons: Mapped[list[Lesson]] = relationship(
         back_populates="module",
@@ -187,6 +188,7 @@ class CourseModule(Base):
         order_by="Lesson.ordre",
         foreign_keys="Lesson.module_id",
     )
+    quizs: Mapped[list[Quiz]] = relationship(back_populates="module")
 
 
 class Lesson(Base):
@@ -396,6 +398,7 @@ class Quiz(Base):
     titre: Mapped[str] = mapped_column(String(255), nullable=False)
     description: Mapped[str | None] = mapped_column(Text)
     cours_id: Mapped[str | None] = mapped_column(ForeignKey("cours.id", ondelete="RESTRICT"))
+    module_id: Mapped[str | None] = mapped_column(ForeignKey("modules_cours.id", ondelete="RESTRICT"))
     lecon_id: Mapped[str | None] = mapped_column(ForeignKey("lecons.id", ondelete="RESTRICT"))
     document_id: Mapped[str | None] = mapped_column(ForeignKey("documents.id", ondelete="RESTRICT"))
     questions: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list, nullable=False)
@@ -406,6 +409,7 @@ class Quiz(Base):
     statut: Mapped[str] = mapped_column(String(20), default="BROUILLON", nullable=False)
     cree_par: Mapped[str] = mapped_column(ForeignKey("utilisateurs.id", ondelete="RESTRICT"), nullable=False)
     cree_le: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    module: Mapped[CourseModule | None] = relationship(back_populates="quizs")
 
 
 class Survey(Base):

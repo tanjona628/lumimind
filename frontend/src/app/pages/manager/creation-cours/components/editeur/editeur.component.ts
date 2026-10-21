@@ -44,7 +44,9 @@ export class EditeurComponent implements OnChanges, OnDestroy {
   @Input() modulesCours: ModuleCours[] = [];
   @Input() selectionCode = '';
   @Input() pdfNavigationVersion = 0;
+  @Input() modeContenuModule = false;
   @Output() contenuSauvegarde = new EventEmitter<string>();
+  @Output() sauvegardeDemandee = new EventEmitter<void>();
   @Output() leconSelectionnee = new EventEmitter<string>();
   @Output() retourImportDocument = new EventEmitter<void>();
 
@@ -81,6 +83,10 @@ export class EditeurComponent implements OnChanges, OnDestroy {
     if (changes['ouvrirEnEdition']) {
       this.modeAffichage =
         this.typeDocument === 'pdf' ? 'apercu' : this.ouvrirEnEdition ? 'edition' : 'apercu';
+    }
+
+    if (changes['modeContenuModule'] && this.modeContenuModule) {
+      this.modeAffichage = 'edition';
     }
 
     if (changes['selectionCode'] || changes['modulesCours'] || changes['pdfNavigationVersion']) {
@@ -172,6 +178,8 @@ export class EditeurComponent implements OnChanges, OnDestroy {
   }
 
   get typeDocument(): 'texte' | 'pdf' | 'video' | 'audio' | 'image' | 'autre' {
+    if (this.modeContenuModule) return 'texte';
+
     const nom = this.documentSelection?.name.toLowerCase() ?? '';
     const typeMime = this.documentSelection?.type.toLowerCase() ?? '';
     const extension = nom.split('.').pop() ?? '';
@@ -260,6 +268,11 @@ export class EditeurComponent implements OnChanges, OnDestroy {
   readonly tinyMceConfig = creerConfigTinyMce();
 
   sauvegarderCours(): void {
+    this.emettreContenu();
+    this.sauvegardeDemandee.emit();
+  }
+
+  emettreContenu(): void {
     this.contenuSauvegarde.emit(this.contenuCours);
   }
 }

@@ -36,7 +36,14 @@
                 aria-label="Modifier le nom du module"
               />
             } @else {
-              <strong>{{ module.titre }}</strong>
+              <button
+                type="button"
+                class="module-title-button"
+                title="Afficher les pages de début et de fin"
+                (click)="moduleSelectionne.emit(module.code)"
+              >
+                {{ module.titre }}
+              </button>
             }
             <span class="module-card-count">{{ module.lecons.length }}</span>
             @if (editionCode === module.code) {
@@ -84,6 +91,7 @@
                     cdkDropList
                     [id]="'gestion-lecon-' + lecon.code"
                     class="drop-zone child-drop-zone"
+                    [attr.data-cible-sous-chapitre]="lecon.code"
                     [cdkDropListConnectedTo]="listesConnectees()"
                     [cdkDropListData]="cibleLecons(lecon.code)"
                     [cdkDropListEnterPredicate]="autoriserDepot"
@@ -110,7 +118,7 @@
                 }
               </div>
             }
-            <span class="drop-hint">Déposer un chapitre</span>
+            <span class="drop-hint">Déposer ici pour placer au niveau chapitre</span>
           </div>
         }
       </article>
@@ -126,7 +134,7 @@
       (cdkDropListDropped)="deposer($event, cibleModules())"
     >
       <div class="empty-state">
-        {{ modules.length ? 'Déposer ici pour créer un module' : 'Déposer un module ici' }}
+        {{ modules.length ? 'Déposer ici pour placer au niveau module' : 'Déposer un élément ici au niveau module' }}
       </div>
     </div>
   </div>
@@ -139,7 +147,7 @@
       ＋ Ajouter un module
     </button>
     <button type="button" class="module-footer-action validate-action" (click)="validerStructure()">
-      ✓ Valider la structure
+      Enregistrer le cours
     </button>
   </footer>
 </aside>

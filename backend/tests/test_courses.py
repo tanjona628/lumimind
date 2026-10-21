@@ -7,6 +7,8 @@ from sqlalchemy import create_engine, event
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.base import Base, obtenir_session
+from app.core.gpao import obtenir_session_gpao_optionnelle
+from app.core.reference import obtenir_session_reference_optionnelle
 from app.dependencies import decode_access_token, get_roles
 from app.main import app
 from app.models.entities import CourseValidation, CourseVersion, Survey, TrainingSession
@@ -200,6 +202,78 @@ def test_tous_les_utilisateurs_keycloak_peuvent_etre_assignes_avec_exclusions(
     assert created.json()["assignation_ids"] == ["keycloak-user-0", "keycloak-user-2"]
 
 
+def test_creation_cours_accepte_plus_de_100_assignations(
+    cours_client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    users = [
+        {"id": f"user-{index}", "matricule": f"EMP-{index:03}", "nom": f"User {index}"}
+        for index in range(101)
+    ]
+
+    monkeypatch.setitem(app.dependency_overrides, obtenir_session_gpao_optionnelle, lambda: object())
+    monkeypatch.setattr(courses_router, "list_all_assignable_users", lambda _gpao: users)
+
+    created = cours_client.post(
+        "/api/courses",
+        json={
+            "titre": "Cours pour plus de 100 utilisateurs",
+            **PLPF_LOCAL,
+            "assigner_tous_utilisateurs": True,
+        },
+    )
+
+    assert created.status_code == 201, created.text
+    assert len(created.json()["assignation_ids"]) == 101
+
+
+def test_creation_cours_assigne_tous_les_membres_de_plusieurs_groupes(
+    cours_client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    users_by_group = {
+        "group-1": [
+            {"id": f"user-{index}", "matricule": f"EMP-{index:03}", "nom": f"User {index}"}
+            for index in range(101)
+        ],
+        "group-2": [
+            {"id": "user-100", "matricule": "EMP-100", "nom": "User 100"},
+            {"id": "user-101", "matricule": "EMP-101", "nom": "User 101"},
+        ],
+    }
+
+    def fake_group_users(_reference, _gpao, group_id, _search, skip, limit):
+        return users_by_group[group_id][skip : skip + limit]
+
+    monkeypatch.setitem(app.dependency_overrides, obtenir_session_gpao_optionnelle, lambda: object())
+    monkeypatch.setitem(app.dependency_overrides, obtenir_session_reference_optionnelle, lambda: object())
+    monkeypatch.setattr(courses_router, "list_group_users", fake_group_users)
+    monkeypatch.setattr(
+        courses_router,
+        "_resolve_assignations",
+        lambda user_ids, _gpao: [
+            {"id": user_id, "matricule": "EMP-EXTRA", "nom": "User extra"}
+            for user_id in user_ids
+        ],
+    )
+
+    created = cours_client.post(
+        "/api/courses",
+        json={
+            "titre": "Cours multi-groupes",
+            **PLPF_LOCAL,
+            "assignation_groupe_ids": ["group-1", "group-2"],
+            "assignation_ids": ["user-extra"],
+            "assignation_exclue_ids": ["user-100"],
+        },
+    )
+
+    assert created.status_code == 201, created.text
+    assert len(created.json()["assignation_ids"]) == 102
+    assert "user-extra" in created.json()["assignation_ids"]
+    assert "user-100" not in created.json()["assignation_ids"]
+
+
 def test_chargement_complet_keycloak_parcourt_toutes_les_pages(
     monkeypatch: pytest.MonkeyPatch,
 ):
@@ -358,6 +432,31 @@ def test_creation_cours_resout_les_identifiants_sources_gpao(cours_client: TestC
     assert course["fonction_id"] == "fonction-locale"
 
 
+def test_update_cours_resout_les_identifiants_sources_gpao(cours_client: TestClient):
+    created = cours_client.post(
+        "/api/courses",
+        json={"titre": "Cours initial", **PLPF_LOCAL},
+    )
+    course_id = created.json()["id"]
+
+    updated = cours_client.put(
+        f"/api/courses/{course_id}",
+        json={
+            "processus_id": "p",
+            "ligne_id": "l",
+            "plan_id": "pl",
+            "fonction_id": "f",
+        },
+    )
+
+    assert updated.status_code == 200, updated.text
+    course = updated.json()
+    assert course["processus_id"] == "processus-local"
+    assert course["ligne_id"] == "ligne-locale"
+    assert course["plan_id"] == "plan-local"
+    assert course["fonction_id"] == "fonction-locale"
+
+
 def test_liste_cours_expose_les_identifiants_gpao_des_references(cours_client: TestClient):
     created = cours_client.post(
         "/api/courses",
@@ -394,6 +493,7 @@ def test_creation_cours_enregistre_modules_et_lecons(cours_client: TestClient):
                 {
                     "titre": "Module sécurité",
                     "ordre": 1,
+                    "contenu_texte": "<p>Pages du module</p>",
                     "lecons": [
                         {
                             "titre": "Identifier les risques",
@@ -431,7 +531,35 @@ def test_creation_cours_enregistre_modules_et_lecons(cours_client: TestClient):
 
     fetched = cours_client.get(f"/api/courses/{created_course['id']}")
     assert fetched.status_code == 200, fetched.text
+    assert fetched.json()["modules"][0]["contenu_texte"] == "<p>Pages du module</p>"
     assert fetched.json()["modules"][0]["lecons"][0]["contenu_texte"] == "Contenu réel de la leçon"
+
+
+def test_pages_webp_de_module_peuvent_etre_stockees_et_lues(cours_client: TestClient):
+    created = cours_client.post(
+        "/api/courses",
+        json={
+            "titre": "Cours avec pages A4",
+            **PLPF_LOCAL,
+            "modules": [{"titre": "Module 1", "ordre": 1, "lecons": []}],
+        },
+    )
+    course = created.json()
+    module = course["modules"][0]
+    webp = b"RIFF\x04\x00\x00\x00WEBPtest"
+
+    uploaded = cours_client.put(
+        f"/api/courses/{course['id']}/modules/{module['id']}/pages/1",
+        files={"file": ("page.webp", webp, "image/webp")},
+    )
+
+    assert uploaded.status_code == 200, uploaded.text
+    assert uploaded.json()["url"] == f"/api/courses/{course['id']}/modules/{module['id']}/pages/1"
+
+    downloaded = cours_client.get(uploaded.json()["url"])
+    assert downloaded.status_code == 200
+    assert downloaded.headers["content-type"] == "image/webp"
+    assert downloaded.content == webp
 
 
 def test_creation_cours_enregistre_les_sous_chapitres_et_pages_pdf(cours_client: TestClient):

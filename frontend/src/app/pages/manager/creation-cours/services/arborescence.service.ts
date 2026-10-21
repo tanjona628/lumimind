@@ -89,7 +89,7 @@ export class ArborescenceService {
       return null;
     }
 
-    if (cible.parentCode === elementCode || (cible.parentCode && elementCode.startsWith(`${cible.parentCode}.`))) {
+    if (cible.parentCode === elementCode || (cible.parentCode && cible.parentCode.startsWith(`${elementCode}.`))) {
       return null;
     }
 
@@ -116,7 +116,7 @@ export class ArborescenceService {
               code: element.value.code,
               titre: element.value.titre,
               pagePdf: element.value.pagePdf,
-              lecons: element.value.sousChapitres ?? [],
+              lecons: [element.value],
             };
       const nouveauModule = [...modulesSansElement.modules];
       nouveauModule.splice(Math.max(0, Math.min(index, nouveauModule.length)), 0, module);

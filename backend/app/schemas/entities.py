@@ -61,6 +61,7 @@ class QuizCreate(ApiModel):
     titre: str = Field(min_length=1, max_length=255)
     description: str | None = None
     cours_id: str | None = None
+    module_id: str | None = None
     lecon_id: str | None = None
     questions: list[dict[str, Any]] = Field(min_length=1)
     niveau: str = "INTERMEDIAIRE"

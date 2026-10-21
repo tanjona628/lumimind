@@ -62,6 +62,110 @@ describe('ArborescenceService', () => {
     expect(renomme[0].lecons[0].sousChapitres?.[0].titre).toBe('Section renommée');
   });
 
+  it('remonte un sous-chapitre au niveau chapitre sans perdre son contenu', () => {
+    const modules = [
+      {
+        code: '01',
+        titre: 'Module',
+        lecons: [
+          {
+            code: '01.1',
+            titre: 'Chapitre parent',
+            complete: false,
+            contenu: '',
+            sousChapitres: [
+              {
+                code: '01.1.1',
+                titre: 'Chapitre à remonter',
+                complete: true,
+                contenu: 'Contenu conservé',
+                sousChapitres: [],
+              },
+            ],
+          },
+        ],
+      },
+    ];
+
+    const resultat = service.deplacerElement(
+      modules,
+      '01.1.1',
+      { kind: 'lecons', parentCode: '01.1' },
+      { kind: 'lecons', parentCode: '01' },
+      0,
+      1,
+    );
+
+    expect(resultat?.[0].lecons[1]).toMatchObject({
+      titre: 'Chapitre à remonter',
+      contenu: 'Contenu conservé',
+    });
+    expect(resultat?.[0].lecons[0].sousChapitres).toEqual([]);
+  });
+
+  it('descend un chapitre au niveau sous-chapitre sans perdre son contenu', () => {
+    const modules = [
+      {
+        code: '01',
+        titre: 'Module',
+        lecons: [
+          { code: '01.1', titre: 'Chapitre cible', complete: false, contenu: '' },
+          { code: '01.2', titre: 'Chapitre à descendre', complete: true, contenu: 'Contenu conservé' },
+        ],
+      },
+    ];
+
+    const resultat = service.deplacerElement(
+      modules,
+      '01.2',
+      { kind: 'lecons', parentCode: '01' },
+      { kind: 'lecons', parentCode: '01.1' },
+      1,
+      0,
+    );
+
+    expect(resultat?.[0].lecons).toHaveLength(1);
+    expect(resultat?.[0].lecons[0].sousChapitres?.[0]).toMatchObject({
+      titre: 'Chapitre à descendre',
+      contenu: 'Contenu conservé',
+    });
+  });
+
+  it('remonte un chapitre au niveau module en conservant toute la leçon', () => {
+    const modules = [
+      {
+        code: '01',
+        titre: 'Module source',
+        lecons: [
+          {
+            code: '01.1',
+            titre: 'Chapitre à promouvoir',
+            complete: true,
+            contenu: 'Contenu conservé',
+            sousChapitres: [
+              { code: '01.1.1', titre: 'Sous-chapitre', complete: false, contenu: '' },
+            ],
+          },
+        ],
+      },
+    ];
+
+    const resultat = service.deplacerElement(
+      modules,
+      '01.1',
+      { kind: 'lecons', parentCode: '01' },
+      { kind: 'modules' },
+      0,
+      1,
+    );
+
+    expect(resultat?.[1].lecons[0]).toMatchObject({
+      titre: 'Chapitre à promouvoir',
+      contenu: 'Contenu conservé',
+      sousChapitres: [{ titre: 'Sous-chapitre' }],
+    });
+  });
+
   it('supprime un module et réinitialise la sélection si nécessaire', () => {
     const modules = service.supprimerModule(
       [

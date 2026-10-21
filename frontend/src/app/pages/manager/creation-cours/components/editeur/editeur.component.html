@@ -138,7 +138,9 @@
     </div>
 
     <div class="actions">
-      <button type="button" (click)="sauvegarderCours()">Appliquer à la leçon</button>
+      <button type="button" (click)="sauvegarderCours()">
+        {{ modeContenuModule ? 'Enregistrer le module' : 'Appliquer à la leçon' }}
+      </button>
     </div>
   }
 </div>

@@ -4,6 +4,7 @@ export interface CourseModule {
   titre: string;
   ordre: number;
   page_pdf?: number | null;
+  contenu_texte?: string | null;
   lecons: Lesson[];
 }
 
@@ -30,6 +31,9 @@ export interface Course {
   assignation_matricule?: string | null;
   assignation_nom?: string | null;
   assignation_ids?: string[];
+  assignation_groupe_ids?: string[];
+  assigner_tous_utilisateurs?: boolean;
+  assignation_exclue_ids?: string[];
   assignations?: CourseAssignment[];
   statut: string;
   cree_par: string;
@@ -45,6 +49,7 @@ export interface CourseModuleCreate {
   titre: string;
   ordre: number;
   page_pdf?: number | null;
+  contenu_texte?: string | null;
   lecons: CourseLessonCreate[];
 }
 
@@ -61,6 +66,10 @@ export type CourseCreate = Omit<Course, 'id' | 'statut' | 'cree_le' | 'cree_par'
   ligne_id: string | null;
   plan_id: string | null;
   fonction_id: string | null;
+  assignation_ids?: string[];
+  assignation_groupe_ids?: string[];
+  assigner_tous_utilisateurs?: boolean;
+  assignation_exclue_ids?: string[];
   modules?: CourseModuleCreate[];
 };
 

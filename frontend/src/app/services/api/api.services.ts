@@ -66,6 +66,27 @@ export class ApiService {
     });
   }
 
+  uploadCourseModulePage(
+    courseId: string,
+    moduleId: string,
+    pageNumber: number,
+    image: File,
+  ): Observable<{ url: string }> {
+    const formData = new FormData();
+    formData.set('file', image);
+    return this.http.put<{ url: string }>(
+      this.endpoint(`/courses/${courseId}/modules/${moduleId}/pages/${pageNumber}`),
+      formData,
+    );
+  }
+
+  getCourseModulePage(courseId: string, moduleId: string, pageNumber: number): Observable<Blob> {
+    return this.http.get(
+      this.endpoint(`/courses/${courseId}/modules/${moduleId}/pages/${pageNumber}`),
+      { responseType: 'blob' },
+    );
+  }
+
   createCourse(courseData: CourseCreate): Observable<Course> {
     return this.http.post<Course>(this.endpoint('/courses'), courseData);
   }
@@ -280,6 +301,7 @@ export interface CourseCreate {
   cree_par?: string;
   assignation_id?: string | null;
   assignation_ids?: string[];
+  assignation_groupe_ids?: string[];
   assigner_tous_utilisateurs?: boolean;
   assignation_exclue_ids?: string[];
   assignation_matricule?: string | null;
@@ -293,6 +315,7 @@ export interface CourseModuleCreate {
   titre: string;
   ordre: number;
   page_pdf?: number | null;
+  contenu_texte?: string | null;
   lecons: CourseLessonCreate[];
 }
 
@@ -311,6 +334,7 @@ export interface CourseModule {
   titre: string;
   ordre: number;
   page_pdf?: number | null;
+  contenu_texte?: string | null;
   lecons: Lesson[];
 }
 
@@ -375,6 +399,7 @@ export interface QuizCreate {
   titre: string;
   description?: string;
   cours_id?: string;
+  module_id?: string | null;
   lecon_id?: string;
   questions: QuizQuestion[];
   niveau: string;
@@ -446,6 +471,7 @@ export interface QuizEditorSettings {
   title: string;
   description: string;
   courseId: string;
+  moduleId: string;
   language: string;
   difficulty: string;
   durationMinutes: number | null;
