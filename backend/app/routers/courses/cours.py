@@ -251,6 +251,21 @@ def get_my_courses(
     return _avec_libelles_plpf(db, courses)
 
 
+@router.get("/assigned-courses")
+def get_assigned_courses(
+    skip: int = Query(0, ge=0),
+    limit: int = Query(100, ge=1, le=100),
+    db: Session = Depends(obtenir_session),
+    user: User = Depends(current_user),
+):
+    if not user.matricule:
+        return []
+    courses = CourseService.get_assigned_courses_by_matricule(
+        db, matricule=user.matricule, skip=skip, limit=limit
+    )
+    return _avec_libelles_plpf(db, courses)
+
+
 @router.get("")
 def get_courses(
     skip: int = Query(0, ge=0),

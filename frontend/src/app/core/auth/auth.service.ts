@@ -4,6 +4,7 @@ import Keycloak from 'keycloak-js';
 import { environment } from '../../../environments/env.dev';
 
 const CLE_DEMO = 'lumimind_demo_mode';
+const MATRICULE_APPRENANT_DEDIE = '40060';
 
 /** Repli de développement : `?demo=1` simule un manager sans passer par Keycloak. */
 @Injectable({ providedIn: 'root' })
@@ -31,6 +32,10 @@ export class AuthService {
   }
 
   logout(): void {
+    if (!window.confirm('Voulez-vous vraiment vous déconnecter ?')) {
+      return;
+    }
+
     this.utilisateur = null;
     this.sessionInitialisee = false;
     this.clearBrowserSession();
@@ -58,6 +63,10 @@ export class AuthService {
   getClientRoles(): string[] {
     if (this.isDemoMode()) {
       return ['manager'];
+    }
+
+    if (this.getMatricule().trim() === MATRICULE_APPRENANT_DEDIE) {
+      return ['apprenant'];
     }
 
     const clientRoles =

@@ -1,6 +1,6 @@
 from typing import Any, Optional
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, or_, select
 from sqlalchemy.orm import Session
 
 from app.models.entities import (
@@ -320,6 +320,26 @@ class CourseService:
     def get_courses_by_user(db: Session, user_id: str, skip: int = 0, limit: int = 100) -> list[Course]:
         """Récupérer les cours créés par un utilisateur."""
         statement = select(Course).where(Course.cree_par == user_id).offset(skip).limit(limit)
+        return list(db.execute(statement).scalars().all())
+
+    @staticmethod
+    def get_assigned_courses_by_matricule(
+        db: Session, matricule: str, skip: int = 0, limit: int = 100
+    ) -> list[Course]:
+        """Récupérer les cours publiés attribués à une matricule."""
+        statement = (
+            select(Course)
+            .where(
+                Course.statut == "PUBLIE",
+                or_(
+                    Course.assignation_matricule == matricule,
+                    Course.assignations.any(CourseAssignment.matricule == matricule),
+                ),
+            )
+            .order_by(Course.cree_le.desc())
+            .offset(skip)
+            .limit(limit)
+        )
         return list(db.execute(statement).scalars().all())
 
     @staticmethod

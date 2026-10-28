@@ -5,6 +5,7 @@ from sqlalchemy import create_engine, text
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
 
 from app.config import parametres
+from app.core.database import normalize_database_url
 
 logger = logging.getLogger(__name__)
 
@@ -21,6 +22,7 @@ def resolve_database_url(
         return candidate
     if not candidate.startswith("postgresql"):
         return candidate
+    candidate = normalize_database_url(candidate)
 
     if check_connection is not None:
         return candidate if check_connection(candidate) else "sqlite:///./lumimind.db"

@@ -56,6 +56,12 @@ export class ApiService {
     return this.http.get<Course[]>(this.endpoint('/courses/my-courses'), { params: { skip, limit } });
   }
 
+  getAssignedCourses(skip: number = 0, limit: number = 100): Observable<Course[]> {
+    return this.http.get<Course[]>(this.endpoint('/courses/assigned-courses'), {
+      params: { skip, limit },
+    });
+  }
+
   getCourse(courseId: string): Observable<Course> {
     return this.http.get<Course>(this.endpoint(`/courses/${courseId}`));
   }
