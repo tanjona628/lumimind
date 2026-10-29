@@ -1,5 +1,13 @@
 import { CommonModule } from '@angular/common';
-import { ChangeDetectorRef, Component, EventEmitter, inject, Input, Output } from '@angular/core';
+import {
+  ChangeDetectorRef,
+  Component,
+  EventEmitter,
+  Input,
+  OnChanges,
+  Output,
+  SimpleChanges,
+} from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { finalize, take, timeout } from 'rxjs';
 import {
@@ -11,6 +19,7 @@ import {
   CourseModule,
   ParametrageOption,
   Quiz,
+  QuizGenerationRequest,
   QuizEditorSettings,
 } from '../../../services/api/api.services';
 import { QuizEditorComponent, QuizEditorAction } from './editor/quiz-editor.component';
@@ -57,7 +66,7 @@ import { QuizEditorComponent, QuizEditorAction } from './editor/quiz-editor.comp
     `,
   ],
 })
-export class QuizPage {
+export class QuizPage implements OnChanges {
   @Output() retourCours = new EventEmitter<void>();
   @Output() quizsModifies = new EventEmitter<void>();
   @Input() coursContextuelId: string | null = null;
@@ -65,9 +74,13 @@ export class QuizPage {
   @Input() coursModules: CourseModule[] = [];
   @Input() titreQuizInitial = '';
   @Input() titreIntroductionQuizInitial = '';
-  private readonly changeDetector = inject(ChangeDetectorRef);
+  private readonly changeDetector: ChangeDetectorRef;
 
-  constructor(private readonly api: ApiService) {
+  constructor(
+    private readonly api: ApiService,
+    changeDetector: ChangeDetectorRef,
+  ) {
+    this.changeDetector = changeDetector;
     this.api.getCourses().subscribe({
       next: (courses) => (this.cours = courses),
       error: () => (this.erreurChargement = 'Impossible de charger les cours.'),
@@ -75,6 +88,13 @@ export class QuizPage {
     this.api.getProcessus().subscribe({
       next: (options) => (this.processusOptions = options),
       error: () => (this.erreurChargement = 'Impossible de charger les catégories.'),
+    });
+    this.api.getQuizGenerationConfig().pipe(take(1)).subscribe({
+      next: ({ provider, model }) => {
+        this.generationFournisseur = provider;
+        this.generationModele = model;
+        this.changeDetector.markForCheck();
+      },
     });
     this.chargerQuiz();
   }
@@ -97,6 +117,15 @@ export class QuizPage {
   recherche = '';
   filtreActif = 'Tous';
   modulesOuverts = new Set<string>();
+  moduleGenerationId: string | null = null;
+  moduleGenerationTitle = '';
+  generationNombreQuestions = 5;
+  generationDifficulte: QuizGenerationRequest['difficulte'] = 'INTERMEDIAIRE';
+  generationTypesQuestion: AssessmentQuestionType[] = ['SINGLE_CHOICE', 'TRUE_FALSE'];
+  generationEnCours = false;
+  generationFournisseur = 'Groq';
+  generationModele = 'openai/gpt-oss-20b';
+  generationErreur = '';
   readonly typesQuestion: Array<{ value: AssessmentQuestionType; label: string }> = [
     { value: 'SINGLE_CHOICE', label: 'Choix unique' },
     { value: 'MULTIPLE_CHOICE', label: 'Choix multiples' },
@@ -112,8 +141,23 @@ export class QuizPage {
     { value: 'MATRIX', label: 'Matrice' },
   ];
 
+  ngOnChanges(changes: SimpleChanges): void {
+    if (!changes['coursModules']) return;
+    const previousIds = new Set(
+      ((changes['coursModules'].previousValue as CourseModule[] | undefined) ?? [])
+        .map((module) => module.id),
+    );
+    for (const module of this.coursModules) {
+      if (!previousIds.has(module.id)) this.modulesOuverts.add(module.id);
+    }
+  }
+
   get filtres(): string[] {
     return ['Tous', 'Cours', 'Autres', ...this.processusOptions.map((option) => option.label)];
+  }
+
+  get nombreQuestionsFiltres(): number {
+    return this.quizsFiltres.reduce((total, quiz) => total + quiz.questions.length, 0);
   }
 
   chargerQuiz(): void {
@@ -249,6 +293,96 @@ export class QuizPage {
     return this.quizsFiltres.filter((quiz) => quiz.module_id === moduleId);
   }
 
+  nombreQuestionsDuModule(moduleId: string): number {
+    return this.quizsDuModule(moduleId).reduce(
+      (total, quiz) => total + quiz.questions.length,
+      0,
+    );
+  }
+
+  ouvrirGenerationIA(module: CourseModule): void {
+    this.moduleGenerationId = module.id;
+    this.moduleGenerationTitle = module.titre;
+    this.generationNombreQuestions = 5;
+    this.generationDifficulte = 'INTERMEDIAIRE';
+    this.generationTypesQuestion = ['SINGLE_CHOICE', 'TRUE_FALSE'];
+    this.generationErreur = '';
+  }
+
+  fermerGenerationIA(): void {
+    if (this.generationEnCours) return;
+    this.moduleGenerationId = null;
+    this.generationErreur = '';
+  }
+
+  basculerTypeGeneration(type: AssessmentQuestionType, checked: boolean): void {
+    this.generationTypesQuestion = checked
+      ? [...new Set([...this.generationTypesQuestion, type])]
+      : this.generationTypesQuestion.filter((item) => item !== type);
+  }
+
+  genererQuizAvecIA(): void {
+    if (!this.coursContextuelId || !this.moduleGenerationId || this.generationEnCours) return;
+    if (!this.generationTypesQuestion.length) {
+      this.generationErreur = 'Sélectionnez au moins un type de question.';
+      return;
+    }
+
+    const moduleId = this.moduleGenerationId;
+    this.generationEnCours = true;
+    this.generationErreur = '';
+    this.api
+      .generateQuiz({
+        cours_id: this.coursContextuelId,
+        module_id: moduleId,
+        titre: `Quiz · ${this.moduleGenerationTitle}`,
+        nombre_questions: this.generationNombreQuestions,
+        difficulte: this.generationDifficulte,
+        types_question: [...this.generationTypesQuestion],
+        langue: 'fr',
+      })
+      .pipe(
+        timeout({ first: 240_000 }),
+        take(1),
+        finalize(() => {
+          this.generationEnCours = false;
+          this.changeDetector.markForCheck();
+        }),
+      )
+      .subscribe({
+        next: (draft) => {
+          this.quizIdEnCours = null;
+          this.quizSettings = {
+            ...this.nouveauxParametresQuiz(),
+            ...draft.settings,
+            courseId: this.coursContextuelId ?? '',
+            moduleId,
+          };
+          this.questions = draft.questions.map((question) => ({
+            ...question,
+            options: question.options.map((option) => ({ ...option })),
+            matrixRows: question.matrixRows.map((row) => ({ ...row })),
+            matrixColumns: question.matrixColumns.map((column) => ({ ...column })),
+            correctOptionIds: [...question.correctOptionIds],
+            source: question.source ? { ...question.source } : null,
+          }));
+          this.moduleGenerationId = null;
+          this.editeurOuvert = true;
+          this.quizSelectionne = null;
+          this.ongletEditeur = 'questions';
+          this.message = 'Brouillon généré. Relisez et modifiez les questions avant de les enregistrer.';
+          this.changeDetector.markForCheck();
+        },
+        error: (error) => {
+          this.generationErreur =
+            (error.name === 'TimeoutError' && 'La génération prend trop de temps.') ||
+            error.error?.detail ||
+            'Impossible de générer un quiz pour ce module.';
+          this.changeDetector.markForCheck();
+        },
+      });
+  }
+
   get nomQuizDuCours(): string {
     const nomCours = (this.coursContextuelTitre ?? 'cours')
       .normalize('NFD')
@@ -306,6 +440,7 @@ export class QuizPage {
         maximum: question.maximum,
         showIfQuestionId: question.showIfQuestionId ?? '',
         showIfValue: question.showIfValue ?? '',
+        source: question.source ? { ...question.source } : null,
       };
     });
     if (questions.some((question) => question === null)) {
@@ -346,9 +481,6 @@ export class QuizPage {
         break;
       case 'save':
         this.preparerBrouillon();
-        break;
-      case 'export':
-        this.telechargerPayload();
         break;
       case 'add-question':
         this.ajouterQuestion(action.questionType);
@@ -646,18 +778,6 @@ export class QuizPage {
           'Impossible d’enregistrer le brouillon du quiz.';
       },
       });
-  }
-
-  telechargerPayload(): void {
-    const blob = new Blob([JSON.stringify(this.payloadQuiz, null, 2)], {
-      type: 'application/json',
-    });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = 'quiz-lumimind.json';
-    link.click();
-    URL.revokeObjectURL(url);
   }
 
   get quizsFiltres(): Quiz[] {

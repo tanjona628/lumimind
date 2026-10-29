@@ -1,9 +1,33 @@
 <aside class="module-panel">
   <div class="module-panel-header">
-    <div>
+    <div class="module-heading">
       <p class="module-eyebrow">Structure</p>
+      <span class="module-count">{{ modules.length }}</span>
     </div>
-    <span class="module-count">{{ modules.length }}</span>
+    <div class="module-header-actions">
+      <button
+        type="button"
+        class="module-header-add"
+        (click)="ajouterModule()"
+      >
+        ＋ Ajouter un cours
+      </button>
+      <button
+        type="button"
+        class="module-header-save"
+        [disabled]="!structureSuffisante"
+        [attr.title]="structureSuffisante ? null : 'Ajoutez au moins un module et un chapitre pour enregistrer.'"
+        (click)="validerStructure()"
+      >
+        Enregistrer le cours
+      </button>
+    </div>
+    @if (!structureSuffisante) {
+      <p class="structure-hint">Ajoutez au moins un module et un chapitre pour enregistrer.</p>
+    }
+    @if (erreurValidation) {
+      <p class="validation-error" role="alert">{{ erreurValidation }}</p>
+    }
   </div>
 
   <div class="module-panel-body">
@@ -75,7 +99,7 @@
                 @if (editionCode === lecon.code) {
                   <input class="title-input" [(ngModel)]="titreEnEdition" (keydown.enter)="enregistrerEdition($event)" (keydown.escape)="annulerEdition()" (click)="$event.stopPropagation()" aria-label="Modifier le nom du chapitre" />
                 } @else {
-                  <span>{{ lecon.titre }}</span>
+                  <span class="lesson-title">{{ lecon.titre }}</span>
                 }
                 @if (editionCode === lecon.code) {
                   <button type="button" class="row-action" (click)="enregistrerEdition($event)" aria-label="Enregistrer">✓</button>
@@ -134,20 +158,9 @@
       (cdkDropListDropped)="deposer($event, cibleModules())"
     >
       <div class="empty-state">
-        {{ modules.length ? 'Déposer ici pour placer au niveau module' : 'Déposer un élément ici au niveau module' }}
+        {{ modules.length ? 'Déposer ici pour placer au niveau module' : 'Déposer un élément ici au niveau cours' }}
       </div>
     </div>
   </div>
 
-  <footer class="module-panel-footer">
-    @if (erreurValidation) {
-      <p class="validation-error" role="alert">{{ erreurValidation }}</p>
-    }
-    <button type="button" class="module-footer-action" (click)="moduleAjoute.emit()">
-      ＋ Ajouter un module
-    </button>
-    <button type="button" class="module-footer-action validate-action" (click)="validerStructure()">
-      Enregistrer le cours
-    </button>
-  </footer>
 </aside>

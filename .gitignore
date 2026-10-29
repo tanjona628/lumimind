@@ -17,3 +17,11 @@ backend/.infisical.json
 
 # Dossier local de Kilo
 .kilo/
+
+#Docs
+*.pdf
+*.docx
+*.xlsx
+*.pptx
+*.svg
+

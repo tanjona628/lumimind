@@ -1,13 +1,13 @@
-<aside class="explorer-shell">
+<aside class="explorer-shell" [class.readonly-explorer]="lectureSeule" [attr.aria-readonly]="lectureSeule">
   <!-- En-tête de l’arborescence du cours. -->
   <div class="explorer-header">
-    <h2 class="explorer-title">Arborescence</h2>
-    <span class="explorer-badge">{{ modules.length }} modules</span>
+    <h2 class="explorer-title">{{ titre }}</h2>
+    <span class="explorer-badge">{{ lectureSeule ? '' : '' }}{{ modules.length }} modules</span>
   </div>
 
   <!-- Arbre des modules et leçons, avec édition des titres. -->
   <div class="explorer-body">
-    <div cdkDropList id="arborescence-source" class="tree" [cdkDropListSortingDisabled]="true">
+    <div cdkDropList id="arborescence-source" class="tree" [cdkDropListDisabled]="lectureSeule" [cdkDropListSortingDisabled]="true">
       @for (module of modules; track module.code) {
         <div>
           @if (estEnEdition('module', module.code)) {
@@ -45,23 +45,35 @@
           } @else {
             <div
               cdkDrag
+              [cdkDragDisabled]="lectureSeule"
               [cdkDragData]="{ type: 'module', code: module.code }"
               class="tree-row module-row"
               [class.selected]="selectionCode.startsWith(module.code)"
             >
-              <span cdkDragHandle class="drag-grip" title="Glisser vers la gestion des modules" aria-hidden="true">⠿</span>
+              @if (!lectureSeule) {
+                <span cdkDragHandle class="drag-grip" title="Glisser vers la gestion des modules" aria-hidden="true">⠿</span>
+              }
+              <button
+                type="button"
+                class="tree-chevron"
+                [attr.aria-expanded]="modulesOuverts.has(module.code)"
+                [attr.aria-label]="(modulesOuverts.has(module.code) ? 'Réduire ' : 'Développer ') + module.titre"
+                (click)="toggleModule(module.code)"
+              >
+                {{ modulesOuverts.has(module.code) ? '▾' : '▸' }}
+              </button>
               <button type="button" class="tree-main-action" (click)="leconSelectionnee.emit(module.code)">
-                <span class="tree-chevron">{{ modulesOuverts.has(module.code) ? '▾' : '▸' }}</span>
                 <span class="tree-icon">📁</span>
                 <span class="tree-label">{{ module.titre }}</span>
                 <span class="tree-count">{{ module.pagePdf ? 'p. ' + module.pagePdf : module.lecons.length }}</span>
               </button>
+              @if (!lectureSeule) {
               <button
                 type="button"
                 class="tree-action"
                 title="Ajouter un chapitre"
                 aria-label="Ajouter un chapitre"
-                (click)="modulesOuverts.add(module.code); leconAjoute.emit(module.code)"
+                (click)="ajouterLecon(module.code)"
               >
                 ＋
               </button>
@@ -79,10 +91,11 @@
                 class="tree-action"
                 title="Supprimer le module et ses chapitres"
                 aria-label="Supprimer le module et ses chapitres"
-                (click)="$event.stopPropagation(); moduleSupprime.emit(module.code)"
+                (click)="supprimerModule(module.code, $event)"
               >
                 ×
               </button>
+              }
             </div>
           }
 
@@ -121,12 +134,15 @@
             } @else {
               <div
                 cdkDrag
+                [cdkDragDisabled]="lectureSeule"
                 [cdkDragData]="{ type: 'lecon', code: lecon.code }"
                 class="tree-row lesson-row"
                 [class.selected]="selectionCode === lecon.code"
                 [style.margin-left.px]="16 + level * 12"
               >
-                <span cdkDragHandle class="drag-grip" title="Glisser vers la gestion des modules" aria-hidden="true">⠿</span>
+                @if (!lectureSeule) {
+                  <span cdkDragHandle class="drag-grip" title="Glisser vers la gestion des modules" aria-hidden="true">⠿</span>
+                }
                 @if (lecon.sousChapitres?.length) {
                   <button type="button" class="tree-chevron" [attr.aria-expanded]="modulesOuverts.has(lecon.code)" [attr.aria-label]="(modulesOuverts.has(lecon.code) ? 'Réduire ' : 'Développer ') + lecon.titre" (click)="toggleModule(lecon.code)">
                     {{ modulesOuverts.has(lecon.code) ? '▾' : '▸' }}
@@ -141,9 +157,11 @@
                     <span class="tree-count">p. {{ lecon.pagePdf }}</span>
                   }
                 </button>
-                <button type="button" class="tree-action" title="Ajouter un sous-chapitre" aria-label="Ajouter un sous-chapitre" (click)="modulesOuverts.add(lecon.code); sousChapitreAjoute.emit(lecon.code)">＋</button>
-                <button type="button" class="tree-action" title="Renommer le chapitre" aria-label="Renommer le chapitre" (click)="commencerEdition('lecon', lecon.code, lecon.titre, $event)">✎</button>
-                <button type="button" class="tree-action" title="Supprimer le chapitre" aria-label="Supprimer le chapitre" (click)="$event.stopPropagation(); leconSupprime.emit({ moduleCode: moduleCode, leconCode: lecon.code })">×</button>
+                @if (!lectureSeule) {
+                  <button type="button" class="tree-action" title="Ajouter un sous-chapitre" aria-label="Ajouter un sous-chapitre" (click)="ajouterSousChapitre(lecon.code)">＋</button>
+                  <button type="button" class="tree-action" title="Renommer le chapitre" aria-label="Renommer le chapitre" (click)="commencerEdition('lecon', lecon.code, lecon.titre, $event)">✎</button>
+                  <button type="button" class="tree-action" title="Supprimer le chapitre" aria-label="Supprimer le chapitre" (click)="supprimerLecon(moduleCode, lecon.code, $event)">×</button>
+                }
               </div>
             }
             @if (lecon.sousChapitres?.length && modulesOuverts.has(lecon.code)) {

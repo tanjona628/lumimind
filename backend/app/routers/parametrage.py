@@ -7,8 +7,11 @@ from sqlalchemy import MetaData, String, Table, cast, func, or_, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from app.core.gpao import SessionGpao, obtenir_session_gpao
+from app.core.base import obtenir_session
+from app.core.gpao import SessionGpao, obtenir_session_gpao, obtenir_session_gpao_optionnelle
 from app.dependencies import RoleChecker
+from app.models.plpf import Processus
+from app.services.plpf_references import ensure_administration_lines, sync_reference
 
 router = APIRouter(prefix="/api/parametrage", tags=["Paramétrage"])
 logger = logging.getLogger(__name__)
@@ -214,12 +217,47 @@ def get_processus(session: Session = Depends(obtenir_session_gpao)):
 
 @router.get("/lignes-production", dependencies=[Depends(allow_manager)])
 def get_lignes(
-    processus_id: str = Query(...), session: Session = Depends(obtenir_session_gpao)
+    processus_id: str = Query(...),
+    session: Session | None = Depends(obtenir_session_gpao_optionnelle),
+    db: Session = Depends(obtenir_session),
 ):
-    processus = next(
-        (item for item in _read_processes(session) if item["id"] == processus_id),
-        None,
+    processus_local = db.get(Processus, processus_id) or db.scalar(
+        select(Processus).where(Processus.source_gpao_id == processus_id)
     )
+    if processus_local and processus_local.libelle.strip().casefold() == "administration":
+        try:
+            return [
+                {"id": ligne.id, "label": ligne.libelle}
+                for ligne in ensure_administration_lines(db, processus_local)
+            ]
+        except SQLAlchemyError as error:
+            db.rollback()
+            logger.exception("Impossible de préparer les lignes locales Administration")
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Impossible de charger les lignes du processus Administration.",
+            ) from error
+
+    if session is None:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="La GPAO est nécessaire pour charger les lignes de ce processus.",
+        )
+    processus = next((item for item in _read_processes(session) if item["id"] == processus_id), None)
+    if processus and processus["label"].strip().casefold() == "administration":
+        try:
+            processus_local = sync_reference(db, session, "processus", processus_id)
+            return [
+                {"id": ligne.id, "label": ligne.libelle}
+                for ligne in ensure_administration_lines(db, processus_local)
+            ]
+        except SQLAlchemyError as error:
+            db.rollback()
+            logger.exception("Impossible de préparer les lignes locales Administration")
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Impossible de charger les lignes du processus Administration.",
+            ) from error
     if processus and processus["label"].strip().casefold() == "production":
         return _read_production_lines(session)
     return _read_options(session, "lignes", processus_id)

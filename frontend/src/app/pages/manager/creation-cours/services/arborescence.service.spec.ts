@@ -12,7 +12,7 @@ describe('ArborescenceService', () => {
   it('ajoute un module avec un titre et une liste vide', () => {
     const modules = service.ajouterModule([], 1);
 
-    expect(modules).toEqual([{ code: '01', titre: 'Module 1', lecons: [] }]);
+    expect(modules).toEqual([{ code: '01', titre: 'Cours 1', lecons: [] }]);
   });
 
   it('ajoute une leçon dans un module et sélectionne sa nouvelle position', () => {
@@ -42,8 +42,8 @@ describe('ArborescenceService', () => {
             {
               code: '01.1',
               titre: 'Chapitre 1',
-              complete: false,
-              contenu: '',
+              complete: true,
+              contenu: 'Contenu du parent',
             },
           ],
         },
@@ -53,6 +53,7 @@ describe('ArborescenceService', () => {
 
     const sousChapitre = modules[0].lecons[0].sousChapitres?.[0];
     expect(sousChapitre?.titre).toBe('Sous-chapitre 1');
+    expect(modules[0].lecons[0]).toMatchObject({ contenu: '', complete: false });
 
     const renomme = service.mettreAJourTitre(modules, {
       type: 'lecon',
@@ -226,6 +227,22 @@ describe('ArborescenceService', () => {
     ];
 
     expect(service.premiereLecon(modules)).toBe('02.1');
+    expect(service.premiereLecon([{
+      code: '03',
+      titre: 'Module 3',
+      lecons: [{
+        code: '03.1',
+        titre: 'Chapitre parent',
+        complete: true,
+        contenu: 'Texte parent ignoré',
+        sousChapitres: [{
+          code: '03.1.1',
+          titre: 'Sous-chapitre',
+          complete: false,
+          contenu: '',
+        }],
+      }],
+    }])).toBe('03.1.1');
     expect(service.premiereLecon([{ code: '01', titre: 'Module 1', lecons: [] }])).toBe('');
   });
 });

@@ -1,4 +1,5 @@
 import { Injectable } from '@angular/core';
+import { finalize } from 'rxjs';
 
 import { ParametrageApiService } from '../../../core/api/parametrage-api.service';
 import { PROCESSUS_PRODUCTION, ParametrageOption } from '../../../core/models/parametrage.model';
@@ -100,10 +101,9 @@ export class PlpfSelectionService {
 
   chargerProcessus(onErreur: (message: string) => void): void {
     this.chargement = 'processus';
-    this.api.getProcessus().subscribe({
+    this.api.getProcessus().pipe(finalize(() => (this.chargement = null))).subscribe({
       next: (options) => (this.processusOptions = options),
       error: () => onErreur('Impossible de charger les processus GPAO.'),
-      complete: () => (this.chargement = null),
     });
   }
 
@@ -122,10 +122,9 @@ export class PlpfSelectionService {
 
     if (this.processusProduction || exigerCascadeComplete) {
       this.chargement = 'ligne';
-      this.api.getLignesProduction(processusId).subscribe({
+      this.api.getLignesProduction(processusId).pipe(finalize(() => (this.chargement = null))).subscribe({
         next: (options) => (this.lignesOptions = options),
         error: () => onErreur('Impossible de charger les lignes.'),
-        complete: () => (this.chargement = null),
       });
     }
   }
@@ -139,10 +138,9 @@ export class PlpfSelectionService {
 
     if (ligneId) {
       this.chargement = 'plan';
-      this.api.getPlans(ligneId).subscribe({
+      this.api.getPlans(ligneId).pipe(finalize(() => (this.chargement = null))).subscribe({
         next: (options) => (this.plansOptions = options),
         error: () => onErreur('Impossible de charger les plans.'),
-        complete: () => (this.chargement = null),
       });
     }
   }
@@ -154,10 +152,9 @@ export class PlpfSelectionService {
 
     if (planId) {
       this.chargement = 'fonction';
-      this.api.getFonctions(planId).subscribe({
+      this.api.getFonctions(planId).pipe(finalize(() => (this.chargement = null))).subscribe({
         next: (options) => (this.fonctionsOptions = options),
         error: () => onErreur('Impossible de charger les fonctions.'),
-        complete: () => (this.chargement = null),
       });
     }
   }

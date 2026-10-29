@@ -26,8 +26,8 @@ interface ElementGlissable {
 export class GestionModulesComponent {
   @Input() modules: ModuleCours[] = [];
   @Input() sourceModules: ModuleCours[] = [];
+  @Input() structureSuffisante = false;
   @Output() modulesChange = new EventEmitter<ModuleCours[]>();
-  @Output() moduleAjoute = new EventEmitter<void>();
   @Output() moduleSelectionne = new EventEmitter<string>();
   @Output() enregistrerCours = new EventEmitter<void>();
   readonly elementsFermes = new Set<string>();
@@ -44,8 +44,15 @@ export class GestionModulesComponent {
   refuserDepot = (): boolean => false;
 
   validerStructure(): void {
+    if (!this.structureSuffisante) return;
     this.erreurValidation = '';
     this.enregistrerCours.emit();
+  }
+
+  ajouterModule(): void {
+    this.modulesChange.emit(
+      this.arborescenceService.ajouterModule(this.modules, this.modules.length + 1),
+    );
   }
 
   estOuvert(code: string): boolean {
@@ -114,6 +121,7 @@ export class GestionModulesComponent {
     const depuisArborescence =
       event.previousContainer.id === 'arborescence-source' ||
       (!conteneurInterne && this.arborescenceService.contientElement(this.sourceModules, element.code));
+    const index = cibleEffective.kind === 'modules' ? this.modules.length : event.currentIndex;
     const resultat = depuisArborescence
       ? this.arborescenceService.copierElement(
           this.modules,
@@ -121,7 +129,7 @@ export class GestionModulesComponent {
           element.code,
           element.type,
           cibleEffective,
-          event.currentIndex,
+          index,
         )
       : this.arborescenceService.deplacerElement(
           this.modules,
@@ -129,7 +137,7 @@ export class GestionModulesComponent {
           event.previousContainer.data as DepotSource,
           cibleEffective,
           event.previousIndex,
-          event.currentIndex,
+          index,
         );
 
     if (resultat) {

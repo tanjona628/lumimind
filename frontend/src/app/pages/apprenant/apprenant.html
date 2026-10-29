@@ -16,7 +16,7 @@
     [userMatricule]="authService.getMatricule()"
     userRoleLabel="Apprenant"
     (menuSelected)="selectionnerMenu($event)"
-    (logout)="authService.logout()"
+    (logout)="demanderDeconnexion()"
   />
 
   <div class="flex min-w-0 flex-1 flex-col overflow-hidden">
@@ -258,6 +258,15 @@
                         </button>
                       </div>
                     </div>
+                    @if (confirmationDeconnexionOuverte) {
+                      <app-confirmation-dialog
+                        titre="Se déconnecter ?"
+                        message="Voulez-vous vraiment vous déconnecter ?"
+                        texteConfirmer="Se déconnecter"
+                        (confirmer)="confirmerDeconnexion()"
+                        (annuler)="annulerDeconnexion()"
+                      />
+                    }
                   </article>
                 }
               </div>

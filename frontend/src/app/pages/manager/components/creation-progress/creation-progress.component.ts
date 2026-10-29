@@ -4,7 +4,11 @@ import { Component, Input } from '@angular/core';
   selector: 'app-creation-progress',
   standalone: true,
   template: `
-    <nav aria-label="Avancement de la création du cours" class="progress-nav">
+    <nav
+      aria-label="Avancement de la création du cours"
+      class="progress-nav"
+      [class.is-compact]="compact"
+    >
       <ol class="progress-list">
         @for (etape of etapes; track etape; let index = $index) {
           <li
@@ -39,6 +43,9 @@ import { Component, Input } from '@angular/core';
       font-size: 0.66rem;
       line-height: 1.25;
     }
+    .is-compact .progress-list { gap: 6px; }
+    .is-compact .progress-step { gap: 5px; font-size: 0.62rem; white-space: nowrap; }
+    .is-compact .progress-number { width: 20px; height: 20px; flex-basis: 20px; }
     .progress-number {
       display: inline-flex;
       width: 22px;
@@ -62,10 +69,15 @@ import { Component, Input } from '@angular/core';
       .progress-list { gap: 4px; }
       .progress-step { flex-direction: column; align-items: flex-start; gap: 4px; font-size: 0.58rem; }
     }
+    @media (max-width: 760px) {
+      .is-compact .progress-label { display: none; }
+      .is-compact .progress-step.is-current .progress-label { display: inline; }
+    }
   `,
 })
 export class CreationProgressComponent {
   @Input() etapeActive = 1;
+  @Input() compact = false;
 
   readonly etapes = [
     'Processus',

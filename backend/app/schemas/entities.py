@@ -70,16 +70,60 @@ class QuizCreate(ApiModel):
     settings: dict[str, Any] = Field(default_factory=dict)
 
 
+QuizGenerationQuestionType = Literal[
+    "SINGLE_CHOICE",
+    "MULTIPLE_CHOICE",
+    "TRUE_FALSE",
+    "SHORT_TEXT",
+    "LONG_TEXT",
+    "NUMERIC",
+    "RATING",
+    "NPS",
+    "DATE",
+    "DROPDOWN",
+    "RANKING",
+    "MATRIX",
+]
+
+
 class QuizGenerationRequest(ApiModel):
-    cours_id: str | None = None
-    lecon_id: str | None = None
-    titre: str = Field(default="Nouveau quiz", min_length=1, max_length=255)
-    nombre_questions: int = Field(default=5, ge=1, le=50)
+    cours_id: str = Field(min_length=1)
+    module_id: str = Field(min_length=1)
+    titre: str = Field(min_length=1, max_length=255)
+    nombre_questions: int = Field(default=5, ge=1, le=30)
     difficulte: Literal["FACILE", "INTERMEDIAIRE", "DIFFICILE"] = "INTERMEDIAIRE"
-    type_question: Literal["VRAI_FAUX", "QCM", "REPONSE_COURTE", "TEXTE_A_TROUS"] = "VRAI_FAUX"
+    types_question: list[QuizGenerationQuestionType] = Field(min_length=1, max_length=12)
     langue: Literal["fr", "en", "es"] = "fr"
-    ton: Literal["NEUTRE", "FORMEL", "PEDAGOGIQUE"] = "PEDAGOGIQUE"
-    explications: Literal["AUCUNE", "COURTES", "DETAILLEES"] = "DETAILLEES"
+
+
+class QuizGenerationOption(ApiModel):
+    label: str = Field(min_length=1, max_length=1000)
+    correcte: bool = False
+
+
+class QuizGenerationQuestion(ApiModel):
+    type: QuizGenerationQuestionType
+    titre: str = Field(min_length=1, max_length=5000)
+    description: str = ""
+    options: list[QuizGenerationOption] = Field(default_factory=list, max_length=20)
+    lignes_matrice: list[str] = Field(default_factory=list, max_length=50)
+    colonnes_matrice: list[str] = Field(default_factory=list, max_length=50)
+    reponse_correcte: str = ""
+    minimum: float | None = None
+    maximum: float | None = None
+    feedback_correct: str = ""
+    feedback_incorrect: str = ""
+    source_id: str = Field(min_length=1, max_length=200)
+    extrait_source: str = Field(default="", max_length=1000)
+
+
+class QuizGenerationResult(ApiModel):
+    questions: list[QuizGenerationQuestion]
+
+
+class QuizGenerationDraft(ApiModel):
+    settings: dict[str, Any]
+    questions: list[AssessmentQuestion]
 
 class QuizRead(QuizCreate):
     id: str
@@ -128,6 +172,17 @@ class AssessmentQuestion(ApiModel):
     maximum: float | None = None
     showIfQuestionId: str = ""
     showIfValue: str = ""
+    source: "AssessmentQuestionSource | None" = None
+
+
+class AssessmentQuestionSource(ApiModel):
+    moduleId: str
+    moduleTitle: str
+    lessonTitle: str | None = None
+    page: int | None = None
+    sourceType: str
+    sourceTitle: str
+    excerpt: str = ""
 
 
 class AssessmentDraftCreate(ApiModel):

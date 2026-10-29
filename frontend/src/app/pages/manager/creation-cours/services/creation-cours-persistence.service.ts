@@ -1,7 +1,12 @@
 import { Injectable } from '@angular/core';
 
 import { Course, CourseCreate } from '../../../../core/models/cours.model';
-import { LeconCours, ModuleCours } from '../creation-cours.models';
+import {
+  LeconCours,
+  ModuleCours,
+  leconsTerminales,
+  structureContientModuleEtChapitre,
+} from '../creation-cours.models';
 import { CreationCoursHelpersService } from './creation-cours-helpers.service';
 
 export interface CreationCoursSauvegardeContext {
@@ -24,12 +29,17 @@ export interface CreationCoursSauvegardeContext {
   modulesGestion: ModuleCours[];
   documentSelectionPeutExtraire: boolean;
   processusEstProduction: boolean;
+  processusEstAdministration: boolean;
 }
 
 @Injectable({ providedIn: 'root' })
 export class CreationCoursPersistenceService {
   verifierAvantSauvegarde(ctx: CreationCoursSauvegardeContext): string | null {
-    if (!ctx.processus || (ctx.processusEstProduction && (!ctx.ligneProduction || !ctx.plan || !ctx.fonction))) {
+    if (
+      !ctx.processus ||
+      (ctx.processusEstProduction && (!ctx.ligneProduction || !ctx.plan || !ctx.fonction)) ||
+      (ctx.processusEstAdministration && !ctx.ligneProduction)
+    ) {
       return 'Veuillez compléter les paramètres PLPF requis avant de sauvegarder.';
     }
 
@@ -37,17 +47,19 @@ export class CreationCoursPersistenceService {
       return 'Le titre du cours est obligatoire.';
     }
 
-    const structureModules = ctx.modulesGestion.length ? ctx.modulesGestion : ctx.modules;
-    const toutesLesLecons = structureModules.flatMap((module) => module.lecons);
+    const structureModules = ctx.modulesGestion;
+    const toutesLesLecons = structureModules.flatMap((module) => this.aplatir(module.lecons));
+    const leconsAvecContenuRequis = structureModules.flatMap((module) => leconsTerminales(module.lecons));
     const pdfAssocie = ctx.documentSelectionPeutExtraire || !!ctx.pdfUrl.trim();
+
+    if (!structureContientModuleEtChapitre(structureModules)) {
+      return 'Ajoutez au moins un module et un chapitre avant de sauvegarder.';
+    }
 
     if (
       structureModules.some((module) => !module.titre.trim()) ||
-      toutesLesLecons.some(
-        (lecon) => !lecon.titre.trim() || (!pdfAssocie && !lecon.contenu.trim()),
-      ) ||
-      (structureModules.length > 0 && toutesLesLecons.length === 0) ||
-      (structureModules.length === 0 && !pdfAssocie)
+      toutesLesLecons.some((lecon) => !lecon.titre.trim()) ||
+      (!pdfAssocie && leconsAvecContenuRequis.some((lecon) => !lecon.contenu.trim()))
     ) {
       return 'Ajoutez un PDF ou complétez les leçons avant l’enregistrement.';
     }
@@ -116,4 +128,9 @@ export class CreationCoursPersistenceService {
   toLeconsForModule(modules: ModuleCours[]): LeconCours[] {
     return modules.flatMap((module) => module.lecons);
   }
+
+  private aplatir(lecons: LeconCours[]): LeconCours[] {
+    return lecons.flatMap((lecon) => [lecon, ...this.aplatir(lecon.sousChapitres ?? [])]);
+  }
+
 }

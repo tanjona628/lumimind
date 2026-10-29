@@ -27,6 +27,7 @@
     <!-- En-tête manager et contenu de la section active. -->
     <app-manager-header
       [panneauOuvert]="panneauOuvert"
+      [afficherAvancementCreation]="creationCoursOuverte && !courseIdEnCours"
       (toggleSidebar)="togglePanneau()"
       (back)="retour()"
     />
@@ -83,6 +84,15 @@
       }
     </main>
   </div>
+  @if (confirmationDeconnexionOuverte) {
+    <app-confirmation-dialog
+      titre="Se déconnecter ?"
+      message="Voulez-vous vraiment vous déconnecter ?"
+      texteConfirmer="Se déconnecter"
+      (confirmer)="confirmerDeconnexion()"
+      (annuler)="annulerDeconnexion()"
+    />
+  }
 
   <!-- Modale de classification PLPF avant la création d’un cours. -->
   @if (popupCreationOuvert) {
@@ -143,11 +153,11 @@
             ></app-plpf-select>
           </label>
 
-          @if (processusEstProduction) {
+          @if (processusEstProduction || processusEstAdministration) {
             <label
               class="flex min-w-0 min-h-[88px] flex-col text-[0.62rem] font-bold uppercase tracking-[0.12em] text-[#44524c]"
             >
-              Ligne de production
+              {{ processusEstAdministration ? 'Ligne' : 'Ligne de production' }}
               <app-plpf-select
                 class="mt-[8px]"
                 [options]="lignesProduction"
@@ -158,7 +168,9 @@
                 (valueChange)="onLigneChange($event)"
               ></app-plpf-select>
             </label>
+          }
 
+          @if (processusEstProduction) {
             <label
               class="flex min-w-0 min-h-[88px] flex-col text-[0.62rem] font-bold uppercase tracking-[0.12em] text-[#44524c]"
             >
@@ -188,6 +200,10 @@
                 (valueChange)="onFonctionChange($event)"
               ></app-plpf-select>
             </label>
+          } @else if (processusEstAdministration) {
+            <p class="sm:col-span-2 m-0 text-[0.78rem] text-[#4d5a54]">
+              Choisissez une ligne d’administration. Les plans et fonctions ne s’appliquent pas à ce processus.
+            </p>
           } @else if (processus) {
             <p class="sm:col-span-2 m-0 text-[0.78rem] text-[#4d5a54]">
               Vous pourrez compléter le contexte PLPF dans le formulaire du cours.
@@ -207,7 +223,9 @@
             type="button"
             class="rounded-[12px] bg-[#1E1E1E] px-[18px] py-[10px] text-[0.76rem] font-bold text-white shadow-[0_14px_22px_rgba(30,30,30,0.18)] transition hover:bg-[#2a2a2a] disabled:cursor-not-allowed disabled:bg-[#88918d] disabled:shadow-none"
             [disabled]="
-              !processus || (processusEstProduction && (!ligneProduction || !plan || !fonction))
+              !processus ||
+              (processusEstProduction && (!ligneProduction || !plan || !fonction)) ||
+              (processusEstAdministration && !ligneProduction)
             "
             (click)="soumettreClassification()"
           >

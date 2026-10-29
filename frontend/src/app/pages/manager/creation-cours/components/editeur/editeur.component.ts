@@ -15,7 +15,9 @@ import { DomSanitizer, SafeHtml, SafeResourceUrl } from '@angular/platform-brows
 import { isPlatformBrowser } from '@angular/common';
 import { EditorModule, TINYMCE_SCRIPT_SRC } from '@tinymce/tinymce-angular';
 import DOMPurify from 'dompurify';
-import { LeconCours, ModuleCours } from '../../creation-cours.models';
+import { LeconCours, ModuleCours, leconsTerminales } from '../../creation-cours.models';
+import { DocxViewerComponent } from '../docx-viewer/docx-viewer.component';
+import { normaliserHtmlPdfEditable } from './utils/texte-document';
 import {
   creerConfigTinyMce,
 } from './editeur.config';
@@ -31,7 +33,7 @@ const ENTITES_HTML: Record<string, string> = {
 @Component({
   selector: 'app-editeur-cours',
   standalone: true,
-  imports: [FormsModule, EditorModule],
+  imports: [FormsModule, EditorModule, DocxViewerComponent],
   providers: [{ provide: TINYMCE_SCRIPT_SRC, useValue: '/tinymce/tinymce.min.js' }],
   templateUrl: './editeur.component.html',
   styleUrls: ['./editeur.component.scss'],
@@ -46,7 +48,6 @@ export class EditeurComponent implements OnChanges, OnDestroy {
   @Input() pdfNavigationVersion = 0;
   @Input() modeContenuModule = false;
   @Output() contenuSauvegarde = new EventEmitter<string>();
-  @Output() sauvegardeDemandee = new EventEmitter<void>();
   @Output() leconSelectionnee = new EventEmitter<string>();
   @Output() retourImportDocument = new EventEmitter<void>();
 
@@ -77,12 +78,14 @@ export class EditeurComponent implements OnChanges, OnDestroy {
     }
 
     if (changes['contenuInitial']) {
-      this.contenuCours = this.contenuInitial || '<p></p>';
+      this.contenuCours = normaliserHtmlPdfEditable(this.contenuInitial) || '<p></p>';
     }
 
     if (changes['ouvrirEnEdition']) {
       this.modeAffichage =
-        this.typeDocument === 'pdf' ? 'apercu' : this.ouvrirEnEdition ? 'edition' : 'apercu';
+        this.typeDocument === 'pdf' || this.typeDocument === 'docx'
+          ? 'apercu'
+          : this.ouvrirEnEdition ? 'edition' : 'apercu';
     }
 
     if (changes['modeContenuModule'] && this.modeContenuModule) {
@@ -95,9 +98,7 @@ export class EditeurComponent implements OnChanges, OnDestroy {
   }
 
   get leconsCours(): LeconCours[] {
-    const aplatir = (lecons: LeconCours[]): LeconCours[] =>
-      lecons.flatMap((lecon) => [lecon, ...aplatir(lecon.sousChapitres ?? [])]);
-    return this.modulesCours.flatMap((module) => aplatir(module.lecons));
+    return this.modulesCours.flatMap((module) => leconsTerminales(module.lecons));
   }
 
   get leconApercue(): LeconCours | undefined {
@@ -106,12 +107,26 @@ export class EditeurComponent implements OnChanges, OnDestroy {
       return leconSelectionne;
     }
 
-    const moduleSelectionne = this.modulesCours.find((module) => module.code === this.selectionCode);
-    const leconsDuModule = moduleSelectionne?.lecons ?? [];
-    const aplatir = (items: LeconCours[]): LeconCours[] =>
-      items.flatMap((item) => [item, ...aplatir(item.sousChapitres ?? [])]);
+    const leconParentSelectionnee = this.trouverLecon(this.modulesCours, this.selectionCode);
+    if (leconParentSelectionnee) {
+      return leconsTerminales([leconParentSelectionnee])[0];
+    }
 
-    return aplatir(leconsDuModule)[0] ?? this.leconsCours[0];
+    const moduleSelectionne = this.modulesCours.find((module) => module.code === this.selectionCode);
+    return (moduleSelectionne ? leconsTerminales(moduleSelectionne.lecons)[0] : undefined)
+      ?? this.leconsCours[0];
+  }
+
+  private trouverLecon(modules: ModuleCours[], code: string): LeconCours | undefined {
+    const chercher = (lecons: LeconCours[]): LeconCours | undefined => {
+      for (const lecon of lecons) {
+        if (lecon.code === code) return lecon;
+        const enfant = chercher(lecon.sousChapitres ?? []);
+        if (enfant) return enfant;
+      }
+      return undefined;
+    };
+    return modules.map((module) => chercher(module.lecons)).find(Boolean);
   }
 
   get pagePdfSelectionne(): number | undefined {
@@ -177,7 +192,7 @@ export class EditeurComponent implements OnChanges, OnDestroy {
     this.libererApercu();
   }
 
-  get typeDocument(): 'texte' | 'pdf' | 'video' | 'audio' | 'image' | 'autre' {
+  get typeDocument(): 'texte' | 'pdf' | 'docx' | 'video' | 'audio' | 'image' | 'autre' {
     if (this.modeContenuModule) return 'texte';
 
     const nom = this.documentSelection?.name.toLowerCase() ?? '';
@@ -186,6 +201,7 @@ export class EditeurComponent implements OnChanges, OnDestroy {
 
     if (['txt', 'md', 'csv'].includes(extension) || typeMime.startsWith('text/')) return 'texte';
     if (extension === 'pdf' || typeMime === 'application/pdf') return 'pdf';
+    if (extension === 'docx') return 'docx';
     if (typeMime.startsWith('video/') || ['mp4', 'webm', 'ogv', 'mov', 'm4v'].includes(extension)) return 'video';
     if (typeMime.startsWith('audio/') || ['mp3', 'wav', 'ogg', 'm4a'].includes(extension)) return 'audio';
     if (typeMime.startsWith('image/') || ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg'].includes(extension)) return 'image';
@@ -242,7 +258,7 @@ export class EditeurComponent implements OnChanges, OnDestroy {
 
   private async chargerDocumentSelectionne(): Promise<void> {
     this.erreurLectureDocument = '';
-    this.contenuCours = this.contenuInitial || '<p>Saisissez le contenu de votre cours ici...</p>';
+    this.contenuCours = normaliserHtmlPdfEditable(this.contenuInitial) || '<p>Saisissez le contenu de votre cours ici...</p>';
 
     if (!this.documentSelection || this.typeDocument !== 'texte') {
       this.chargementDocument = false;
@@ -266,11 +282,6 @@ export class EditeurComponent implements OnChanges, OnDestroy {
   }
 
   readonly tinyMceConfig = creerConfigTinyMce();
-
-  sauvegarderCours(): void {
-    this.emettreContenu();
-    this.sauvegardeDemandee.emit();
-  }
 
   emettreContenu(): void {
     this.contenuSauvegarde.emit(this.contenuCours);

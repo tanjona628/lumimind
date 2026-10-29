@@ -32,10 +32,6 @@ export class AuthService {
   }
 
   logout(): void {
-    if (!window.confirm('Voulez-vous vraiment vous déconnecter ?')) {
-      return;
-    }
-
     this.utilisateur = null;
     this.sessionInitialisee = false;
     this.clearBrowserSession();

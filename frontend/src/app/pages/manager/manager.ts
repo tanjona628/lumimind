@@ -31,6 +31,7 @@ import { QuizPage } from './quiz/quiz.page';
 import { SondagePage } from './sondage/sondage.page';
 import { TestsPage } from './tests/tests.page';
 import { AdminComponent } from '../admin/admin.component';
+import { ConfirmationDialogComponent } from '../../shared/confirmation-dialog.component';
 
 @Component({
   selector: 'app-manager',
@@ -48,6 +49,7 @@ import { AdminComponent } from '../admin/admin.component';
     SondagePage,
     TestsPage,
     AdminComponent,
+    ConfirmationDialogComponent,
   ],
   templateUrl: './manager.html',
   styleUrl: './manager.scss',
@@ -69,6 +71,7 @@ export class ManagerComponent {
   popupCreationOuvert = false;
   popupMetadonneesOuvert = false;
   popupAssignationOuvert = false;
+  confirmationDeconnexionOuverte = false;
   groupesDropdownOuvert = false;
   selectionPlpf: PlpfSelection | null = null;
   utilisateursAssignables: AssignableKeycloakUser[] = [];
@@ -489,7 +492,9 @@ export class ManagerComponent {
   soumettreClassification(): void {
     if (
       this.processus &&
-      (!this.processusEstProduction || (this.ligneProduction && this.plan && this.fonction))
+      (this.processusEstProduction
+        ? Boolean(this.ligneProduction && this.plan && this.fonction)
+        : !this.processusEstAdministration || Boolean(this.ligneProduction))
     ) {
       this.selectionPlpf = {
         processus_id: this.processus,
@@ -555,7 +560,7 @@ export class ManagerComponent {
     this.lignesProduction = [];
     this.plans = [];
     this.fonctions = [];
-    if (this.processus && this.processusEstProduction) {
+    if (this.processus && (this.processusEstProduction || this.processusEstAdministration)) {
       this.chargementPlpf = 'ligne';
       this.api
         .getLignesProduction(this.processus)
@@ -571,7 +576,7 @@ export class ManagerComponent {
     this.fonction = '';
     this.plans = [];
     this.fonctions = [];
-    if (this.ligneProduction) {
+    if (this.ligneProduction && this.processusEstProduction) {
       this.chargementPlpf = 'plan';
       this.api
         .getPlans(this.ligneProduction)
@@ -601,6 +606,10 @@ export class ManagerComponent {
   //#region Valeurs de classification
   get processusEstProduction(): boolean {
     return this.processusSelectionne?.label.trim().toLocaleLowerCase('fr') === 'production';
+  }
+
+  get processusEstAdministration(): boolean {
+    return this.processusSelectionne?.label.trim().toLocaleLowerCase('fr') === 'administration';
   }
 
   get classificationPlpf() {
@@ -681,6 +690,15 @@ export class ManagerComponent {
   }
 
   logout(): void {
+    this.confirmationDeconnexionOuverte = true;
+  }
+
+  confirmerDeconnexion(): void {
+    this.confirmationDeconnexionOuverte = false;
     this.authService.logout();
+  }
+
+  annulerDeconnexion(): void {
+    this.confirmationDeconnexionOuverte = false;
   }
 }

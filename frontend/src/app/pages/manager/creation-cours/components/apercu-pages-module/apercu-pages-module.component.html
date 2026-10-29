@@ -1,0 +1,23 @@
+@if (chargement) {
+  <p class="preview-status" role="status">Préparation des pages A4 du module…</p>
+} @else if (erreur) {
+  <p class="preview-error" role="status">{{ erreur }}</p>
+} @else if (apercu; as pages) {
+  <section class="module-pages-preview" aria-label="Pages du module en format A4">
+    <header>
+      <div>
+        <p class="eyebrow">Aperçu du module</p>
+        <h3>{{ pages.titre }}</h3>
+      </div>
+      <span>Pages {{ pages.pageDebut }}–{{ pages.pageFin }}</span>
+    </header>
+    <div class="page-list">
+      @for (page of pages.pages; track page.numeroPage) {
+        <figure>
+          <img [src]="page.image" [alt]="'Page A4 ' + page.numeroPage + ' du module ' + pages.titre" />
+          <figcaption>Page {{ page.numeroPage }}</figcaption>
+        </figure>
+      }
+    </div>
+  </section>
+}

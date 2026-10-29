@@ -1,6 +1,7 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, inject } from '@angular/core';
+import { ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { finalize, timeout } from 'rxjs';
 
 import {
   ApiService,
@@ -14,13 +15,14 @@ import { PlpfSelectionService } from '../shared/plpf-selection.service';
 @Component({
   selector: 'app-manager-tests',
   standalone: true,
-  imports: [CommonModule, FormsModule, PlpfSelectComponent, ],
+  imports: [CommonModule, FormsModule, PlpfSelectComponent],
   providers: [PlpfSelectionService],
   templateUrl: './tests.page.html',
 })
 export class TestsPage implements OnInit {
   readonly plpf = inject(PlpfSelectionService);
   private readonly api = inject(ApiService);
+  private readonly changeDetector = inject(ChangeDetectorRef);
 
   tests: EvaluationTestRecord[] = [];
   testSelectionne: EvaluationTestRecord | null = null;
@@ -46,7 +48,14 @@ export class TestsPage implements OnInit {
   ];
 
   ngOnInit(): void {
-    this.plpf.chargerProcessus((error) => (this.erreurChargement = error));
+    this.plpf.chargerProcessus((error) => {
+      if (this.creationOuverte) {
+        this.erreur = error;
+      } else {
+        this.erreurChargement = error;
+      }
+      this.changeDetector.markForCheck();
+    });
     this.chargerTests();
   }
 
@@ -86,13 +95,26 @@ export class TestsPage implements OnInit {
 
   chargerTests(): void {
     this.chargementTests = true;
-    this.api.getTests().subscribe({
-      next: (tests) => (this.tests = tests),
-      error: (error) => {
-        this.erreurChargement = error.error?.detail ?? 'Impossible de charger les tests.';
+    this.erreurChargement = '';
+    this.changeDetector.markForCheck();
+    this.api.getTests().pipe(
+      timeout({ first: 15_000 }),
+      finalize(() => {
         this.chargementTests = false;
+        this.changeDetector.markForCheck();
+      }),
+    ).subscribe({
+      next: (tests) => {
+        this.tests = tests;
+        this.changeDetector.markForCheck();
       },
-      complete: () => (this.chargementTests = false),
+      error: (error) => {
+        this.erreurChargement =
+          error.name === 'TimeoutError'
+            ? 'Le chargement des tests prend trop de temps.'
+            : error.error?.detail ?? 'Impossible de charger les tests.';
+        this.changeDetector.markForCheck();
+      },
     });
   }
 
@@ -106,15 +128,18 @@ export class TestsPage implements OnInit {
     this.erreur = '';
     this.message = '';
     this.creationOuverte = true;
+    this.changeDetector.markForCheck();
   }
 
   consulterTest(test: EvaluationTestRecord): void {
     this.creationOuverte = false;
     this.testSelectionne = test;
+    this.changeDetector.markForCheck();
   }
 
   fermerConsultation(): void {
     this.testSelectionne = null;
+    this.changeDetector.markForCheck();
   }
 
   supprimerTest(test: EvaluationTestRecord): void {
@@ -126,10 +151,12 @@ export class TestsPage implements OnInit {
         if (this.testSelectionne?.id === test.id) this.testSelectionne = null;
         this.actionTestEnCours = null;
         this.message = 'Le brouillon du test a été supprimé.';
+        this.changeDetector.markForCheck();
       },
       error: (error) => {
         this.erreurChargement = error.error?.detail ?? 'Impossible de supprimer le brouillon.';
         this.actionTestEnCours = null;
+        this.changeDetector.markForCheck();
       },
     });
   }
@@ -271,10 +298,12 @@ export class TestsPage implements OnInit {
           this.sauvegardeEnCours = false;
           this.creationOuverte = false;
           this.message = 'Le brouillon du test a été créé.';
+          this.changeDetector.markForCheck();
         },
         error: (error) => {
           this.sauvegardeEnCours = false;
           this.erreur = error.error?.detail ?? 'Impossible d’enregistrer le test.';
+          this.changeDetector.markForCheck();
         },
       });
   }

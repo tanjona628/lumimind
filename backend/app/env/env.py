@@ -20,6 +20,9 @@ class Parametres(BaseSettings):
     keycloak_group_manager: str = "/manager"
     keycloak_group_admin: str = "/admin"
     keycloak_group_superadmin: str = "/superadmin"
+    groq_api_key: str = ""
+    groq_model: str = "openai/gpt-oss-20b"
+    groq_timeout_seconds: float = 60
 
     @property
     def cors_origins(self) -> list[str]:

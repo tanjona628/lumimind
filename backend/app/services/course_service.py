@@ -14,9 +14,10 @@ from app.models.entities import (
     LigneProduction,
     Plan,
     Processus,
+    Quiz,
     User,
 )
-from app.services.plpf_references import sync_reference
+from app.services.plpf_references import ADMINISTRATION_LINES, sync_reference
 from app.schemas.cours import CourseLessonCreate, CourseModuleCreate, CourseUpdate, LessonUpdate
 from app.schemas.entities import CourseCreate, LessonCreate
 
@@ -197,6 +198,13 @@ class CourseService:
         ):
             raise ValueError("La ligne, le plan et la fonction sont obligatoires pour Production")
 
+        processus_est_administration = processus.libelle.strip().casefold() == "administration"
+        if processus_est_administration:
+            if not course_data.ligne_id:
+                raise ValueError("Une ligne est obligatoire pour le processus Administration")
+            if course_data.plan_id or course_data.fonction_id:
+                raise ValueError("Le processus Administration ne prend pas en charge les plans ni les fonctions")
+
         if course_data.plan_id and not course_data.ligne_id:
             raise ValueError("Une ligne est obligatoire pour résoudre le plan sélectionné")
         if course_data.fonction_id and not course_data.plan_id:
@@ -205,6 +213,12 @@ class CourseService:
         ligne = CourseService._resolve_reference(
             db, gpao, LigneProduction, "ligne", course_data.ligne_id, processus
         )
+        if processus_est_administration and (
+            ligne is None
+            or ligne.code not in {code for code, _ in ADMINISTRATION_LINES}
+            or ligne.source_gpao_id != ligne.code
+        ):
+            raise ValueError("La ligne sélectionnée n'est pas une ligne locale Administration valide")
         plan = CourseService._resolve_reference(db, gpao, Plan, "plan", course_data.plan_id, ligne)
         fonction = CourseService._resolve_reference(
             db, gpao, Fonction, "fonction", course_data.fonction_id, plan
@@ -447,6 +461,19 @@ class CourseService:
         if not course:
             return False
 
+        db.execute(
+            delete(Quiz).where(
+                or_(
+                    Quiz.cours_id == course_id,
+                    Quiz.module_id.in_(
+                        select(CourseModule.id).where(CourseModule.cours_id == course_id)
+                    ),
+                    Quiz.lecon_id.in_(
+                        select(Lesson.id).where(Lesson.cours_id == course_id)
+                    ),
+                )
+            )
+        )
         db.execute(delete(CourseValidation).where(CourseValidation.cours_id == course_id))
         db.execute(delete(CourseVersion).where(CourseVersion.cours_id == course_id))
         db.delete(course)

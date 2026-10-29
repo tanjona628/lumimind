@@ -1,0 +1,374 @@
+import { ChangeDetectorRef, Component, EventEmitter, HostListener, Input, OnChanges, Output, SimpleChanges, ViewChild } from '@angular/core';
+import { CdkDropListGroup } from '@angular/cdk/drag-drop';
+import { SafeResourceUrl } from '@angular/platform-browser';
+import { ClassificationCoursComponent } from '../classification-cours/classification-cours.component';
+import { ArborescenceComponent, ChangementArborescence } from '../arborescence/arborescence.component';
+import { EditeurComponent } from '../editeur/editeur.component';
+import { EditeurModulesPdfComponent } from '../editeur-modules-pdf/editeur-modules-pdf.component';
+import { GestionModulesComponent } from '../gestion-modules/gestion-modules.component';
+import { ParcoursDocumentCoursComponent, VueParcoursDocument } from '../parcours-document-cours/parcours-document-cours.component';
+import {
+  LeconCours,
+  ModuleCours,
+  RognagePdfValide,
+  TexteExtraitPdf,
+  leconsTerminales,
+  structureContientModuleEtChapitre,
+} from '../../creation-cours.models';
+import { ArborescenceService } from '../../services/arborescence.service';
+import { CreationCoursHelpersService } from '../../services/creation-cours-helpers.service';
+import { CreationCoursSelectionService } from '../../services/creation-cours-selection.service';
+
+export type VueWorkspaceCours = 'source' | 'pdf' | 'rognage' | 'editeur' | 'ia';
+
+@Component({
+  selector: 'app-creation-cours-workspace',
+  standalone: true,
+  imports: [
+    CdkDropListGroup,
+    ArborescenceComponent,
+    EditeurComponent,
+    EditeurModulesPdfComponent,
+    GestionModulesComponent,
+    ClassificationCoursComponent,
+    ParcoursDocumentCoursComponent,
+  ],
+  templateUrl: './creation-cours-workspace.component.html',
+  styleUrl: './creation-cours-workspace.component.css',
+})
+export class CreationCoursWorkspaceComponent implements OnChanges {
+  @Input() courseId: string | null = null;
+  @Input() coursEnregistreId: string | null = null;
+  @Input() titre = '';
+  @Input() erreurSauvegarde = '';
+  @Input() classificationPlpf = { processus: '', ligne: '', plan: '', fonction: '' };
+  @Input() processusEstProduction = false;
+  @Input() processusEstAdministration = false;
+  @Input() processus = '';
+  @Input() ligneProduction = '';
+  @Input() plan = '';
+  @Input() fonction = '';
+  @Input() modules: ModuleCours[] = [];
+  @Input() modulesGestion: ModuleCours[] = [];
+  @Input() selectionCode = '';
+  @Input() documentSelection: File | null = null;
+  @Input() documentPourApercu: File | null = null;
+  @Input() documentSelectionPeutExtraire = false;
+  @Input() peutRemplacerArborescence = true;
+  @Input() pdfUrl = '';
+  @Input() pdfUrlSecurisee: SafeResourceUrl | null = null;
+  @Input() pdfNavigationVersion = 0;
+  @Input() pdfErreur = '';
+  @Input() pdfPeutOuvrir = false;
+  @Input() fichierSourceExtrait: File | null = null;
+  @Input() chargementExtrait = false;
+  @Input() sauvegardeEnCours = false;
+  @Input() messageExtractionPdf = '';
+  @Input() modeEditionModulesPdf = false;
+  @Input() modeEditionDocx = false;
+  @Input() peutRognerPdf = false;
+  @Input() afficherApercuVersion = 0;
+  @Input() elementRognageSelectionne: { code: string; titre: string } | null = null;
+  @Input() rognagesSelectionnes: RognagePdfValide[] = [];
+  @Input() toutesLesRognages: RognagePdfValide[] = [];
+  @Input() ciblesRognage: { code: string; titre: string }[] = [];
+  @Input() modeInitial: VueWorkspaceCours = 'source';
+
+  get structureSuffisante(): boolean {
+    return structureContientModuleEtChapitre(this.modulesGestion);
+  }
+
+  @Output() modulesChange = new EventEmitter<ChangementArborescence>();
+  @Output() modulesGestionChange = new EventEmitter<ModuleCours[]>();
+  @Output() ligneChange = new EventEmitter<string>();
+  @Output() planChange = new EventEmitter<string>();
+  @Output() fonctionChange = new EventEmitter<string>();
+  @Output() selectionCodeChange = new EventEmitter<string>();
+  @Output() documentSelectionne = new EventEmitter<File>();
+  @Output() documentApercuChange = new EventEmitter<File | null>();
+  @Output() planImporte = new EventEmitter<ModuleCours[]>();
+  @Output() pdfUrlChange = new EventEmitter<string>();
+  @Output() pdfDemandee = new EventEmitter<{ page?: number; mode: 'pages' | 'document' }>();
+  @Output() rognageValide = new EventEmitter<RognagePdfValide>();
+  @Output() texteExtrait = new EventEmitter<TexteExtraitPdf>();
+  @Output() rognageSupprime = new EventEmitter<string>();
+  @Output() finaliserRognages = new EventEmitter<void>();
+  @Output() sauvegardeDemandee = new EventEmitter<void>();
+  @Output() structureValidee = new EventEmitter<void>();
+  @Output() preparerRognage = new EventEmitter<void>();
+  @Output() contenuChange = new EventEmitter<string>();
+  @Output() modulesPdfChange = new EventEmitter<{
+    modules: ModuleCours[];
+    modulesGestion: ModuleCours[];
+  }>();
+  @Output() leconApercueSelectionnee = new EventEmitter<string>();
+  @Output() retourImportDocument = new EventEmitter<void>();
+
+  vue: VueWorkspaceCours = 'source';
+  largeurArborescence = 300;
+  private redimensionnementActif = false;
+  private positionInitiale = 0;
+  private largeurInitiale = 300;
+  private intentionRognage = false;
+
+  @ViewChild(EditeurComponent) private editeurCours?: EditeurComponent;
+  @ViewChild(EditeurModulesPdfComponent) private editeurModulesPdf?: EditeurModulesPdfComponent;
+
+  constructor(
+    private readonly arborescence: ArborescenceService,
+    private readonly helpers: CreationCoursHelpersService,
+    private readonly selectionService: CreationCoursSelectionService,
+    private readonly changeDetectorRef: ChangeDetectorRef,
+  ) {}
+
+  ngOnChanges(changes: SimpleChanges): void {
+    if (changes['modeInitial']) this.vue = this.modeInitial;
+    if (changes['modeEditionDocx'] && this.modeEditionDocx) this.vue = 'editeur';
+    if (changes['modeEditionModulesPdf'] && this.modeEditionModulesPdf) this.vue = 'editeur';
+    if (changes['afficherApercuVersion'] && !this.modeEditionModulesPdf) {
+      this.editeurCours?.afficherApercu();
+    }
+    if (changes['fichierSourceExtrait'] && this.fichierSourceExtrait && this.intentionRognage) {
+      this.intentionRognage = false;
+      this.vue = 'rognage';
+    }
+  }
+
+  get vueParcoursDocument(): VueParcoursDocument {
+    if (this.vue === 'rognage') return 'rognage';
+    if (this.vue === 'pdf') return 'pdf';
+    return 'source';
+  }
+
+  get leconSelectionnee(): LeconCours | undefined {
+    const modules = this.modeEditionDocx ? this.modulesGestion : this.modules;
+    const lecons = modules.flatMap((module) => module.lecons);
+    const selection = this.arborescence.aplatirLecons(lecons)
+      .find((lecon) => lecon.code === this.selectionCode);
+    return selection ? leconsTerminales([selection])[0] : undefined;
+  }
+
+  get documentSelectionEstDocx(): boolean {
+    return this.documentSelection?.name.toLowerCase().endsWith('.docx') === true;
+  }
+
+  get titreLecon(): string {
+    return this.vue !== 'pdf' && this.vue !== 'rognage'
+      ? this.leconSelectionnee?.titre ?? ''
+      : '';
+  }
+
+  get contientRognages(): boolean {
+    const leconAvecRognage = (lecons: LeconCours[]): boolean =>
+      lecons.some((lecon) =>
+        lecon.contenu.includes('data-rognage="true"') ||
+        leconAvecRognage(lecon.sousChapitres ?? []),
+      );
+    return this.modulesGestion.some((module) =>
+      module.contenu?.includes('data-rognage="true"') ||
+      leconAvecRognage(module.lecons),
+    );
+  }
+
+  get documentEstPdf(): boolean {
+    return this.documentSelection?.type.toLowerCase() === 'application/pdf' ||
+      this.documentSelection?.name.toLowerCase().endsWith('.pdf') === true;
+  }
+
+  commencerRedimensionnement(event: PointerEvent): void {
+    if (window.innerWidth < 1024) return;
+    event.preventDefault();
+    this.redimensionnementActif = true;
+    this.positionInitiale = event.clientX;
+    this.largeurInitiale = this.largeurArborescence;
+  }
+
+  redimensionnerAuClavier(event: KeyboardEvent): void {
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+    event.preventDefault();
+    this.largeurArborescence = this.limiterLargeur(
+      this.largeurArborescence + (event.key === 'ArrowRight' ? 16 : -16),
+    );
+  }
+
+  @HostListener('document:pointermove', ['$event'])
+  suivreRedimensionnement(event: PointerEvent): void {
+    if (!this.redimensionnementActif) return;
+    this.largeurArborescence = this.limiterLargeur(
+      this.largeurInitiale + event.clientX - this.positionInitiale,
+    );
+  }
+
+  @HostListener('document:pointerup')
+  terminerRedimensionnement(): void {
+    this.redimensionnementActif = false;
+  }
+
+  private limiterLargeur(largeur: number): number {
+    return Math.min(560, Math.max(220, largeur));
+  }
+
+  recevoirChangementArborescence(changement: ChangementArborescence): void {
+    if (this.vue === 'rognage') {
+      this.modulesGestionChange.emit(changement.modules);
+    } else {
+      this.modulesChange.emit(changement);
+    }
+    if (changement.selectionCode !== undefined) {
+      this.selectionCodeChange.emit(changement.selectionCode);
+    }
+    if (changement.ouvrirEditeur) this.ouvrirEditeur();
+  }
+
+  recevoirDocument(file: File | null): void {
+    this.documentApercuChange.emit(file);
+  }
+
+  selectionnerDocument(file: File | null): void {
+    if (!file) return;
+    this.vue = 'source';
+    this.documentSelectionne.emit(file);
+  }
+
+  recevoirUrlPdf(url: string): void {
+    this.pdfUrlChange.emit(url);
+  }
+
+  ouvrirPdf(page?: number, mode: 'pages' | 'document' = 'document'): void {
+    this.vue = 'pdf';
+    this.pdfDemandee.emit({ page, mode });
+  }
+
+  afficherPdfSource(): void {
+    this.ouvrirPdf(undefined, 'document');
+  }
+
+  ouvrirEditeur(): void {
+    this.vue = 'editeur';
+  }
+
+  retournerAImportDocument(): void {
+    this.vue = 'source';
+    this.retourImportDocument.emit();
+  }
+
+  selectionnerPlan(modules: ModuleCours[]): void {
+    this.planImporte.emit(modules);
+    this.vue = 'source';
+    this.changeDetectorRef.markForCheck();
+  }
+
+  selectionnerLecon(code: string): void {
+    if (this.vue === 'rognage') {
+      this.selectionCodeChange.emit(this.codeLeconTerminale(
+        code,
+        this.modulesGestion.length ? this.modulesGestion : this.modules,
+      ));
+      return;
+    }
+    const modulesSelectionnes = this.modeEditionModulesPdf || this.modeEditionDocx
+      ? this.modulesGestion
+      : this.modules;
+    code = this.codeLeconTerminale(code, modulesSelectionnes);
+    if (this.modeEditionDocx) {
+      this.selectionCodeChange.emit(code);
+      this.vue = 'editeur';
+      return;
+    }
+    if (this.modeEditionModulesPdf) {
+      if (this.contientRognages || this.leconContientDuTexte(code)) {
+        this.selectionCodeChange.emit(code);
+        return;
+      }
+      const module = this.modulesGestion.find((item) =>
+        code === item.code || code.startsWith(`${item.code}.`),
+      );
+      if (module) this.selectionCodeChange.emit(module.code);
+      return;
+    }
+
+    const action = this.selectionService.determinerActionSelection(
+      this.modules,
+      code,
+      this.pdfUrl,
+      this.documentSelectionPeutExtraire,
+      this.arborescence,
+      this.helpers,
+    );
+    this.selectionCodeChange.emit(action.selectionCode);
+    if (action.ouvrirPdf && action.pagePdf !== undefined) {
+      this.ouvrirPdf(action.pagePdf);
+    } else {
+      this.ouvrirEditeur();
+    }
+  }
+
+  private leconContientDuTexte(code: string): boolean {
+    return this.arborescence
+      .aplatirLecons(this.modulesGestion.flatMap((module) => module.lecons))
+      .some((lecon) => lecon.code === code && !!lecon.contenu.trim());
+  }
+
+  retournerStructure(): void {
+    this.vue = 'source';
+  }
+
+  selectionnerCibleRognage(code: string): void {
+    const modules = this.modulesGestion.length ? this.modulesGestion : this.modules;
+    if (this.arborescence.contientElement(modules, code)) this.selectionCodeChange.emit(code);
+  }
+
+  private codeLeconTerminale(code: string, modules: ModuleCours[]): string {
+    const lecon = this.arborescence
+      .aplatirLecons(modules.flatMap((module) => module.lecons))
+      .find((item) => item.code === code);
+    if (!lecon) return code;
+    const terminales = leconsTerminales([lecon]);
+    return terminales.find((item) => item.contenu.trim())?.code ?? terminales[0]?.code ?? code;
+  }
+
+  selectionnerModuleStructure(moduleCode: string): void {
+    this.selectionCodeChange.emit(moduleCode);
+    if (this.modeEditionModulesPdf || this.vue === 'rognage') return;
+    this.vue = 'editeur';
+    this.changeDetectorRef.markForCheck();
+  }
+
+  selectionnerLeconDepuisApercu(code: string): void {
+    this.selectionCodeChange.emit(code);
+    this.leconApercueSelectionnee.emit(code);
+  }
+
+  enregistrerDepuisStructure(): void {
+    if (!this.structureSuffisante) return;
+    this.structureValidee.emit();
+    if (this.peutRognerPdf) {
+      this.intentionRognage = true;
+      this.vue = 'rognage';
+      this.preparerRognage.emit();
+      return;
+    }
+    this.sauvegardeDemandee.emit();
+  }
+
+  finaliserRognagesPdf(): void {
+    this.finaliserRognages.emit();
+  }
+
+  modulesPdfModifies(changement: { modules: ModuleCours[]; modulesGestion: ModuleCours[] }): void {
+    this.modulesPdfChange.emit(changement);
+  }
+
+  modifierContenu(contenu: string): void {
+    this.contenuChange.emit(contenu);
+  }
+
+  sauvegarder(): void {
+    if (this.modeEditionModulesPdf) {
+      this.editeurModulesPdf?.emettreContenu();
+    } else {
+      this.editeurCours?.emettreContenu();
+    }
+    this.sauvegardeDemandee.emit();
+  }
+}

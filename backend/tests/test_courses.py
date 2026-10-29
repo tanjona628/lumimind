@@ -1,7 +1,10 @@
 import asyncio
 from collections.abc import Iterator
+from io import BytesIO
 
 import pytest
+import pymupdf
+from docx import Document
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import Session, sessionmaker
@@ -11,10 +14,11 @@ from app.core.gpao import obtenir_session_gpao_optionnelle
 from app.core.reference import obtenir_session_reference_optionnelle
 from app.dependencies import decode_access_token, get_roles
 from app.main import app
-from app.models.entities import CourseValidation, CourseVersion, Survey, TrainingSession
+from app.models.entities import CourseValidation, CourseVersion, Quiz, Survey, TrainingSession
 from app.models.plpf import Fonction, LigneProduction, Plan, Processus
 from app.routers.courses import cours as courses_router
 from app.services import course_pdf_storage
+from app.services import course_docx
 from app.services import keycloak as keycloak_service
 
 JETON = {
@@ -51,11 +55,20 @@ def cours_client(tmp_path) -> Iterator[TestClient]:
 
     original_overrides = app.dependency_overrides.copy()
     app.dependency_overrides[obtenir_session] = override_session
+    app.dependency_overrides[obtenir_session_gpao_optionnelle] = lambda: None
     app.dependency_overrides[decode_access_token] = lambda: dict(JETON)
     app.dependency_overrides[get_roles] = lambda: ["manager"]
 
     with sessions() as session:
         session.add(Processus(id="processus-local", source_gpao_id="p", code="P1", libelle="Processus"))
+        session.add(
+            Processus(
+                id="processus-administration",
+                source_gpao_id="admin-source",
+                code="ADMIN",
+                libelle="Administration",
+            )
+        )
         session.flush()
         session.add(LigneProduction(id="ligne-locale", processus_id="processus-local", source_gpao_id="l", code="L1", libelle="Ligne"))
         session.flush()
@@ -93,6 +106,234 @@ def test_creation_cours_sans_cree_par_est_attribuee_au_jeton(cours_client: TestC
     mine = cours_client.get("/api/courses/my-courses")
     assert mine.status_code == 200, mine.text
     assert [item["id"] for item in mine.json()] == [course["id"]]
+
+
+def test_extraction_html_rognage_pdf_retourne_du_contenu_semantique_editable(cours_client: TestClient):
+    document = pymupdf.open()
+    page = document.new_page(width=300, height=300)
+    page.insert_text((30, 40), "Titre", fontsize=20, fontname="hebo")
+    page.insert_text((30, 80), "Texte du rognage", fontsize=14)
+    pdf_bytes = document.tobytes()
+    document.close()
+
+    response = cours_client.post(
+        "/api/courses/pdf/crop-html",
+        params={"page_number": 1, "x": 0, "y": 0, "width": 0.5, "height": 0.5},
+        files={"file": ("source.pdf", pdf_bytes, "application/pdf")},
+    )
+
+    assert response.status_code == 200, response.text
+    html = response.json()["html"]
+    assert "<h2><strong>Titre</strong></h2>" in html
+    assert "<p>Texte du rognage</p>" in html
+    assert 'class="pdf-crop-page"' not in html
+    assert "position:absolute" not in html
+    assert "width:150.00pt" not in html
+    assert "Texte du rognage" in html
+
+
+def test_extraction_html_rognage_pdf_preserve_les_tableaux_comme_tableaux(cours_client: TestClient):
+    document = pymupdf.open()
+    page = document.new_page(width=300, height=300)
+    page.insert_text((30, 45), "Avant le tableau", fontsize=14)
+    for x in (30, 130, 230):
+        page.draw_line((x, 80), (x, 170))
+    for y in (80, 120, 170):
+        page.draw_line((30, y), (230, y))
+    page.insert_text((38, 105), "Nom", fontsize=10)
+    page.insert_text((138, 105), "Valeur", fontsize=10)
+    page.insert_text((38, 155), "R&D", fontsize=10)
+    page.insert_text((138, 155), "42", fontsize=10)
+    page.insert_text((30, 205), "Après le tableau", fontsize=14)
+    pdf_bytes = document.tobytes()
+    document.close()
+
+    response = cours_client.post(
+        "/api/courses/pdf/crop-html",
+        params={"page_number": 1, "x": 0, "y": 0, "width": 1, "height": 1},
+        files={"file": ("source.pdf", pdf_bytes, "application/pdf")},
+    )
+
+    assert response.status_code == 200, response.text
+    html = response.json()["html"]
+    assert "<table><thead><tr><th>Nom</th><th>Valeur</th></tr></thead>" in html
+    assert "<tbody><tr><td>R&amp;D</td><td>42</td></tr></tbody></table>" in html
+    assert html.count("<table>") == 1
+    assert html.index("Avant le tableau") < html.index("<table>") < html.index("Après le tableau")
+    assert html.count("R&amp;D") == 1
+
+
+def test_extraction_html_rognage_pdf_reconnait_un_tableau_sans_bordures(cours_client: TestClient):
+    document = pymupdf.open()
+    page = document.new_page(width=400, height=240)
+    for y, gauche, droite in [
+        (60, "Nom", "Valeur"),
+        (100, "Alpha", "42"),
+        (140, "Beta", "73"),
+    ]:
+        page.insert_text((40, y), gauche, fontsize=11)
+        page.insert_text((220, y), droite, fontsize=11)
+    pdf_bytes = document.tobytes()
+    document.close()
+
+    response = cours_client.post(
+        "/api/courses/pdf/crop-html",
+        params={"page_number": 1, "x": 0, "y": 0, "width": 1, "height": 1},
+        files={"file": ("source.pdf", pdf_bytes, "application/pdf")},
+    )
+
+    assert response.status_code == 200, response.text
+    html = response.json()["html"]
+    assert "<table><thead><tr><th>Nom</th><th>Valeur</th></tr></thead>" in html
+    assert "<tr><td>Alpha</td><td>42</td></tr>" in html
+    assert "<tr><td>Beta</td><td>73</td></tr>" in html
+    assert "<td></td>" not in html
+
+
+def test_extraction_html_intervalle_pdf_preserve_les_listes_sans_detecter_de_tableau(
+    cours_client: TestClient,
+):
+    document = pymupdf.open()
+    page = document.new_page(width=400, height=240)
+    page.insert_text((40, 45), "Consignes de sécurité", fontsize=16)
+    page.insert_text((40, 85), "- Porter les équipements de protection", fontsize=11)
+    page.insert_text((40, 115), "- Vérifier la zone avant intervention", fontsize=11)
+    page.insert_text((40, 155), "Responsable", fontsize=11)
+    page.insert_text((220, 155), "Opérateur", fontsize=11)
+    page.insert_text((40, 195), "Action", fontsize=11)
+    page.insert_text((220, 195), "Contrôle", fontsize=11)
+    pdf_bytes = document.tobytes()
+    document.close()
+
+    response = cours_client.post(
+        "/api/courses/pdf/page-text-html",
+        params={"page_number": 1},
+        files={"file": ("source.pdf", pdf_bytes, "application/pdf")},
+    )
+
+    assert response.status_code == 200, response.text
+    html = response.json()["html"]
+    assert "<ul><li>Porter les équipements de protection</li><li>Vérifier la zone avant intervention</li></ul>" in html
+    assert "<table" not in html
+    assert "Responsable" in html
+    assert "Opérateur" in html
+    assert "Action" in html
+    assert "Contrôle" in html
+
+
+def test_extraction_html_intervalle_pdf_preserve_les_puces_suivies_de_continuations(
+    cours_client: TestClient,
+):
+    document = pymupdf.open()
+    page = document.new_page(width=400, height=240)
+    page.insert_text((40, 45), "- Concevoir des tarifs clairs et justes", fontsize=11)
+    page.insert_text((55, 65), "Companies must announce prices in advance.", fontsize=11)
+    page.insert_text((40, 100), "- Informer les clients des avantages", fontsize=11)
+    page.insert_text((55, 120), "Communication must be transparent.", fontsize=11)
+    pdf_bytes = document.tobytes()
+    document.close()
+
+    response = cours_client.post(
+        "/api/courses/pdf/page-text-html",
+        params={"page_number": 1},
+        files={"file": ("source.pdf", pdf_bytes, "application/pdf")},
+    )
+
+    assert response.status_code == 200, response.text
+    html = response.json()["html"]
+    assert "<ul><li>Concevoir des tarifs clairs et justes</li></ul>" in html
+    assert "<ul><li>Informer les clients des avantages</li></ul>" in html
+    assert "Companies must announce prices in advance." in html
+    assert "Communication must be transparent." in html
+
+
+def test_extraction_html_intervalle_pdf_ne_reproduit_pas_les_paragraphes_dupliques(
+    cours_client: TestClient,
+):
+    document = pymupdf.open()
+    page = document.new_page(width=400, height=240)
+    page.insert_text((40, 60), "Paragraphe présent dans le PDF", fontsize=11)
+    page.insert_text((40, 100), "Autre paragraphe", fontsize=11)
+    page.insert_text((40, 140), "Paragraphe présent dans le PDF", fontsize=11)
+    pdf_bytes = document.tobytes()
+    document.close()
+
+    response = cours_client.post(
+        "/api/courses/pdf/page-text-html",
+        params={"page_number": 1},
+        files={"file": ("source.pdf", pdf_bytes, "application/pdf")},
+    )
+
+    assert response.status_code == 200, response.text
+    html = response.json()["html"]
+    assert html.count("Paragraphe présent dans le PDF") == 1
+    assert html.count("Autre paragraphe") == 1
+
+
+def test_extraction_html_intervalle_pdf_elimine_le_texte_superpose_au_meme_endroit(
+    cours_client: TestClient,
+):
+    document = pymupdf.open()
+    page = document.new_page(width=400, height=160)
+    page.insert_text((40, 60), "Texte superposé une seule fois", fontsize=11)
+    page.insert_text((40, 60), "Texte superposé une seule fois", fontsize=11)
+    pdf_bytes = document.tobytes()
+    document.close()
+
+    response = cours_client.post(
+        "/api/courses/pdf/page-text-html",
+        params={"page_number": 1},
+        files={"file": ("source.pdf", pdf_bytes, "application/pdf")},
+    )
+
+    assert response.status_code == 200, response.text
+    assert response.json()["html"].count("Texte superposé une seule fois") == 1
+
+
+def test_lignes_administration_sont_locales_idempotentes_et_utilisables_pour_un_cours(
+    cours_client: TestClient,
+):
+    params = {"processus_id": "processus-administration"}
+    first = cours_client.get("/api/parametrage/lignes-production", params=params)
+    second = cours_client.get("/api/parametrage/lignes-production", params=params)
+
+    assert first.status_code == 200, first.text
+    assert [line["label"] for line in first.json()] == [
+        "Approvisionnement",
+        "Comptabilité",
+        "Facturation",
+    ]
+    assert [line["id"] for line in second.json()] == [line["id"] for line in first.json()]
+
+    created = cours_client.post(
+        "/api/courses",
+        json={
+            "titre": "Cours Administration",
+            "processus_id": "processus-administration",
+            "ligne_id": first.json()[0]["id"],
+        },
+    )
+
+    assert created.status_code == 201, created.text
+    assert created.json()["ligne_id"] == first.json()[0]["id"]
+    assert created.json()["plan_id"] is None
+    assert created.json()["fonction_id"] is None
+    detail = cours_client.get(f"/api/courses/{created.json()['id']}")
+    assert detail.status_code == 200, detail.text
+    assert detail.json()["processus_label"] == "Administration"
+
+
+def test_creation_cours_administration_exige_une_ligne(cours_client: TestClient):
+    response = cours_client.post(
+        "/api/courses",
+        json={
+            "titre": "Cours Administration sans ligne",
+            "processus_id": "processus-administration",
+        },
+    )
+
+    assert response.status_code == 400
+    assert "ligne est obligatoire" in response.json()["detail"]
 
 
 def test_assignation_keycloak_est_enregistree_sur_le_cours(
@@ -354,6 +595,41 @@ def test_cours_stocke_et_sert_le_pdf_televerse(
     assert cours_client.get(replaced.json()["pdf_url"]).status_code == 404
 
 
+def test_cours_stocke_et_sert_le_docx_sans_conversion(
+    cours_client: TestClient,
+    tmp_path,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    monkeypatch.setattr(course_docx, "COURSE_DOCUMENT_ROOT", tmp_path / "storage" / "ged" / "cours")
+    created = cours_client.post(
+        "/api/courses",
+        json={"titre": "Support DOCX", **PLPF_LOCAL},
+    )
+    assert created.status_code == 201, created.text
+    course_id = created.json()["id"]
+
+    document_buffer = BytesIO()
+    document = Document()
+    document.add_paragraph("Contenu DOCX")
+    document.save(document_buffer)
+    docx_bytes = document_buffer.getvalue()
+    uploaded = cours_client.post(
+        f"/api/courses/{course_id}/docx",
+        files={"file": ("formation.docx", docx_bytes, "application/vnd.openxmlformats-officedocument.wordprocessingml.document")},
+    )
+
+    assert uploaded.status_code == 200, uploaded.text
+    assert uploaded.json()["pdf_url"] is None
+    assert uploaded.json()["docx_url"] == f"/api/courses/{course_id}/docx"
+    downloaded = cours_client.get(uploaded.json()["docx_url"])
+    assert downloaded.status_code == 200
+    assert downloaded.content == docx_bytes
+
+    fetched = cours_client.get(f"/api/courses/{course_id}")
+    assert fetched.status_code == 200
+    assert fetched.json()["docx_url"] == f"/api/courses/{course_id}/docx"
+
+
 def test_lien_pdf_refuse_un_protocole_non_http(cours_client: TestClient):
     response = cours_client.post(
         "/api/courses",
@@ -607,6 +883,269 @@ def test_creation_cours_enregistre_les_sous_chapitres_et_pages_pdf(cours_client:
     )
 
 
+def test_apercu_contenu_module_restitue_ses_sources_et_leurs_references(
+    cours_client: TestClient,
+    tmp_path,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    storage_root = tmp_path / "ged"
+    monkeypatch.setattr(course_pdf_storage, "COURSE_PDF_ROOT", storage_root)
+    monkeypatch.setattr(course_docx, "COURSE_DOCUMENT_ROOT", storage_root)
+    created = cours_client.post(
+        "/api/courses",
+        json={
+            "titre": "Cours source DOCX",
+            **PLPF_LOCAL,
+            "modules": [
+                {
+                    "titre": "Module ciblé",
+                    "ordre": 1,
+                    "page_pdf": 2,
+                    "contenu_texte": "<p>Introduction du module</p>",
+                    "lecons": [
+                        {
+                            "titre": "Leçon 1",
+                            "ordre": 1,
+                            "page_pdf": 3,
+                            "contenu_texte": "<p>Texte de la leçon</p>",
+                            "sous_chapitres": [
+                                {
+                                    "titre": "Sous-leçon",
+                                    "page_pdf": 4,
+                                    "contenu_texte": "<p>Texte imbriqué</p>",
+                                }
+                            ],
+                        }
+                    ],
+                },
+                {
+                    "titre": "Module suivant",
+                    "ordre": 2,
+                    "page_pdf": 8,
+                    "lecons": [
+                        {"titre": "Leçon hors module", "ordre": 1, "contenu_texte": "Ne pas inclure"}
+                    ],
+                },
+            ],
+        },
+    )
+    assert created.status_code == 201, created.text
+    course = created.json()
+    module = course["modules"][0]
+    docx_path = storage_root / course["id"] / "document.docx"
+    docx_path.parent.mkdir(parents=True)
+    docx_path.write_bytes(b"docx placeholder")
+
+    response = cours_client.get(
+        f"/api/courses/{course['id']}/modules/{module['id']}/content-preview"
+    )
+
+    assert response.status_code == 200, response.text
+    preview = response.json()
+    assert preview["cours_titre"] == "Cours source DOCX"
+    assert preview["module_titre"] == "Module ciblé"
+    assert preview["document_type"] == "DOCX"
+    assert preview["document_disponible"] is True
+    assert (preview["page_debut"], preview["page_fin"]) == (2, 7)
+    assert preview["etat_contenu"] == "texte_stocke_disponible"
+    assert [(source["type"], source["titre"], source["page_pdf"]) for source in preview["sources"]] == [
+        ("module", "Module ciblé", 2),
+        ("lecon", "Leçon 1", 3),
+        ("lecon", "Sous-leçon", 4),
+    ]
+    assert [source["contenu_texte"] for source in preview["sources"]] == [
+        "<p>Introduction du module</p>",
+        "<p>Texte de la leçon</p>",
+        "<p>Texte imbriqué</p>",
+    ]
+    assert "Ne pas inclure" not in response.text
+
+
+def test_apercu_module_pdf_signale_que_le_texte_nest_pas_extrait(
+    cours_client: TestClient,
+    tmp_path,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    storage_root = tmp_path / "ged"
+    monkeypatch.setattr(course_pdf_storage, "COURSE_PDF_ROOT", storage_root)
+    created = cours_client.post(
+        "/api/courses",
+        json={
+            "titre": "Cours source PDF",
+            **PLPF_LOCAL,
+            "modules": [{"titre": "Module PDF", "ordre": 1, "page_pdf": 2, "lecons": []}],
+        },
+    )
+    assert created.status_code == 201, created.text
+    course = created.json()
+    module = course["modules"][0]
+    pdf_path = storage_root / course["id"] / "document.pdf"
+    pdf_path.parent.mkdir(parents=True)
+    document = pymupdf.open()
+    document.new_page()
+    document.new_page()
+    document.save(pdf_path)
+    document.close()
+
+    response = cours_client.get(
+        f"/api/courses/{course['id']}/modules/{module['id']}/content-preview"
+    )
+
+    assert response.status_code == 200, response.text
+    preview = response.json()
+    assert preview["document_type"] == "PDF"
+    assert preview["document_disponible"] is True
+    assert preview["page_debut"] == 2
+    assert preview["page_fin"] == 2
+    assert preview["pages_pdf_analysees"] == [2]
+    assert preview["pages_pdf_sans_texte"] == [2]
+    assert preview["etat_contenu"] == "pdf_sans_texte_exploitable"
+    assert preview["sources"] == [
+        {
+            "type": "module",
+            "id": module["id"],
+            "titre": "Module PDF",
+            "page_pdf": 2,
+            "contenu_texte": None,
+        }
+    ]
+
+
+def test_apercu_module_docx_extrait_le_contenu_et_les_tableaux_du_module(
+    cours_client: TestClient,
+    tmp_path,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    storage_root = tmp_path / "ged"
+    monkeypatch.setattr(course_docx, "COURSE_DOCUMENT_ROOT", storage_root)
+    created = cours_client.post(
+        "/api/courses",
+        json={
+            "titre": "Cours DOCX",
+            **PLPF_LOCAL,
+            "modules": [
+                {"titre": "Module sécurité", "ordre": 1, "lecons": []},
+                {"titre": "Module intervention", "ordre": 2, "lecons": []},
+            ],
+        },
+    )
+    assert created.status_code == 201, created.text
+    course = created.json()
+    module = course["modules"][0]
+    docx_path = storage_root / course["id"] / "document.docx"
+    docx_path.parent.mkdir(parents=True)
+    document = Document()
+    document.add_paragraph("Module sécurité", style="Heading 1")
+    document.add_paragraph("Introduction à la sécurité.", style="Normal")
+    document.add_paragraph("Équipements de protection", style="Heading 2")
+    table = document.add_table(rows=1, cols=2)
+    table.cell(0, 0).text = "Danger"
+    table.cell(0, 1).text = "Protection"
+    document.add_paragraph("Module intervention", style="Heading 1")
+    document.add_paragraph("Contenu à ne pas inclure.", style="Normal")
+    document.save(docx_path)
+
+    response = cours_client.get(
+        f"/api/courses/{course['id']}/modules/{module['id']}/content-preview"
+    )
+
+    assert response.status_code == 200, response.text
+    preview = response.json()
+    assert preview["document_type"] == "DOCX"
+    assert preview["etat_contenu"] == "texte_docx_extrait"
+    docx_sources = [
+        source for source in preview["sources"] if source["type"].startswith("docx_")
+    ]
+    assert [source["titre"] for source in docx_sources] == [
+        "Module sécurité",
+        "Équipements de protection",
+    ]
+    assert "Introduction à la sécurité." in (docx_sources[1]["contenu_texte"] or "")
+    assert "Danger | Protection" in (docx_sources[1]["contenu_texte"] or "")
+    assert "Contenu à ne pas inclure." not in response.text
+
+
+def test_apercu_module_extrait_le_texte_pdf_jusqua_la_page_precedant_le_module_suivant(
+    cours_client: TestClient,
+    tmp_path,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    storage_root = tmp_path / "ged"
+    monkeypatch.setattr(course_pdf_storage, "COURSE_PDF_ROOT", storage_root)
+    created = cours_client.post(
+        "/api/courses",
+        json={
+            "titre": "Cours PDF multi-modules",
+            **PLPF_LOCAL,
+            "modules": [
+                {"titre": "Premier module", "ordre": 1, "page_pdf": 2, "lecons": []},
+                {"titre": "Module suivant", "ordre": 2, "page_pdf": 4, "lecons": []},
+            ],
+        },
+    )
+    assert created.status_code == 201, created.text
+    course = created.json()
+    module = course["modules"][0]
+    pdf_path = storage_root / course["id"] / "document.pdf"
+    pdf_path.parent.mkdir(parents=True)
+    document = pymupdf.open()
+    document.new_page().insert_text((72, 72), "Page hors du module")
+    document.new_page().insert_text((72, 72), "Texte de la page deux")
+    document.new_page()
+    document.new_page().insert_text((72, 72), "Texte du module suivant")
+    document.save(pdf_path)
+    document.close()
+
+    response = cours_client.get(
+        f"/api/courses/{course['id']}/modules/{module['id']}/content-preview"
+    )
+
+    assert response.status_code == 200, response.text
+    preview = response.json()
+    assert (preview["page_debut"], preview["page_fin"]) == (2, 3)
+    assert preview["pages_pdf_analysees"] == [2, 3]
+    assert preview["pages_pdf_sans_texte"] == [3]
+    assert preview["etat_contenu"] == "texte_pdf_extrait"
+    pdf_sources = [source for source in preview["sources"] if source["type"] == "page_pdf"]
+    assert pdf_sources == [
+        {
+            "type": "page_pdf",
+            "id": "pdf-page-2",
+            "titre": "Page 2",
+            "page_pdf": 2,
+            "contenu_texte": "Texte de la page deux",
+        }
+    ]
+    assert "Texte du module suivant" not in response.text
+
+
+def test_apercu_module_refuse_un_module_dun_autre_cours(cours_client: TestClient):
+    created = cours_client.post(
+        "/api/courses",
+        json={
+            "titre": "Cours A",
+            **PLPF_LOCAL,
+            "modules": [{"titre": "Module A", "ordre": 1, "lecons": []}],
+        },
+    )
+    other = cours_client.post(
+        "/api/courses",
+        json={
+            "titre": "Cours B",
+            **PLPF_LOCAL,
+            "modules": [{"titre": "Module B", "ordre": 1, "lecons": []}],
+        },
+    )
+    assert created.status_code == 201, created.text
+    assert other.status_code == 201, other.text
+
+    response = cours_client.get(
+        f"/api/courses/{created.json()['id']}/modules/{other.json()['modules'][0]['id']}/content-preview"
+    )
+
+    assert response.status_code == 404
+
+
 def test_mise_a_jour_cours_conserve_les_identifiants_de_larborescence(
     cours_client: TestClient,
 ):
@@ -724,6 +1263,55 @@ def test_suppression_cours_efface_versions_et_validations_associees(cours_client
         assert db.query(CourseValidation).filter_by(cours_id=course_id).count() == 0
     finally:
         generator.close()
+
+
+def test_suppression_cours_efface_les_quiz_associes(cours_client: TestClient):
+    created = cours_client.post(
+        "/api/courses",
+        json={
+            "titre": "Cours avec quiz",
+            **PLPF_LOCAL,
+            "modules": [
+                {
+                    "titre": "Module avec quiz",
+                    "ordre": 1,
+                    "lecons": [{"titre": "Leçon avec quiz", "ordre": 1}],
+                }
+            ],
+        },
+    )
+    assert created.status_code == 201, created.text
+    course = created.json()
+    course_id = course["id"]
+    module_id = course["modules"][0]["id"]
+    lesson_id = course["modules"][0]["lecons"][0]["id"]
+    quiz_ids = ["quiz-cours-a-supprimer", "quiz-module-a-supprimer", "quiz-lecon-a-supprimer"]
+
+    session_factory = app.dependency_overrides[obtenir_session]
+    with next(session_factory()) as db:
+        for quiz_id, association in zip(
+            quiz_ids,
+            [
+                {"cours_id": course_id},
+                {"module_id": module_id},
+                {"lecon_id": lesson_id},
+            ],
+        ):
+            db.add(
+                Quiz(
+                    id=quiz_id,
+                    titre="Quiz du cours",
+                    cree_par=course["cree_par"],
+                    **association,
+                )
+            )
+        db.commit()
+
+    deleted = cours_client.delete(f"/api/courses/{course_id}")
+
+    assert deleted.status_code == 200, deleted.text
+    with next(session_factory()) as db:
+        assert all(db.get(Quiz, quiz_id) is None for quiz_id in quiz_ids)
 
 
 def test_suppression_cours_utilise_par_une_session_est_refusee(cours_client: TestClient):

@@ -93,12 +93,24 @@ export class AdminComponent implements OnInit {
         .map((module) => ({
           id: module.id,
           titre: module.titre,
-          lecons: [...module.lecons].sort((a, b) => a.ordre - b.ordre),
+          lecons: this.leconsTerminales([...module.lecons].sort((a, b) => a.ordre - b.ordre)),
         }));
     }
     return cours.lecons?.length
-      ? [{ id: cours.id, titre: 'Leçons du cours', lecons: [...cours.lecons] }]
+      ? [{
+          id: cours.id,
+          titre: 'Leçons du cours',
+          lecons: this.leconsTerminales([...cours.lecons].sort((a, b) => a.ordre - b.ordre)),
+        }]
       : [];
+  }
+
+  private leconsTerminales(lecons: Lesson[]): Lesson[] {
+    return lecons.flatMap((lecon) =>
+      lecon.sous_chapitres?.length
+        ? this.leconsTerminales([...lecon.sous_chapitres].sort((a, b) => a.ordre - b.ordre))
+        : [lecon],
+    );
   }
 
   get leconApercue(): Lesson | null {

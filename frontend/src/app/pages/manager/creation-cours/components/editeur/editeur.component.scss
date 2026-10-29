@@ -67,6 +67,14 @@
   width: 100%;
 }
 
+.docx-document-preview {
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  border: 1px solid #dfe9e1;
+  background: #f1f3f2;
+}
+
 .course-reader-preview {
   display: flex;
   flex: 1 1 auto;
@@ -136,15 +144,14 @@
   flex: 1 1 auto;
   min-height: 0;
   overflow: auto;
-  padding: clamp(20px, 4vw, 44px);
+  padding: 16px;
 }
 
 .reader-content {
-  width: min(100%, 1040px);
+  width: min(100%, 900px);
   min-height: 100%;
   margin: 0 auto;
-  padding: clamp(22px, 4vw, 48px);
-  border: 1px solid #d8d5d6;
+  padding: clamp(12px, 2vw, 24px);
   background: #fff;
 }
 
@@ -176,7 +183,7 @@
 .reader-lesson-body {
   min-height: 180px;
   color: #302b2c;
-  font-size: 0.9rem;
+  font-size: 12pt;
   line-height: 1.5;
   overflow-wrap: anywhere;
   tab-size: 4;
@@ -197,6 +204,81 @@
 
 .reader-lesson-body :is(img, video, iframe) {
   max-width: 100%;
+}
+
+:host ::ng-deep .reader-lesson-body table {
+  width: 100%;
+  max-width: 100%;
+  margin: 1.25em 0;
+  border: 1px solid #cbd5ce;
+  border-collapse: separate;
+  border-spacing: 0;
+  table-layout: auto;
+}
+
+:host ::ng-deep .reader-lesson-body :is(th, td) {
+  min-width: 7rem;
+  padding: 10px 12px;
+  border-right: 1px solid #cbd5ce;
+  border-bottom: 1px solid #cbd5ce;
+  text-align: left;
+  vertical-align: top;
+  font-size: 0.95em;
+  line-height: 1.55;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+:host ::ng-deep .reader-lesson-body tr > :last-child {
+  border-right: 0;
+}
+
+:host ::ng-deep .reader-lesson-body tbody tr:last-child > * {
+  border-bottom: 0;
+}
+
+:host ::ng-deep .reader-lesson-body th {
+  background: #edf5ef;
+  font-weight: 700;
+}
+
+:host ::ng-deep .reader-lesson-body :is(th, td) p {
+  margin: 0 0 0.65em;
+  line-height: inherit;
+}
+
+:host ::ng-deep .reader-lesson-body :is(th, td) p:last-child {
+  margin-bottom: 0;
+}
+
+:host ::ng-deep .reader-lesson-body :is(th, td) :is(ul, ol) {
+  margin: 0.35em 0;
+  padding-left: 1.4em;
+}
+
+:host ::ng-deep .reader-lesson-body .pdf-crop-page {
+  box-sizing: border-box;
+  width: 66.6667% !important;
+  max-width: none;
+  zoom: 1.5;
+  margin: 0 0 1.5rem !important;
+  overflow: hidden;
+  background: #fff;
+}
+
+:host ::ng-deep .reader-lesson-body .pdf-crop-page > div {
+  position: absolute;
+  margin: 0;
+}
+
+:host ::ng-deep .reader-lesson-body .pdf-crop-page #page0 {
+  position: relative;
+  margin: 0;
+}
+
+:host ::ng-deep .reader-lesson-body .pdf-crop-page #page0 p {
+  position: absolute;
+  margin: 0;
 }
 
 .reader-footer {
@@ -335,4 +417,3 @@
   justify-content: flex-end;
   margin-top: 12px;
 }
-

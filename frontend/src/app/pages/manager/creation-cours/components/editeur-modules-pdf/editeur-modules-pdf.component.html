@@ -1,0 +1,18 @@
+@if (erreur) {
+  <p class="m-0 shrink-0 border-b border-red-200 bg-red-50 px-[18px] py-[10px] text-[0.72rem] text-red-700" role="alert">
+    {{ erreur }}
+  </p>
+}
+<app-editeur-cours
+  [contenuInitial]="contenuEditeur"
+  [ouvrirEnEdition]="true"
+  [modeContenuModule]="true"
+  [titreCours]="titreCours"
+  [modulesCours]="modules"
+  [selectionCode]="selectionCode"
+  [pdfNavigationVersion]="pdfNavigationVersion"
+  (contenuSauvegarde)="mettreAJourContenu($event)"
+  (leconSelectionnee)="leconSelectionnee.emit($event)"
+  (retourImportDocument)="retourImportDocument.emit()"
+  class="block h-full min-h-0 overflow-hidden"
+/>

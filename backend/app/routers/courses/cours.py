@@ -20,6 +20,7 @@ from app.routers.courses.dependencies import allow_manager, allow_user, current_
 from app.schemas.cours import (
     CourseCorrectionRequest,
     CourseCreateRequest,
+    ModuleContentPreviewRead,
     CourseListItem,
     CourseRead,
     CourseUpdate,
@@ -27,8 +28,18 @@ from app.schemas.cours import (
 )
 from app.services.course_service import CourseService
 from app.services.course_pdf_storage import course_pdf_path, delete_course_pdf, save_course_pdf
+from app.services.course_pdf_crop import (
+    extract_course_pdf_crop_html,
+    extract_course_pdf_page_html,
+)
 from app.services.course_module_page_storage import course_module_page_path, save_course_module_page
-from app.services.course_docx import create_docx_preview, docx_preview_path, save_course_docx
+from app.services.course_module_content import build_module_content_preview
+from app.services.course_docx import (
+    course_docx_path,
+    create_docx_preview,
+    extract_course_docx_module_content,
+    save_course_docx,
+)
 from app.services.gpao_groups import (
     GpaoGroupsConfigurationError,
     list_all_assignable_users,
@@ -38,6 +49,13 @@ from app.services.gpao_groups import (
 )
 
 router = APIRouter(dependencies=[Depends(allow_user)])
+
+
+def _course_read(course: Course) -> CourseRead:
+    course_read = CourseRead.model_validate(course)
+    if course_docx_path(course.id).is_file():
+        course_read.docx_url = f"/api/courses/{course.id}/docx"
+    return course_read
 
 
 def _matricule_key(value: object) -> str:
@@ -281,21 +299,59 @@ def get_course(course_id: str, db: Session = Depends(obtenir_session)):
     course = CourseService.get_course(db, course_id)
     if course is None:
         raise HTTPException(status_code=404, detail="Cours introuvable")
-    return CourseRead.model_validate(course)
+    course_read = _course_read(course)
+    processus = db.get(Processus, course.processus_id)
+    course_read.processus_label = processus.libelle if processus else ''
+    return course_read
+
+
+@router.get(
+    "/{course_id}/modules/{module_id}/content-preview",
+    response_model=ModuleContentPreviewRead,
+    dependencies=[Depends(allow_manager)],
+)
+def get_module_content_preview(
+    course_id: str,
+    module_id: str,
+    db: Session = Depends(obtenir_session),
+):
+    course = db.get(Course, course_id)
+    module = db.get(CourseModule, module_id)
+    if course is None or module is None or module.cours_id != course.id:
+        raise HTTPException(status_code=404, detail="Module introuvable dans ce cours.")
+
+    pdf_available = course_pdf_path(course_id).is_file()
+    docx_available = course_docx_path(course_id).is_file()
+    document_type = "PDF" if pdf_available else "DOCX" if docx_available else None
+    document_available = pdf_available or docx_available
+
+    preview = build_module_content_preview(
+        course,
+        module,
+        document_type,
+        document_available,
+        course_pdf_path(course_id) if pdf_available else None,
+    )
+    if docx_available and preview["etat_contenu"] != "texte_stocke_disponible":
+        source_titles = [module.titre]
+        if 0 < module.ordre <= len(course.source_modules):
+            source_module = course.source_modules[module.ordre - 1]
+            if source_title := source_module.get("titre"):
+                source_titles.append(str(source_title))
+        docx_sources = extract_course_docx_module_content(
+            course_docx_path(course_id),
+            source_titles,
+            module.ordre,
+        )
+        if docx_sources:
+            preview["sources"].extend(docx_sources)
+            preview["etat_contenu"] = "texte_docx_extrait"
+    return preview
 
 
 @router.post("/docx/previews", dependencies=[Depends(allow_manager)])
 async def preview_course_docx(file: UploadFile = File(...)):
     return await create_docx_preview(file)
-
-
-@router.get("/docx/previews/{preview_id}/pdf", dependencies=[Depends(allow_manager)])
-def get_docx_preview_pdf(preview_id: str):
-    return FileResponse(
-        docx_preview_path(preview_id),
-        media_type="application/pdf",
-        headers={"Content-Disposition": "inline", "Cache-Control": "no-store"},
-    )
 
 
 @router.post("/{course_id}/docx", dependencies=[Depends(allow_manager)])
@@ -309,10 +365,23 @@ async def upload_course_docx(
         raise HTTPException(status_code=404, detail="Cours introuvable")
 
     await save_course_docx(course_id, file)
-    course.pdf_url = f"/api/courses/{course_id}/pdf"
+    course.pdf_url = None
     db.commit()
     db.refresh(course)
-    return CourseRead.model_validate(course)
+    return _course_read(course)
+
+
+@router.get("/{course_id}/docx")
+def get_course_docx(course_id: str, db: Session = Depends(obtenir_session)):
+    course = db.get(Course, course_id)
+    path = course_docx_path(course_id)
+    if course is None or not path.is_file():
+        raise HTTPException(status_code=404, detail="Document DOCX du cours introuvable.")
+    return FileResponse(
+        path,
+        media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        headers={"Content-Disposition": "inline", "X-Content-Type-Options": "nosniff"},
+    )
 
 
 @router.post("/{course_id}/pdf", dependencies=[Depends(allow_manager)])
@@ -329,7 +398,37 @@ async def upload_course_pdf(
     course.pdf_url = f"/api/courses/{course_id}/pdf"
     db.commit()
     db.refresh(course)
-    return CourseRead.model_validate(course)
+    return _course_read(course)
+
+
+@router.post("/pdf/crop-html", dependencies=[Depends(allow_manager)])
+async def extract_course_pdf_crop(
+    file: UploadFile = File(...),
+    page_number: int = Query(..., ge=1),
+    x: float = Query(..., ge=0, le=1),
+    y: float = Query(..., ge=0, le=1),
+    width: float = Query(..., gt=0, le=1),
+    height: float = Query(..., gt=0, le=1),
+):
+    try:
+        html = extract_course_pdf_crop_html(
+            await file.read(), page_number, x, y, width, height
+        )
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+    return {"html": html}
+
+
+@router.post("/pdf/page-text-html", dependencies=[Depends(allow_manager)])
+async def extract_course_pdf_page_text(
+    file: UploadFile = File(...),
+    page_number: int = Query(..., ge=1),
+):
+    try:
+        html = extract_course_pdf_page_html(await file.read(), page_number)
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+    return {"html": html}
 
 
 @router.get("/{course_id}/pdf", dependencies=[Depends(allow_user)])

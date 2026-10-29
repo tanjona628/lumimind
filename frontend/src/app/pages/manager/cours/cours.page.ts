@@ -276,9 +276,7 @@ export class CoursPage implements OnInit {
 
   demanderSuppression(cours: CoursCatalogue): void {
     this.coursASupprimer = cours;
-    this.erreurAction = this.nombreQuiz(cours.id)
-      ? `Ce cours est associé à ${this.nombreQuiz(cours.id)} quiz. La suppression est bloquée pour protéger ces quiz.`
-      : '';
+    this.erreurAction = '';
   }
 
   annulerSuppression(): void {
@@ -290,10 +288,6 @@ export class CoursPage implements OnInit {
   confirmerSuppression(): void {
     const cours = this.coursASupprimer;
     if (!cours || this.suppressionEnCours) return;
-    if (this.nombreQuiz(cours.id) > 0) {
-      this.erreurAction = `Ce cours est associé à ${this.nombreQuiz(cours.id)} quiz. La suppression est bloquée pour protéger ces quiz.`;
-      return;
-    }
     this.suppressionEnCours = true;
     this.erreurAction = '';
     this.api.deleteCourse(cours.id).subscribe({

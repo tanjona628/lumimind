@@ -1,97 +1,38 @@
-import { ChangeDetectorRef, Component, HostListener, Input, OnDestroy, OnInit, ViewChild } from '@angular/core';
-import { CdkDropListGroup } from '@angular/cdk/drag-drop';
-import { FormsModule } from '@angular/forms';
-import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
-import { Course, CourseMetadata } from '../../../core/models/cours.model';
-import { PlpfSelectComponent } from '../components/plpf-select/plpf-select.component';
-import { ArborescenceComponent } from './components/arborescence/arborescence.component';
-import { EditeurComponent } from './components/editeur/editeur.component';
-import { GestionModulesComponent } from './components/gestion-modules/gestion-modules.component';
-import { ApercuPagesModule, LeconCours, ModuleCours } from './creation-cours.models';
-import { ArborescenceService } from './services/arborescence.service';
-import { CoursSavingService } from './services/cours-saving.service';
-import { CreationCoursHelpersService } from './services/creation-cours-helpers.service';
-import { CreationCoursImportService } from './services/creation-cours-import.service';
-import { CreationCoursPersistenceService } from './services/creation-cours-persistence.service';
-import { CreationCoursSelectionService } from './services/creation-cours-selection.service';
-import { CreationProgressComponent } from '../components/creation-progress/creation-progress.component';
-import { ApercuPagesModuleComponent } from './components/apercu-pages-module/apercu-pages-module.component';
-import { firstValueFrom } from 'rxjs';
+import { ChangeDetectorRef, Component, Input, OnDestroy, OnInit } from '@angular/core';
+import { SafeResourceUrl } from '@angular/platform-browser';
+import { CourseMetadata } from '../../../core/models/cours.model';
+import { ChangementArborescence } from './components/arborescence/arborescence.component';
+import { CreationCoursWorkspaceComponent, VueWorkspaceCours } from './components/creation-cours-workspace/creation-cours-workspace.component';
 import {
-  ApiService,
-  CourseCreate,
-  ParametrageOption,
-} from '../../../services/api/api.services';
+  LeconCours,
+  ModuleCours,
+  RognagePdfValide,
+  TexteExtraitPdf,
+  leconsTerminales,
+} from './creation-cours.models';
+import { ArborescenceService } from './services/arborescence.service';
+import { CreationCoursHelpersService } from './services/creation-cours-helpers.service';
+import {
+  CoursCoordonne,
+  CreationCoursCoordinatorError,
+  CreationCoursCoordinatorService,
+} from './services/creation-cours-coordinator.service';
+import { CreationCoursPdfPreviewService } from './services/creation-cours-pdf-preview.service';
+import { CreationCoursPdfViewerService } from './services/creation-cours-pdf-viewer.service';
+import { CreationCoursPdfWorkflowService } from './services/creation-cours-pdf-workflow.service';
+import { CreationCoursSauvegardeContext } from './services/creation-cours-persistence.service';
 
 @Component({
   selector: 'app-creation-cours',
   standalone: true,
   imports: [
-    FormsModule,
-    CdkDropListGroup,
-    ArborescenceComponent,
-    EditeurComponent,
-    GestionModulesComponent,
-    PlpfSelectComponent,
-    CreationProgressComponent,
-    ApercuPagesModuleComponent,
+    CreationCoursWorkspaceComponent,
   ],
+  providers: [CreationCoursPdfPreviewService, CreationCoursPdfViewerService],
   templateUrl: './creation-cours.page.html',
-  styles: [
-    `
-      :host {
-        display: block;
-        width: 100%;
-        height: 100%;
-        min-width: 0;
-      }
-
-      .course-layout {
-        grid-template-columns: minmax(0, 1fr);
-        min-width: 0;
-      }
-
-      .resize-handle {
-        display: none;
-      }
-
-      @media (min-width: 1024px) {
-        .course-layout {
-          grid-template-columns: minmax(220px, var(--arborescence-width, 300px)) 8px minmax(0, 1fr) minmax(420px, 480px);
-        }
-
-        .course-layout.module-pdf-editor {
-          grid-template-columns: minmax(220px, var(--arborescence-width, 300px)) 8px minmax(0, 1fr);
-        }
-
-        .resize-handle {
-          display: flex;
-          align-items: stretch;
-          justify-content: center;
-          width: 8px;
-          padding: 0;
-          border: 0;
-          border-radius: 0;
-          background: transparent;
-          cursor: col-resize;
-          touch-action: none;
-        }
-
-        .resize-handle span {
-          width: 2px;
-          background: #dfe9e1;
-        }
-
-        .resize-handle:hover span,
-        .resize-handle:focus-visible span {
-          background: #2e6d4d;
-        }
-      }
-    `,
-  ],
+  styleUrl: './creation-cours.page.css',
 })
 export class CreationCoursPage implements OnInit, OnDestroy {
-  @ViewChild(EditeurComponent) private editeurCours?: EditeurComponent;
   @Input() classificationPlpf = { processus: '', ligne: '', plan: '', fonction: '' };
   @Input() classificationIds = { processus: '', ligne: '', plan: '', fonction: '' };
   @Input() assignationIdsInitial: string[] = [];
@@ -113,116 +54,47 @@ export class CreationCoursPage implements OnInit, OnDestroy {
   documentSelection: File | null = null;
   private pdfLocalEnregistre = false;
   private docxLocalEnregistre = false;
+  peutRemplacerArborescence = true;
   documentApercu: File | null = null;
-  planPdfExtrait: ModuleCours[] | null = null;
-  modeExtractionDocx: 'headings' | 'pages' | null = null;
-  nombrePagesDocx = 0;
-  chargementPlanPdf = false;
-  erreurPlanPdf = '';
   pdfUrl = '';
-  pdfOuvert = false;
   pdfUrlSecurisee: SafeResourceUrl | null = null;
-  private pdfObjectUrl: string | null = null;
   pdfNavigationVersion = 0;
+  fichierSourceExtrait: File | null = null;
+  rognagesPdf: RognagePdfValide[] = [];
+  chargementExtrait = false;
+  messageExtractionPdf = '';
   erreurPdf = '';
-  apercuPagesModule: ApercuPagesModule | null = null;
-  chargementApercuPagesModule = false;
-  erreurApercuPagesModule = '';
-  modeApercuPdf: 'pages' | 'document' = 'pages';
   modeEditionModulesPdf = false;
-  contenuModuleEditeur = '';
-  private readonly apercusPagesModules = new Map<string, ApercuPagesModule>();
-  private requeteApercuModule = 0;
-  private moduleEditeurEnCours: string | null = null;
-  private readonly urlsTemporairesImages = new Map<string, string>();
-  private readonly objectUrlsImages = new Set<string>();
-  editorOuvert = false;
-  iaOuvert = false;
+  modeEditionDocx = false;
+  afficherApercuVersion = 0;
+  modeWorkspaceInitial: VueWorkspaceCours = 'source';
   processus = '';
   ligneProduction = '';
   plan = '';
   fonction = '';
-  processusOptions: ParametrageOption[] = [];
-  lignesProduction: ParametrageOption[] = [];
-  plans: ParametrageOption[] = [];
-  fonctions: ParametrageOption[] = [];
   assignationIds: string[] = [];
   assignationGroupIds: string[] = [];
   assignerTousUtilisateurs = false;
   assignationExclueIds: string[] = [];
-  chargementPlpf: 'processus' | 'ligne' | 'plan' | 'fonction' | null = null;
   sauvegardeEnCours = false;
   coursEnregistreId: string | null = null;
   erreurSauvegarde = '';
   arborescenceValidee = false;
-  largeurArborescence = 300;
-  private redimensionnementActif = false;
-  private positionInitiale = 0;
-  private largeurInitiale = 300;
 
   ngOnDestroy(): void {
-    for (const url of this.objectUrlsImages) {
-      URL.revokeObjectURL(url);
-    }
-    if (this.pdfObjectUrl) {
-      URL.revokeObjectURL(this.pdfObjectUrl);
-    }
+    this.creationCoursPdfPreviewService.invaliderApercus();
+    this.creationCoursPdfViewerService.liberer();
   }
 
   constructor(
-    private readonly api: ApiService,
     private readonly arborescenceService: ArborescenceService,
-    private readonly coursSavingService: CoursSavingService,
+    private readonly creationCoursCoordinator: CreationCoursCoordinatorService,
     private readonly creationCoursHelpers: CreationCoursHelpersService,
-    private readonly creationCoursImportService: CreationCoursImportService,
-    private readonly creationCoursPersistenceService: CreationCoursPersistenceService,
-    private readonly creationCoursSelectionService: CreationCoursSelectionService,
-    private readonly sanitizer: DomSanitizer,
+    private readonly creationCoursPdfPreviewService: CreationCoursPdfPreviewService,
+    private readonly creationCoursPdfWorkflowService: CreationCoursPdfWorkflowService,
+    private readonly creationCoursPdfViewerService: CreationCoursPdfViewerService,
     private readonly changeDetectorRef: ChangeDetectorRef,
-  ) {
-    this.chargementPlpf = 'processus';
-    this.api.getProcessus().subscribe({
-      next: (options) => (this.processusOptions = options),
-      complete: () => (this.chargementPlpf = null),
-    });
-  }
-
-  commencerRedimensionnement(event: PointerEvent): void {
-    if (window.innerWidth < 1024) {
-      return;
-    }
-    event.preventDefault();
-    this.redimensionnementActif = true;
-    this.positionInitiale = event.clientX;
-    this.largeurInitiale = this.largeurArborescence;
-  }
-
-  redimensionnerAuClavier(event: KeyboardEvent): void {
-    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') {
-      return;
-    }
-    event.preventDefault();
-    this.largeurArborescence = Math.min(
-      560,
-      Math.max(220, this.largeurArborescence + (event.key === 'ArrowRight' ? 16 : -16)),
-    );
-  }
-
-  @HostListener('document:pointermove', ['$event'])
-  suivreRedimensionnement(event: PointerEvent): void {
-    if (!this.redimensionnementActif) {
-      return;
-    }
-    this.largeurArborescence = Math.min(
-      560,
-      Math.max(220, this.largeurInitiale + event.clientX - this.positionInitiale),
-    );
-  }
-
-  @HostListener('document:pointerup')
-  terminerRedimensionnement(): void {
-    this.redimensionnementActif = false;
-  }
+  ) {}
 
   ngOnInit(): void {
     this.assignationIds = [...this.assignationIdsInitial];
@@ -242,7 +114,7 @@ export class CreationCoursPage implements OnInit, OnDestroy {
     }
 
     if (!this.courseId && this.modeCreation === 'manuelle') {
-      this.ouvrirEditeur();
+      this.modeWorkspaceInitial = 'editeur';
     }
 
     this.processus = this.classificationIds.processus;
@@ -250,51 +122,11 @@ export class CreationCoursPage implements OnInit, OnDestroy {
     this.plan = this.classificationIds.plan;
     this.fonction = this.classificationIds.fonction;
 
-    if (!this.processus || !this.processusEstProduction) {
-      return;
-    }
-
-    this.chargementPlpf = 'ligne';
-    this.api.getLignesProduction(this.processus).subscribe({
-      next: (options) => {
-        this.lignesProduction = options;
-        if (this.ligneProduction) {
-          this.chargerPlansSelectionnes();
-        } else {
-          this.chargementPlpf = null;
-        }
-      },
-      error: () => (this.chargementPlpf = null),
-    });
-  }
-
-  private chargerPlansSelectionnes(): void {
-    this.chargementPlpf = 'plan';
-    this.api.getPlans(this.ligneProduction).subscribe({
-      next: (options) => {
-        this.plans = options;
-        if (this.plan) {
-          this.chargerFonctionsSelectionnees();
-        } else {
-          this.chargementPlpf = null;
-        }
-      },
-      error: () => (this.chargementPlpf = null),
-    });
-  }
-
-  private chargerFonctionsSelectionnees(): void {
-    this.chargementPlpf = 'fonction';
-    this.api.getFonctions(this.plan).subscribe({
-      next: (options) => (this.fonctions = options),
-      error: () => (this.chargementPlpf = null),
-      complete: () => (this.chargementPlpf = null),
-    });
   }
 
   private chargerCoursExistant(courseId: string): void {
-    this.api.getCourse(courseId).subscribe({
-      next: (course) => {
+    this.creationCoursCoordinator.chargerCours(courseId, this.creationCoursHelpers).subscribe({
+      next: ({ cours: course, modulesGestion, modules, documentSource }) => {
         this.coursEnregistreId = course.id;
         this.titre = course.titre;
         this.description = course.description ?? '';
@@ -303,189 +135,96 @@ export class CreationCoursPage implements OnInit, OnDestroy {
         this.niveau = course.niveau ?? this.niveau;
         this.ton = course.ton ?? this.ton;
         this.processus = course.processus_id;
+        this.classificationPlpf = {
+          ...this.classificationPlpf,
+          processus: course.processus_label ?? this.classificationPlpf.processus,
+        };
         this.ligneProduction = course.ligne_id ?? '';
         this.plan = course.plan_id ?? '';
         this.fonction = course.fonction_id ?? '';
         this.pdfUrl = course.pdf_url ?? '';
-        this.assignationIds = course.assignations?.map((assignee) => assignee.id) ??
+        this.documentSelection = documentSource;
+        this.documentApercu = documentSource;
+        this.peutRemplacerArborescence = modules.length === 0;
+        this.docxLocalEnregistre = documentSource !== null;
+        this.assignationIds = course.assignation_ids ??
+          course.assignations?.map((assignee) => assignee.id) ??
           (course.assignation_id ? [course.assignation_id] : []);
-            const { modulesGestion, modules } = this.creationCoursPersistenceService.recupererModulesDepuisCours(
-          course,
-          this.creationCoursHelpers,
-        );
+        this.assignationGroupIds = course.assignation_groupe_ids ?? [];
+        this.assignerTousUtilisateurs = course.assigner_tous_utilisateurs ?? false;
+        this.assignationExclueIds = course.assignation_exclue_ids ?? [];
         this.modulesGestion = modulesGestion;
         this.modules = modules;
         this.selectionCode = this.arborescenceService.premiereLecon(this.modules);
-        if (/^\/api\/courses\/[0-9a-f-]{36}\/pdf$/i.test(this.pdfUrl)) {
+        if (course.docx_url) {
+          this.modeEditionModulesPdf = false;
+          this.modeEditionDocx = true;
+          this.modeWorkspaceInitial = 'editeur';
+          const leconAvecContenu = modulesGestion
+            .flatMap((module) => leconsTerminales(module.lecons))
+            .find((lecon) => !!lecon.contenu.trim());
+          this.selectionCode = leconAvecContenu?.code
+            ?? this.arborescenceService.premiereLecon(modulesGestion);
+        } else if (/^\/api\/courses\/[0-9a-f-]{36}\/pdf$/i.test(this.pdfUrl)) {
           this.modeEditionModulesPdf = true;
+          this.modeEditionDocx = false;
+          this.modeWorkspaceInitial = 'editeur';
           const premierModule = this.modulesGestion[0] ?? this.modules[0];
-          if (premierModule) {
-            void this.ouvrirModuleDansEditeur(premierModule.code);
-          } else {
-            this.editorOuvert = true;
-            this.pdfOuvert = false;
-          }
+          const leconAvecContenu = this.modulesGestion
+            .flatMap((module) => leconsTerminales(module.lecons))
+            .find((lecon) => !!lecon.contenu.trim());
+          this.selectionCode = leconAvecContenu?.code ?? premierModule?.code ?? '';
         } else if (this.pdfUrl) {
+          this.modeEditionDocx = false;
+          this.modeWorkspaceInitial = 'pdf';
           this.ouvrirPdfCours();
         } else {
-          this.editorOuvert = true;
-          this.pdfOuvert = false;
+          this.modeEditionDocx = false;
+          this.modeWorkspaceInitial = 'editeur';
         }
-        this.iaOuvert = false;
       },
       error: (error) => {
         console.error('Erreur lors du chargement du cours existant:', error);
-        this.erreurSauvegarde = error.error?.detail ?? 'Impossible de charger le cours sélectionné.';
+        this.erreurSauvegarde = this.messageErreur(error, 'Impossible de charger le cours sélectionné.');
       },
     });
-  }
-
-  choisirProcessus(): void {
-    this.ligneProduction = '';
-    this.plan = '';
-    this.fonction = '';
-    this.lignesProduction = [];
-    this.plans = [];
-    this.fonctions = [];
-    if (this.processus) {
-      this.chargementPlpf = 'ligne';
-      this.api.getLignesProduction(this.processus).subscribe({
-        next: (options) => (this.lignesProduction = options),
-        complete: () => (this.chargementPlpf = null),
-      });
-    }
-  }
-
-  onLigneChange(ligneId: string): void {
-    this.ligneProduction = ligneId;
-    this.choisirLigne();
-  }
-
-  onPlanChange(planId: string): void {
-    this.plan = planId;
-    this.choisirPlan();
-  }
-
-  onFonctionChange(fonctionId: string): void {
-    this.fonction = fonctionId;
-  }
-
-  choisirLigne(): void {
-    this.plan = '';
-    this.fonction = '';
-    this.plans = [];
-    this.fonctions = [];
-    if (this.ligneProduction) {
-      this.chargementPlpf = 'plan';
-      this.api.getPlans(this.ligneProduction).subscribe({
-        next: (options) => (this.plans = options),
-        complete: () => (this.chargementPlpf = null),
-      });
-    }
-  }
-
-  choisirPlan(): void {
-    this.fonction = '';
-    this.fonctions = [];
-    if (this.plan) {
-      this.chargementPlpf = 'fonction';
-      this.api.getFonctions(this.plan).subscribe({
-        next: (options) => (this.fonctions = options),
-        complete: () => (this.chargementPlpf = null),
-      });
-    }
-  }
-
-  get processusSelectionne(): ParametrageOption | undefined {
-    return this.processusOptions.find((option) => String(option.id) === this.processus);
-  }
-
-  get ligneSelectionnee(): ParametrageOption | undefined {
-    return this.lignesProduction.find((option) => String(option.id) === this.ligneProduction);
-  }
-
-  get planSelectionne(): ParametrageOption | undefined {
-    return this.plans.find((option) => String(option.id) === this.plan);
-  }
-
-  get fonctionSelectionnee(): ParametrageOption | undefined {
-    return this.fonctions.find((option) => String(option.id) === this.fonction);
   }
 
   get processusEstProduction(): boolean {
     return this.classificationPlpf.processus.trim().toLocaleLowerCase('fr') === 'production';
   }
 
+  get processusEstAdministration(): boolean {
+    return this.classificationPlpf.processus.trim().toLocaleLowerCase('fr') === 'administration';
+  }
+
   modules: ModuleCours[] = [];
   modulesGestion: ModuleCours[] = [];
 
 
-  ajouterModule(): void {
-    const ordre = this.modulesGestion.length + 1;
-    const modules = this.arborescenceService.ajouterModule(this.modulesGestion, ordre);
-    this.modulesGestion = modules;
-    this.arborescenceValidee = false;
-  }
-
-  ajouterLecon(moduleCode: string): void {
-    const module = this.modules.find((item) => item.code === moduleCode);
-    if (!module) {
-      return;
+  recevoirChangementArborescence(changement: ChangementArborescence): void {
+    this.modules = changement.modules;
+    if (changement.selectionCode !== undefined) {
+      this.selectionCode = changement.selectionCode;
     }
-
-    this.modules = this.arborescenceService.ajouterLecon(this.modules, moduleCode);
-    this.selectionCode = this.arborescenceService.premiereLecon(this.modules, moduleCode);
-    this.editorOuvert = true;
-    this.iaOuvert = false;
-    this.arborescenceValidee = false;
-  }
-
-  ajouterSousChapitre(parentCode: string): void {
-    this.modules = this.arborescenceService.ajouterSousChapitre(this.modules, parentCode);
-    const parent = this.arborescenceService.aplatirLecons(
-      this.modules.flatMap((module) => module.lecons),
-    ).find((lecon) => lecon.code === parentCode);
-    this.selectionCode = parent?.sousChapitres?.at(-1)?.code ?? parentCode;
-    this.editorOuvert = true;
-    this.iaOuvert = false;
-    this.arborescenceValidee = false;
-  }
-
-  supprimerModule(moduleCode: string): void {
-    this.modules = this.arborescenceService.supprimerModule(
-      this.modules,
-      moduleCode,
-      this.selectionCode,
-    );
-    this.selectionCode = this.arborescenceService.premiereLecon(this.modules);
     this.arborescenceValidee = false;
     this.erreurSauvegarde = '';
-  }
-
-  supprimerLecon(selection: { moduleCode: string; leconCode: string }): void {
-    const resultat = this.arborescenceService.supprimerLecon(
-      this.modules,
-      selection.moduleCode,
-      selection.leconCode,
-      this.selectionCode,
-    );
-
-    this.modules = resultat.modules;
-    this.selectionCode = resultat.selectionCode;
-    this.arborescenceValidee = false;
-    this.erreurSauvegarde = '';
-  }
-
-  ouvrirEditeur(): void {
-    this.editorOuvert = true;
-    this.pdfOuvert = false;
-    this.iaOuvert = false;
   }
 
   retournerAImportDocument(): void {
-    this.editorOuvert = false;
-    this.pdfOuvert = false;
-    this.iaOuvert = false;
+    this.fichierSourceExtrait = null;
+  }
+
+  recevoirDocumentApercu(fichier: File | null): void {
+    this.documentApercu = fichier;
+    this.creationCoursPdfPreviewService.invaliderApercus();
+  }
+
+  recevoirPdfUrl(pdfUrl: string): void {
+    if (this.pdfUrl !== pdfUrl) {
+      this.pdfUrl = pdfUrl;
+      this.creationCoursPdfPreviewService.invaliderApercus();
+    }
   }
 
   get peutOuvrirPdf(): boolean {
@@ -506,25 +245,14 @@ export class CreationCoursPage implements OnInit, OnDestroy {
       this.erreurPdf = 'Saisissez un lien PDF commençant par http:// ou https://.';
       return;
     }
-    this.modeApercuPdf = mode;
-
     const internalPdfMatch = url.match(/^\/api\/courses\/([0-9a-f-]{36})\/pdf$/i);
     if (internalPdfMatch) {
-      this.api.getCoursePdf(internalPdfMatch[1]).subscribe({
+      this.creationCoursPdfViewerService.chargerPdfCours(internalPdfMatch[1], page).subscribe({
         next: (pdf) => {
-          if (this.pdfObjectUrl) {
-            URL.revokeObjectURL(this.pdfObjectUrl);
-          }
-          this.pdfObjectUrl = URL.createObjectURL(pdf);
-          const urlCible = page !== undefined
-            ? `${this.pdfObjectUrl}#page=${page}`
-            : this.pdfObjectUrl;
-          this.pdfUrlSecurisee = this.sanitizer.bypassSecurityTrustResourceUrl(urlCible);
+          if (!pdf) return;
+          this.pdfUrlSecurisee = pdf;
           this.pdfNavigationVersion++;
           this.erreurPdf = '';
-          this.pdfOuvert = true;
-          this.editorOuvert = false;
-          this.iaOuvert = false;
         },
         error: (error) => {
           this.erreurPdf = error.error?.detail ?? 'Impossible de charger le PDF du cours.';
@@ -533,117 +261,41 @@ export class CreationCoursPage implements OnInit, OnDestroy {
       return;
     }
 
-    const urlCible = page !== undefined ? `${url}${url.includes('#') ? '&' : '#'}page=${page}` : url;
     this.pdfUrl = url;
-    this.pdfUrlSecurisee = this.sanitizer.bypassSecurityTrustResourceUrl(urlCible);
+    this.pdfUrlSecurisee = this.creationCoursPdfViewerService.urlExterne(url, page);
     this.pdfNavigationVersion++;
     this.erreurPdf = '';
-    this.pdfOuvert = true;
-    this.editorOuvert = false;
-    this.iaOuvert = false;
   }
 
-  ouvrirInterfaceIa(): void {
-    this.iaOuvert = true;
-    this.editorOuvert = false;
-    this.pdfOuvert = false;
-  }
-
-  onDocumentSelected(event: Event): void {
-    const input = event.target as HTMLInputElement;
-    const file = input.files?.[0];
-
+  selectionnerDocument(file: File | null): void {
     if (!file) {
       return;
     }
 
     this.documentSelection = file;
+    this.peutRemplacerArborescence = true;
+    this.modeEditionDocx = false;
+    this.modeEditionModulesPdf = false;
+    this.modeWorkspaceInitial = 'source';
+    this.creationCoursPdfPreviewService.invaliderApercus();
     this.pdfLocalEnregistre = false;
     this.docxLocalEnregistre = false;
     this.documentApercu = null;
-    this.planPdfExtrait = null;
-    this.modeExtractionDocx = null;
-    this.nombrePagesDocx = 0;
-    this.erreurPlanPdf = '';
-    this.editorOuvert = false;
-    this.iaOuvert = false;
-    if (this.documentSelectionEstPdf) {
-      void this.extrairePlanPdf(file);
-    } else if (this.documentSelectionEstDocx) {
-      this.extraireDocx(file);
-    }
-    console.log('Document sélectionné dans le projet :', file.name, file.type || 'Type non détecté');
+    this.erreurSauvegarde = '';
+    this.changeDetectorRef.markForCheck();
   }
 
-  private extraireDocx(file: File): void {
-    this.chargementPlanPdf = true;
-    this.erreurPlanPdf = '';
-    this.creationCoursImportService.previsualiserDocx(
-      file,
-      this.coursSavingService,
-      this.creationCoursHelpers,
-      (preview) => {
-        if (this.documentSelection !== file) {
-          return;
-        }
-
-        this.planPdfExtrait = preview.planPdfExtrait;
-        this.modeExtractionDocx = preview.modeExtractionDocx;
-        this.nombrePagesDocx = preview.nombrePagesDocx;
-        this.documentApercu = preview.documentApercu;
-        this.chargementPlanPdf = false;
-        this.editorOuvert = true;
-        this.pdfOuvert = false;
-      },
-      (message) => {
-        if (this.documentSelection !== file) {
-          return;
-        }
-        this.planPdfExtrait = null;
-        this.erreurPlanPdf = message;
-        this.chargementPlanPdf = false;
-      },
-    );
-  }
-
-  private async extrairePlanPdf(file: File): Promise<void> {
-    this.chargementPlanPdf = true;
-    this.erreurPlanPdf = '';
-
-    const resultat = await this.creationCoursImportService.extrairePlanPdf(file);
-    if (this.documentSelection === file) {
-      this.planPdfExtrait = resultat.modules;
-      this.erreurPlanPdf = resultat.erreur ?? '';
-      this.chargementPlanPdf = false;
-    }
-  }
-
-  importerPlanPdfDansArborescence(): void {
-    if (!this.planPdfExtrait?.length) return;
-    if (
-      this.modules.length > 0 &&
-      !window.confirm('Remplacer l’arborescence actuelle par la structure extraite du document ?')
-    ) {
-      return;
-    }
-    this.modules = this.planPdfExtrait.map((module) => ({
-      ...module,
-      lecons: module.lecons.map((lecon) => this.creationCoursHelpers.copierLecon(lecon)),
-    }));
+  importerPlanPdfDansArborescence(modulesExtraits: ModuleCours[]): void {
+    if (!modulesExtraits.length) return;
+    this.modules = modulesExtraits;
     this.modulesGestion = [];
     this.selectionCode = this.arborescenceService.premiereLecon(this.modules);
     this.arborescenceValidee = false;
     this.erreurSauvegarde = '';
-    this.editorOuvert = false;
-    this.pdfOuvert = false;
-  }
-
-  get sourceSelectionnee(): boolean {
-    return !!this.documentSelection;
-  }
-
-  get documentSelectionNom(): string {
-    return this.documentSelection?.name ?? 'Aucun document';
+    this.peutRemplacerArborescence = false;
+    this.modeEditionModulesPdf = false;
+    this.modeEditionDocx = false;
+    this.modeWorkspaceInitial = 'source';
   }
 
   get documentSelectionEstPdf(): boolean {
@@ -661,360 +313,90 @@ export class CreationCoursPage implements OnInit, OnDestroy {
     return this.documentSelectionEstPdf || this.documentSelectionEstDocx;
   }
 
+  get peutRognerPdf(): boolean {
+    return this.documentSelectionEstPdf || /^\/api\/courses\/[0-9a-f-]{36}\/pdf$/i.test(this.pdfUrl);
+  }
+
   get documentPourApercu(): File | null {
     return this.documentApercu ?? this.documentSelection;
   }
 
-  get nombreElementsPlanPdf(): number {
-    return this.planPdfExtrait?.reduce(
-      (total, module) => total + this.creationCoursSelectionService.compterLecons(module.lecons),
-      0,
-    ) ?? 0;
-  }
-
   get leconSelectionnee(): LeconCours | undefined {
-    return this.arborescenceService
-      .aplatirLecons(this.modules.flatMap((module) => module.lecons))
+    const modules = this.modeEditionDocx ? this.modulesGestion : this.modules;
+    return modules
+      .flatMap((module) => leconsTerminales(module.lecons))
       .find((lecon) => lecon.code === this.selectionCode);
   }
-  get nombreLecons(): number {
-    return this.creationCoursSelectionService.calculerCompteurs(
-      this.modules,
-      this.arborescenceService,
-    ).total;
-  }
-
-  get nombreLeconsCompletes(): number {
-    return this.creationCoursSelectionService.calculerCompteurs(
-      this.modules,
-      this.arborescenceService,
-    ).completes;
-  }
-
-  selectionnerLecon(code: string): void {
-    if (this.modeEditionModulesPdf && this.modules.some((module) => module.code === code)) {
-      void this.ouvrirModuleDansEditeur(code);
-      return;
-    }
-
-    const selection = this.creationCoursSelectionService.determinerActionSelection(
-      this.modules,
-      code,
-      this.pdfUrl,
-      this.documentSelectionPeutExtraire,
-      this.arborescenceService,
-      this.creationCoursHelpers,
-    );
-
-    this.selectionCode = selection.selectionCode;
-    this.pdfNavigationVersion++;
-
-    if (selection.ouvrirPdf && selection.pagePdf !== undefined) {
-      this.modeApercuPdf = 'document';
-      this.ouvrirPdfCours(selection.pagePdf);
-      return;
-    }
-
-    if (selection.ouvrirEditeur) {
-      this.editorOuvert = true;
-      this.pdfOuvert = false;
-      this.iaOuvert = false;
-      return;
-    }
-
-    this.editorOuvert = true;
-    this.pdfOuvert = false;
-    this.iaOuvert = false;
-  }
-
-  selectionnerModuleStructure(moduleCode: string): void {
-    if (this.modeEditionModulesPdf) {
-      void this.ouvrirModuleDansEditeur(moduleCode);
-      return;
-    }
-
-    this.selectionCode = moduleCode;
-    this.modeApercuPdf = 'pages';
-    this.pdfOuvert = true;
-    this.editorOuvert = false;
-    this.iaOuvert = false;
-    void this.chargerApercuPagesModule(moduleCode);
-
-    if (!this.pdfUrlSecurisee && this.peutOuvrirPdf) {
-      this.ouvrirPdfCours(undefined, 'pages');
-    } else {
-      this.changeDetectorRef.markForCheck();
-    }
-  }
-
   selectionnerLeconDepuisApercu(code: string): void {
     this.selectionCode = code;
   }
 
-  afficherPagesA4(): void {
-    this.modeApercuPdf = 'pages';
-  }
-
-  afficherPdfSource(): void {
-    this.ouvrirPdfCours(undefined, 'document');
-  }
-
-  private async ouvrirModuleDansEditeur(moduleCode: string): Promise<void> {
-    if (this.moduleEditeurEnCours === moduleCode) {
-      return;
-    }
-
-    if (this.moduleEditeurEnCours) {
-      this.editeurCours?.emettreContenu();
-      this.libererUrlsTemporairesImages();
-    }
-
-    this.modeEditionModulesPdf = true;
-    this.moduleEditeurEnCours = moduleCode;
-    this.selectionCode = moduleCode;
-    this.editorOuvert = true;
-    this.pdfOuvert = false;
-    this.iaOuvert = false;
-    this.contenuModuleEditeur = '';
-    this.chargementApercuPagesModule = true;
-    this.erreurApercuPagesModule = '';
-    this.changeDetectorRef.markForCheck();
-
-    const module = this.modulesGestion.find((item) => item.code === moduleCode);
-    if (!module) {
-      this.erreurApercuPagesModule = 'Le module sélectionné est introuvable.';
-      this.chargementApercuPagesModule = false;
-      this.changeDetectorRef.markForCheck();
-      return;
-    }
-
-    try {
-      if (module.contenu?.trim()) {
-        this.contenuModuleEditeur = await this.hydraterImagesModule(module.contenu);
-        return;
-      }
-
-      const apercu = await this.chargerApercuPagesModule(moduleCode);
-      if (!apercu) {
-        throw new Error(this.erreurApercuPagesModule || 'Impossible de charger les pages du module.');
-      }
-      if (!module.id || !this.coursEnregistreId) {
-        throw new Error('Enregistrez le cours avant de préparer les pages du module.');
-      }
-
-      const pagesPersistantes: string[] = [];
-      const pagesEditeur: string[] = [];
-      for (const page of apercu.pages) {
-        const blob = this.convertirImageDataUrlEnBlob(page.image);
-        const image = new File([blob], `page-${page.numeroPage}.webp`, { type: 'image/webp' });
-        const response = await firstValueFrom(
-          this.api.uploadCourseModulePage(
-            this.coursEnregistreId,
-            module.id,
-            page.numeroPage,
-            image,
-          ),
-        );
-        const urlTemporaire = URL.createObjectURL(blob);
-        this.objectUrlsImages.add(urlTemporaire);
-        this.urlsTemporairesImages.set(urlTemporaire, response.url);
-        const imageHtml = `<img src="${response.url}" alt="Page ${page.numeroPage} du module" style="display:block;width:100%;height:auto;max-width:900px;margin:0 auto" />`;
-        pagesPersistantes.push(`<p>${imageHtml}</p>`);
-        pagesEditeur.push(`<p>${imageHtml.replace(response.url, urlTemporaire)}</p>`);
-      }
-
-      const contenu = pagesPersistantes.join('\n');
-      this.modulesGestion = this.modulesGestion.map((item) =>
-        item.code === moduleCode ? { ...item, contenu } : item,
-      );
-      this.modules = this.modules.map((item) =>
-        item.code === moduleCode ? { ...item, contenu } : item,
-      );
-      this.contenuModuleEditeur = pagesEditeur.join('\n');
-      this.apercusPagesModules.delete(moduleCode);
-      this.apercuPagesModule = null;
-    } catch (error) {
-      this.erreurApercuPagesModule = error instanceof Error
-        ? error.message
-        : 'Impossible de préparer les pages A4 du module.';
-    } finally {
-      this.chargementApercuPagesModule = false;
-      this.changeDetectorRef.markForCheck();
-    }
-  }
-
-  private async hydraterImagesModule(contenu: string): Promise<string> {
-    const references = [...contenu.matchAll(/src=(['"])(\/api\/courses\/([0-9a-f-]{36})\/modules\/([0-9a-f-]{36})\/pages\/(\d+))\1/gi)];
-    let contenuEditeur = contenu;
-
-    for (const reference of references) {
-      const urlPersistante = reference[2];
-      const [, , courseId, moduleId, pageNumber] = reference;
-      const blob = await firstValueFrom(
-        this.api.getCourseModulePage(courseId, moduleId, Number(pageNumber)),
-      );
-      const urlTemporaire = URL.createObjectURL(blob);
-      this.objectUrlsImages.add(urlTemporaire);
-      this.urlsTemporairesImages.set(urlTemporaire, urlPersistante);
-      contenuEditeur = contenuEditeur.split(urlPersistante).join(urlTemporaire);
-    }
-
-    return contenuEditeur;
-  }
-
-  private convertirImageDataUrlEnBlob(dataUrl: string): Blob {
-    const [metadata, base64] = dataUrl.split(',', 2);
-    if (!metadata?.startsWith('data:image/webp;base64') || !base64) {
-      throw new Error('Le rendu de page PDF n’a pas produit une image WebP valide.');
-    }
-
-    const imageBytes = atob(base64);
-    const bytes = new Uint8Array(imageBytes.length);
-    for (let index = 0; index < imageBytes.length; index++) {
-      bytes[index] = imageBytes.charCodeAt(index);
-    }
-    return new Blob([bytes], { type: 'image/webp' });
-  }
-
-  private libererUrlsTemporairesImages(): void {
-    for (const url of this.objectUrlsImages) {
-      URL.revokeObjectURL(url);
-      this.urlsTemporairesImages.delete(url);
-    }
-    this.objectUrlsImages.clear();
-    this.urlsTemporairesImages.clear();
-  }
-
-  private async chargerApercuPagesModule(code: string): Promise<ApercuPagesModule | null> {
-    const requete = ++this.requeteApercuModule;
-    const module = this.modules.find(
-      (item) => code === item.code || code.startsWith(`${item.code}.`),
-    );
-    this.apercuPagesModule = null;
-    this.erreurApercuPagesModule = '';
-    this.modeApercuPdf = 'pages';
-
-    if (!module?.pagePdf) {
-      this.chargementApercuPagesModule = false;
-      this.changeDetectorRef.markForCheck();
-      this.erreurApercuPagesModule = 'La page de début de ce module est inconnue.';
-      return null;
-    }
-
-    const cached = this.apercusPagesModules.get(module.code);
-    if (cached) {
-      this.apercuPagesModule = cached;
-      this.chargementApercuPagesModule = false;
-      this.changeDetectorRef.markForCheck();
-      return cached;
-    }
-
-    this.chargementApercuPagesModule = true;
-    this.changeDetectorRef.markForCheck();
-
-    try {
-      const fichierPdf = await this.obtenirFichierPdfPourApercu();
-      if (!fichierPdf) {
-        throw new Error('Importez le PDF dans LumiMind pour générer les pages A4 du module.');
-      }
-
-      const prochainePage = this.modules
-        .map((item) => item.pagePdf)
-        .filter((page): page is number => page !== undefined && page > module.pagePdf!)
-        .sort((premiere, seconde) => premiere - seconde)[0];
-      const apercu = await this.creationCoursImportService.genererApercuPagesModule(
-        fichierPdf,
-        module,
-        prochainePage,
-      );
-
-      if (requete !== this.requeteApercuModule) {
-        return null;
-      }
-      this.apercusPagesModules.set(module.code, apercu);
-      this.apercuPagesModule = apercu;
-      return apercu;
-    } catch (error) {
-      if (requete === this.requeteApercuModule) {
-        this.erreurApercuPagesModule = error instanceof Error
-          ? error.message
-          : 'Impossible de générer les pages A4 du module.';
-      }
-      return null;
-    } finally {
-      if (requete === this.requeteApercuModule) {
-        this.chargementApercuPagesModule = false;
-        this.changeDetectorRef.markForCheck();
-      }
-    }
-  }
-
-  private async obtenirFichierPdfPourApercu(): Promise<File | null> {
-    const documentLocal = this.documentPourApercu;
-    if (
-      documentLocal &&
-      (documentLocal.type.toLowerCase() === 'application/pdf' ||
-        documentLocal.name.toLowerCase().endsWith('.pdf'))
-    ) {
-      return documentLocal;
-    }
-
-    const pdfInterne = this.pdfUrl.match(/^\/api\/courses\/([0-9a-f-]{36})\/pdf$/i);
-    if (!pdfInterne) {
-      return null;
-    }
-
-    const blob = await firstValueFrom(this.api.getCoursePdf(pdfInterne[1]));
-    return new File([blob], 'cours.pdf', { type: 'application/pdf' });
-  }
-
-  mettreAJourTitre(element: { type: 'module' | 'lecon'; code: string; titre: string }): void {
-    this.arborescenceValidee = false;
-    this.modules = this.arborescenceService.mettreAJourTitre(this.modules, element);
-  }
-
   mettreAJourModules(modules: ModuleCours[]): void {
     this.modulesGestion = modules;
-    const selectionExiste = this.arborescenceService
+    const leconSelectionnee = this.arborescenceService
       .aplatirLecons(this.modulesGestion.flatMap((module) => module.lecons))
-      .some((lecon) => lecon.code === this.selectionCode);
-    if (!selectionExiste) {
+      .find((lecon) => lecon.code === this.selectionCode);
+    if (!leconSelectionnee) {
       this.selectionCode = this.arborescenceService.premiereLecon(this.modulesGestion);
+    } else {
+      const feuilles = leconsTerminales([leconSelectionnee]);
+      if (feuilles[0]?.code !== leconSelectionnee.code) {
+        this.selectionCode = feuilles.find((lecon) => !!lecon.contenu.trim())?.code
+          ?? feuilles[0]?.code
+          ?? this.selectionCode;
+      }
     }
     this.arborescenceValidee = false;
     this.erreurSauvegarde = '';
   }
   validerArborescence(): void {
     this.arborescenceValidee = true;
+    if (this.documentSelection) {
+      this.peutRemplacerArborescence = false;
+    }
     this.erreurSauvegarde = '';
   }
 
-  enregistrerDepuisStructure(): void {
-    this.validerArborescence();
-    this.sauvegarderCours();
+  async preparerRognagePdf(): Promise<void> {
+    const pdfInterne = /^\/api\/courses\/[0-9a-f-]{36}\/pdf$/i.test(this.pdfUrl);
+    if (!this.documentSelectionEstPdf && !pdfInterne) return;
+
+    this.erreurSauvegarde = '';
+    this.chargementExtrait = true;
+    try {
+      const fichierLocal = this.documentSelectionEstPdf ? this.documentPourApercu : null;
+      const fichier = this.fichierSourceExtrait ?? await this.creationCoursPdfPreviewService.obtenirFichierPdf(
+        fichierLocal,
+        this.pdfUrl,
+      );
+      if (!fichier) {
+        throw new Error('Importez le PDF avant de lancer le rognage.');
+      }
+      const modulesCibles = this.modulesGestion.length ? this.modulesGestion : this.modules;
+      if (!this.arborescenceService.contientElement(modulesCibles, this.selectionCode)) {
+        this.selectionCode = this.arborescenceService.premiereLecon(modulesCibles);
+      }
+      this.fichierSourceExtrait = fichier;
+    } catch (error) {
+      this.erreurSauvegarde = error instanceof Error
+        ? error.message
+        : 'Impossible de charger le PDF pour le rognage.';
+    } finally {
+      this.chargementExtrait = false;
+      this.changeDetectorRef.markForCheck();
+    }
   }
   mettreAJourContenu(contenu: string): void {
-    if (this.modeEditionModulesPdf) {
-      let contenuPersistant = contenu;
-      for (const [urlTemporaire, urlPersistante] of this.urlsTemporairesImages) {
-        contenuPersistant = contenuPersistant.split(urlTemporaire).join(urlPersistante);
-      }
-
-      const moduleCode = this.selectionCode;
-      this.modulesGestion = this.modulesGestion.map((module) =>
-        module.code === moduleCode ? { ...module, contenu: contenuPersistant } : module,
-      );
-      this.modules = this.modules.map((module) =>
-        module.code === moduleCode ? { ...module, contenu: contenuPersistant } : module,
-      );
-      return;
-    }
-
     const lecon = this.leconSelectionnee;
     if (lecon) {
       lecon.contenu = contenu;
       lecon.complete = !!contenu.trim();
     }
+  }
+
+  recevoirModulesPdf(changement: { modules: ModuleCours[]; modulesGestion: ModuleCours[] }): void {
+    this.modules = changement.modules;
+    this.modulesGestion = changement.modulesGestion;
   }
   genererLecon(): void {
     const lecon = this.leconSelectionnee;
@@ -1024,7 +406,7 @@ export class CreationCoursPage implements OnInit, OnDestroy {
     }
   }
   sauvegarderCours(): void {
-    const validationErreur = this.creationCoursPersistenceService.verifierAvantSauvegarde({
+    const contexte: CreationCoursSauvegardeContext = {
       processus: this.processus,
       ligneProduction: this.ligneProduction,
       plan: this.plan,
@@ -1044,7 +426,9 @@ export class CreationCoursPage implements OnInit, OnDestroy {
       modulesGestion: this.modulesGestion,
       documentSelectionPeutExtraire: this.documentSelectionPeutExtraire,
       processusEstProduction: this.processusEstProduction,
-    });
+      processusEstAdministration: this.processusEstAdministration,
+    };
+    const validationErreur = this.creationCoursCoordinator.verifierAvantSauvegarde(contexte);
 
     if (validationErreur) {
       this.erreurSauvegarde = validationErreur;
@@ -1054,119 +438,185 @@ export class CreationCoursPage implements OnInit, OnDestroy {
     this.sauvegardeEnCours = true;
     this.erreurSauvegarde = '';
 
-    const courseData = this.creationCoursPersistenceService.construireCoursePayload(
-      {
-        processus: this.processus,
-        ligneProduction: this.ligneProduction,
-        plan: this.plan,
-        fonction: this.fonction,
-        assignationIds: this.assignationIds,
-        assignationGroupIds: this.assignationGroupIds,
-        assignerTousUtilisateurs: this.assignerTousUtilisateurs,
-        assignationExclueIds: this.assignationExclueIds,
-        titre: this.titre,
-        description: this.description,
-        objectifs: this.objectifs,
-        publicCible: this.publicCible,
-        niveau: this.niveau,
-        ton: this.ton,
-        pdfUrl: this.pdfUrl,
-        modules: this.modules,
-        modulesGestion: this.modulesGestion,
-        documentSelectionPeutExtraire: this.documentSelectionPeutExtraire,
-        processusEstProduction: this.processusEstProduction,
-      },
+    this.creationCoursCoordinator.sauvegarderCours(
+      contexte,
       this.creationCoursHelpers,
-    );
-
-    const flux = !this.coursEnregistreId
-      ? this.coursSavingService.sauvegarder(courseData)
-      : this.coursSavingService.sauvegarder(courseData, this.coursEnregistreId);
-
-    flux.subscribe({
-      next: ({ cours }) => {
-        this.sauvegarderPdfLocalOuTerminer(cours);
-      },
-      error: (error) => {
-        console.error('Erreur lors de la sauvegarde du cours:', error);
-        this.sauvegardeEnCours = false;
-        this.erreurSauvegarde = error.error?.detail ?? 'Erreur lors de la sauvegarde du cours. Veuillez réessayer.';
-      },
-    });
-  }
-
-  private sauvegarderPdfLocalOuTerminer(cours: Course): void {
-    if (this.documentSelectionEstDocx && !this.docxLocalEnregistre && this.documentSelection) {
-      this.coursEnregistreId = cours.id;
-      this.coursSavingService.sauvegarderDocx(cours.id, this.documentSelection).subscribe({
-        next: (coursMisAJour) => {
-          this.pdfUrl = coursMisAJour.pdf_url ?? '';
+      this.coursEnregistreId,
+      this.documentSelection,
+      this.pdfLocalEnregistre,
+      this.docxLocalEnregistre,
+    ).subscribe({
+      next: (resultat) => {
+        this.coursEnregistreId = resultat.cours.id;
+        if (resultat.documentTeleverse === 'docx') {
+          this.pdfUrl = resultat.cours.pdf_url ?? '';
           this.docxLocalEnregistre = true;
+          this.modeEditionModulesPdf = false;
+          this.modeEditionDocx = true;
+          this.modeWorkspaceInitial = 'editeur';
+        } else if (resultat.documentTeleverse === 'pdf') {
+          this.pdfUrl = resultat.cours.pdf_url ?? '';
+          this.pdfLocalEnregistre = true;
           this.modeEditionModulesPdf = true;
-          this.terminerSauvegardeCours(coursMisAJour);
+          this.modeEditionDocx = false;
+        }
+        this.terminerSauvegardeCours(resultat);
+        if (resultat.documentTeleverse) {
           this.ouvrirPremierModuleDansEditeur();
-        },
-        error: (error) => {
-          this.sauvegardeEnCours = false;
-          this.erreurSauvegarde =
-            error.error?.detail ?? 'Le cours est enregistré, mais le DOCX n’a pas pu être converti et sauvegardé.';
-        },
-      });
-      return;
-    }
-
-    const fichierPdf = this.documentSelectionEstPdf && !this.pdfLocalEnregistre
-      ? this.documentSelection
-      : null;
-    if (!fichierPdf) {
-      this.terminerSauvegardeCours(cours);
-      return;
-    }
-
-    this.coursEnregistreId = cours.id;
-    this.coursSavingService.sauvegarderPdf(cours.id, fichierPdf).subscribe({
-      next: (coursMisAJour) => {
-        this.pdfUrl = coursMisAJour.pdf_url ?? '';
-        this.pdfLocalEnregistre = true;
-        this.modeEditionModulesPdf = true;
-        this.terminerSauvegardeCours(coursMisAJour);
-        this.ouvrirPremierModuleDansEditeur();
+        }
       },
-      error: (error) => {
+      error: (error: unknown) => {
+        console.error('Erreur lors de la sauvegarde du cours:', error);
+        if (error instanceof CreationCoursCoordinatorError && error.courseId) {
+          this.coursEnregistreId = error.courseId;
+        }
         this.sauvegardeEnCours = false;
-        this.erreurSauvegarde =
-          error.error?.detail ?? 'Le cours est enregistré, mais le PDF n’a pas pu être sauvegardé.';
+        this.erreurSauvegarde = this.messageErreur(
+          error,
+          'Erreur lors de la sauvegarde du cours. Veuillez réessayer.',
+        );
       },
     });
   }
 
-  private terminerSauvegardeCours(cours: Course): void {
+  private terminerSauvegardeCours({ cours, modules, modulesGestion }: CoursCoordonne): void {
     const selectionCode = this.selectionCode;
-    const { modulesGestion, modules } = this.creationCoursPersistenceService.recupererModulesDepuisCours(
-      cours,
-      this.creationCoursHelpers,
-    );
     this.modulesGestion = modulesGestion;
     this.modules = modules;
     this.coursEnregistreId = cours.id;
-    this.selectionCode = this.modeEditionModulesPdf && selectionCode
+    const modulesSelectionnes = this.modeEditionDocx ? this.modulesGestion : this.modules;
+    const selectionValide = modulesSelectionnes
+      .flatMap((module) => leconsTerminales(module.lecons))
+      .some((lecon) => lecon.code === selectionCode);
+    this.selectionCode = selectionValide
       ? selectionCode
-      : this.arborescenceService.premiereLecon(this.modules);
+      : this.arborescenceService.premiereLecon(modulesSelectionnes);
     this.sauvegardeEnCours = false;
-    if (!this.modeEditionModulesPdf) {
-      this.editeurCours?.afficherApercu();
+    if (!this.modeEditionModulesPdf) this.afficherApercuVersion++;
+  }
+
+  private messageErreur(error: unknown, fallback: string): string {
+    if (error instanceof CreationCoursCoordinatorError) {
+      const detail = this.detailErreur(error.causeErreur);
+      if (detail) return detail;
+      if (error.documentType === 'docx') {
+        return 'Le cours est enregistré, mais le fichier DOCX n’a pas pu être sauvegardé.';
+      }
+      if (error.documentType === 'pdf') {
+        return 'Le cours est enregistré, mais le PDF n’a pas pu être sauvegardé.';
+      }
+      return fallback;
     }
+    return this.detailErreur(error) ?? fallback;
+  }
+
+  private detailErreur(error: unknown): string | null {
+    if (!error || typeof error !== 'object' || !('error' in error)) return null;
+    const apiError = error.error;
+    if (!apiError || typeof apiError !== 'object' || !('detail' in apiError)) return null;
+    return typeof apiError.detail === 'string' ? apiError.detail : null;
   }
 
   private ouvrirPremierModuleDansEditeur(): void {
-    const premierModule = this.modulesGestion[0] ?? this.modules[0];
-    this.editorOuvert = true;
-    this.pdfOuvert = false;
-    this.iaOuvert = false;
+    if (this.modeEditionDocx) {
+      const lecons = this.modulesGestion.flatMap((module) => leconsTerminales(module.lecons));
+      const selection = lecons.find((lecon) => lecon.code === this.selectionCode);
+      if (selection?.contenu.trim()) return;
+      this.selectionCode = lecons.find((lecon) => !!lecon.contenu.trim())?.code
+        ?? lecons[0]?.code
+        ?? '';
+      return;
+    }
+
+    const modules = this.modulesGestion.length ? this.modulesGestion : this.modules;
+    const leconSelectionneeAvecContenu = this.arborescenceService
+      .aplatirLecons(modules.flatMap((module) => module.lecons))
+      .some((lecon) => lecon.code === this.selectionCode && lecon.contenu.trim());
+    if (leconSelectionneeAvecContenu) return;
+
+    const premierModule = modules.find((module) => module.code === this.selectionCode) ?? modules[0];
     if (premierModule) {
-      void this.ouvrirModuleDansEditeur(premierModule.code);
-    } else {
+      this.selectionCode = premierModule.code;
+    }
+  }
+
+  get elementRognageSelectionne(): { code: string; titre: string } | null {
+    const modules = this.modulesGestion.length ? this.modulesGestion : this.modules;
+    const module = modules.find((item) => item.code === this.selectionCode);
+    if (module) return { code: module.code, titre: module.titre };
+    const lecon = this.arborescenceService
+      .aplatirLecons(modules.flatMap((item) => item.lecons))
+      .find((item) => item.code === this.selectionCode);
+    return lecon ? { code: lecon.code, titre: lecon.titre } : null;
+  }
+
+  get rognagesSelectionnes(): RognagePdfValide[] {
+    return this.rognagesPdf.filter((rognage) => rognage.cibleCode === this.selectionCode);
+  }
+
+  get ciblesRognage(): { code: string; titre: string }[] {
+    const modules = this.modulesGestion.length ? this.modulesGestion : this.modules;
+    return modules.flatMap((module) => [
+      { code: module.code, titre: module.titre },
+      ...leconsTerminales(module.lecons).map((lecon) => ({ code: lecon.code, titre: lecon.titre })),
+    ]);
+  }
+
+  ajouterRognagePdf(rognage: RognagePdfValide): void {
+    this.rognagesPdf = [...this.rognagesPdf, rognage];
+    this.selectionCode = rognage.cibleCode;
+  }
+
+  integrerTexteExtraitPdf(extrait: TexteExtraitPdf): void {
+    try {
+      this.modulesGestion = this.creationCoursPdfWorkflowService.ajouterTexteExtrait(
+        this.modulesGestion.length ? this.modulesGestion : this.modules,
+        extrait,
+      );
+      this.selectionCode = extrait.cibleCode;
+      const pagesIgnorees = extrait.pageFin - extrait.pageDebut + 1 - extrait.pages.length;
+      this.messageExtractionPdf = `Texte extrait de ${extrait.pages.length} page(s) et ajouté à « ${
+        this.elementRognageSelectionne?.titre ?? 'la structure validée'
+      } ».${pagesIgnorees > 0 ? ` ${pagesIgnorees} page(s) sans texte sélectionnable ignorée(s).` : ''} Enregistrez le cours pour conserver le contenu.`;
+      this.erreurSauvegarde = '';
+    } catch (error) {
+      this.erreurSauvegarde = error instanceof Error
+        ? error.message
+        : 'Impossible d’ajouter le texte extrait à la structure validée.';
+    }
+  }
+
+  supprimerRognagePdf(id: string): void {
+    this.rognagesPdf = this.rognagesPdf.filter((rognage) => rognage.id !== id || rognage.integre);
+  }
+
+  async finaliserRognagesPdf(): Promise<void> {
+    const fichierSource = this.fichierSourceExtrait;
+    if (!fichierSource || this.chargementExtrait || this.sauvegardeEnCours) return;
+
+    this.chargementExtrait = true;
+    this.erreurSauvegarde = '';
+    try {
+      const resultat = this.creationCoursPdfWorkflowService.finaliserRognages(
+        this.modulesGestion.length ? this.modulesGestion : this.modules,
+        this.rognagesPdf.filter((rognage) => !rognage.integre),
+      );
+      const modulesAvecRognages = resultat.modules;
+      this.modules = modulesAvecRognages;
+      this.modulesGestion = modulesAvecRognages;
+      this.rognagesPdf = this.rognagesPdf.map((rognage) => ({ ...rognage, integre: true }));
+      if (resultat.selectionCode) this.selectionCode = resultat.selectionCode;
+
+      this.modeEditionModulesPdf = true;
+      this.sauvegarderCours();
+    } catch (error) {
+      this.erreurSauvegarde = error instanceof Error
+        ? error.message
+        : 'Impossible d’insérer les rognages dans le contenu du cours.';
+    } finally {
+      this.chargementExtrait = false;
       this.changeDetectorRef.markForCheck();
     }
   }
+
 }

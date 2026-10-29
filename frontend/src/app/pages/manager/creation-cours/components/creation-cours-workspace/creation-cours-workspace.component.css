@@ -1,0 +1,52 @@
+:host {
+  display: block;
+  width: 100%;
+  height: auto;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+}
+
+.course-layout {
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+}
+
+.resize-handle {
+  display: none;
+}
+
+@media (min-width: 1024px) {
+  .course-layout {
+    grid-template-columns: minmax(220px, var(--arborescence-width, 300px)) 8px minmax(0, 1fr) minmax(420px, 480px);
+    grid-template-rows: minmax(0, 1fr);
+  }
+
+  .course-layout.module-pdf-editor,
+  .course-layout.pdf-crop-workspace {
+    grid-template-columns: minmax(220px, var(--arborescence-width, 300px)) 8px minmax(0, 1fr);
+  }
+
+  .resize-handle {
+    display: flex;
+    align-items: stretch;
+    justify-content: center;
+    width: 8px;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    cursor: col-resize;
+    touch-action: none;
+  }
+
+  .resize-handle span {
+    width: 2px;
+    background: #dfe9e1;
+  }
+
+  .resize-handle:hover span,
+  .resize-handle:focus-visible span {
+    background: #2e6d4d;
+  }
+}

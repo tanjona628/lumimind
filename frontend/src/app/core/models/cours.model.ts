@@ -23,10 +23,12 @@ export interface Course {
   niveau?: string;
   ton?: string;
   pdf_url?: string | null;
+  docx_url?: string | null;
   processus_id: string;
   ligne_id: string | null;
   plan_id: string | null;
   fonction_id: string | null;
+  processus_label?: string;
   assignation_id?: string | null;
   assignation_matricule?: string | null;
   assignation_nom?: string | null;

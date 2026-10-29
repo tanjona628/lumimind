@@ -1,0 +1,103 @@
+<section class="workspace" aria-label="Rognage du PDF">
+  <header class="workspace-header">
+    <div>
+      <p class="eyebrow">Document source</p>
+      <h2>PDF complet</h2>
+      <p class="description">
+        Le texte extrait ou les zones rognées seront rattachés à
+        <strong>{{ cibleTitre || 'un élément de l’arborescence' }}</strong>.
+      </p>
+    </div>
+    <span class="page-count">{{ nombrePages ? nombrePages + ' pages' : 'Lecture…' }}</span>
+  </header>
+
+  <div class="text-extraction">
+    <div>
+      <strong>Extraire le texte d’une plage</strong>
+      <span>Les pages sans texte sélectionnable seront ignorées.</span>
+    </div>
+    <label>
+      Début
+      <input
+        type="number"
+        min="1"
+        [max]="nombrePages"
+        [value]="pageDebutExtraction"
+        [disabled]="!nombrePages || extractionTexteEnCours"
+        (change)="changerPageDebut($event)"
+      />
+    </label>
+    <label>
+      Fin
+      <input
+        type="number"
+        [min]="pageDebutExtraction"
+        [max]="nombrePages"
+        [value]="pageFinExtraction"
+        [disabled]="!nombrePages || extractionTexteEnCours"
+        (change)="changerPageFin($event)"
+      />
+    </label>
+    <button
+      type="button"
+      [disabled]="!cibleCode || !nombrePages || chargement || extractionEnCours || extractionTexteEnCours"
+      (click)="extraireTextePages()"
+    >
+      {{ extractionTexteEnCours ? 'Extraction…' : 'Extraire le texte' }}
+    </button>
+  </div>
+
+  @if (erreur) {
+    <p class="error" role="alert">{{ erreur }}</p>
+  }
+
+  <div #documentViewport class="document-viewport" aria-label="Pages du document PDF">
+    @for (numeroPage of pages; track numeroPage) {
+      <article class="pdf-page">
+        <div
+          #pageSurface
+          class="page-surface"
+          [attr.data-page]="numeroPage"
+          [class.selectable]="!!cibleCode"
+          (pointerdown)="commencerSelection($event, numeroPage)"
+          (pointermove)="deplacerSelection($event)"
+          (pointerup)="terminerSelection($event)"
+          (pointercancel)="terminerSelection($event)"
+        >
+          <canvas></canvas>
+          @if (selection?.page === numeroPage) {
+            <div
+              class="crop-selection"
+              [style.left.%]="selection!.zone.x * 100"
+              [style.top.%]="selection!.zone.y * 100"
+              [style.width.%]="selection!.zone.largeur * 100"
+              [style.height.%]="selection!.zone.hauteur * 100"
+            ></div>
+          }
+        </div>
+        <span class="page-label">Page {{ numeroPage }}</span>
+      </article>
+    } @empty {
+      <p class="loading" role="status">{{ chargement ? 'Chargement du PDF…' : 'Aucune page à afficher.' }}</p>
+    }
+  </div>
+
+  <footer class="workspace-footer">
+    <span>
+      @if (!cibleCode) {
+        Sélectionnez d’abord un module ou un chapitre dans l’arborescence.
+      } @else if (selection) {
+        Zone sélectionnée sur la page {{ selection.page }}.
+      } @else {
+        Tracez un rectangle sur une page pour préparer un rognage.
+      }
+    </span>
+    <button
+      type="button"
+      [disabled]="!selection || !cibleCode || chargement || extractionEnCours || extractionTexteEnCours"
+      (click)="validerRognage()"
+    >
+      {{ extractionEnCours ? 'Extraction du texte…' : 'Valider le rognage' }}
+    </button>
+  </footer>
+</section>

@@ -7,33 +7,49 @@ import { CoursPage } from './cours.page';
 describe('CoursPage', () => {
   let component: CoursPage;
   let fixture: ComponentFixture<CoursPage>;
+  let api: ApiService;
 
   beforeEach(async () => {
+    const apiMock = {
+      getCourses: vi.fn(() => of([])),
+      getQuizzes: vi.fn(() => of([{ id: 'quiz-1', cours_id: 'c1' }])),
+      deleteCourse: vi.fn(() => of({ message: 'Cours supprimé' })),
+      getProcessus: vi.fn(() => of([
+        { id: 'p1', label: 'Processus production' },
+        { id: 'p2', label: 'Processus support' },
+      ])),
+      getLignesProduction: vi.fn(() => of([
+        { id: 'l1', label: 'Ligne A' },
+        { id: 'l2', label: 'Ligne B' },
+      ])),
+      getPlans: vi.fn(() => of([{ id: 'pl1', label: 'Plan 1' }])),
+      getFonctions: vi.fn(() => of([{ id: 'f1', label: 'Fonction 1' }])),
+    };
+
     await TestBed.configureTestingModule({
       imports: [CoursPage],
       providers: [
         {
           provide: ApiService,
-          useValue: {
-            getCourses: () => of([]),
-            getProcessus: () => of([
-              { id: 'p1', label: 'Processus production' },
-              { id: 'p2', label: 'Processus support' },
-            ]),
-            getLignesProduction: () => of([
-              { id: 'l1', label: 'Ligne A' },
-              { id: 'l2', label: 'Ligne B' },
-            ]),
-            getPlans: () => of([{ id: 'pl1', label: 'Plan 1' }]),
-            getFonctions: () => of([{ id: 'f1', label: 'Fonction 1' }]),
-          },
+          useValue: apiMock,
         },
       ],
     }).compileComponents();
 
     fixture = TestBed.createComponent(CoursPage);
     component = fixture.componentInstance;
+    api = TestBed.inject(ApiService);
     await fixture.whenStable();
+  });
+
+  it('deletes a course even when it has associated quizzes', () => {
+    const course = { id: 'c1', titre: 'Cours avec quiz' } as any;
+    component.chargerQuizsCours();
+    component.demanderSuppression(course);
+    component.confirmerSuppression();
+
+    expect(api.deleteCourse).toHaveBeenCalledWith('c1');
+    expect(component.coursASupprimer).toBeNull();
   });
 
   it('filters courses by selected PLPF process', () => {

@@ -1,5 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { of } from 'rxjs';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiService } from '../../services/api/api.services';
 import { AuthService } from '../../core/auth/auth.service';
@@ -20,7 +21,7 @@ describe('Manager', () => {
             getFirstName: () => '',
             getMatricule: () => '',
             hasRole: () => false,
-            logout: () => {},
+            logout: vi.fn(),
           },
         },
         {
@@ -56,6 +57,48 @@ describe('Manager', () => {
     expect(component.popupCreationOuvert).toBe(true);
     expect(component.creationCoursOuverte).toBe(false);
     expect(fixture.nativeElement.textContent).not.toContain('Assigner le cours');
+  });
+
+  it('confirms logout with the application dialog', () => {
+    const logout = vi.mocked(component.authService.logout);
+
+    component.logout();
+    fixture.detectChanges();
+
+    expect(component.confirmationDeconnexionOuverte).toBe(true);
+    expect(logout).not.toHaveBeenCalled();
+
+    component.confirmerDeconnexion();
+
+    expect(component.confirmationDeconnexionOuverte).toBe(false);
+    expect(logout).toHaveBeenCalledOnce();
+  });
+
+  it('requires only a locally managed line for Administration', () => {
+    component.processusOptions = [{ id: 'admin-process', label: 'Administration' }];
+    component.onProcessusChange('admin-process');
+    component.lignesProduction = [
+      { id: 'admin-line', label: 'Approvisionnement' },
+      { id: 'admin-line-2', label: 'Comptabilité' },
+      { id: 'admin-line-3', label: 'Facturation' },
+    ];
+    fixture.detectChanges();
+
+    const submit = fixture.nativeElement.querySelector(
+      '[aria-labelledby="creation-plpf-title"] button:last-child',
+    ) as HTMLButtonElement;
+    expect(fixture.nativeElement.textContent).toContain('Ligne');
+    expect(fixture.nativeElement.textContent).not.toContain('Plan');
+    expect(submit.disabled).toBe(true);
+
+    component.onLigneChange('admin-line');
+    fixture.detectChanges();
+    expect(submit.disabled).toBe(false);
+
+    component.soumettreClassification();
+    expect(component.selectionPlpf?.ligne_id).toBe('admin-line');
+    expect(component.selectionPlpf?.plan_id).toBe('');
+    expect(component.selectionPlpf?.fonction_id).toBe('');
   });
 
   it('opens a separate assignment step after course metadata', () => {

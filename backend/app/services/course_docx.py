@@ -1,84 +1,41 @@
 from __future__ import annotations
 
+import base64
+from dataclasses import dataclass
+from html import escape
 import os
 import re
-import shutil
-import subprocess
 import tempfile
 import unicodedata
 import zipfile
-from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from uuid import UUID, uuid4
+from uuid import UUID
 
-import pymupdf
 from docx import Document
+from docx.oxml.ns import qn
+from docx.table import Table
+from docx.text.paragraph import Paragraph
 from fastapi import HTTPException, UploadFile
 from starlette.concurrency import run_in_threadpool
 
-DOCX_PREVIEW_ROOT = Path(__file__).resolve().parents[2] / "storage" / "media-temp" / "docx-previews"
 COURSE_DOCUMENT_ROOT = Path(__file__).resolve().parents[2] / "storage" / "ged" / "cours"
 MAX_DOCX_SIZE = 20 * 1024 * 1024
 MAX_EXPANDED_DOCX_SIZE = 100 * 1024 * 1024
-MAX_CONVERTED_PDF_SIZE = 40 * 1024 * 1024
 MAX_DOCX_PAGES = 500
-PREVIEW_TTL = timedelta(hours=2)
+
+
+@dataclass(frozen=True)
+class _DocxBlock:
+    text: str
+    page: int
+    style_name: str
+    html: str
+    list_type: str | None = None
 
 
 def _normalize(value: str) -> str:
     decomposed = unicodedata.normalize("NFKD", value).casefold()
     return "".join(character for character in decomposed if character.isalnum())
-
-
-def _libreoffice_command() -> str:
-    configured = os.environ.get("LIBREOFFICE_BIN")
-    command = configured or shutil.which("soffice") or shutil.which("libreoffice")
-    if not command and os.name == "nt":
-        for candidate in (
-            Path(os.environ.get("PROGRAMFILES", "C:/Program Files")) / "LibreOffice/program/soffice.exe",
-            Path(os.environ.get("PROGRAMFILES(X86)", "C:/Program Files (x86)")) / "LibreOffice/program/soffice.exe",
-        ):
-            if candidate.is_file():
-                command = str(candidate)
-                break
-    if not command:
-        raise HTTPException(
-            status_code=503,
-            detail="LibreOffice doit être installé pour convertir les fichiers DOCX en aperçu PDF.",
-        )
-    return command
-
-
-def _convert_to_pdf(docx_path: Path, output_dir: Path) -> Path:
-    command = _libreoffice_command()
-    profile = output_dir / "libreoffice-profile"
-    try:
-        result = subprocess.run(
-            [
-                command,
-                f"-env:UserInstallation={profile.as_uri()}",
-                "--headless",
-                "--convert-to",
-                "pdf",
-                "--outdir",
-                str(output_dir),
-                str(docx_path),
-            ],
-            capture_output=True,
-            check=False,
-            timeout=60,
-        )
-    except subprocess.TimeoutExpired as error:
-        raise HTTPException(status_code=504, detail="La conversion DOCX dépasse le délai autorisé.") from error
-    except OSError as error:
-        raise HTTPException(status_code=503, detail="Impossible de démarrer LibreOffice.") from error
-
-    pdf_path = output_dir / f"{docx_path.stem}.pdf"
-    if result.returncode != 0 or not pdf_path.is_file():
-        raise HTTPException(status_code=422, detail="LibreOffice n’a pas pu convertir ce fichier DOCX.")
-    if pdf_path.stat().st_size > MAX_CONVERTED_PDF_SIZE:
-        raise HTTPException(status_code=413, detail="Le PDF converti dépasse 40 Mio.")
-    return pdf_path
 
 
 async def _save_upload(upload: UploadFile, destination: Path) -> None:
@@ -106,51 +63,271 @@ async def _save_upload(upload: UploadFile, destination: Path) -> None:
         raise HTTPException(status_code=400, detail="Le fichier transmis n’est pas un DOCX valide.") from error
 
 
-def _read_docx_sections(docx_path: Path, page_texts: list[str]) -> list[dict]:
-    document = Document(docx_path)
-    sections: list[dict] = []
-    current: dict | None = None
-    page_cursor = 0
+def _page_break_count(paragraph: object) -> int:
+    count = 0
+    for element in paragraph._p.iter():
+        if element.tag == qn("w:lastRenderedPageBreak"):
+            count += 1
+        elif element.tag == qn("w:br") and element.get(qn("w:type")) == "page":
+            count += 1
+    return count
 
-    for paragraph in document.paragraphs:
-        text = paragraph.text.strip()
-        if not text:
+
+def _run_html(run: object) -> str:
+    text = escape(run.text).replace("\n", "<br>").replace("\t", "&emsp;")
+    if not text:
+        return ""
+    if run.bold:
+        text = f"<strong>{text}</strong>"
+    if run.italic:
+        text = f"<em>{text}</em>"
+    if run.underline:
+        text = f"<u>{text}</u>"
+
+    styles: list[str] = []
+    color = run.font.color.rgb
+    if color:
+        styles.append(f"color:#{color}")
+    if run.font.size:
+        styles.append(f"font-size:{run.font.size.pt:g}pt")
+    if run.font.name and re.fullmatch(r"[A-Za-z0-9 ,_-]+", run.font.name):
+        styles.append(f"font-family:{run.font.name}")
+    return f'<span style="{";".join(styles)}">{text}</span>' if styles else text
+
+
+def _list_type(paragraph: Paragraph) -> str | None:
+    style_name = _normalize(paragraph.style.name if paragraph.style else "")
+    if "bullet" in style_name or "puce" in style_name:
+        return "ul"
+    if "number" in style_name or "numerote" in style_name:
+        return "ol"
+
+    properties = paragraph._p.pPr
+    numbering = properties.find(qn("w:numPr")) if properties is not None else None
+    if numbering is None:
+        return None
+    num_id_element = numbering.find(qn("w:numId"))
+    if num_id_element is None:
+        return None
+    num_id = num_id_element.get(qn("w:val"))
+    numbering_part = paragraph.part.numbering_part.element
+    num = next(
+        (item for item in numbering_part.findall(qn("w:num")) if item.get(qn("w:numId")) == num_id),
+        None,
+    )
+    if num is None:
+        return None
+    abstract_id = num.find(qn("w:abstractNumId"))
+    if abstract_id is None:
+        return None
+    abstract = next(
+        (
+            item for item in numbering_part.findall(qn("w:abstractNum"))
+            if item.get(qn("w:abstractNumId")) == abstract_id.get(qn("w:val"))
+        ),
+        None,
+    )
+    if abstract is None:
+        return None
+    level = abstract.find(qn("w:lvl"))
+    num_format = level.find(qn("w:numFmt")) if level is not None else None
+    return "ul" if num_format is not None and num_format.get(qn("w:val")) == "bullet" else "ol"
+
+
+def _paragraph_block(paragraph: Paragraph, page: int) -> _DocxBlock:
+    text = paragraph.text.strip()
+    inline_html = "".join(_run_html(run) for run in paragraph.runs).strip()
+    if not inline_html and text:
+        inline_html = escape(text)
+    alignment = {
+        1: "center",
+        2: "right",
+        3: "justify",
+    }.get(paragraph.alignment)
+    style = f' style="text-align:{alignment}"' if alignment else ""
+    list_type = _list_type(paragraph)
+    if list_type:
+        return _DocxBlock(text, page, paragraph.style.name if paragraph.style else "", inline_html, list_type)
+    return _DocxBlock(
+        text,
+        page,
+        paragraph.style.name if paragraph.style else "",
+        f"<p{style}>{inline_html}</p>",
+    )
+
+
+def _table_block(table: Table, page: int) -> _DocxBlock:
+    rows: list[str] = []
+    text_rows: list[str] = []
+    for row in table.rows:
+        cells = [cell.text.strip() for cell in row.cells]
+        rows.append("<tr>" + "".join(f"<td>{escape(cell)}</td>" for cell in cells) + "</tr>")
+        text_rows.append(" | ".join(cell for cell in cells if cell))
+    text = "\n".join(row for row in text_rows if row)
+    html = f"<table><tbody>{''.join(rows)}</tbody></table>"
+    return _DocxBlock(text, page, "Table", html)
+
+
+def _blocks_html(blocks: list[_DocxBlock]) -> str:
+    output: list[str] = []
+    list_type: str | None = None
+    for block in blocks:
+        if block.list_type:
+            if list_type != block.list_type:
+                if list_type:
+                    output.append(f"</{list_type}>")
+                list_type = block.list_type
+                output.append(f"<{list_type}>")
+            output.append(f"<li>{block.html}</li>")
             continue
-        style_name = paragraph.style.name if paragraph.style else ""
-        match = re.search(r"(?:heading|titre)\s*(\d+)", style_name, re.IGNORECASE)
+        if list_type:
+            output.append(f"</{list_type}>")
+            list_type = None
+        output.append(block.html)
+    if list_type:
+        output.append(f"</{list_type}>")
+    return "\n".join(output)
+
+
+def _is_toc_style(style_name: str) -> bool:
+    normalized_style = _normalize(style_name)
+    return normalized_style.startswith("toc") or normalized_style.startswith("tabledesmatieres")
+
+
+def _normalize_heading_title(title: str) -> str:
+    without_number = re.sub(
+        r"^\s*(?:\d+(?:\.\d+)*|[IVXLCDM]+)[.)]?\s+",
+        "",
+        title,
+        flags=re.IGNORECASE,
+    )
+    return _normalize(without_number)
+
+
+def _read_docx_paragraphs(docx_path: Path) -> tuple[list[_DocxBlock], int]:
+    document = Document(docx_path)
+    page = 1
+    paragraphs: list[_DocxBlock] = []
+    for element in document.element.body.iterchildren():
+        if element.tag == qn("w:p"):
+            paragraph = Paragraph(element, document)
+            text = paragraph.text.strip()
+            if text:
+                paragraphs.append(_paragraph_block(paragraph, page))
+            page += _page_break_count(paragraph)
+        elif element.tag == qn("w:tbl"):
+            table = Table(element, document)
+            paragraphs.append(_table_block(table, page))
+        if page > MAX_DOCX_PAGES:
+            raise HTTPException(status_code=422, detail="Le document dépasse 500 pages estimées.")
+    return paragraphs, page
+
+
+def _parse_toc_entry(text: str, style_name: str) -> tuple[str, int, int] | None:
+    if not _is_toc_style(style_name):
+        return None
+    match = re.match(r"^(.*?)(?:\.{2,}|…+|·{2,}|\t+|\s{2,})(\d{1,3})\s*$", text)
+    if not match:
+        return None
+    title = match.group(1).strip().rstrip(".…· \t")
+    title = re.sub(
+        r"^\s*(?:\d+(?:\.\d+)*|[IVXLCDM]+)[.)]?\s+",
+        "",
+        title,
+        flags=re.IGNORECASE,
+    )
+    if not title:
+        return None
+    level_match = re.search(r"(\d+)$", _normalize(style_name))
+    level = int(level_match.group(1)) if level_match else 1
+    page = int(match.group(2))
+    return title, level, page
+
+
+def _modules_from_paragraphs(
+    paragraphs: list[_DocxBlock],
+) -> tuple[list[dict], str, str]:
+    sections: list[dict] = []
+    toc_entries: list[tuple[str, int, int]] = []
+    current: dict | None = None
+    for block in paragraphs:
+        toc_entry = _parse_toc_entry(block.text, block.style_name)
+        if toc_entry:
+            toc_entries.append(toc_entry)
+            continue
+        if _is_toc_style(block.style_name):
+            continue
+        match = re.search(r"(?:heading|titre)\s*(\d+)", block.style_name, re.IGNORECASE)
         if match:
-            level = int(match.group(1))
-            normalized_title = _normalize(text)
-            matched_page = next(
-                (
-                    index
-                    for index in range(page_cursor, len(page_texts))
-                    if normalized_title and normalized_title in _normalize(page_texts[index])
-                ),
-                None,
-            )
-            if matched_page is not None:
-                page_cursor = matched_page
             current = {
-                "level": level,
-                "title": text,
-                "page": matched_page + 1 if matched_page is not None else None,
+                "level": int(match.group(1)),
+                "title": block.text,
+                "page": block.page,
                 "paragraphs": [],
             }
             sections.append(current)
         elif current is not None:
-            current["paragraphs"].append(text)
+            current["paragraphs"].append(block)
+
+    if toc_entries:
+        pages_by_title: dict[str, list[int]] = {}
+        for title, _, page in toc_entries:
+            pages_by_title.setdefault(_normalize_heading_title(title), []).append(page)
+        title_occurrences: dict[str, int] = {}
+        for section in sections:
+            key = _normalize_heading_title(section["title"])
+            matching_pages = pages_by_title.get(key, [])
+            occurrence = title_occurrences.get(key, 0)
+            if occurrence < len(matching_pages):
+                section["page"] = matching_pages[occurrence]
+                title_occurrences[key] = occurrence + 1
+                section["page_source"] = "table_of_contents"
+
+        if not sections:
+            sections = [
+                {
+                    "level": level,
+                    "title": title,
+                    "page": page,
+                    "paragraphs": [],
+                    "page_source": "table_of_contents",
+                }
+                for title, level, page in toc_entries
+            ]
 
     if not sections:
-        return []
+        page_texts: dict[int, list[_DocxBlock]] = {}
+        for block in paragraphs:
+            page_texts.setdefault(block.page, []).append(block)
+        lessons = [
+            {
+                "code": f"01.{page}",
+                "titre": f"Page {page}",
+                "complete": False,
+                "contenu": _blocks_html(page_texts.get(page, [])),
+                "pagePdf": page,
+                "sousChapitres": [],
+            }
+            for page in range(1, max(page_texts, default=1) + 1)
+        ]
+        if not lessons:
+            lessons = [{
+                "code": "01.1",
+                "titre": "Contenu",
+                "complete": False,
+                "contenu": "",
+                "pagePdf": 1,
+                "sousChapitres": [],
+            }]
+        return [{"code": "01", "titre": "Document", "pagePdf": 1, "lecons": lessons}], "pages", "page_breaks"
 
-    min_level = min(section["level"] for section in sections)
+    minimum_level = min(section["level"] for section in sections)
     modules: list[dict] = []
     current_module: dict | None = None
     module_index = 0
     lesson_index = 0
     for section in sections:
-        if section["level"] == min_level:
+        if section["level"] == minimum_level:
             module_index += 1
             lesson_index = 0
             current_module = {
@@ -161,14 +338,14 @@ def _read_docx_sections(docx_path: Path, page_texts: list[str]) -> list[dict]:
                 "paragraphs": list(section["paragraphs"]),
             }
             modules.append(current_module)
-        elif current_module is not None and section["level"] == min_level + 1:
+        elif current_module is not None and section["level"] == minimum_level + 1:
             lesson_index += 1
             current_module["lecons"].append(
                 {
                     "code": f"{current_module['code']}.{lesson_index}",
                     "titre": section["title"],
                     "complete": False,
-                    "contenu": "\n\n".join(section["paragraphs"]),
+                    "contenu": _blocks_html(section["paragraphs"]),
                     "pagePdf": section["page"],
                     "sousChapitres": [],
                 }
@@ -176,13 +353,20 @@ def _read_docx_sections(docx_path: Path, page_texts: list[str]) -> list[dict]:
         elif current_module is not None:
             if current_module["lecons"]:
                 lesson = current_module["lecons"][-1]
-                lesson["contenu"] = "\n\n".join(
+                lesson["contenu"] = "\n".join(
                     part
-                    for part in (lesson["contenu"], section["title"], *section["paragraphs"])
+                    for part in (
+                        lesson["contenu"],
+                        f"<h3>{escape(section['title'])}</h3>",
+                        _blocks_html(section["paragraphs"]),
+                    )
                     if part
                 )
             else:
-                current_module["paragraphs"].extend([section["title"], *section["paragraphs"]])
+                current_module["paragraphs"].append(
+                    _DocxBlock(section["title"], section["page"], "Heading 3", f"<h3>{escape(section['title'])}</h3>")
+                )
+                current_module["paragraphs"].extend(section["paragraphs"])
 
     for module in modules:
         if not module["lecons"]:
@@ -191,7 +375,7 @@ def _read_docx_sections(docx_path: Path, page_texts: list[str]) -> list[dict]:
                     "code": f"{module['code']}.1",
                     "titre": "Contenu",
                     "complete": False,
-                    "contenu": "\n\n".join(module.pop("paragraphs")),
+                    "contenu": _blocks_html(module.pop("paragraphs")),
                     "pagePdf": module["pagePdf"],
                     "sousChapitres": [],
                 }
@@ -199,108 +383,214 @@ def _read_docx_sections(docx_path: Path, page_texts: list[str]) -> list[dict]:
         else:
             if module["paragraphs"]:
                 first_lesson = module["lecons"][0]
-                first_lesson["contenu"] = "\n\n".join(
+                contenu_module = _blocks_html(module["paragraphs"])
+                first_lesson["contenu"] = "\n".join(
                     part
-                    for part in (
-                        "\n\n".join(module["paragraphs"]),
-                        first_lesson["contenu"],
-                    )
+                    for part in (contenu_module, first_lesson["contenu"])
                     if part
                 )
-            module.pop("paragraphs", None)
-    return modules
+                module.pop("paragraphs")
+    page_sources = {section.get("page_source", "page_breaks") for section in sections}
+    page_number_source = (
+        "mixed" if len(page_sources) > 1
+        else next(iter(page_sources), "page_breaks")
+    )
+    return modules, "headings", page_number_source
 
 
-def _extract_docx(docx_path: Path, pdf_path: Path) -> dict:
-    with pymupdf.open(pdf_path) as pdf:
-        if pdf.page_count == 0 or pdf.page_count > MAX_DOCX_PAGES:
-            raise HTTPException(status_code=422, detail="Le document doit contenir entre 1 et 500 pages.")
-        page_texts = [page.get_text("text") for page in pdf]
+def _extract_docx(docx_path: Path) -> dict:
+    paragraphs, estimated_page_count = _read_docx_paragraphs(docx_path)
+    modules, mode, page_number_source = _modules_from_paragraphs(paragraphs)
+    return {
+        "modules": modules,
+        "estimated_page_count": estimated_page_count,
+        "page_number_source": page_number_source,
+        "mode": mode,
+    }
 
-    modules = _read_docx_sections(docx_path, page_texts)
-    mode = "headings"
-    if not modules:
-        mode = "pages"
-        modules = [
+
+def extract_course_docx_module_content(
+    docx_path: Path,
+    module_titles: list[str],
+    module_order: int,
+) -> list[dict[str, str | int | None]] | None:
+    extracted_modules = _extract_docx(docx_path)["modules"]
+    normalized_titles = {
+        _normalize_heading_title(title)
+        for title in module_titles
+        if title.strip()
+    }
+    matches = [
+        (index, module)
+        for index, module in enumerate(extracted_modules, start=1)
+        if _normalize_heading_title(module["titre"]) in normalized_titles
+    ]
+
+    if len(matches) == 1:
+        selected = matches[0][1]
+    elif len(matches) > 1 and module_order <= len(extracted_modules):
+        selected = extracted_modules[module_order - 1]
+        if _normalize_heading_title(selected["titre"]) not in normalized_titles:
+            return None
+    elif not matches and len(extracted_modules) == 1 and module_order == 1:
+        selected = extracted_modules[0]
+    else:
+        return None
+
+    sources: list[dict[str, str | int | None]] = [
+        {
+            "type": "docx_module",
+            "id": f"docx-module-{selected['code']}",
+            "titre": selected["titre"],
+            "page_pdf": selected.get("pagePdf"),
+            "contenu_texte": None,
+        }
+    ]
+    for lesson in selected["lecons"]:
+        sources.append(
             {
-                "code": "01",
-                "titre": "Document",
-                "pagePdf": 1,
-                "lecons": [
-                    {
-                        "code": f"01.{page_number}",
-                        "titre": f"Page {page_number}",
-                        "complete": False,
-                        "contenu": text.strip(),
-                        "pagePdf": page_number,
-                        "sousChapitres": [],
-                    }
-                    for page_number, text in enumerate(page_texts, start=1)
-                ],
+                "type": "docx_lecon",
+                "id": f"docx-lecon-{lesson['code']}",
+                "titre": lesson["titre"],
+                "page_pdf": lesson.get("pagePdf"),
+                "contenu_texte": lesson.get("contenu") or None,
             }
-        ]
-    return {"modules": modules, "page_count": len(page_texts), "mode": mode}
+        )
+    return sources
 
 
-def _cleanup_expired_previews() -> None:
-    if not DOCX_PREVIEW_ROOT.exists():
-        return
-    expiry = datetime.now(timezone.utc) - PREVIEW_TTL
-    for folder in DOCX_PREVIEW_ROOT.iterdir():
-        try:
-            if folder.is_dir() and datetime.fromtimestamp(folder.stat().st_mtime, timezone.utc) < expiry:
-                shutil.rmtree(folder, ignore_errors=True)
-        except OSError:
+def extract_course_docx_module_images(
+    docx_path: Path,
+    module_titles: list[str],
+    module_order: int,
+) -> list[dict[str, str | int | None]]:
+    document = Document(docx_path)
+    normalized_titles = {
+        _normalize_heading_title(title)
+        for title in module_titles
+        if title.strip()
+    }
+    extracted_modules = _extract_docx(docx_path)["modules"]
+    matches = [
+        (index, module)
+        for index, module in enumerate(extracted_modules, start=1)
+        if _normalize_heading_title(module["titre"]) in normalized_titles
+    ]
+    if len(matches) == 1:
+        selected_index, selected_module = matches[0]
+    elif len(matches) > 1 and module_order <= len(extracted_modules):
+        selected_index = module_order
+        selected_module = extracted_modules[selected_index - 1]
+        if _normalize_heading_title(selected_module["titre"]) not in normalized_titles:
+            return []
+    elif not matches and len(extracted_modules) == 1 and module_order == 1:
+        selected_index, selected_module = 1, extracted_modules[0]
+    else:
+        return []
+
+    heading_levels: list[int] = []
+    for element in document.element.body.iterchildren():
+        if element.tag != qn("w:p"):
             continue
+        paragraph = Paragraph(element, document)
+        style_name = paragraph.style.name if paragraph.style else ""
+        match = re.search(r"(?:heading|titre)\s*(\d+)", style_name, re.IGNORECASE)
+        if match:
+            heading_levels.append(int(match.group(1)))
+    selected_title = str(selected_module["titre"])
+    selected_title_normalized = _normalize_heading_title(selected_title)
+    target_titles = normalized_titles if matches else {selected_title_normalized}
+    if heading_levels:
+        selected_level: int | None = min(heading_levels)
+        selected_occurrence = (
+            sum(
+                1
+                for candidate_index, candidate in matches
+                if _normalize_heading_title(candidate["titre"]) == selected_title_normalized
+                and candidate_index <= selected_index
+            )
+            if matches
+            else 1
+        )
+    elif len(extracted_modules) == 1 and module_order == 1:
+        selected_level = None
+        selected_occurrence = 1
+    else:
+        return []
+
+    images: list[dict[str, str | int | None]] = []
+    seen_parts: set[str] = set()
+    active = selected_level is None
+    page = 1
+    image_index = 0
+    matching_occurrence = 0
+    for element in document.element.body.iterchildren():
+        is_paragraph = element.tag == qn("w:p")
+        if is_paragraph:
+            paragraph = Paragraph(element, document)
+            style_name = paragraph.style.name if paragraph.style else ""
+            heading = re.search(r"(?:heading|titre)\s*(\d+)", style_name, re.IGNORECASE)
+            if heading and selected_level is not None and int(heading.group(1)) <= selected_level:
+                if active:
+                    break
+                if (
+                    int(heading.group(1)) == selected_level
+                    and _normalize_heading_title(paragraph.text) in target_titles
+                ):
+                    matching_occurrence += 1
+                    if matching_occurrence == selected_occurrence:
+                        active = True
+                        selected_title = paragraph.text.strip()
+            elif heading and selected_level is None and not active:
+                active = True
+            page += _page_break_count(paragraph)
+        if not active:
+            continue
+
+        for blip in element.iter(qn("a:blip")):
+            relationship_id = blip.get(qn("r:embed"))
+            image_part = document.part.related_parts.get(relationship_id or "")
+            if image_part is None or not image_part.content_type.startswith("image/"):
+                continue
+            part_name = str(image_part.partname)
+            if part_name in seen_parts:
+                continue
+            seen_parts.add(part_name)
+            image_index += 1
+            images.append(
+                {
+                    "id": f"docx-image-{image_index}",
+                    "type": "docx_image",
+                    "titre": f"Illustration {image_index} · {selected_title}",
+                    "page_pdf": page,
+                    "contenu_texte": None,
+                    "image_base64": base64.b64encode(image_part.blob).decode("ascii"),
+                }
+            )
+    return images
 
 
 async def create_docx_preview(upload: UploadFile) -> dict:
-    DOCX_PREVIEW_ROOT.mkdir(parents=True, exist_ok=True)
-    _cleanup_expired_previews()
-    preview_id = str(uuid4())
-    preview_dir = DOCX_PREVIEW_ROOT / preview_id
-    preview_dir.mkdir()
-    docx_path = preview_dir / "source.docx"
-    try:
+    with tempfile.TemporaryDirectory(prefix="docx-preview-") as temporary_dir:
+        docx_path = Path(temporary_dir) / "source.docx"
         await _save_upload(upload, docx_path)
-        with tempfile.TemporaryDirectory(prefix="convert-", dir=preview_dir) as conversion_dir:
-            pdf_path = await run_in_threadpool(_convert_to_pdf, docx_path, Path(conversion_dir))
-            extraction = await run_in_threadpool(_extract_docx, docx_path, pdf_path)
-            shutil.copy2(pdf_path, preview_dir / "preview.pdf")
-        return {
-            "preview_id": preview_id,
-            "modules": extraction["modules"],
-            "page_count": extraction["page_count"],
-            "mode": extraction["mode"],
-        }
-    except Exception:
-        shutil.rmtree(preview_dir, ignore_errors=True)
-        raise
+        return await run_in_threadpool(_extract_docx, docx_path)
 
 
-def docx_preview_path(preview_id: str) -> Path:
-    try:
-        safe_id = str(UUID(preview_id))
-    except ValueError as error:
-        raise HTTPException(status_code=404, detail="Aperçu DOCX introuvable.") from error
-    path = DOCX_PREVIEW_ROOT / safe_id / "preview.pdf"
-    if not path.is_file():
-        raise HTTPException(status_code=404, detail="Aperçu DOCX introuvable ou expiré.")
-    return path
-
-
-async def save_course_docx(course_id: str, upload: UploadFile) -> Path:
+def course_docx_path(course_id: str) -> Path:
     try:
         safe_course_id = str(UUID(course_id))
     except ValueError as error:
         raise HTTPException(status_code=404, detail="Cours introuvable.") from error
-    course_dir = COURSE_DOCUMENT_ROOT / safe_course_id
-    course_dir.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="docx-", dir=course_dir) as temporary_dir:
-        temp_dir = Path(temporary_dir)
-        docx_path = temp_dir / "source.docx"
+    return COURSE_DOCUMENT_ROOT / safe_course_id / "document.docx"
+
+
+async def save_course_docx(course_id: str, upload: UploadFile) -> Path:
+    destination = course_docx_path(course_id)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="docx-", dir=destination.parent) as temporary_dir:
+        docx_path = Path(temporary_dir) / "source.docx"
         await _save_upload(upload, docx_path)
-        pdf_path = await run_in_threadpool(_convert_to_pdf, docx_path, temp_dir)
-        os.replace(docx_path, course_dir / "document.docx")
-        shutil.copy2(pdf_path, course_dir / "document.pdf")
-    return course_dir / "document.pdf"
+        os.replace(docx_path, destination)
+    destination.with_name("document.pdf").unlink(missing_ok=True)
+    return destination

@@ -397,7 +397,7 @@ class Quiz(Base):
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uuid_value)
     titre: Mapped[str] = mapped_column(String(255), nullable=False)
     description: Mapped[str | None] = mapped_column(Text)
-    cours_id: Mapped[str | None] = mapped_column(ForeignKey("cours.id", ondelete="RESTRICT"))
+    cours_id: Mapped[str | None] = mapped_column(ForeignKey("cours.id", ondelete="CASCADE"))
     module_id: Mapped[str | None] = mapped_column(ForeignKey("modules_cours.id", ondelete="RESTRICT"))
     lecon_id: Mapped[str | None] = mapped_column(ForeignKey("lecons.id", ondelete="RESTRICT"))
     document_id: Mapped[str | None] = mapped_column(ForeignKey("documents.id", ondelete="RESTRICT"))

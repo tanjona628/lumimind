@@ -41,12 +41,12 @@ export class CoursSavingService {
     return this.api.previewCourseDocx(file);
   }
 
-  chargerApercuDocx(previewId: string): Observable<Blob> {
-    return this.api.getDocxPreviewPdf(previewId);
-  }
-
   sauvegarderDocx(courseId: string, file: File): Observable<Course> {
     return this.api.uploadCourseDocx(courseId, file);
+  }
+
+  chargerDocx(courseId: string): Observable<Blob> {
+    return this.api.getCourseDocx(courseId);
   }
 
   private aplatir(lecons: Lesson[]): Lesson[] {

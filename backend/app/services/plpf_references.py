@@ -61,6 +61,37 @@ CHILD_FOREIGN_KEY = {
 
 SOURCE_METADATA = MetaData()
 SOURCE_TABLES: dict[str, Table] = {}
+ADMINISTRATION_LINES = (
+    ("LUMIMIND-ADMIN-APPROVISIONNEMENT", "Approvisionnement"),
+    ("LUMIMIND-ADMIN-COMPTABILITE", "Comptabilité"),
+    ("LUMIMIND-ADMIN-FACTURATION", "Facturation"),
+)
+
+
+def ensure_administration_lines(db: Session, processus: Processus) -> list[LigneProduction]:
+    """Create the Administration line references locally and idempotently."""
+    lignes: list[LigneProduction] = []
+    for code, label in ADMINISTRATION_LINES:
+        ligne = db.scalar(
+            select(LigneProduction).where(
+                LigneProduction.processus_id == processus.id,
+                LigneProduction.code == code,
+            )
+        )
+        if ligne is None:
+            ligne = LigneProduction(
+                processus_id=processus.id,
+                source_gpao_id=code,
+                code=code,
+                libelle=label,
+            )
+            db.add(ligne)
+        else:
+            ligne.libelle = label
+            ligne.actif = True
+        lignes.append(ligne)
+    db.commit()
+    return lignes
 
 
 def column_name(table: Table, candidates: tuple[str, ...]) -> str | None:

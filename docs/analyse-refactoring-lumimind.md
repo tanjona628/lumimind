@@ -10,8 +10,9 @@
 ## 1. Contexte et objectif
 
 - **Projet** : LumiMind (plateforme de création/gestion de cours, quiz, sondages, évaluations et documents GED).
-- **Règle cible** : aucun fichier ne doit dépasser **100 lignes** → découpage systématique en modules
-  cohérents (modèles, schémas, services, routeurs, pages, composants, styles).
+- **Repère de revue** : au-delà de **150 lignes**, vérifier si le fichier porte plusieurs
+  responsabilités. Ce seuil n'est pas une limite absolue : ne pas déplacer du code uniquement pour
+  réduire le nombre de lignes.
 - **Contraintes** : la pile est figée (FastAPI/SQLAlchemy/Alembic/PostgreSQL + Keycloak côté backend ;
   Angular 22 standalone + Tailwind + Keycloak + TinyMCE/TipTap/pdfjs + Uploadcare côté frontend).
 - **Méthode** : on conserve les **barrels de réexport** (`entities.py`, `schemas/entities.py`,
@@ -164,7 +165,7 @@ lumimind/
 | Domaine | Fichier | Lignes |
 |---|---|---:|
 | admin | `pages/admin/admin.component.scss` | 1005 |
-| manager | `pages/manager/creation-cours/creation-cours.page.ts` | 829 |
+| manager | `pages/manager/creation-cours/creation-cours.page.ts` | 854 (audit initial ; 614 après extraction du workspace) |
 | manager | `pages/manager/quiz/quiz.page.ts` | 809 |
 | manager | `pages/manager/quiz-generation/quiz-generation.page.html` | 569 |
 | services | `services/api/api.services.ts` | 550 |
@@ -176,7 +177,7 @@ lumimind/
 | admin | `pages/admin/admin.component.html` | 401 |
 | manager | `pages/manager/manager.html` | 397 |
 | manager | `pages/manager/cours/cours.page.ts` | 369 |
-| manager | `pages/manager/creation-cours/creation-cours.page.html` | 353 |
+| manager | `pages/manager/creation-cours/creation-cours.page.html` | 353 (audit initial ; 65 après extraction du workspace) |
 | manager | `.../components/editeur/editeur.component.scss` | 338 |
 | manager | `.../components/editeur/editeur.component.ts` | 310 |
 | manager | `pages/manager/tests/tests.page.ts` | 281 |
@@ -480,7 +481,7 @@ Créer `pages/manager/assessment/` :
 |---|---|---|
 | quiz | `quiz.page.ts` 809, `.html` 237, `editor/quiz-editor.component.html` 197 | shell + sections (`liste`, `editeur`, `apercu`, `settings`) + `quiz.page.service.ts` |
 | sondage | `sondage.page.ts` 522, `.html` 426 | idem (réutilise le module assessment) |
-| creation-cours | `creation-cours.page.ts` 829, `.html` 353 | shell + `services/cours-form.service.ts`, `cours-medias.service.ts`, `cours-validation.service.ts` + sections HTML |
+| creation-cours | page d'orchestration + composants `parcours-document-cours`, `classification-cours`, `editeur-modules-pdf`, `creation-cours-workspace` ; services de persistance, coordination, aperçu, workflow et affichage PDF | L'extraction du workspace déplace les transitions d'affichage et la navigation de l'arborescence. La page fait 614 lignes et conserve le chargement, la sauvegarde, les erreurs globales et les opérations métier ; poursuivre uniquement si une responsabilité distincte reste identifiable |
 | quiz-generation | `quiz-generation.page.ts` 416, `.html` 569 | shell + `services/quiz-generation.service.ts` + sections (`source`, `parametres`, `apercu`, `resultat`) |
 | cours | `cours.page.ts` 369, `.html` 418 | shell + `services/cours-detail.service.ts` + sections |
 | tests | `tests.page.ts` 281, `.html` 209 | shell + sections |

@@ -1,0 +1,348 @@
+import '@angular/compiler';
+import { ChangeDetectorRef, SimpleChange } from '@angular/core';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { ModuleCours } from '../../creation-cours.models';
+import { ArborescenceService } from '../../services/arborescence.service';
+import { CreationCoursHelpersService } from '../../services/creation-cours-helpers.service';
+import { CreationCoursSelectionService } from '../../services/creation-cours-selection.service';
+import { CreationCoursWorkspaceComponent } from './creation-cours-workspace.component';
+
+describe('CreationCoursWorkspaceComponent', () => {
+  let workspace: CreationCoursWorkspaceComponent;
+
+  beforeEach(() => {
+    workspace = new CreationCoursWorkspaceComponent(
+      new ArborescenceService(),
+      new CreationCoursHelpersService(),
+      new CreationCoursSelectionService(),
+      { markForCheck: vi.fn() } as unknown as ChangeDetectorRef,
+    );
+  });
+
+  it('n’ouvre plus l’aperçu A4 des pages du module lors de la sélection d’un module', () => {
+    const pdfDemandee = vi.fn();
+    workspace.pdfDemandee.subscribe(pdfDemandee);
+    workspace.pdfPeutOuvrir = true;
+
+    workspace.selectionnerModuleStructure('01');
+
+    expect(workspace.vue).toBe('editeur');
+    expect(pdfDemandee).not.toHaveBeenCalled();
+  });
+
+  it('emet le contenu de l’éditeur avant de demander la sauvegarde', () => {
+    const ordre: string[] = [];
+    (workspace as any).editeurCours = {
+      emettreContenu: () => ordre.push('contenu'),
+    };
+    workspace.sauvegardeDemandee.subscribe(() => ordre.push('sauvegarde'));
+
+    workspace.sauvegarder();
+
+    expect(ordre).toEqual(['contenu', 'sauvegarde']);
+  });
+
+  it('emet le contenu de l’éditeur PDF avant de demander la sauvegarde', () => {
+    const ordre: string[] = [];
+    workspace.modeEditionModulesPdf = true;
+    (workspace as any).editeurModulesPdf = {
+      emettreContenu: () => ordre.push('contenu'),
+    };
+    workspace.sauvegardeDemandee.subscribe(() => ordre.push('sauvegarde'));
+
+    workspace.sauvegarder();
+
+    expect(ordre).toEqual(['contenu', 'sauvegarde']);
+  });
+
+  it('revient au flux de structuration après l’import d’un plan', () => {
+    const planImporte = vi.fn();
+    workspace.planImporte.subscribe(planImporte);
+    workspace.vue = 'editeur';
+    const modules = [{
+      code: '01',
+      titre: 'Module importé',
+      lecons: [{ code: '01.1', titre: 'Chapitre importé', complete: false, contenu: '' }],
+    }];
+
+    workspace.selectionnerPlan(modules);
+
+    expect(planImporte).toHaveBeenCalledWith(modules);
+    expect(workspace.vue).toBe('source');
+  });
+
+  it('ouvre la page PDF associée à la leçon sélectionnée', () => {
+    const pdfDemandee = vi.fn();
+    const selectionChange = vi.fn();
+    workspace.pdfDemandee.subscribe(pdfDemandee);
+    workspace.selectionCodeChange.subscribe(selectionChange);
+    workspace.pdfUrl = 'https://example.com/cours.pdf';
+    workspace.modules = [{
+      code: '01',
+      titre: 'Module',
+      lecons: [{
+        code: '01.1',
+        titre: 'Chapitre',
+        complete: false,
+        contenu: '',
+        pagePdf: 18,
+      }],
+    }];
+
+    workspace.selectionnerLecon('01.1');
+
+    expect(selectionChange).toHaveBeenCalledWith('01.1');
+    expect(workspace.vue).toBe('pdf');
+    expect(pdfDemandee).toHaveBeenCalledWith({ page: 18, mode: 'document' });
+  });
+
+  it('ouvre le contenu du premier sous-chapitre d’un parent dans l’éditeur', () => {
+    const selectionChange = vi.fn();
+    const pdfDemandee = vi.fn();
+    workspace.selectionCodeChange.subscribe(selectionChange);
+    workspace.pdfDemandee.subscribe(pdfDemandee);
+    workspace.pdfUrl = 'https://example.com/cours.pdf';
+    workspace.modules = [{
+      code: '01',
+      titre: 'Module',
+      lecons: [{
+        code: '01.1',
+        titre: 'Chapitre parent',
+        complete: true,
+        contenu: 'Texte parent à ignorer',
+        sousChapitres: [{
+          code: '01.1.1',
+          titre: 'Sous-chapitre avec contenu',
+          complete: true,
+          contenu: '<p>Texte extrait</p>',
+          pagePdf: 18,
+        }],
+      }],
+    }];
+
+    workspace.selectionnerLecon('01.1');
+
+    expect(selectionChange).toHaveBeenCalledWith('01.1.1');
+    expect(workspace.vue).toBe('editeur');
+    expect(pdfDemandee).not.toHaveBeenCalled();
+  });
+
+  it('conserve la sélection exacte de la leçon dans l’éditeur de rognages', () => {
+    const selectionChange = vi.fn();
+    workspace.selectionCodeChange.subscribe(selectionChange);
+    workspace.modeEditionModulesPdf = true;
+    workspace.modulesGestion = [{
+      code: '01',
+      titre: 'Module',
+      lecons: [{
+        code: '01.1',
+        titre: 'Chapitre rogné',
+        complete: false,
+        contenu: '<figure data-rognage="true"></figure>',
+      }],
+    }];
+
+    workspace.selectionnerLecon('01.1');
+
+    expect(selectionChange).toHaveBeenCalledWith('01.1');
+  });
+
+  it('ouvre le contenu extrait de la leçon dans l’éditeur PDF', () => {
+    const selectionChange = vi.fn();
+    workspace.selectionCodeChange.subscribe(selectionChange);
+    workspace.modeEditionModulesPdf = true;
+    workspace.modulesGestion = [{
+      code: '01',
+      titre: 'Module',
+      lecons: [{
+        code: '01.1',
+        titre: 'Chapitre extrait',
+        complete: true,
+        contenu: '<p>Texte extrait du PDF</p>',
+      }],
+    }];
+
+    workspace.selectionnerLecon('01.1');
+
+    expect(selectionChange).toHaveBeenCalledWith('01.1');
+  });
+
+  it('ouvre l’éditeur DOCX sur les feuilles de la structure validée', () => {
+    workspace.modules = [{
+      code: 'TOC',
+      titre: 'Table des matières',
+      lecons: [{ code: 'TOC.1', titre: 'Titre source', complete: false, contenu: '' }],
+    }];
+    workspace.modulesGestion = [{
+      code: '01',
+      titre: 'Module validé',
+      lecons: [{
+        code: '01.1',
+        titre: 'Chapitre validé',
+        complete: true,
+        contenu: '<p>Texte extrait du DOCX</p>',
+      }],
+    }];
+    workspace.selectionCode = '01.1';
+    workspace.modeEditionDocx = true;
+    workspace.ngOnChanges({
+      modeEditionDocx: new SimpleChange(false, true, false),
+    });
+
+    expect(workspace.vue).toBe('editeur');
+    expect(workspace.leconSelectionnee?.code).toBe('01.1');
+    expect(workspace.leconSelectionnee?.contenu).toContain('Texte extrait du DOCX');
+  });
+
+  it('transmet les changements d’arborescence et leur sélection', () => {
+    const modulesChange = vi.fn();
+    const selectionChange = vi.fn();
+    const modules: ModuleCours[] = [{ code: '01', titre: 'Module', lecons: [] }];
+    workspace.modulesChange.subscribe(modulesChange);
+    workspace.selectionCodeChange.subscribe(selectionChange);
+
+    workspace.recevoirChangementArborescence({
+      modules,
+      selectionCode: '01',
+      ouvrirEditeur: true,
+    });
+
+    expect(modulesChange).toHaveBeenCalledWith({
+      modules,
+      selectionCode: '01',
+      ouvrirEditeur: true,
+    });
+    expect(selectionChange).toHaveBeenCalledWith('01');
+    expect(workspace.vue).toBe('editeur');
+  });
+
+  it('ouvre la source documentaire et transmet le fichier sélectionné', () => {
+    const documentSelectionne = vi.fn();
+    const fichier = new File(['pdf'], 'cours.pdf', { type: 'application/pdf' });
+    workspace.documentSelectionne.subscribe(documentSelectionne);
+    workspace.vue = 'editeur';
+
+    workspace.selectionnerDocument(fichier);
+
+    expect(workspace.vue).toBe('source');
+    expect(documentSelectionne).toHaveBeenCalledWith(fichier);
+  });
+
+  it('revient au choix du document source sans remplacer le fichier avant sélection', () => {
+    const retourImportDocument = vi.fn();
+    const documentSelectionne = vi.fn();
+    workspace.vue = 'editeur';
+    workspace.retourImportDocument.subscribe(retourImportDocument);
+    workspace.documentSelectionne.subscribe(documentSelectionne);
+
+    workspace.retournerAImportDocument();
+
+    expect(workspace.vue).toBe('source');
+    expect(retourImportDocument).toHaveBeenCalledOnce();
+    expect(documentSelectionne).not.toHaveBeenCalled();
+  });
+
+  it('conserve la vue source après le chargement de l’aperçu DOCX pour permettre son import', () => {
+    const documentApercuChange = vi.fn();
+    const fichier = new File(['docx'], 'cours.docx');
+    workspace.documentApercuChange.subscribe(documentApercuChange);
+    workspace.vue = 'source';
+
+    workspace.recevoirDocument(fichier);
+
+    expect(documentApercuChange).toHaveBeenCalledWith(fichier);
+    expect(workspace.vue).toBe('source');
+  });
+
+  it('ouvre le rognage et demande la préparation avant la sauvegarde', () => {
+    const preparerRognage = vi.fn();
+    const sauvegardeDemandee = vi.fn();
+    const structureValidee = vi.fn();
+    workspace.preparerRognage.subscribe(preparerRognage);
+    workspace.sauvegardeDemandee.subscribe(sauvegardeDemandee);
+    workspace.structureValidee.subscribe(structureValidee);
+    workspace.documentSelection = new File(['pdf'], 'cours.pdf', { type: 'application/pdf' });
+    workspace.peutRognerPdf = true;
+    workspace.modulesGestion = [{
+      code: '01',
+      titre: 'Module',
+      lecons: [{ code: '01.1', titre: 'Chapitre', contenu: '', complete: false }],
+    }];
+
+    workspace.enregistrerDepuisStructure();
+
+    expect(workspace.vue).toBe('rognage');
+    expect(preparerRognage).toHaveBeenCalledOnce();
+    expect(structureValidee).toHaveBeenCalledOnce();
+    expect(sauvegardeDemandee).not.toHaveBeenCalled();
+  });
+
+  it('confirme l’ouverture du rognage quand le fichier source est chargé', () => {
+    const fichier = new File(['pdf'], 'cours.pdf', { type: 'application/pdf' });
+    workspace.documentSelection = fichier;
+    workspace.peutRognerPdf = true;
+    workspace.modulesGestion = [{
+      code: '01',
+      titre: 'Module',
+      lecons: [{ code: '01.1', titre: 'Chapitre', contenu: '', complete: false }],
+    }];
+    workspace.enregistrerDepuisStructure();
+    workspace.fichierSourceExtrait = fichier;
+    workspace.ngOnChanges({
+      fichierSourceExtrait: new SimpleChange(null, fichier, false),
+    });
+
+    expect(workspace.vue).toBe('rognage');
+  });
+
+  it('ouvre le rognage à la sauvegarde de la structure d’un cours PDF existant', () => {
+    const preparerRognage = vi.fn();
+    const sauvegardeDemandee = vi.fn();
+    workspace.courseId = 'course-existing';
+    workspace.peutRognerPdf = true;
+    workspace.modulesGestion = [{
+      code: '01',
+      titre: 'Module',
+      lecons: [{ code: '01.1', titre: 'Chapitre', contenu: '', complete: false }],
+    }];
+    workspace.preparerRognage.subscribe(preparerRognage);
+    workspace.sauvegardeDemandee.subscribe(sauvegardeDemandee);
+
+    workspace.enregistrerDepuisStructure();
+
+    expect(workspace.vue).toBe('rognage');
+    expect(preparerRognage).toHaveBeenCalledOnce();
+    expect(sauvegardeDemandee).not.toHaveBeenCalled();
+  });
+
+  it('retourne à la structure sans quitter le workspace', () => {
+    workspace.vue = 'rognage';
+
+    workspace.retournerStructure();
+
+    expect(workspace.vue).toBe('source');
+  });
+
+  it('bloque la sauvegarde sans module ou chapitre', () => {
+    const sauvegardeDemandee = vi.fn();
+    const structureValidee = vi.fn();
+    workspace.sauvegardeDemandee.subscribe(sauvegardeDemandee);
+    workspace.structureValidee.subscribe(structureValidee);
+
+    workspace.enregistrerDepuisStructure();
+
+    expect(sauvegardeDemandee).not.toHaveBeenCalled();
+    expect(structureValidee).not.toHaveBeenCalled();
+  });
+
+  it('n’active pas la sauvegarde avec un plan importé mais aucune structure déposée', () => {
+    workspace.modules = [{
+      code: '01',
+      titre: 'Module importé',
+      lecons: [{ code: '01.1', titre: 'Chapitre importé', contenu: '', complete: false }],
+    }];
+    workspace.modulesGestion = [];
+
+    expect(workspace.structureSuffisante).toBe(false);
+  });
+});

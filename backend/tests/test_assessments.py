@@ -1,7 +1,11 @@
 from collections.abc import Generator
+import json
+from types import SimpleNamespace
 
 import pytest
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
+import httpx
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
@@ -12,6 +16,11 @@ from app.core.base import Base, obtenir_session
 from app.core.gpao import obtenir_session_gpao_optionnelle
 from app.main import app
 from app.models.entities import Fonction, LigneProduction, Plan, Processus, User
+from app.services import quiz_generation
+from app.services.quiz_generation_context import (
+    MAX_QUIZ_CONTEXT_CHARACTERS,
+    build_module_quiz_context,
+)
 
 
 @pytest.fixture
@@ -342,25 +351,294 @@ def test_quiz_rejects_correct_answer_that_is_not_one_of_its_options(
     assert "réponse correcte valide" in response.json()["detail"]
 
 
-def test_quiz_generation_accepts_prepared_options_until_local_ai_is_connected(
+def test_quiz_generation_uses_module_sources_and_returns_an_unpersisted_draft(
     assessment_client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
 ):
+    monkeypatch.setattr(quiz_generation.settings, "groq_api_key", "test-groq-api-key")
+    monkeypatch.setattr(quiz_generation.settings, "groq_model", "openai/gpt-oss-20b")
+    token = _roles("manager")
+    token["preferred_username"] = "test-manager"
+    app.dependency_overrides[dependencies.decode_access_token] = lambda: token
+    course = assessment_client.post(
+        "/api/courses/",
+        json={
+            "processus_id": "test-processus",
+            "titre": "Cours génération",
+            "modules": [
+                {
+                    "titre": "Module sources",
+                    "ordre": 1,
+                    "contenu_texte": "Le contrôle de pression précède la purge du circuit.",
+                    "lecons": [
+                        {
+                            "titre": "Contrôles préalables",
+                            "contenu_texte": "<p>Confirmer l’arrêt de la pompe.</p>",
+                            "sous_chapitres": [
+                                {
+                                    "titre": "Contrôle détaillé",
+                                    "contenu_texte": "<p>Inspecter la vanne <strong>avant le redémarrage</strong>.</p>",
+                                }
+                            ],
+                        }
+                    ],
+                }
+            ],
+        },
+    ).json()
+    module_id = course["modules"][0]["id"]
+    generated_questions = {
+        "questions": [
+            {
+                "type": "SINGLE_CHOICE",
+                "titre": "Quelle opération précède la purge ?",
+                "description": "",
+                "options": [
+                    {"label": "Le contrôle de pression", "correcte": True},
+                    {"label": "Le démontage du circuit", "correcte": False},
+                ],
+                "lignes_matrice": [],
+                "colonnes_matrice": [],
+                "reponse_correcte": "",
+                "minimum": None,
+                "maximum": None,
+                "feedback_correct": "",
+                "feedback_incorrect": "",
+                "source_id": module_id,
+                "extrait_source": "Le contrôle de pression précède la purge du circuit.",
+            },
+            {
+                "type": "TRUE_FALSE",
+                "titre": "La purge précède le contrôle de pression.",
+                "description": "",
+                "options": [
+                    {"label": "Vrai", "correcte": False},
+                    {"label": "Faux", "correcte": True},
+                ],
+                "lignes_matrice": [],
+                "colonnes_matrice": [],
+                "reponse_correcte": "",
+                "minimum": None,
+                "maximum": None,
+                "feedback_correct": "",
+                "feedback_incorrect": "",
+                "source_id": module_id,
+                "extrait_source": "Le contrôle de pression précède la purge du circuit.",
+            },
+        ]
+    }
+
+    def fake_groq_post(url, **kwargs):
+        assert url == "https://api.groq.com/openai/v1/chat/completions"
+        assert kwargs["headers"]["Authorization"].startswith("Bearer ")
+        request = kwargs["json"]
+        assert request["model"] == "openai/gpt-oss-20b"
+        assert request["stream"] is False
+        assert request["max_completion_tokens"] == 3072
+        assert "max_tokens" not in request
+        assert request["reasoning_effort"] == "low"
+        assert request["response_format"]["type"] == "json_schema"
+        assert request["response_format"]["json_schema"]["strict"] is True
+        assert "provider" not in request
+        request_content = json.loads(request["messages"][1]["content"])
+        assert request_content["module"]["id"] == module_id
+        sources = request_content["sources"]
+        assert [(source["type"], source["title"]) for source in sources] == [
+            ("module", "Module sources"),
+            ("chapitre", "Contrôles préalables"),
+            ("sous_chapitre", "Contrôle détaillé"),
+        ]
+        assert sources[1]["text"] == "Confirmer l’arrêt de la pompe."
+        assert sources[2]["text"] == "Inspecter la vanne avant le redémarrage."
+        assert sources[2]["parent_id"] == sources[1]["id"]
+        assert sources[2]["hierarchy"] == (
+            "Module sources > Contrôles préalables > Contrôle détaillé"
+        )
+        assert kwargs["timeout"] == quiz_generation.settings.groq_timeout_seconds
+        return httpx.Response(
+            200,
+            json={
+                "model": "openai/gpt-oss-20b",
+                "choices": [
+                    {
+                        "message": {"role": "assistant", "content": json.dumps(generated_questions)},
+                        "finish_reason": "stop",
+                    }
+                ],
+                "usage": {"prompt_tokens": 100, "completion_tokens": 250},
+            },
+            request=httpx.Request("POST", url),
+        )
+
+    monkeypatch.setattr(quiz_generation.httpx, "post", fake_groq_post)
     response = assessment_client.post(
         "/api/quizzes/generer",
         json={
-            "cours_id": "course-source",
-            "titre": "Quiz transversal",
-            "nombre_questions": 8,
+            "cours_id": course["id"],
+            "module_id": module_id,
+            "titre": "Quiz du module",
+            "nombre_questions": 2,
             "difficulte": "INTERMEDIAIRE",
-            "type_question": "TEXTE_A_TROUS",
+            "types_question": ["SINGLE_CHOICE", "TRUE_FALSE"],
             "langue": "fr",
-            "ton": "PEDAGOGIQUE",
-            "explications": "DETAILLEES",
+        },
+    )
+
+    assert response.status_code == 200, response.text
+    draft = response.json()
+    assert draft["settings"]["courseId"] == course["id"]
+    assert draft["settings"]["moduleId"] == module_id
+    assert len(draft["questions"]) == 2
+    assert draft["questions"][0]["correctOptionIds"]
+    assert draft["questions"][1]["correctOptionIds"] == [draft["questions"][1]["options"][1]["id"]]
+    assert draft["questions"][0]["source"]["moduleId"] == module_id
+    assert draft["questions"][0]["source"]["excerpt"] == generated_questions["questions"][0]["extrait_source"]
+    assert assessment_client.get("/api/quizzes").json() == []
+
+
+def test_quiz_generation_requires_groq_api_key(
+    assessment_client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    monkeypatch.setattr(quiz_generation.settings, "groq_api_key", "")
+    token = _roles("manager")
+    token["preferred_username"] = "test-manager"
+    app.dependency_overrides[dependencies.decode_access_token] = lambda: token
+    course = assessment_client.post(
+        "/api/courses/",
+        json={
+            "processus_id": "test-processus",
+            "titre": "Cours sans clé Groq",
+            "modules": [{"titre": "Module", "ordre": 1, "contenu_texte": "Texte", "lecons": []}],
+        },
+    ).json()
+
+    response = assessment_client.post(
+        "/api/quizzes/generer",
+        json={
+            "cours_id": course["id"],
+            "module_id": course["modules"][0]["id"],
+            "titre": "Quiz",
+            "nombre_questions": 1,
+            "types_question": ["SINGLE_CHOICE"],
         },
     )
 
     assert response.status_code == 503
-    assert "Aucun moteur IA local" in response.json()["detail"]
+    assert "GROQ_API_KEY" in response.json()["detail"]
+
+
+def test_groq_rate_limit_returns_retryable_service_unavailable():
+    response = httpx.Response(
+        429,
+        json={"error": {"message": "Free model rate limit exceeded."}},
+        request=httpx.Request("POST", "https://api.groq.com/openai/v1/chat/completions"),
+    )
+
+    with pytest.raises(HTTPException) as error:
+        quiz_generation._parse_groq_response(response)
+
+    assert error.value.status_code == 503
+    assert "limite de requêtes Groq" in error.value.detail
+
+
+def test_groq_extracts_json_from_markdown_fenced_response():
+    response = httpx.Response(
+        200,
+        json={
+            "choices": [
+                {
+                    "message": {"content": '```json\n{"questions":[]}\n```'},
+                    "finish_reason": "stop",
+                }
+            ]
+        },
+        request=httpx.Request("POST", "https://api.groq.com/openai/v1/chat/completions"),
+    )
+
+    result = quiz_generation._parse_groq_response(response)
+
+    assert result.questions == []
+
+
+def test_groq_extracts_text_from_content_blocks_without_a_type():
+    response = httpx.Response(
+        200,
+        json={
+            "model": "provider/model:free",
+            "choices": [
+                {
+                    "message": {"content": [{"text": '{"questions":[]}'}]},
+                    "finish_reason": "stop",
+                }
+            ],
+        },
+        request=httpx.Request("POST", "https://api.groq.com/openai/v1/chat/completions"),
+    )
+
+    result = quiz_generation._parse_groq_response(response)
+
+    assert result.questions == []
+
+
+def test_groq_reports_when_response_has_no_final_content(caplog: pytest.LogCaptureFixture):
+    response = httpx.Response(
+        200,
+        json={
+            "model": "provider/model:free",
+            "choices": [
+                {
+                    "message": {"content": None, "reasoning": "reasoning omitted"},
+                    "finish_reason": "stop",
+                }
+            ],
+        },
+        request=httpx.Request("POST", "https://api.groq.com/openai/v1/chat/completions"),
+    )
+
+    with pytest.raises(HTTPException) as error:
+        quiz_generation._parse_groq_response(response)
+
+    assert error.value.status_code == 502
+    assert "sans contenu de quiz" in error.value.detail
+    assert "has_reasoning=True" in caplog.text
+
+
+def test_groq_reports_truncated_response_clearly():
+    response = httpx.Response(
+        200,
+        json={
+            "choices": [
+                {
+                    "message": {"content": '{"questions":['},
+                    "finish_reason": "length",
+                }
+            ]
+        },
+        request=httpx.Request("POST", "https://api.groq.com/openai/v1/chat/completions"),
+    )
+
+    with pytest.raises(HTTPException) as error:
+        quiz_generation._parse_groq_response(response)
+
+    assert error.value.status_code == 502
+    assert "a été coupée" in error.value.detail
+
+
+def test_quiz_generation_rejects_oversized_text_instead_of_truncating():
+    course = SimpleNamespace(id="course-1", titre="Cours")
+    module = SimpleNamespace(
+        id="module-1",
+        titre="Module",
+        contenu_texte="x" * (MAX_QUIZ_CONTEXT_CHARACTERS + 1),
+        lecons=[],
+    )
+
+    with pytest.raises(HTTPException) as error:
+        build_module_quiz_context(course, module)
+
+    assert error.value.status_code == 422
+    assert "dépasse la limite" in error.value.detail
 
 
 def test_survey_create_update_publish_and_delete_are_persisted(

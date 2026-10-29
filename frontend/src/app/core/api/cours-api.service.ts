@@ -22,9 +22,9 @@ export interface DocxPreviewModule {
 }
 
 export interface DocxPreview {
-  preview_id: string;
   modules: DocxPreviewModule[];
-  page_count: number;
+  estimated_page_count: number;
+  page_number_source: 'table_of_contents' | 'page_breaks' | 'mixed';
   mode: 'headings' | 'pages';
 }
 
@@ -60,22 +60,46 @@ export class CoursApiService {
     return this.http.post<Course>(`${this.base}/${courseId}/pdf`, formData);
   }
 
+  extractCoursePdfCropHtml(
+    file: File,
+    pageNumber: number,
+    zone: { x: number; y: number; largeur: number; hauteur: number },
+  ): Observable<{ html: string }> {
+    const formData = new FormData();
+    formData.append('file', file, file.name);
+    return this.http.post<{ html: string }>(`${this.base}/pdf/crop-html`, formData, {
+      params: {
+        page_number: pageNumber,
+        x: zone.x,
+        y: zone.y,
+        width: zone.largeur,
+        height: zone.hauteur,
+      },
+    });
+  }
+
+  extractCoursePdfPageHtml(file: File, pageNumber: number): Observable<{ html: string }> {
+    const formData = new FormData();
+    formData.append('file', file, file.name);
+    return this.http.post<{ html: string }>(`${this.base}/pdf/page-text-html`, formData, {
+      params: { page_number: pageNumber },
+    });
+  }
+
   previewCourseDocx(file: File): Observable<DocxPreview> {
     const formData = new FormData();
     formData.append('file', file, file.name);
     return this.http.post<DocxPreview>(`${this.base}/docx/previews`, formData);
   }
 
-  getDocxPreviewPdf(previewId: string): Observable<Blob> {
-    return this.http.get(`${this.base}/docx/previews/${encodeURIComponent(previewId)}/pdf`, {
-      responseType: 'blob',
-    });
-  }
-
   uploadCourseDocx(courseId: string, file: File): Observable<Course> {
     const formData = new FormData();
     formData.append('file', file, file.name);
     return this.http.post<Course>(`${this.base}/${courseId}/docx`, formData);
+  }
+
+  getCourseDocx(courseId: string): Observable<Blob> {
+    return this.http.get(`${this.base}/${courseId}/docx`, { responseType: 'blob' });
   }
 
   deleteCourse(courseId: string): Observable<{ message: string }> {

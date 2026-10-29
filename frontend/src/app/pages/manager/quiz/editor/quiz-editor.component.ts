@@ -3,7 +3,6 @@ import { Component, EventEmitter, Input, Output } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 
 import {
-  AssessmentDraftPayload,
   AssessmentQuestionDraft,
   AssessmentQuestionType,
   Course,
@@ -33,13 +32,11 @@ export class QuizEditorComponent {
     @Input() coursContextuelTitre: string | null = null;
   @Input() erreur = '';
   @Input() sauvegardeEnCours = false;
-  @Input() payloadQuiz!: AssessmentDraftPayload<QuizEditorSettings>;
   @Input() ongletEditeur: 'questions' | 'parametres' = 'questions';
 
   @Output() action = new EventEmitter<QuizEditorAction>();
   @Output() ongletEditeurChange = new EventEmitter<'questions' | 'parametres'>();
 
-  afficherApercuJson = false;
   formulaireQuestionOuvert = false;
 
   nouvelleQuestion(moduleId: string): void {

@@ -1,5 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { of } from 'rxjs';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AuthService } from '../../core/auth/auth.service';
 import { ApiService, Course } from '../../services/api/api.services';
@@ -49,7 +50,7 @@ describe('UserComponent', () => {
             getDisplayName: () => 'Utilisateur test',
             getFirstName: () => 'Utilisateur',
             getMatricule: () => '40060',
-            logout: () => {},
+            logout: vi.fn(),
           },
         },
         {
@@ -66,6 +67,20 @@ describe('UserComponent', () => {
 
   it('should create', () => {
     expect(component).toBeTruthy();
+  });
+
+  it('confirms logout with the application dialog', () => {
+    const logout = vi.mocked(component.authService.logout);
+
+    component.demanderDeconnexion();
+
+    expect(component.confirmationDeconnexionOuverte).toBe(true);
+    expect(logout).not.toHaveBeenCalled();
+
+    component.confirmerDeconnexion();
+
+    expect(component.confirmationDeconnexionOuverte).toBe(false);
+    expect(logout).toHaveBeenCalledOnce();
   });
 
   it('displays the same three navigation menus as the manager', () => {

@@ -1,0 +1,142 @@
+<div class="document-workflow">
+  @if (confirmationRemplacementOuverte) {
+    <app-confirmation-dialog
+      titre="Remplacer l’arborescence ?"
+      message="La structure actuelle sera remplacée par celle extraite du document."
+      texteConfirmer="Remplacer"
+      (confirmer)="confirmerRemplacement()"
+      (annuler)="annulerRemplacement()"
+    />
+  }
+  @if (vue === 'source') {
+    <app-source-document-cours
+      [courseId]="courseId"
+      [erreurSauvegarde]="erreurSauvegarde"
+      [documentSelection]="documentSelection"
+      [peutRemplacerArborescence]="peutRemplacerArborescence"
+      [documentSelectionPeutExtraire]="documentSelectionPeutExtraire"
+      [documentSelectionEstDocx]="documentSelectionEstDocx"
+      [documentSelectionEstPdf]="documentSelectionEstPdf"
+      [chargementPlanPdf]="chargementPlanPdf"
+      [planPdfExtrait]="planPdfExtrait"
+      [nombreElementsPlanPdf]="nombreElementsPlanPdf"
+      [nombrePagesDocx]="nombrePagesDocx"
+      [sourceNumerosPagesDocx]="sourceNumerosPagesDocx"
+      [modeExtractionDocx]="modeExtractionDocx"
+      [erreurPlanPdf]="erreurPlanPdf"
+      [modules]="modules"
+      [pdfUrl]="pdfUrl"
+      [peutOuvrirPdf]="peutOuvrirPdf"
+      [erreurPdf]="erreurPdf"
+      (documentSelectionne)="selectionnerDocument($event)"
+      (importerPlan)="importerPlan()"
+      (pdfUrlChange)="pdfUrlChange.emit($event)"
+      (afficherPdf)="afficherPdf.emit()"
+      (modifierDocument)="modifierDocument.emit()"
+    >
+      <ng-content select="app-classification-cours" />
+    </app-source-document-cours>
+  } @else {
+    <header class="workflow-header">
+      <div class="min-w-0">
+        <p class="eyebrow">
+          {{ vue === 'rognage' ? 'Rogner le PDF' : 'Document PDF du cours' }}
+        </p>
+        <h2>{{ titreCours || 'Nouveau cours' }}</h2>
+        @if (vue === 'pdf' && titreLecon) {
+          <p class="subtitle">{{ titreLecon }}</p>
+        }
+      </div>
+      @if (vue === 'rognage') {
+        <button type="button" class="secondary-button" (click)="retourStructure.emit()">
+          Retour à la structure
+        </button>
+      }
+      @if (vue === 'pdf') {
+        <div class="actions">
+          @if (documentSelectionPeutExtraire && planPdfExtrait?.length) {
+            <button type="button" class="secondary-button" (click)="importerPlan()">
+              Importer la structure
+            </button>
+          }
+        </div>
+      }
+    </header>
+
+    @if (erreurSauvegarde) {
+      <p class="notice error" role="alert">{{ erreurSauvegarde }}</p>
+    }
+    @if (messageExtractionPdf) {
+      <p class="notice success" role="status">{{ messageExtractionPdf }}</p>
+    }
+
+    @if (vue === 'rognage' && fichierSourceExtrait) {
+      <div class="crop-layout">
+        <app-pdf-rognage-workspace
+          [fichier]="fichierSourceExtrait"
+          [cibleCode]="elementRognageSelectionne?.code ?? ''"
+          [cibleTitre]="elementRognageSelectionne?.titre ?? ''"
+          (rognageValide)="rognageValide.emit($event)"
+          (texteExtrait)="texteExtrait.emit($event)"
+        />
+        <aside class="crop-sidebar" aria-label="Extraits associés">
+          <header>
+            <p class="eyebrow">Élément sélectionné</p>
+            <h2>{{ elementRognageSelectionne?.titre ?? 'Sélectionnez un module ou un chapitre' }}</h2>
+            <p>{{ rognagesSelectionnes.length }} rognage(s) associé(s)</p>
+            <label class="crop-target-label">
+              Aller à une cible
+              <select [value]="selectionCode" (change)="selectionnerCibleRognage($any($event.target).value)">
+                @for (cible of ciblesRognage; track cible.code) {
+                  <option [value]="cible.code">{{ cibleDejaRognee(cible.code) ? '✓ ' : '' }}{{ cible.code }} · {{ cible.titre }}</option>
+                }
+              </select>
+            </label>
+            <div class="crop-quick-navigation" aria-label="Navigation rapide entre les cibles">
+              <button type="button" [disabled]="ciblesRognage.length < 2" (click)="naviguerCibleRognage(-1)">Précédent</button>
+              <button type="button" [disabled]="ciblesRognage.length < 2" (click)="naviguerCibleRognage(1)">Suivant</button>
+              <button type="button" [disabled]="nombreCiblesRognees >= ciblesRognage.length" (click)="naviguerCibleRognage(1, true)">Prochain sans rognage</button>
+            </div>
+          </header>
+          <div class="crop-list">
+            @for (rognage of rognagesSelectionnes; track rognage.id) {
+              <article>
+                <img [src]="rognage.apercu" [alt]="'Rognage de la page ' + rognage.page" />
+                <div class="crop-item-footer">
+                  <span>Page {{ rognage.page }}</span>
+                  <button type="button" (click)="rognageSupprime.emit(rognage.id)">Retirer</button>
+                </div>
+              </article>
+            } @empty {
+              <p>Les zones validées pour cet élément apparaîtront ici.</p>
+            }
+          </div>
+          <footer>
+            @if (erreurSauvegarde) {
+              <p class="error" role="alert">{{ erreurSauvegarde }}</p>
+            }
+            <button
+              type="button"
+              class="save-button"
+              [disabled]="!structureSuffisante || chargementExtrait || sauvegardeEnCours"
+              [attr.title]="structureSuffisante ? null : 'Ajoutez au moins un module et un chapitre pour enregistrer.'"
+              (click)="finaliserRognages.emit()"
+            >
+              {{ chargementExtrait || sauvegardeEnCours ? 'Enregistrement…' : 'Enregistrer le cours' }}
+            </button>
+          </footer>
+        </aside>
+      </div>
+    } @else if (vue === 'pdf') {
+      @if (pdfUrlSecurisee) {
+        <section class="pdf-frame" aria-label="PDF source du cours">
+          @for (version of [pdfNavigationVersion]; track version) {
+            <iframe [src]="pdfUrlSecurisee" [title]="'PDF du cours ' + titreCours"></iframe>
+          }
+        </section>
+      } @else {
+        <p class="loading" role="status">Chargement du PDF source…</p>
+      }
+    }
+  }
+</div>

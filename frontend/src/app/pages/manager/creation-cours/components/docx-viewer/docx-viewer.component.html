@@ -1,0 +1,10 @@
+<section class="docx-preview" [attr.aria-busy]="chargement">
+  <div #styles class="docx-preview-styles"></div>
+  <div #body class="docx-preview-body"></div>
+  @if (chargement) {
+    <p class="docx-preview-state" role="status">Affichage du document DOCX…</p>
+  }
+  @if (erreur) {
+    <p class="docx-preview-error" role="alert">{{ erreur }}</p>
+  }
+</section>

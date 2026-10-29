@@ -7,11 +7,17 @@ import { ApiService, Course } from '../../services/api/api.services';
 import { environment } from '../../../environments/env.dev';
 import { ManagerHeaderComponent } from '../manager/components/header/header.component';
 import { ManagerSidebarComponent } from '../manager/components/sidebar/sidebar.component';
+import { ConfirmationDialogComponent } from '../../shared/confirmation-dialog.component';
 
 @Component({
   selector: 'app-user',
   standalone: true,
-  imports: [FormsModule, ManagerHeaderComponent, ManagerSidebarComponent],
+  imports: [
+    FormsModule,
+    ManagerHeaderComponent,
+    ManagerSidebarComponent,
+    ConfirmationDialogComponent,
+  ],
   templateUrl: './apprenant.html',
   styleUrl: './apprenant.css',
 })
@@ -29,6 +35,7 @@ export class UserComponent implements OnInit {
   chargement = true;
   erreur = '';
   recherche = '';
+  confirmationDeconnexionOuverte = false;
 
   constructor(
     public readonly authService: AuthService,
@@ -114,6 +121,19 @@ export class UserComponent implements OnInit {
     }
 
     this.panneauOuvert = !this.panneauOuvert;
+  }
+
+  demanderDeconnexion(): void {
+    this.confirmationDeconnexionOuverte = true;
+  }
+
+  confirmerDeconnexion(): void {
+    this.confirmationDeconnexionOuverte = false;
+    this.authService.logout();
+  }
+
+  annulerDeconnexion(): void {
+    this.confirmationDeconnexionOuverte = false;
   }
 
   retourAccueil(): void {

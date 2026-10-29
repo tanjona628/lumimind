@@ -15,6 +15,35 @@
   color: #0f172a;
 }
 
+.explorer-shell.readonly-explorer {
+  background: #f0f7f2;
+  color: #183c28;
+}
+
+.readonly-explorer .explorer-header {
+  border-bottom-color: #cfe0d3;
+  background: #e4f0e7;
+}
+
+.readonly-explorer .explorer-title,
+.readonly-explorer .explorer-badge {
+  color: #285d3b;
+}
+
+.readonly-explorer .tree-row.module-row {
+  background: #e8f1ea;
+}
+
+.readonly-explorer .tree-row.selected {
+  border-color: #83b392;
+  background: #d7ecdc;
+  color: #173d26;
+}
+
+.readonly-explorer .tree-main-action {
+  cursor: pointer;
+}
+
 .explorer-header {
   display: flex;
   align-items: center;

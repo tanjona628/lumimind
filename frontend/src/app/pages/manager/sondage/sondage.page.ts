@@ -30,10 +30,6 @@ interface SurveyListItem {
         width: 100%;
       }
 
-      .sondage-grid {
-        grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-      }
-
       .chip {
         transition: all 180ms ease;
       }

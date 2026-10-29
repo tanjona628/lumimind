@@ -75,6 +75,29 @@ class CourseModuleRead(ApiModel):
         ]
 
 
+class ModuleContentSourceRead(ApiModel):
+    type: str
+    id: str
+    titre: str
+    page_pdf: int | None = None
+    contenu_texte: str | None = None
+
+
+class ModuleContentPreviewRead(ApiModel):
+    cours_id: str
+    cours_titre: str
+    module_id: str
+    module_titre: str
+    document_type: str | None = None
+    document_disponible: bool
+    page_debut: int | None = None
+    page_fin: int | None = None
+    pages_pdf_analysees: list[int] = Field(default_factory=list)
+    pages_pdf_sans_texte: list[int] = Field(default_factory=list)
+    etat_contenu: str
+    sources: list[ModuleContentSourceRead]
+
+
 class CourseAssignmentRead(ApiModel):
     id: str = Field(validation_alias="utilisateur_id")
     matricule: str | None = None
@@ -126,6 +149,8 @@ class CourseCreateRequest(CourseCreate):
 
 class CourseRead(CourseCreate):
     id: str
+    processus_label: str = ''
+    docx_url: str | None = None
     statut: str
     numero_version: int = 0
     commentaire_correction: str | None = None

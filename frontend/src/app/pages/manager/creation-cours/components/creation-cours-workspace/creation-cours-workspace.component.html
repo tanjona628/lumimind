@@ -1,0 +1,182 @@
+<div
+  cdkDropListGroup
+  class="course-layout grid h-full min-h-0 flex-1 overflow-y-auto lg:overflow-hidden"
+  [class.module-pdf-editor]="modeEditionModulesPdf || modeEditionDocx"
+  [class.pdf-crop-workspace]="vue === 'rognage'"
+  [style.--arborescence-width]="largeurArborescence + 'px'"
+>
+  <app-arborescence-cours
+    class="block h-full min-h-0 border-r border-line bg-surface2"
+    [modules]="vue === 'rognage' || modeEditionDocx ? modulesGestion : modules"
+    [selectionCode]="selectionCode"
+    [titre]="vue === 'rognage' || modeEditionDocx ? 'Structure validée' : 'Table des matières'"
+    [lectureSeule]="vue === 'rognage' || modeEditionDocx"
+    (leconSelectionnee)="selectionnerLecon($event)"
+    (modulesChange)="recevoirChangementArborescence($event)"
+  />
+
+  <button
+    type="button"
+    class="resize-handle"
+    role="separator"
+    aria-label="Redimensionner l’arborescence"
+    aria-orientation="vertical"
+    aria-valuemin="220"
+    aria-valuemax="560"
+    [attr.aria-valuenow]="largeurArborescence"
+    (pointerdown)="commencerRedimensionnement($event)"
+    (keydown)="redimensionnerAuClavier($event)"
+  >
+    <span></span>
+  </button>
+
+  <div class="flex h-full min-h-0 flex-col overflow-hidden">
+    <app-parcours-document-cours
+      [hidden]="vue === 'editeur' || vue === 'ia'"
+      [vue]="vueParcoursDocument"
+      [courseId]="courseId"
+      [titreCours]="titre"
+      [titreLecon]="titreLecon"
+      [erreurSauvegarde]="erreurSauvegarde"
+      [documentSelection]="documentSelection"
+      [peutRemplacerArborescence]="peutRemplacerArborescence"
+      [modules]="modules"
+      [structureSuffisante]="structureSuffisante"
+      [pdfUrl]="pdfUrl"
+      [peutOuvrirPdf]="pdfPeutOuvrir"
+      [erreurPdf]="pdfErreur"
+      [fichierSourceExtrait]="fichierSourceExtrait"
+      [elementRognageSelectionne]="elementRognageSelectionne"
+      [rognagesSelectionnes]="rognagesSelectionnes"
+      [toutesLesRognages]="toutesLesRognages"
+      [ciblesRognage]="ciblesRognage"
+      [selectionCode]="selectionCode"
+      [chargementExtrait]="chargementExtrait"
+      [sauvegardeEnCours]="sauvegardeEnCours"
+      [messageExtractionPdf]="messageExtractionPdf"
+      [pdfUrlSecurisee]="pdfUrlSecurisee"
+      [pdfNavigationVersion]="pdfNavigationVersion"
+      (documentSelectionne)="selectionnerDocument($event)"
+      (documentApercuChange)="recevoirDocument($event)"
+      (planImporte)="selectionnerPlan($event)"
+      (pdfUrlChange)="recevoirUrlPdf($event)"
+      (afficherPdf)="ouvrirPdf()"
+      (afficherPdfSource)="afficherPdfSource()"
+      (modifierDocument)="ouvrirEditeur()"
+      (retourStructure)="retournerStructure()"
+      (rognageValide)="rognageValide.emit($event)"
+      (texteExtrait)="texteExtrait.emit($event)"
+      (rognageSupprime)="rognageSupprime.emit($event)"
+      (finaliserRognages)="finaliserRognagesPdf()"
+      (cibleRognageSelectionnee)="selectionnerCibleRognage($event)"
+    >
+      <app-classification-cours
+        [estProduction]="processusEstProduction"
+        [estAdministration]="processusEstAdministration"
+        [processusFallback]="classificationPlpf.processus"
+        [processus]="processus"
+        [ligne]="ligneProduction"
+        [plan]="plan"
+        [fonction]="fonction"
+        (ligneChange)="ligneChange.emit($event)"
+        (planChange)="planChange.emit($event)"
+        (fonctionChange)="fonctionChange.emit($event)"
+      />
+    </app-parcours-document-cours>
+
+    @if (vue === 'editeur') {
+      <header
+        class="flex shrink-0 flex-col justify-between gap-[12px] border-b border-line bg-white px-[18px] py-[12px] sm:flex-row sm:items-center sm:px-[22px]"
+      >
+        <div class="min-w-0">
+          <p class="m-0 text-[0.6rem] font-bold uppercase tracking-[0.08em] text-muted">
+            Édition du cours
+          </p>
+          <h2 class="m-0 mt-[3px] break-words text-[1.3rem] font-bold leading-tight text-ink">
+            {{ titre || 'Nouveau cours' }}
+          </h2>
+          @if (leconSelectionnee; as lecon) {
+            <p class="m-0 mt-[4px] break-words text-[0.72rem] text-muted">
+              Leçon {{ lecon.code }} · {{ lecon.titre }}
+            </p>
+          }
+        </div>
+        <div class="flex shrink-0 items-center gap-[8px]">
+          <button
+            type="button"
+            class="inline-flex min-h-[38px] items-center justify-center rounded-[8px] bg-[#2e6d4d] px-[14px] text-[0.7rem] font-semibold text-white hover:bg-[#24583d] disabled:cursor-wait disabled:opacity-70"
+            [disabled]="sauvegardeEnCours"
+            (click)="sauvegarder()"
+          >
+            {{ sauvegardeEnCours ? 'Enregistrement...' : 'Enregistrer les modifications' }}
+          </button>
+          @if (documentSelection || pdfUrl) {
+            <button
+              type="button"
+              class="inline-flex min-h-[38px] items-center gap-[7px] border border-line bg-white px-[12px] text-[0.7rem] font-semibold text-ink hover:bg-surface2"
+              (click)="retournerAImportDocument()"
+            >
+              Changer le document
+            </button>
+          }
+        </div>
+      </header>
+      @if (erreurSauvegarde) {
+        <p class="m-0 shrink-0 border-b border-red-200 bg-red-50 px-[18px] py-[8px] text-[0.72rem] text-red-700" role="alert">
+          {{ erreurSauvegarde }}
+        </p>
+      }
+      @if (modeEditionModulesPdf) {
+        <app-editeur-modules-pdf
+          [titreCours]="titre"
+          [modules]="modules"
+          [modulesGestion]="modulesGestion"
+          [selectionCode]="selectionCode"
+          [pdfNavigationVersion]="pdfNavigationVersion"
+          (modulesChange)="modulesPdfModifies($event)"
+          (leconSelectionnee)="selectionnerLeconDepuisApercu($event)"
+          (retourImportDocument)="retournerAImportDocument()"
+        />
+      } @else {
+        <app-editeur-cours
+          [documentSelection]="modeEditionDocx ? null : documentPourApercu"
+          [contenuInitial]="leconSelectionnee?.contenu ?? ''"
+          [ouvrirEnEdition]="!!leconSelectionnee"
+          [titreCours]="titre"
+          [modulesCours]="modeEditionDocx ? modulesGestion : modules"
+          [selectionCode]="selectionCode"
+          [pdfNavigationVersion]="pdfNavigationVersion"
+          (contenuSauvegarde)="modifierContenu($event)"
+          (leconSelectionnee)="selectionnerLeconDepuisApercu($event)"
+          (retourImportDocument)="retournerAImportDocument()"
+          class="block h-full min-h-0 overflow-hidden"
+        />
+      }
+    } @else if (vue === 'ia') {
+      <div class="flex h-full min-h-0 flex-1 items-center justify-center bg-[#f6f8f6] p-[28px]">
+        <div class="w-full max-w-[540px] rounded-[24px] border border-[#e4eae6] bg-white p-[28px] shadow-[0_16px_30px_-22px_rgba(30,30,30,0.2)]">
+          <p class="m-0 text-[0.62rem] font-bold uppercase tracking-[0.18em] text-[#5d8f6d]">IA locale</p>
+          <h3 class="mt-[10px] text-[1.7rem] font-semibold tracking-[-0.04em] text-[#1E1E1E]">Interface simple</h3>
+          <p class="mt-[10px] text-[0.8rem] leading-[1.8] text-[#53615c]">
+            Vous pouvez ensuite connecter votre IA locale pour générer ou reformuler le contenu de ce cours.
+          </p>
+          <div class="mt-[18px] rounded-[14px] bg-[#f3f8f4] p-[16px] text-[0.78rem] text-[#335941]">
+            La logique d’intégration locale sera ajoutée ici dans votre prochain branchement IA.
+          </div>
+        </div>
+      </div>
+    }
+  </div>
+
+  @if (!modeEditionModulesPdf && !modeEditionDocx && vue !== 'rognage') {
+    <app-gestion-modules
+      class="block h-full min-h-0 border-l border-line"
+      [modules]="modulesGestion"
+      [sourceModules]="modules"
+      [structureSuffisante]="structureSuffisante"
+      (moduleSelectionne)="selectionnerModuleStructure($event)"
+      (enregistrerCours)="enregistrerDepuisStructure()"
+      (modulesChange)="modulesGestionChange.emit($event)"
+    />
+  }
+</div>

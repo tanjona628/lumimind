@@ -27,16 +27,18 @@ export class CreationCoursHelpersService {
   }
 
   adapterLeconCours(lecon: Lesson, moduleCode: string, chemin: number[]): LeconCours {
+    const sousChapitres = (lecon.sous_chapitres ?? []).map((sousChapitre, index) =>
+      this.adapterLeconCours(sousChapitre, moduleCode, [...chemin, index + 1]),
+    );
+    const contenu = sousChapitres.length ? '' : lecon.contenu_texte ?? '';
     return {
       id: lecon.id,
       code: `${moduleCode}.${chemin.join('.')}`,
       titre: lecon.titre,
-      complete: Boolean(lecon.contenu_texte?.trim()),
-      contenu: lecon.contenu_texte ?? '',
+      complete: Boolean(contenu.trim()),
+      contenu,
       pagePdf: lecon.page_pdf ?? undefined,
-      sousChapitres: (lecon.sous_chapitres ?? []).map((sousChapitre, index) =>
-        this.adapterLeconCours(sousChapitre, moduleCode, [...chemin, index + 1]),
-      ),
+      sousChapitres,
     };
   }
 
@@ -59,27 +61,30 @@ export class CreationCoursHelpersService {
     moduleCode: string,
     chemin: number[],
   ): LeconCours {
+    const sousChapitres = (lecon.sous_chapitres ?? []).map((sousChapitre, index) =>
+      this.adapterSourceLeconCours(sousChapitre, moduleCode, [...chemin, index + 1]),
+    );
+    const contenu = sousChapitres.length ? '' : lecon.contenu_texte ?? '';
     return {
       id: lecon.id,
       code: `${moduleCode}.${chemin.join('.')}`,
       titre: lecon.titre,
-      complete: Boolean(lecon.contenu_texte?.trim()),
-      contenu: lecon.contenu_texte ?? '',
+      complete: Boolean(contenu.trim()),
+      contenu,
       pagePdf: lecon.page_pdf ?? undefined,
-      sousChapitres: (lecon.sous_chapitres ?? []).map((sousChapitre, index) =>
-        this.adapterSourceLeconCours(sousChapitre, moduleCode, [...chemin, index + 1]),
-      ),
+      sousChapitres,
     };
   }
 
   versPayloadLecon(lecon: LeconCours): CourseLessonCreate {
+    const sousChapitres = lecon.sousChapitres ?? [];
     return {
       id: lecon.id,
       titre: lecon.titre.trim(),
       page_pdf: lecon.pagePdf ?? null,
-      contenu_texte: lecon.contenu,
+      contenu_texte: sousChapitres.length ? '' : lecon.contenu,
       duree_estimee: 15,
-      sous_chapitres: (lecon.sousChapitres ?? []).map((sousChapitre) =>
+      sous_chapitres: sousChapitres.map((sousChapitre) =>
         this.versPayloadLecon(sousChapitre),
       ),
     };
@@ -95,13 +100,15 @@ export class CreationCoursHelpersService {
   }
 
   adapterLeconDocx(lecon: DocxPreviewLesson): LeconCours {
+    const sousChapitres = lecon.sousChapitres.map((child) => this.adapterLeconDocx(child));
+    const contenu = sousChapitres.length ? '' : lecon.contenu;
     return {
       code: lecon.code,
       titre: lecon.titre,
-      complete: lecon.complete,
-      contenu: lecon.contenu,
+      complete: sousChapitres.length ? false : lecon.complete,
+      contenu,
       pagePdf: lecon.pagePdf,
-      sousChapitres: lecon.sousChapitres.map((child) => this.adapterLeconDocx(child)),
+      sousChapitres,
     };
   }
 

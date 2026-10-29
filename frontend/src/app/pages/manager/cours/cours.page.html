@@ -52,7 +52,7 @@
       (quizsModifies)="chargerQuizsCours()"
     />
   } @else {
-  <section class="mx-auto max-w-[1240px]">
+  <section class="w-full">
     <!-- En-tête de la page et action de création. -->
     <header
       class="mb-[24px] rounded-[28px] border border-[#e6ece7] bg-[#f0f3f0] p-[22px] shadow-[0_18px_32px_-28px_rgba(30,30,30,0.3)] sm:p-[26px]"
@@ -280,7 +280,7 @@
                       <th class="p-[14px] text-left text-[11px] font-bold uppercase tracking-[0.1em] text-[#1E1E1E]/55">Ligne</th>
                       <th class="p-[14px] text-left text-[11px] font-bold uppercase tracking-[0.1em] text-[#1E1E1E]/55">Plan</th>
                       <th class="p-[14px] text-left text-[11px] font-bold uppercase tracking-[0.1em] text-[#1E1E1E]/55">Fonction</th>
-                      <th class="p-[14px] text-left text-[11px] font-bold uppercase tracking-[0.1em] text-[#1E1E1E]/55">Durée</th>
+                      <th class="p-[14px] text-left text-[11px] font-bold uppercase tracking-[0.1em] text-[#1E1E1E]/55">Contenus</th>
                       <th class="p-[14px] text-left text-[11px] font-bold uppercase tracking-[0.1em] text-[#1E1E1E]/55">Quiz</th>
                       <th class="p-[14px] text-right text-[11px] font-bold uppercase tracking-[0.1em] text-[#1E1E1E]/55">Actions</th>
                     </tr>
@@ -381,8 +381,8 @@
           Vérification des quiz associés…
         </p>
       } @else if (nombreQuiz(coursASupprimer.id) > 0) {
-        <p class="mt-[12px] border border-[#f0d9a5] bg-[#fffaf0] px-[12px] py-[10px] text-[0.72rem] text-[#745018]" role="alert">
-          Suppression impossible : {{ nombreQuiz(coursASupprimer.id) }} quiz associé(s) doivent être traités d'abord.
+        <p class="mt-[12px] border border-[#f0d9a5] bg-[#fffaf0] px-[12px] py-[10px] text-[0.72rem] text-[#745018]" role="status">
+          Les {{ nombreQuiz(coursASupprimer.id) }} quiz associés seront également supprimés avec le cours.
         </p>
       }
 
@@ -396,7 +396,7 @@
         <button
           type="button"
           class="rounded-[10px] border border-[#dfe5df] bg-white px-[16px] py-[10px] text-[0.78rem] font-semibold text-[#36433c] transition hover:bg-[#f7faf8] disabled:opacity-60"
-          [disabled]="suppressionEnCours || quizsCoursEnChargement || !!erreurChargementQuizsCours || nombreQuiz(coursASupprimer.id) > 0"
+          [disabled]="suppressionEnCours"
           (click)="annulerSuppression()"
         >
           Annuler

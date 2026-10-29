@@ -10,14 +10,18 @@ from sqlalchemy.orm import Session
 
 from app.core.base import obtenir_session
 from app.dependencies import RoleChecker, decode_access_token, get_roles
+from app.config import settings
 from app.models.entities import Course, CourseModule, Quiz, User
 from app.schemas.entities import (
     AssessmentDraftCreate,
     AssessmentQuestion,
     QuizCreate,
+    QuizGenerationDraft,
     QuizGenerationRequest,
     QuizRead,
 )
+from app.services.quiz_generation_context import build_module_quiz_context
+from app.services.quiz_generation import generate_quiz_draft
 
 router = APIRouter(prefix="/api/quizzes", tags=["Quiz"])
 allow_manager = RoleChecker(["manager", "admin", "superadmin"])
@@ -343,6 +347,10 @@ def list_quizzes(db: Session = Depends(obtenir_session)) -> list[QuizRead]:
         for quiz in db.scalars(select(Quiz).order_by(Quiz.cree_le.desc())).all()
     ]
 
+@router.get("/generation-config", dependencies=[Depends(allow_manager)])
+def quiz_generation_config() -> dict[str, str]:
+    return {"provider": "Groq", "model": settings.groq_model}
+
 
 @router.get("/{quiz_id}", dependencies=[Depends(allow_user)])
 def get_quiz(
@@ -463,9 +471,27 @@ def validate_quiz(quiz_id: str, db: Session = Depends(obtenir_session)) -> QuizR
     return _read_quiz(quiz, reveal_answers=True)
 
 
-@router.post("/generer", dependencies=[Depends(allow_manager)])
-def generate_quiz(_: QuizGenerationRequest) -> None:
-    raise HTTPException(
-        status_code=503,
-        detail="Aucun moteur IA local n’est configuré pour générer un quiz.",
-    )
+@router.post(
+    "/generer",
+    response_model=QuizGenerationDraft,
+    dependencies=[Depends(allow_manager)],
+)
+def generate_quiz(
+    request: QuizGenerationRequest,
+    db: Session = Depends(obtenir_session),
+) -> QuizGenerationDraft:
+    course = db.get(Course, request.cours_id)
+    module = db.get(CourseModule, request.module_id)
+    if course is None or module is None or module.cours_id != course.id:
+        raise HTTPException(status_code=404, detail="Module introuvable dans ce cours.")
+
+    context = build_module_quiz_context(course, module)
+    draft = generate_quiz_draft(request, context)
+    try:
+        _validate_quiz_settings(draft.settings, [question.model_dump() for question in draft.questions])
+    except HTTPException as error:
+        raise HTTPException(
+            status_code=502,
+            detail="Une question générée ne respecte pas les règles du quiz. Relancez la génération.",
+        ) from error
+    return draft

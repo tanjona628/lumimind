@@ -19,3 +19,25 @@ export function texteVersHtml(texte: string): string {
 
   return `<p>${contenu}</p>`.replace(/<p><\/p>/g, '<p><br></p>');
 }
+
+export function normaliserHtmlPdfEditable(contenu: string): string {
+  if (!contenu.includes('pdf-crop-page') || typeof DOMParser === 'undefined') return contenu;
+
+  const documentHtml = new DOMParser().parseFromString(contenu, 'text/html');
+  const pages = [...documentHtml.querySelectorAll('.pdf-crop-page')];
+  for (const page of pages) {
+    const paragraphes = [...page.querySelectorAll('p')];
+    for (const paragraphe of paragraphes) {
+      const elements = [paragraphe, ...paragraphe.querySelectorAll<HTMLElement>('*')];
+      for (const element of elements) {
+        for (const propriete of ['position', 'left', 'top', 'width', 'height', 'transform']) {
+          element.style.removeProperty(propriete);
+        }
+        if (!element.getAttribute('style')?.trim()) element.removeAttribute('style');
+      }
+    }
+    page.replaceWith(...paragraphes);
+  }
+
+  return documentHtml.body.innerHTML;
+}

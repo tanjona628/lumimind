@@ -66,6 +66,15 @@ export class ApiService {
     return this.http.get<Course>(this.endpoint(`/courses/${courseId}`));
   }
 
+  getModuleContentPreview(
+    courseId: string,
+    moduleId: string,
+  ): Observable<ModuleContentPreview> {
+    return this.http.get<ModuleContentPreview>(
+      this.endpoint(`/courses/${courseId}/modules/${moduleId}/content-preview`),
+    );
+  }
+
   getCoursePdf(courseId: string): Observable<Blob> {
     return this.http.get(this.endpoint(`/courses/${courseId}/pdf`), {
       responseType: 'blob',
@@ -196,6 +205,10 @@ export class ApiService {
     return this.http.delete<void>(this.endpoint(`/quizzes/${id}`));
   }
 
+  getQuizGenerationConfig(): Observable<{ provider: string; model: string }> {
+    return this.http.get<{ provider: string; model: string }>(this.endpoint('/quizzes/generation-config'));
+  }
+
   getSurveys(): Observable<SurveyRecord[]> {
     return this.http.get<SurveyRecord[]>(this.endpoint('/surveys'));
   }
@@ -233,8 +246,8 @@ export class ApiService {
     return this.http.delete<void>(this.endpoint(`/surveys/${id}`));
   }
 
-  generateQuiz(request: QuizGenerationRequest): Observable<Quiz> {
-    return this.http.post<Quiz>(this.endpoint('/quizzes/generer'), request);
+  generateQuiz(request: QuizGenerationRequest): Observable<QuizGenerationDraft> {
+    return this.http.post<QuizGenerationDraft>(this.endpoint('/quizzes/generer'), request);
   }
 
   deleteLesson(courseId: string, lessonId: string): Observable<{ message: string }> {
@@ -344,6 +357,29 @@ export interface CourseModule {
   lecons: Lesson[];
 }
 
+export interface ModuleContentSource {
+  type: string;
+  id: string;
+  titre: string;
+  page_pdf: number | null;
+  contenu_texte: string | null;
+}
+
+export interface ModuleContentPreview {
+  cours_id: string;
+  cours_titre: string;
+  module_id: string;
+  module_titre: string;
+  document_type: string | null;
+  document_disponible: boolean;
+  page_debut: number | null;
+  page_fin: number | null;
+  pages_pdf_analysees: number[];
+  pages_pdf_sans_texte: number[];
+  etat_contenu: string;
+  sources: ModuleContentSource[];
+}
+
 export interface Lesson {
   id: string;
   cours_id: string;
@@ -389,6 +425,7 @@ export interface QuizQuestion {
   maximum?: number;
   showIfQuestionId?: string;
   showIfValue?: string;
+  source?: AssessmentQuestionSource | null;
 }
 
 export interface SurveyRecord extends AssessmentDraftPayload<SurveyEditorSettings> {
@@ -422,15 +459,28 @@ export interface Quiz extends QuizCreate {
 }
 
 export interface QuizGenerationRequest {
-  cours_id?: string;
-  lecon_id?: string;
+  cours_id: string;
+  module_id: string;
   titre: string;
   nombre_questions: number;
   difficulte: 'FACILE' | 'INTERMEDIAIRE' | 'DIFFICILE';
-  type_question: 'VRAI_FAUX' | 'QCM' | 'REPONSE_COURTE' | 'TEXTE_A_TROUS';
+  types_question: AssessmentQuestionType[];
   langue: string;
-  ton: 'NEUTRE' | 'FORMEL' | 'PEDAGOGIQUE';
-  explications: 'AUCUNE' | 'COURTES' | 'DETAILLEES';
+}
+
+export interface QuizGenerationDraft {
+  settings: QuizEditorSettings;
+  questions: AssessmentQuestionDraft[];
+}
+
+export interface AssessmentQuestionSource {
+  moduleId: string;
+  moduleTitle: string;
+  lessonTitle: string | null;
+  page: number | null;
+  sourceType: string;
+  sourceTitle: string;
+  excerpt: string;
 }
 
 export type AssessmentQuestionType =
@@ -471,6 +521,7 @@ export interface AssessmentQuestionDraft {
   maximum?: number;
   showIfQuestionId: string;
   showIfValue: string;
+  source?: AssessmentQuestionSource | null;
 }
 
 export interface QuizEditorSettings {

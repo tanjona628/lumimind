@@ -48,6 +48,8 @@
           }
         }
       </section>
+    } @else if (documentSelection && typeDocument === 'docx') {
+      <app-docx-viewer class="document-preview docx-document-preview" [document]="documentSelection" />
     } @else if (leconApercue; as lecon) {
       <section class="course-reader-preview" aria-label="Aperçu apprenant du cours">
         <header class="reader-topbar">
@@ -92,6 +94,8 @@
           <article class="text-preview" [innerHTML]="contenuDocumentSecurise"></article>
         } @else if (typeDocument === 'pdf' && documentUrl) {
           <iframe [src]="documentUrlSecurisee" title="Aperçu PDF" class="pdf-preview"></iframe>
+        } @else if (typeDocument === 'docx' && documentSelection) {
+          <app-docx-viewer class="docx-document-preview" [document]="documentSelection" />
         } @else if (typeDocument === 'video' && documentUrl) {
           <video [src]="documentUrl" controls playsinline class="media-preview">
             La lecture de cette vidéo n’est pas prise en charge par votre navigateur.
@@ -135,12 +139,6 @@
   } @else {
     <div class="editor-shell">
       <editor [(ngModel)]="contenuCours" [init]="tinyMceConfig"></editor>
-    </div>
-
-    <div class="actions">
-      <button type="button" (click)="sauvegarderCours()">
-        {{ modeContenuModule ? 'Enregistrer le module' : 'Appliquer à la leçon' }}
-      </button>
     </div>
   }
 </div>

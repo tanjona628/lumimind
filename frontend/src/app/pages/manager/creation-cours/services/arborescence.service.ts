@@ -1,6 +1,6 @@
 import { Injectable } from '@angular/core';
 
-import { LeconCours, ModuleCours } from '../creation-cours.models';
+import { LeconCours, ModuleCours, leconsTerminales } from '../creation-cours.models';
 
 export type TypeElement = 'module' | 'lecon';
 
@@ -152,7 +152,7 @@ export class ArborescenceService {
       ...modules,
       {
         code: this.formaterCode(ordre),
-        titre: `Module ${ordre}`,
+        titre: `Cours ${ordre}`,
         lecons: [],
       },
     ];
@@ -189,7 +189,12 @@ export class ArborescenceService {
             contenu: '',
             sousChapitres: [],
           };
-          return { ...lecon, sousChapitres: [...(lecon.sousChapitres ?? []), sousChapitre] };
+          return {
+            ...lecon,
+            contenu: '',
+            complete: false,
+            sousChapitres: [...(lecon.sousChapitres ?? []), sousChapitre],
+          };
         }
         return lecon.sousChapitres?.length
           ? { ...lecon, sousChapitres: ajouter(lecon.sousChapitres) }
@@ -268,7 +273,7 @@ export class ArborescenceService {
       ? modules.find((module) => module.code === moduleCode)?.lecons
       : modules.flatMap((module) => module.lecons);
 
-    return lecons?.length ? this.aplatirLecons(lecons)[0]?.code ?? '' : '';
+    return lecons?.length ? leconsTerminales(lecons)[0]?.code ?? '' : '';
   }
 
   aplatirLecons(lecons: LeconCours[]): LeconCours[] {

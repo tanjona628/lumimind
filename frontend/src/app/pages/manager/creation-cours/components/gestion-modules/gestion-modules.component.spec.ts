@@ -1,3 +1,5 @@
+// @vitest-environment jsdom
+import '@angular/compiler';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ModuleCours } from '../../creation-cours.models';
@@ -9,6 +11,73 @@ describe('GestionModulesComponent', () => {
 
   beforeEach(() => {
     component = new GestionModulesComponent(new ArborescenceService());
+  });
+
+  it('ajoute un module et émet la structure actualisée', () => {
+    component.modules = [{ code: '01', titre: 'Module 1', lecons: [] }];
+    const changement = vi.fn();
+    component.modulesChange.subscribe(changement);
+
+    component.ajouterModule();
+
+    expect(changement).toHaveBeenCalledWith([
+      { code: '01', titre: 'Module 1', lecons: [] },
+      { code: '02', titre: 'Cours 2', lecons: [] },
+    ]);
+  });
+
+  it('ajoute à la fin un module déposé sur la zone racine', () => {
+    component.modules = [
+      { code: '01', titre: 'Premier déposé', lecons: [] },
+      { code: '02', titre: 'Deuxième déposé', lecons: [] },
+    ];
+    component.sourceModules = [
+      { code: '03', titre: 'Troisième déposé', lecons: [] },
+    ];
+    Object.defineProperty(document, 'elementFromPoint', {
+      configurable: true,
+      value: vi.fn().mockReturnValue(null),
+    });
+    const changement = vi.fn();
+    component.modulesChange.subscribe(changement);
+
+    component.deposer(
+      {
+        item: { data: { type: 'module', code: '03' } },
+        previousContainer: { id: 'arborescence-source' },
+        currentContainer: { id: 'gestion-modules-root' },
+        dropPoint: { x: 10, y: 10 },
+        previousIndex: 0,
+        currentIndex: 0,
+      } as any,
+      component.cibleModules(),
+    );
+
+    expect((changement.mock.calls[0][0] as ModuleCours[]).map((module) => module.titre)).toEqual([
+      'Premier déposé',
+      'Deuxième déposé',
+      'Troisième déposé',
+    ]);
+  });
+
+  it('demande la sauvegarde du cours depuis les actions de structure', () => {
+    component.structureSuffisante = true;
+    const enregistrerCours = vi.fn();
+    component.enregistrerCours.subscribe(enregistrerCours);
+
+    component.validerStructure();
+
+    expect(enregistrerCours).toHaveBeenCalledOnce();
+    expect(component.erreurValidation).toBe('');
+  });
+
+  it('ne demande pas la sauvegarde sans module et chapitre', () => {
+    const enregistrerCours = vi.fn();
+    component.enregistrerCours.subscribe(enregistrerCours);
+
+    component.validerStructure();
+
+    expect(enregistrerCours).not.toHaveBeenCalled();
   });
 
   it('copie un élément dans le sous-chapitre visé même si le CDK rapporte la zone chapitre parente', () => {
@@ -34,7 +103,10 @@ describe('GestionModulesComponent', () => {
 
     const cibleSousChapitre = document.createElement('div');
     cibleSousChapitre.dataset['cibleSousChapitre'] = '01.1';
-    vi.spyOn(document, 'elementFromPoint').mockReturnValue(cibleSousChapitre);
+    Object.defineProperty(document, 'elementFromPoint', {
+      configurable: true,
+      value: vi.fn().mockReturnValue(cibleSousChapitre),
+    });
     const changement = vi.fn();
     component.modulesChange.subscribe(changement);
 

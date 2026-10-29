@@ -1,5 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { of } from 'rxjs';
+import { beforeEach, describe, expect, it } from 'vitest';
 
 import { ApiService, Quiz } from '../../services/api/api.services';
 import { ValidationItem } from './models/admin.models';
@@ -231,5 +232,60 @@ describe('AdminComponent', () => {
     expect(component.pdfUrlApercu).toBeTruthy();
     expect(fixture.nativeElement.querySelector('.reader-pdf-frame')).toBeTruthy();
     expect(fixture.nativeElement.textContent).toContain('Document PDF');
+  });
+
+  it('shows only terminal subchapters in the course validation preview', () => {
+    const course = {
+      id: 'course-hierarchy',
+      titre: 'Formation hiérarchique',
+      processus_id: 'processus-1',
+      ligne_id: null,
+      plan_id: null,
+      fonction_id: null,
+      statut: 'SOUMIS_N1',
+      cree_par: 'manager-1',
+      cree_le: '2026-10-14T00:00:00Z',
+      modules: [{
+        id: 'module-1',
+        cours_id: 'course-hierarchy',
+        titre: 'Module',
+        ordre: 1,
+        lecons: [{
+          id: 'parent-1',
+          cours_id: 'course-hierarchy',
+          module_id: 'module-1',
+          parent_id: null,
+          titre: 'Chapitre parent',
+          ordre: 1,
+          statut: 'BROUILLON',
+          contenu_texte: 'Texte parent à ignorer',
+          sous_chapitres: [{
+            id: 'child-1',
+            cours_id: 'course-hierarchy',
+            module_id: 'module-1',
+            parent_id: 'parent-1',
+            titre: 'Sous-chapitre affichable',
+            ordre: 1,
+            statut: 'BROUILLON',
+            contenu_texte: '<p>Contenu enfant</p>',
+            sous_chapitres: [],
+          }],
+        }],
+      }],
+    } as unknown as NonNullable<ValidationItem['cours']>;
+
+    component.ouvrirApercuCours({
+      id: course.id,
+      type: 'cours',
+      titre: course.titre,
+      description: '',
+      statut: course.statut,
+      creeLe: course.cree_le,
+      cours: course,
+    });
+    fixture.detectChanges();
+
+    expect(component.modulesApercu[0].lecons.map((lecon) => lecon.id)).toEqual(['child-1']);
+    expect(component.leconApercue?.contenu_texte).toBe('<p>Contenu enfant</p>');
   });
 });

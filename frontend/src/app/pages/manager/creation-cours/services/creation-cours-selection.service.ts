@@ -1,6 +1,6 @@
 import { Injectable } from '@angular/core';
 
-import { LeconCours, ModuleCours } from '../creation-cours.models';
+import { LeconCours, ModuleCours, leconsTerminales } from '../creation-cours.models';
 import { ArborescenceService } from './arborescence.service';
 import { CreationCoursHelpersService } from './creation-cours-helpers.service';
 
@@ -41,9 +41,12 @@ export class CreationCoursSelectionService {
       helpers,
     );
 
+    const contenuDisponible = modules
+      .flatMap((module) => leconsTerminales(module.lecons))
+      .some((lecon) => lecon.code === selectionCode && !!lecon.contenu.trim());
     const hasPdfUrl = !!pdfUrl.trim();
-    const shouldOpenPdf = !!pagePdf && hasPdfUrl;
-    const shouldOpenEditor = !shouldOpenPdf && (!!pagePdf || !!documentSelectionPeutExtraire);
+    const shouldOpenPdf = !!pagePdf && hasPdfUrl && !contenuDisponible;
+    const shouldOpenEditor = contenuDisponible || (!shouldOpenPdf && (!!pagePdf || !!documentSelectionPeutExtraire));
 
     return {
       selectionCode,
@@ -58,7 +61,7 @@ export class CreationCoursSelectionService {
     total: number;
     completes: number;
   } {
-    const lecons = arborescenceService.aplatirLecons(modules.flatMap((module) => module.lecons));
+    const lecons = modules.flatMap((module) => leconsTerminales(module.lecons));
     return {
       total: lecons.length,
       completes: lecons.filter((lecon) => lecon.complete).length,
@@ -66,6 +69,6 @@ export class CreationCoursSelectionService {
   }
 
   compterLecons(lecons: LeconCours[]): number {
-    return lecons.reduce((total, lecon) => total + 1 + this.compterLecons(lecon.sousChapitres ?? []), 0);
+    return leconsTerminales(lecons).length;
   }
 }

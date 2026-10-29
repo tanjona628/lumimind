@@ -1,0 +1,119 @@
+import '@angular/compiler';
+import { describe, expect, it, vi } from 'vitest';
+import { ParcoursDocumentCoursComponent } from './parcours-document-cours.component';
+import { CreationCoursDocxPreviewService } from '../../services/creation-cours-docx-preview.service';
+import { CreationCoursHelpersService } from '../../services/creation-cours-helpers.service';
+import { CreationCoursPdfOutlineService } from '../../services/creation-cours-pdf-outline.service';
+import { CreationCoursSelectionService } from '../../services/creation-cours-selection.service';
+
+const creerParcours = (
+  docxPreview: Partial<CreationCoursDocxPreviewService> = {},
+  pdfOutline: Partial<CreationCoursPdfOutlineService> = {},
+) => new ParcoursDocumentCoursComponent(
+  docxPreview as CreationCoursDocxPreviewService,
+  pdfOutline as CreationCoursPdfOutlineService,
+  new CreationCoursHelpersService(),
+  new CreationCoursSelectionService(),
+);
+
+describe('ParcoursDocumentCoursComponent', () => {
+  it('sélectionne un PDF, extrait son plan et émet la structure à importer', async () => {
+    const modules = [{
+      code: '01',
+      titre: 'Module PDF',
+      lecons: [{
+        code: '01.1',
+        titre: 'Chapitre PDF',
+        complete: false,
+        contenu: '',
+        sousChapitres: [],
+      }],
+    }];
+    const extrairePlanPdf = vi.fn().mockResolvedValue({ modules, erreur: null });
+    const component = creerParcours({}, { extrairePlanPdf });
+    const documentSelectionne = vi.fn();
+    const planImporte = vi.fn();
+    component.documentSelectionne.subscribe(documentSelectionne);
+    component.planImporte.subscribe(planImporte);
+    const fichier = new File(['pdf'], 'cours.pdf', { type: 'application/pdf' });
+
+    component.selectionnerDocument(fichier);
+    await vi.waitFor(() => expect(component.chargementPlanPdf).toBe(false));
+    component.importerPlan();
+
+    expect(documentSelectionne).toHaveBeenCalledWith(fichier);
+    expect(extrairePlanPdf).toHaveBeenCalledWith(fichier);
+    expect(component.nombreElementsPlanPdf).toBe(1);
+    expect(planImporte).toHaveBeenCalledWith(modules);
+  });
+
+  it('demande une confirmation applicative avant de remplacer une structure existante', () => {
+    const component = creerParcours();
+    const planImporte = vi.fn();
+    component.modules = [{
+      code: '01',
+      titre: 'Structure existante',
+      lecons: [],
+    }];
+    component.planPdfExtrait = [{
+      code: '01',
+      titre: 'Nouvelle structure',
+      lecons: [{
+        code: '01.1',
+        titre: 'Chapitre',
+        complete: false,
+        contenu: '',
+        sousChapitres: [],
+      }],
+    }];
+    component.planImporte.subscribe(planImporte);
+
+    component.importerPlan();
+
+    expect(component.confirmationRemplacementOuverte).toBe(true);
+    expect(planImporte).not.toHaveBeenCalled();
+
+    component.confirmerRemplacement();
+
+    expect(component.confirmationRemplacementOuverte).toBe(false);
+    expect(planImporte).toHaveBeenCalledOnce();
+  });
+
+  it('prépare le plan DOCX et conserve le document pour son aperçu navigateur', () => {
+    const documentApercu = new File(['docx'], 'cours.docx');
+    const preview = {
+      planPdfExtrait: [{
+        code: '01',
+        titre: 'Module DOCX',
+        lecons: [{
+          code: '01.1',
+          titre: 'Chapitre DOCX',
+          complete: false,
+          contenu: '',
+          sousChapitres: [],
+        }],
+      }],
+      modeExtractionDocx: 'headings' as const,
+      nombrePagesDocx: 2,
+      sourceNumerosPagesDocx: 'table_of_contents' as const,
+      documentApercu,
+    };
+    const preparerApercu = vi.fn((_file: File, success: (result: typeof preview) => void) => {
+      success(preview);
+    });
+    const component = creerParcours({ preparerApercu });
+    const documentApercuChange = vi.fn();
+    component.documentApercuChange.subscribe(documentApercuChange);
+    const fichier = new File(['docx'], 'cours.docx');
+
+    component.selectionnerDocument(fichier);
+
+    expect(preparerApercu).toHaveBeenCalledWith(fichier, expect.any(Function), expect.any(Function));
+    expect(component.planPdfExtrait).toEqual(preview.planPdfExtrait);
+    expect(component.modeExtractionDocx).toBe('headings');
+    expect(component.nombrePagesDocx).toBe(2);
+    expect(component.sourceNumerosPagesDocx).toBe('table_of_contents');
+    expect(documentApercuChange).toHaveBeenNthCalledWith(1, null);
+    expect(documentApercuChange).toHaveBeenLastCalledWith(documentApercu);
+  });
+});
