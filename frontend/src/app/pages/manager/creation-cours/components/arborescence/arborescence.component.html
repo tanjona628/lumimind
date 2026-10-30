@@ -65,7 +65,11 @@
               <button type="button" class="tree-main-action" (click)="leconSelectionnee.emit(module.code)">
                 <span class="tree-icon">📁</span>
                 <span class="tree-label">{{ module.titre }}</span>
-                <span class="tree-count">{{ module.pagePdf ? 'p. ' + module.pagePdf : module.lecons.length }}</span>
+                <span class="tree-count">
+                  {{ module.pagePdf
+                    ? 'p. ' + module.pagePdf + (module.pagePdfFin ? '–' + module.pagePdfFin : '')
+                    : module.lecons.length }}
+                </span>
               </button>
               @if (!lectureSeule) {
               <button
@@ -154,7 +158,9 @@
                   <span class="tree-icon">{{ lecon.complete ? '◉' : '◌' }}</span>
                   <span class="tree-label">{{ lecon.titre }}</span>
                   @if (lecon.pagePdf) {
-                    <span class="tree-count">p. {{ lecon.pagePdf }}</span>
+                    <span class="tree-count">
+                      p. {{ lecon.pagePdf }}{{ lecon.pagePdfFin ? '–' + lecon.pagePdfFin : '' }}
+                    </span>
                   }
                 </button>
                 @if (!lectureSeule) {

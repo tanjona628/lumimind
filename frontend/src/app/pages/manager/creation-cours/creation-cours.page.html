@@ -1,4 +1,48 @@
 <div class="flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-paper text-ink">
+  @if (afficherConfirmationSuppression) {
+    <div
+      class="fixed inset-0 z-[120] flex items-center justify-center bg-[#1E1E1E]/50 px-[16px] py-[24px]"
+      role="presentation"
+      (click)="afficherConfirmationSuppression = false"
+    >
+      <section
+        class="w-full max-w-[520px] rounded-[16px] border border-[#e6ece7] bg-white p-[24px] shadow-[0_24px_80px_rgba(0,0,0,0.25)]"
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="suppression-structure-title"
+        aria-describedby="suppression-structure-description"
+        (click)="$event.stopPropagation()"
+      >
+        <h2 id="suppression-structure-title" class="m-0 text-[1.1rem] font-bold text-[#1E1E1E]">
+          Éléments sans contenu
+        </h2>
+        <p id="suppression-structure-description" class="mt-[12px] text-[0.82rem] leading-6 text-[#4d5a54]">
+          Les éléments suivants ne contiennent ni texte ni contenu importé. Ils seront supprimés de la structure enregistrée :
+        </p>
+        <ul class="mt-[8px] max-h-[220px] list-disc space-y-[4px] overflow-y-auto pl-[22px] text-[0.8rem] text-[#36433c]">
+          @for (element of elementsSansContenu; track $index) {
+            <li>{{ element }}</li>
+          }
+        </ul>
+        <div class="mt-[22px] flex justify-end gap-[10px]">
+          <button
+            type="button"
+            class="rounded-[10px] border border-[#dfe5df] bg-white px-[16px] py-[10px] text-[0.78rem] font-semibold text-[#36433c] transition hover:bg-[#f7faf8]"
+            (click)="afficherConfirmationSuppression = false"
+          >
+            Revenir à la structure
+          </button>
+          <button
+            type="button"
+            class="rounded-[10px] border border-[#2e6d4d] bg-[#2e6d4d] px-[16px] py-[10px] text-[0.78rem] font-semibold text-white transition hover:bg-[#24583e]"
+            (click)="confirmerSuppressionEtSauvegarder()"
+          >
+            Supprimer et sauvegarder
+          </button>
+        </div>
+      </section>
+    </div>
+  }
   <app-creation-cours-workspace
     [courseId]="courseId"
     [coursEnregistreId]="coursEnregistreId"
@@ -13,6 +57,7 @@
     [fonction]="fonction"
     [modules]="modules"
     [modulesGestion]="modulesGestion"
+    [modulesTableDesMatieres]="modules"
     [selectionCode]="selectionCode"
     [documentSelection]="documentSelection"
     [documentPourApercu]="documentPourApercu"
@@ -49,6 +94,7 @@
     (pdfDemandee)="ouvrirPdfCours($event.page, $event.mode)"
     (rognageValide)="ajouterRognagePdf($event)"
     (texteExtrait)="integrerTexteExtraitPdf($event)"
+    (plagePagesChange)="mettreAJourPlagePagesPdf($event)"
     (rognageSupprime)="supprimerRognagePdf($event)"
     (finaliserRognages)="finaliserRognagesPdf()"
     (sauvegardeDemandee)="sauvegarderCours()"

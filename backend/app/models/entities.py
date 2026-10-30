@@ -106,7 +106,7 @@ class Fonction(Base):
 
 class Course(Base):
     __tablename__ = "cours"
-    __table_args__ = (CheckConstraint("statut IN ('BROUILLON','SOUMIS_N1','VALIDE_N1','REJETE_N1','SOUMIS_N2','VALIDE_N2','REJETE_N2','CORRECTION_REQUISE','PUBLIE','ARCHIVE')", name="ck_cours_statut"),)
+    __table_args__ = (CheckConstraint("statut IN ('BROUILLON','SOUMIS_N1','MODIFICATION_DEMANDEE','VALIDE_N1','REJETE_N1','SOUMIS_N2','VALIDE_N2','REJETE_N2','PUBLIE','ARCHIVE')", name="ck_cours_statut"),)
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uuid_value)
     titre: Mapped[str] = mapped_column(String(255), nullable=False)
     description: Mapped[str | None] = mapped_column(Text)
@@ -147,7 +147,7 @@ class Course(Base):
 
     @property
     def commentaire_correction(self) -> str | None:
-        if self.statut != "CORRECTION_REQUISE":
+        if self.statut != "MODIFICATION_DEMANDEE":
             return None
         return next(
             (
@@ -180,6 +180,7 @@ class CourseModule(Base):
     titre: Mapped[str] = mapped_column(String(255), nullable=False)
     ordre: Mapped[int] = mapped_column(Integer, nullable=False)
     page_pdf: Mapped[int | None] = mapped_column(Integer)
+    page_pdf_fin: Mapped[int | None] = mapped_column(Integer)
     contenu_texte: Mapped[str | None] = mapped_column(Text)
     course: Mapped[Course] = relationship(back_populates="modules")
     lecons: Mapped[list[Lesson]] = relationship(
@@ -227,6 +228,7 @@ class Lesson(Base):
     titre: Mapped[str] = mapped_column(String(255), nullable=False)
     ordre: Mapped[int] = mapped_column(Integer, nullable=False)
     page_pdf: Mapped[int | None] = mapped_column(Integer)
+    page_pdf_fin: Mapped[int | None] = mapped_column(Integer)
     contenu_texte: Mapped[str | None] = mapped_column(Text)
     duree_estimee: Mapped[int | None] = mapped_column(Integer)
     statut: Mapped[str] = mapped_column(String(40), default="BROUILLON", nullable=False)

@@ -11,13 +11,17 @@
     <header class="flex items-start justify-between gap-[16px] border-b border-[#dfe9e1] pb-[18px]">
       <div>
         <p class="m-0 font-mono text-[0.58rem] font-semibold uppercase tracking-[0.18em] text-[#5d8f6d]">
-          Nouveau cours - étape 2/4
+          @if (typeCreation === 'cours') {
+            Nouveau cours - étape 2/4
+          } @else {
+            Nouveau {{ typeCreation }} - étape 2
+          }
         </p>
         <h2
           id="creation-metadata-title"
           class="mt-[8px] text-[1.8rem] font-semibold leading-[1.1] tracking-[-0.04em] text-[#1E1E1E]"
         >
-          Métadonnées du cours
+          {{ typeCreation === 'cours' ? 'Métadonnées du cours' : 'Informations du ' + typeCreation }}
         </h2>
       </div>
       <button
@@ -30,10 +34,15 @@
       </button>
     </header>
 
-    <app-creation-progress class="mt-[14px]" [etapeActive]="2" />
+    <app-creation-progress
+      class="mt-[14px]"
+      [etapeActive]="2"
+      [intituleParcours]="typeCreation === 'cours' ? 'du cours' : 'du ' + typeCreation"
+      [etapesPersonnalisees]="etapesAvancement"
+    />
 
     <p class="mt-[16px] text-[0.75rem] leading-6 text-[#4d5a54]">
-      Renseignez les informations du cours à créer.
+      {{ typeCreation === 'cours' ? 'Renseignez les informations du cours à créer.' : 'Renseignez le titre et la description avant de poursuivre.' }}
     </p>
 
     <ol class="recap">
@@ -53,12 +62,12 @@
 
     <form class="mt-[20px] grid gap-[16px]" (ngSubmit)="soumettre()">
       <label class="champ">
-        <span class="champ-label">Titre du cours <em>*</em></span>
+        <span class="champ-label">Titre {{ typeCreation === 'cours' ? 'du cours' : 'du ' + typeCreation }} <em>*</em></span>
         <input
           name="titre"
           type="text"
           class="champ-input"
-          placeholder="Ex. Habilitation sécurité machine"
+          [placeholder]="typeCreation === 'cours' ? 'Ex. Habilitation sécurité machine' : typeCreation === 'sondage' ? 'Ex. Retour sur la formation sécurité' : 'Ex. Raisonnement numérique'"
           [(ngModel)]="metadata.titre"
         />
       </label>
@@ -69,11 +78,12 @@
           name="description"
           rows="2"
           class="champ-input champ-textarea"
-          placeholder="Résumez le contenu du cours en quelques lignes"
+          [placeholder]="typeCreation === 'cours' ? 'Résumez le contenu du cours en quelques lignes' : 'Présentez brièvement le ' + typeCreation"
           [(ngModel)]="metadata.description"
         ></textarea>
       </label>
 
+      @if (typeCreation === 'cours') {
       <fieldset class="champ border-0 p-0">
         <legend class="champ-label">Création du contenu <em>*</em></legend>
         <div class="mt-[8px] grid gap-[10px] sm:grid-cols-2">
@@ -105,6 +115,7 @@
           </label>
         </div>
       </fieldset>
+      }
 
       <footer class="mt-[8px] flex flex-wrap justify-between gap-[10px] border-t border-[#dfe9e1] pt-[18px]">
         <button
@@ -128,7 +139,7 @@
             class="rounded-[12px] bg-[#1E1E1E] px-[18px] py-[10px] text-[0.76rem] font-bold text-white shadow-[0_14px_22px_rgba(30,35,34,0.18)] transition hover:bg-[#2a2a2a] disabled:cursor-not-allowed disabled:bg-[#88918d] disabled:shadow-none"
             [disabled]="!complet"
           >
-            Créer le cours
+            {{ typeCreation === 'cours' ? 'Créer le cours' : 'Continuer' }}
           </button>
         </div>
       </footer>

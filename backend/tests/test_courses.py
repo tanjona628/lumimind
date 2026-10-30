@@ -221,6 +221,27 @@ def test_extraction_html_intervalle_pdf_preserve_les_listes_sans_detecter_de_tab
     assert "Contrôle" in html
 
 
+def test_extraction_html_plage_pdf_retourne_chaque_page_une_seule_fois(cours_client: TestClient):
+    document = pymupdf.open()
+    document.new_page().insert_text((40, 50), "Texte page un")
+    document.new_page().insert_text((40, 50), "Texte page deux")
+    document.new_page().insert_text((40, 50), "Texte page trois")
+    pdf_bytes = document.tobytes()
+    document.close()
+
+    response = cours_client.post(
+        "/api/courses/pdf/pages-text-html",
+        params={"page_start": 2, "page_end": 3},
+        files={"file": ("source.pdf", pdf_bytes, "application/pdf")},
+    )
+
+    assert response.status_code == 200, response.text
+    assert [page["numero"] for page in response.json()["pages"]] == [2, 3]
+    assert "Texte page deux" in response.json()["pages"][0]["html"]
+    assert "Texte page trois" in response.json()["pages"][1]["html"]
+    assert "Texte page un" not in response.text
+
+
 def test_extraction_html_intervalle_pdf_preserve_les_puces_suivies_de_continuations(
     cours_client: TestClient,
 ):
@@ -849,14 +870,17 @@ def test_creation_cours_enregistre_les_sous_chapitres_et_pages_pdf(cours_client:
                     "titre": "Partie 1",
                     "ordre": 1,
                     "page_pdf": 5,
+                    "page_pdf_fin": 12,
                     "lecons": [
                         {
                             "titre": "Chapitre 1",
                             "page_pdf": 7,
+                            "page_pdf_fin": 10,
                             "sous_chapitres": [
                                 {
                                     "titre": "Sous-chapitre 1.1",
                                     "page_pdf": 9,
+                                    "page_pdf_fin": 9,
                                     "contenu_texte": "Contenu du sous-chapitre",
                                 }
                             ],
@@ -872,8 +896,11 @@ def test_creation_cours_enregistre_les_sous_chapitres_et_pages_pdf(cours_client:
     chapter = module["lecons"][0]
     subchapter = chapter["sous_chapitres"][0]
     assert module["page_pdf"] == 5
+    assert module["page_pdf_fin"] == 12
     assert chapter["page_pdf"] == 7
+    assert chapter["page_pdf_fin"] == 10
     assert subchapter["page_pdf"] == 9
+    assert subchapter["page_pdf_fin"] == 9
     assert subchapter["parent_id"] == chapter["id"]
 
     fetched = cours_client.get(f"/api/courses/{created.json()['id']}")
@@ -1438,7 +1465,17 @@ def test_admin_peut_demander_une_correction_pour_un_cours_soumis(
     )
 
     assert correction.status_code == 200, correction.text
-    assert correction.json()["statut"] == "CORRECTION_REQUISE"
+    assert correction.json()["statut"] == "MODIFICATION_DEMANDEE"
+    assert correction.json()["commentaire_correction"] == "Préciser les consignes de sécurité."
+
+    versions = cours_client.get(f"/api/courses/{course_id}/versions")
+    assert [version["numero_version"] for version in versions.json()] == [1]
+    assert versions.json()[0]["snapshot"]["titre"] == "Cours à corriger"
+
+    resubmitted = cours_client.post(f"/api/courses/{course_id}/soumettre-validation")
+    assert resubmitted.status_code == 200, resubmitted.text
+    assert resubmitted.json()["statut"] == "SOUMIS_N1"
+    assert resubmitted.json()["numero_version"] == 2
 
     empty_comment = cours_client.post(
         f"/api/courses/{course_id}/demander-correction",
@@ -1446,5 +1483,4 @@ def test_admin_peut_demander_une_correction_pour_un_cours_soumis(
     )
     assert empty_comment.status_code == 422
     versions = cours_client.get(f"/api/courses/{course_id}/versions")
-    assert [version["numero_version"] for version in versions.json()] == [1]
-    assert versions.json()[0]["snapshot"]["titre"] == "Cours à corriger"
+    assert [version["numero_version"] for version in versions.json()] == [1, 2]

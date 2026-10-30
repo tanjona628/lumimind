@@ -12,7 +12,7 @@ from app.schemas.cours import LessonCreate, LessonUpdate
 
 
 class LessonService:
-    STATUTS_A_REOUVRIR = {"SOUMIS_N1", "VALIDE_N1", "CORRECTION_REQUISE"}
+    STATUTS_A_REOUVRIR = {"SOUMIS_N1", "VALIDE_N1", "MODIFICATION_DEMANDEE"}
 
     @staticmethod
     def _reouvrir_cours(course: Course) -> None:

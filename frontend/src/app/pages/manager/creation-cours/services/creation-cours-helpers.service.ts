@@ -19,6 +19,7 @@ export class CreationCoursHelpersService {
       code,
       titre: module.titre,
       pagePdf: module.page_pdf ?? undefined,
+      pagePdfFin: module.page_pdf_fin ?? undefined,
       contenu: module.contenu_texte ?? undefined,
       lecons: module.lecons.map((lecon, index) =>
         this.adapterLeconCours(lecon, code, [index + 1]),
@@ -38,6 +39,7 @@ export class CreationCoursHelpersService {
       complete: Boolean(contenu.trim()),
       contenu,
       pagePdf: lecon.page_pdf ?? undefined,
+      pagePdfFin: lecon.page_pdf_fin ?? undefined,
       sousChapitres,
     };
   }
@@ -49,6 +51,7 @@ export class CreationCoursHelpersService {
       code,
       titre: module.titre,
       pagePdf: module.page_pdf ?? undefined,
+      pagePdfFin: module.page_pdf_fin ?? undefined,
       contenu: module.contenu_texte ?? undefined,
       lecons: module.lecons.map((lecon, index) =>
         this.adapterSourceLeconCours(lecon, code, [index + 1]),
@@ -72,6 +75,7 @@ export class CreationCoursHelpersService {
       complete: Boolean(contenu.trim()),
       contenu,
       pagePdf: lecon.page_pdf ?? undefined,
+      pagePdfFin: lecon.page_pdf_fin ?? undefined,
       sousChapitres,
     };
   }
@@ -82,6 +86,7 @@ export class CreationCoursHelpersService {
       id: lecon.id,
       titre: lecon.titre.trim(),
       page_pdf: lecon.pagePdf ?? null,
+      page_pdf_fin: lecon.pagePdfFin ?? null,
       contenu_texte: sousChapitres.length ? '' : lecon.contenu,
       duree_estimee: 15,
       sous_chapitres: sousChapitres.map((sousChapitre) =>

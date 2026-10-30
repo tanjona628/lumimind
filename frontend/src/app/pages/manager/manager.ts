@@ -27,6 +27,7 @@ import { ManagerSidebarComponent } from './components/sidebar/sidebar.component'
 import { CoursPage } from './cours/cours.page';
 import { CreationCoursPage } from './creation-cours/creation-cours.page';
 import { PlpfSelection } from './shared/plpf-selection.service';
+import { AssessmentCreationContext } from './shared/assessment-creation-context';
 import { QuizPage } from './quiz/quiz.page';
 import { SondagePage } from './sondage/sondage.page';
 import { TestsPage } from './tests/tests.page';
@@ -68,6 +69,9 @@ export class ManagerComponent {
   // Contenu actif affiché dans le dashboard manager.
   menuActif = 'Cours & Formations';
   creationCoursOuverte = false;
+  creationAssessment: 'sondage' | 'test' | null = null;
+  contexteCreationSondage: AssessmentCreationContext | null = null;
+  contexteCreationTest: AssessmentCreationContext | null = null;
   popupCreationOuvert = false;
   popupMetadonneesOuvert = false;
   popupAssignationOuvert = false;
@@ -167,9 +171,22 @@ export class ManagerComponent {
   }
   erreurPlpf = '';
 
+  get etapesCreationAssessment(): string[] | null {
+    if (this.creationAssessment === 'sondage') {
+      return ['Processus', 'Titre et description', 'Utilisateurs', 'Création du sondage'];
+    }
+    if (this.creationAssessment === 'test') {
+      return ['Processus', 'Titre et description', 'Création du test'];
+    }
+    return null;
+  }
+
   selectionnerMenu(label: string): void {
     this.menuActif = label;
     this.creationCoursOuverte = false;
+    this.creationAssessment = null;
+    this.contexteCreationSondage = null;
+    this.contexteCreationTest = null;
     this.popupCreationOuvert = false;
     this.popupMetadonneesOuvert = false;
     this.popupAssignationOuvert = false;
@@ -179,6 +196,9 @@ export class ManagerComponent {
 
   commencerCreationCours(): void {
     this.menuActif = 'Cours & Formations';
+    this.creationAssessment = null;
+    this.contexteCreationSondage = null;
+    this.contexteCreationTest = null;
     this.selectionPlpf = null;
     this.metadonneesCours = null;
     this.courseIdEnCours = null;
@@ -201,6 +221,32 @@ export class ManagerComponent {
     this.utilisateursInitiaux = [];
     this.utilisateursSuivantsDisponibles = true;
     this.chargementPageAssignation = false;
+    this.erreurAssignation = '';
+  }
+
+  commencerCreationAssessment(destination: 'sondage' | 'test'): void {
+    this.menuActif = destination === 'sondage' ? 'Sondages' : 'Tests';
+    this.creationAssessment = destination;
+    this.contexteCreationSondage = null;
+    this.contexteCreationTest = null;
+    this.processus = '';
+    this.ligneProduction = '';
+    this.plan = '';
+    this.fonction = '';
+    this.lignesProduction = [];
+    this.plans = [];
+    this.fonctions = [];
+    this.selectionPlpf = null;
+    this.metadonneesCours = null;
+    this.popupCreationOuvert = true;
+    this.popupMetadonneesOuvert = false;
+    this.popupAssignationOuvert = false;
+    this.sidebarOuvert = false;
+    this.effacerAssignations();
+    this.groupesAssignables = [];
+    this.utilisateursAssignables = [];
+    this.utilisateursInitiaux = [];
+    this.rechercheAssignation = '';
     this.erreurAssignation = '';
   }
 
@@ -505,6 +551,14 @@ export class ManagerComponent {
         libelles: this.classificationPlpf,
       };
       this.popupCreationOuvert = false;
+      if (this.creationAssessment) {
+        this.metadonneesCours = {
+          titre: '',
+          description: '',
+          objectifs: '',
+          modeCreation: 'manuelle',
+        };
+      }
       this.popupMetadonneesOuvert = true;
     }
   }
@@ -517,6 +571,16 @@ export class ManagerComponent {
   validerMetadonnees(metadonnees: CourseMetadata): void {
     this.metadonneesCours = metadonnees;
     this.popupMetadonneesOuvert = false;
+    if (this.creationAssessment === 'test' && this.selectionPlpf) {
+      this.contexteCreationTest = {
+        destination: 'test',
+        titre: metadonnees.titre,
+        description: metadonnees.description,
+        plpf: this.selectionPlpf,
+      };
+      this.creationAssessment = null;
+      return;
+    }
     this.popupAssignationOuvert = true;
     this.groupesDropdownOuvert = false;
     this.chargerGroupesAssignables();
@@ -540,6 +604,22 @@ export class ManagerComponent {
     this.erreurAssignation = '';
     this.popupAssignationOuvert = false;
     this.groupesDropdownOuvert = false;
+    if (this.creationAssessment === 'sondage' && this.selectionPlpf) {
+      this.contexteCreationSondage = {
+        destination: 'sondage',
+        titre: this.metadonneesCours?.titre ?? '',
+        description: this.metadonneesCours?.description ?? '',
+        plpf: this.selectionPlpf,
+        assignation: {
+          userIds: [...this.assignationCoursIds],
+          groupIds: [...this.groupesAssignationIds],
+          allUsers: this.tousUtilisateursSelectionnes,
+          excludedUserIds: this.assignationExclueIds,
+        },
+      };
+      this.creationAssessment = null;
+      return;
+    }
     this.creationCoursOuverte = true;
   }
 

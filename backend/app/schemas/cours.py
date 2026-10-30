@@ -2,9 +2,16 @@ from datetime import datetime
 import re
 from urllib.parse import urlsplit
 
-from pydantic import Field, field_validator
+from pydantic import Field, ValidationInfo, field_validator
 
 from app.schemas.base import ApiModel
+
+
+def _validate_page_pdf_fin(value: int | None, info: ValidationInfo) -> int | None:
+    page_start = info.data.get("page_pdf")
+    if value is not None and page_start is not None and value < page_start:
+        raise ValueError("La page de fin doit être supérieure ou égale à la page de début.")
+    return value
 
 
 class LessonCreate(ApiModel):
@@ -14,8 +21,14 @@ class LessonCreate(ApiModel):
     titre: str = Field(min_length=1, max_length=255)
     ordre: int = Field(gt=0)
     page_pdf: int | None = Field(default=None, ge=1)
+    page_pdf_fin: int | None = Field(default=None, ge=1)
     contenu_texte: str | None = None
     duree_estimee: int | None = Field(default=None, ge=0)
+
+    @field_validator("page_pdf_fin")
+    @classmethod
+    def valider_page_pdf_fin(cls, value: int | None, info: ValidationInfo) -> int | None:
+        return _validate_page_pdf_fin(value, info)
 
 
 class LessonRead(LessonCreate):
@@ -27,9 +40,15 @@ class CourseLessonCreate(ApiModel):
     id: str | None = None
     titre: str = Field(min_length=1, max_length=255)
     page_pdf: int | None = Field(default=None, ge=1)
+    page_pdf_fin: int | None = Field(default=None, ge=1)
     contenu_texte: str | None = None
     duree_estimee: int | None = Field(default=None, ge=0)
     sous_chapitres: list[CourseLessonCreate] = Field(default_factory=list, max_length=100)
+
+    @field_validator("page_pdf_fin")
+    @classmethod
+    def valider_page_pdf_fin(cls, value: int | None, info: ValidationInfo) -> int | None:
+        return _validate_page_pdf_fin(value, info)
 
 
 class CourseModuleCreate(ApiModel):
@@ -37,8 +56,14 @@ class CourseModuleCreate(ApiModel):
     titre: str = Field(min_length=1, max_length=255)
     ordre: int = Field(gt=0)
     page_pdf: int | None = Field(default=None, ge=1)
+    page_pdf_fin: int | None = Field(default=None, ge=1)
     contenu_texte: str | None = None
     lecons: list[CourseLessonCreate] = Field(default_factory=list, max_length=100)
+
+    @field_validator("page_pdf_fin")
+    @classmethod
+    def valider_page_pdf_fin(cls, value: int | None, info: ValidationInfo) -> int | None:
+        return _validate_page_pdf_fin(value, info)
 
 
 class CourseModuleLessonRead(ApiModel):
@@ -49,6 +74,7 @@ class CourseModuleLessonRead(ApiModel):
     titre: str
     ordre: int
     page_pdf: int | None = None
+    page_pdf_fin: int | None = None
     contenu_texte: str | None = None
     duree_estimee: int | None = None
     statut: str
@@ -61,6 +87,7 @@ class CourseModuleRead(ApiModel):
     titre: str
     ordre: int
     page_pdf: int | None = None
+    page_pdf_fin: int | None = None
     contenu_texte: str | None = None
     lecons: list[CourseModuleLessonRead] = Field(default_factory=list)
 
@@ -80,6 +107,7 @@ class ModuleContentSourceRead(ApiModel):
     id: str
     titre: str
     page_pdf: int | None = None
+    page_pdf_fin: int | None = None
     contenu_texte: str | None = None
 
 
@@ -226,9 +254,15 @@ class LessonUpdate(ApiModel):
     ordre: int | None = Field(default=None, gt=0)
     parent_id: str | None = None
     page_pdf: int | None = Field(default=None, ge=1)
+    page_pdf_fin: int | None = Field(default=None, ge=1)
     contenu_texte: str | None = None
     duree_estimee: int | None = Field(default=None, ge=0)
     statut: str | None = None
+
+    @field_validator("page_pdf_fin")
+    @classmethod
+    def valider_page_pdf_fin(cls, value: int | None, info: ValidationInfo) -> int | None:
+        return _validate_page_pdf_fin(value, info)
 
 
 class ValidationCreate(ApiModel):

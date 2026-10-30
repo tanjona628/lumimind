@@ -315,8 +315,33 @@ def extract_course_pdf_page_html(pdf_bytes: bytes, page_number: int) -> str:
     try:
         if page_number < 1 or page_number > document.page_count:
             raise ValueError("La page sélectionnée ne correspond pas au PDF.")
-        page = document[page_number - 1]
-        blocs = page.get_text("dict", sort=True).get("blocks", [])
-        return _html_page_sans_tableaux(blocs)
+        return _html_page(document, page_number)
     finally:
         document.close()
+
+
+def extract_course_pdf_pages_html(
+    pdf_bytes: bytes,
+    page_start: int,
+    page_end: int,
+) -> list[dict[str, int | str]]:
+    try:
+        document = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    except (pymupdf.FileDataError, pymupdf.EmptyFileError) as error:
+        raise ValueError("Le fichier transmis n’est pas un PDF valide.") from error
+
+    try:
+        if page_start < 1 or page_end < page_start or page_end > document.page_count:
+            raise ValueError("La plage sélectionnée ne correspond pas au PDF.")
+        return [
+            {"numero": page_number, "html": _html_page(document, page_number)}
+            for page_number in range(page_start, page_end + 1)
+        ]
+    finally:
+        document.close()
+
+
+def _html_page(document: Any, page_number: int) -> str:
+    page = document[page_number - 1]
+    blocs = page.get_text("dict", sort=True).get("blocks", [])
+    return _html_page_sans_tableaux(blocs)

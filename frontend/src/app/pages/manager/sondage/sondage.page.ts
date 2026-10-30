@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { ChangeDetectorRef, Component, inject } from '@angular/core';
+import { ChangeDetectorRef, Component, EventEmitter, Input, OnChanges, Output, SimpleChanges, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import {
   AssessmentDraftPayload,
@@ -9,6 +9,8 @@ import {
   SurveyRecord,
   SurveyEditorSettings,
 } from '../../../services/api/api.services';
+import { AssessmentCreationContext } from '../shared/assessment-creation-context';
+import { CreationProgressComponent } from '../components/creation-progress/creation-progress.component';
 
 interface SurveyListItem {
   id: string;
@@ -21,7 +23,7 @@ interface SurveyListItem {
 @Component({
   selector: 'app-manager-sondage',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, CreationProgressComponent],
   templateUrl: './sondage.page.html',
   styles: [
     `
@@ -42,7 +44,9 @@ interface SurveyListItem {
     `,
   ],
 })
-export class SondagePage {
+export class SondagePage implements OnChanges {
+  @Input() creationInitiale: AssessmentCreationContext | null = null;
+  @Output() creationDemandee = new EventEmitter<void>();
   recherche = '';
   filtreActif = 'Tous';
   editeurOuvert = false;
@@ -77,6 +81,12 @@ export class SondagePage {
 
   constructor(private readonly api: ApiService) {
     this.chargerSondages();
+  }
+
+  ngOnChanges(changes: SimpleChanges): void {
+    if (changes['creationInitiale'] && this.creationInitiale) {
+      this.initialiserNouveauSondage(this.creationInitiale);
+    }
   }
 
   // État de l'aperçu détaillé
@@ -199,6 +209,10 @@ export class SondagePage {
   }
 
   nouveauSondage(): void {
+    this.creationDemandee.emit();
+  }
+
+  private initialiserNouveauSondage(context: AssessmentCreationContext): void {
     this.editeurOuvert = true;
     this.ongletEditeur = 'questions';
     this.afficherApercuJson = false;
@@ -206,6 +220,8 @@ export class SondagePage {
     this.message = '';
     this.sondageIdEnCours = null;
     this.sondageSettings = this.nouveauxParametres();
+    this.sondageSettings.title = context.titre;
+    this.sondageSettings.description = context.description;
     this.questions = [this.questionVide()];
     this.commentaireCorrectionSondage = '';
   }
@@ -310,11 +326,30 @@ export class SondagePage {
   }
 
   get payloadSondage(): AssessmentDraftPayload<SurveyEditorSettings> {
+    const managerCreation = this.creationInitiale
+      ? {
+          classification: {
+            processusId: this.creationInitiale.plpf.processus_id,
+            ligneId: this.creationInitiale.plpf.ligne_id,
+            planId: this.creationInitiale.plpf.plan_id,
+            fonctionId: this.creationInitiale.plpf.fonction_id,
+            libelles: { ...this.creationInitiale.plpf.libelles },
+          },
+          assignation: this.creationInitiale.assignation
+            ? {
+                ...this.creationInitiale.assignation,
+                userIds: [...this.creationInitiale.assignation.userIds],
+                groupIds: [...this.creationInitiale.assignation.groupIds],
+                excludedUserIds: [...this.creationInitiale.assignation.excludedUserIds],
+              }
+            : undefined,
+        }
+      : this.sondageSettings.managerCreation;
     return {
       schemaVersion: '1.0',
       standard: 'LUMIMIND_ASSESSMENT_V1',
       kind: 'SURVEY',
-      settings: { ...this.sondageSettings },
+      settings: { ...this.sondageSettings, managerCreation },
       questions: this.questions.map((question) => ({
         ...question,
         options: question.options.map((option) => ({ ...option })),

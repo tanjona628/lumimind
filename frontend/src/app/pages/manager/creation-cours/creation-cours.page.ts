@@ -77,6 +77,8 @@ export class CreationCoursPage implements OnInit, OnDestroy {
   assignerTousUtilisateurs = false;
   assignationExclueIds: string[] = [];
   sauvegardeEnCours = false;
+  afficherConfirmationSuppression = false;
+  elementsSansContenu: string[] = [];
   coursEnregistreId: string | null = null;
   erreurSauvegarde = '';
   arborescenceValidee = false;
@@ -333,6 +335,20 @@ export class CreationCoursPage implements OnInit, OnDestroy {
 
   mettreAJourModules(modules: ModuleCours[]): void {
     this.modulesGestion = modules;
+    const codesDisponibles = new Set([
+      ...modules.map((module) => module.code),
+      ...this.arborescenceService.aplatirLecons(
+        modules.flatMap((module) => module.lecons),
+      ).map((lecon) => lecon.code),
+    ]);
+    this.rognagesPdf = this.rognagesPdf.filter((rognage) =>
+      codesDisponibles.has(rognage.cibleCode),
+    );
+    if (modules.some((module) => module.code === this.selectionCode)) {
+      this.arborescenceValidee = false;
+      this.erreurSauvegarde = '';
+      return;
+    }
     const leconSelectionnee = this.arborescenceService
       .aplatirLecons(this.modulesGestion.flatMap((module) => module.lecons))
       .find((lecon) => lecon.code === this.selectionCode);
@@ -405,7 +421,7 @@ export class CreationCoursPage implements OnInit, OnDestroy {
       lecon.complete = true;
     }
   }
-  sauvegarderCours(): void {
+  sauvegarderCours(confirmerSuppression = false): void {
     const contexte: CreationCoursSauvegardeContext = {
       processus: this.processus,
       ligneProduction: this.ligneProduction,
@@ -435,6 +451,15 @@ export class CreationCoursPage implements OnInit, OnDestroy {
       return;
     }
 
+    const structure = contexte.modulesGestion.length ? contexte.modulesGestion : contexte.modules;
+    const elementsVides = this.creationCoursCoordinator.analyserStructure(structure).elementsSupprimes;
+    if (elementsVides.length && !confirmerSuppression) {
+      this.elementsSansContenu = elementsVides;
+      this.afficherConfirmationSuppression = true;
+      return;
+    }
+
+    this.afficherConfirmationSuppression = false;
     this.sauvegardeEnCours = true;
     this.erreurSauvegarde = '';
 
@@ -477,6 +502,11 @@ export class CreationCoursPage implements OnInit, OnDestroy {
         );
       },
     });
+  }
+
+  confirmerSuppressionEtSauvegarder(): void {
+    this.afficherConfirmationSuppression = false;
+    this.sauvegarderCours(true);
   }
 
   private terminerSauvegardeCours({ cours, modules, modulesGestion }: CoursCoordonne): void {
@@ -555,11 +585,45 @@ export class CreationCoursPage implements OnInit, OnDestroy {
   }
 
   get ciblesRognage(): { code: string; titre: string }[] {
-    const modules = this.modulesGestion.length ? this.modulesGestion : this.modules;
-    return modules.flatMap((module) => [
+    return this.modulesGestion.flatMap((module) => [
       { code: module.code, titre: module.titre },
-      ...leconsTerminales(module.lecons).map((lecon) => ({ code: lecon.code, titre: lecon.titre })),
+      ...this.arborescenceService.aplatirLecons(module.lecons)
+        .map((lecon) => ({ code: lecon.code, titre: lecon.titre })),
     ]);
+  }
+
+  mettreAJourPlagePagesPdf(plage: {
+    cibleCode: string;
+    pageDebut: number;
+    pageFin: number;
+  }): void {
+    const mettreAJour = (modules: ModuleCours[]): ModuleCours[] =>
+      modules.map((module) => ({
+        ...module,
+        ...(module.code === plage.cibleCode
+          ? { pagePdf: plage.pageDebut || undefined, pagePdfFin: plage.pageFin || undefined }
+          : {}),
+        lecons: this.mettreAJourPlageLecons(module.lecons, plage),
+      }));
+
+    if (this.modulesGestion.length) {
+      this.modulesGestion = mettreAJour(this.modulesGestion);
+    } else {
+      this.modules = mettreAJour(this.modules);
+    }
+  }
+
+  private mettreAJourPlageLecons(
+    lecons: LeconCours[],
+    plage: { cibleCode: string; pageDebut: number; pageFin: number },
+  ): LeconCours[] {
+    return lecons.map((lecon) => ({
+      ...lecon,
+      ...(lecon.code === plage.cibleCode
+        ? { pagePdf: plage.pageDebut || undefined, pagePdfFin: plage.pageFin || undefined }
+        : {}),
+      sousChapitres: this.mettreAJourPlageLecons(lecon.sousChapitres ?? [], plage),
+    }));
   }
 
   ajouterRognagePdf(rognage: RognagePdfValide): void {

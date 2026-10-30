@@ -10,7 +10,7 @@
     [modules]="vue === 'rognage' || modeEditionDocx ? modulesGestion : modules"
     [selectionCode]="selectionCode"
     [titre]="vue === 'rognage' || modeEditionDocx ? 'Structure validée' : 'Table des matières'"
-    [lectureSeule]="vue === 'rognage' || modeEditionDocx"
+    [lectureSeule]="modeEditionDocx"
     (leconSelectionnee)="selectionnerLecon($event)"
     (modulesChange)="recevoirChangementArborescence($event)"
   />
@@ -40,7 +40,8 @@
       [erreurSauvegarde]="erreurSauvegarde"
       [documentSelection]="documentSelection"
       [peutRemplacerArborescence]="peutRemplacerArborescence"
-      [modules]="modules"
+      [modules]="vue === 'rognage' && modulesGestion.length ? modulesGestion : modules"
+      [modulesTableDesMatieres]="modulesTableDesMatieres"
       [structureSuffisante]="structureSuffisante"
       [pdfUrl]="pdfUrl"
       [peutOuvrirPdf]="pdfPeutOuvrir"
@@ -51,6 +52,7 @@
       [toutesLesRognages]="toutesLesRognages"
       [ciblesRognage]="ciblesRognage"
       [selectionCode]="selectionCode"
+      [cibleNavigationPdfCode]="codeCibleNavigationPdf"
       [chargementExtrait]="chargementExtrait"
       [sauvegardeEnCours]="sauvegardeEnCours"
       [messageExtractionPdf]="messageExtractionPdf"
@@ -66,9 +68,11 @@
       (retourStructure)="retournerStructure()"
       (rognageValide)="rognageValide.emit($event)"
       (texteExtrait)="texteExtrait.emit($event)"
+      (plagePagesChange)="plagePagesChange.emit($event)"
       (rognageSupprime)="rognageSupprime.emit($event)"
       (finaliserRognages)="finaliserRognagesPdf()"
       (cibleRognageSelectionnee)="selectionnerCibleRognage($event)"
+      (retourImportDocument)="retournerAImportDocument()"
     >
       <app-classification-cours
         [estProduction]="processusEstProduction"
@@ -110,13 +114,13 @@
           >
             {{ sauvegardeEnCours ? 'Enregistrement...' : 'Enregistrer les modifications' }}
           </button>
-          @if (documentSelection || pdfUrl) {
+          @if (peutRognerPdf) {
             <button
               type="button"
               class="inline-flex min-h-[38px] items-center gap-[7px] border border-line bg-white px-[12px] text-[0.7rem] font-semibold text-ink hover:bg-surface2"
-              (click)="retournerAImportDocument()"
+              (click)="retournerAuRognage()"
             >
-              Changer le document
+              Retour au rognage
             </button>
           }
         </div>
@@ -135,7 +139,7 @@
           [pdfNavigationVersion]="pdfNavigationVersion"
           (modulesChange)="modulesPdfModifies($event)"
           (leconSelectionnee)="selectionnerLeconDepuisApercu($event)"
-          (retourImportDocument)="retournerAImportDocument()"
+          (retourImportDocument)="retournerAuRognage()"
         />
       } @else {
         <app-editeur-cours
@@ -148,7 +152,7 @@
           [pdfNavigationVersion]="pdfNavigationVersion"
           (contenuSauvegarde)="modifierContenu($event)"
           (leconSelectionnee)="selectionnerLeconDepuisApercu($event)"
-          (retourImportDocument)="retournerAImportDocument()"
+          (retourImportDocument)="retournerAuRognage()"
           class="block h-full min-h-0 overflow-hidden"
         />
       }

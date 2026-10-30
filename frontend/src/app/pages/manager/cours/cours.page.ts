@@ -1,4 +1,4 @@
-import { Component, EventEmitter, OnInit, Output, signal, computed } from '@angular/core';
+import { ChangeDetectorRef, Component, EventEmitter, OnInit, Output, signal, computed } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { finalize, map, take, timeout } from 'rxjs';
@@ -71,7 +71,10 @@ export class CoursPage implements OnInit {
 
   processusTables = signal<ProcessusTable[]>([]);
 
-  constructor(private readonly api: ApiService) {}
+  constructor(
+    private readonly api: ApiService,
+    private readonly changeDetectorRef: ChangeDetectorRef,
+  ) {}
 
   ngOnInit(): void {
     this.chargerCours();
@@ -290,21 +293,30 @@ export class CoursPage implements OnInit {
     if (!cours || this.suppressionEnCours) return;
     this.suppressionEnCours = true;
     this.erreurAction = '';
-    this.api.deleteCourse(cours.id).subscribe({
+    this.api.deleteCourse(cours.id).pipe(
+      timeout({ first: 20_000 }),
+      take(1),
+      finalize(() => {
+        this.suppressionEnCours = false;
+        this.changeDetectorRef.markForCheck();
+      }),
+    ).subscribe({
       next: () => {
         this.cours.update((items) => items.filter((item) => item.id !== cours.id));
         this.buildProcessusTables(this.cours());
         this.selectedCourse = null;
         this.coursASupprimer = null;
-        this.suppressionEnCours = false;
+        this.changeDetectorRef.markForCheck();
       },
       error: (error) => {
         this.erreurAction =
-          error.error?.detail ??
-          (error.status === 409
-            ? 'Ce cours est encore utilisé par un quiz ou une autre donnée.'
-            : 'Impossible de supprimer ce cours. Réessayez plus tard.');
-        this.suppressionEnCours = false;
+          error.name === 'TimeoutError'
+            ? 'La suppression prend trop de temps. Vérifiez la connexion puis réessayez.'
+            : error.error?.detail ??
+              (error.status === 409
+                ? 'Ce cours est encore utilisé par un quiz ou une autre donnée.'
+                : 'Impossible de supprimer ce cours. Réessayez plus tard.');
+        this.changeDetectorRef.markForCheck();
       },
     });
   }
@@ -319,6 +331,7 @@ export class CoursPage implements OnInit {
       SOUMIS_N1: 'Soumis N1',
       VALIDE_N1: 'Validé N1',
       REJETE_N1: 'Rejeté N1',
+      MODIFICATION_DEMANDEE: 'Correction requise',
       CORRECTION_REQUISE: 'Correction requise',
       SOUMIS_N2: 'Soumis N2',
       VALIDE_N2: 'Validé N2',
@@ -340,6 +353,7 @@ export class CoursPage implements OnInit {
       case 'SOUMIS_N2':
         return 'bg-[#FFF3CD] text-[#1E1E1E]';
       case 'CORRECTION_REQUISE':
+      case 'MODIFICATION_DEMANDEE':
         return 'bg-[#FDE2E2] text-[#C0392B]';
       case 'REJETE_N1':
       case 'REJETE_N2':

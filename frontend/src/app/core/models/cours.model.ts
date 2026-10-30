@@ -4,6 +4,7 @@ export interface CourseModule {
   titre: string;
   ordre: number;
   page_pdf?: number | null;
+  page_pdf_fin?: number | null;
   contenu_texte?: string | null;
   lecons: Lesson[];
 }
@@ -51,6 +52,7 @@ export interface CourseModuleCreate {
   titre: string;
   ordre: number;
   page_pdf?: number | null;
+  page_pdf_fin?: number | null;
   contenu_texte?: string | null;
   lecons: CourseLessonCreate[];
 }
@@ -59,6 +61,7 @@ export interface CourseLessonCreate {
   id?: string;
   titre: string;
   page_pdf?: number | null;
+  page_pdf_fin?: number | null;
   contenu_texte?: string | null;
   duree_estimee?: number | null;
   sous_chapitres?: CourseLessonCreate[];
@@ -95,6 +98,7 @@ export interface Lesson {
   module_id?: string | null;
   parent_id?: string | null;
   page_pdf?: number | null;
+  page_pdf_fin?: number | null;
   contenu_texte?: string;
   duree_estimee?: number;
   statut: string;

@@ -50,11 +50,12 @@ def build_module_content_preview(
         next_start_page = _module_start_page(candidate)
         if next_start_page is not None:
             break
-    end_page = (
-        next_start_page - 1
-        if start_page is not None and next_start_page is not None
-        else None
-    )
+    if module.page_pdf_fin is not None:
+        end_page = module.page_pdf_fin
+    elif start_page is not None and next_start_page is not None:
+        end_page = next_start_page - 1
+    else:
+        end_page = None
 
     sources = [
         {
@@ -62,6 +63,7 @@ def build_module_content_preview(
             "id": module.id,
             "titre": module.titre,
             "page_pdf": module.page_pdf,
+            "page_pdf_fin": module.page_pdf_fin,
             "contenu_texte": module.contenu_texte,
         }
     ]
@@ -71,6 +73,7 @@ def build_module_content_preview(
             "id": lesson.id,
             "titre": lesson.titre,
             "page_pdf": lesson.page_pdf,
+            "page_pdf_fin": lesson.page_pdf_fin,
             "contenu_texte": lesson.contenu_texte,
         }
         for lesson in _ordered_lessons(

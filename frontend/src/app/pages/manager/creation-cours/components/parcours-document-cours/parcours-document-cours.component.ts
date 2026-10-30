@@ -38,6 +38,7 @@ export class ParcoursDocumentCoursComponent implements OnChanges {
   @Input() documentSelection: File | null = null;
   @Input() peutRemplacerArborescence = true;
   @Input() modules: ModuleCours[] = [];
+  @Input() modulesTableDesMatieres: ModuleCours[] = [];
   @Input() pdfUrl = '';
   @Input() peutOuvrirPdf = false;
   @Input() erreurPdf = '';
@@ -47,6 +48,7 @@ export class ParcoursDocumentCoursComponent implements OnChanges {
   @Input() toutesLesRognages: RognagePdfValide[] = [];
   @Input() ciblesRognage: { code: string; titre: string }[] = [];
   @Input() selectionCode = '';
+  @Input() cibleNavigationPdfCode = '';
   @Input() chargementExtrait = false;
   @Input() sauvegardeEnCours = false;
   @Input() messageExtractionPdf = '';
@@ -62,9 +64,15 @@ export class ParcoursDocumentCoursComponent implements OnChanges {
   @Output() modifierDocument = new EventEmitter<void>();
   @Output() rognageValide = new EventEmitter<RognagePdfValide>();
   @Output() texteExtrait = new EventEmitter<TexteExtraitPdf>();
+  @Output() plagePagesChange = new EventEmitter<{
+    cibleCode: string;
+    pageDebut: number;
+    pageFin: number;
+  }>();
   @Output() rognageSupprime = new EventEmitter<string>();
   @Output() finaliserRognages = new EventEmitter<void>();
   @Output() retourStructure = new EventEmitter<void>();
+  @Output() retourImportDocument = new EventEmitter<void>();
   @Output() cibleRognageSelectionnee = new EventEmitter<string>();
 
   planPdfExtrait: ModuleCours[] | null = null;
@@ -81,6 +89,10 @@ export class ParcoursDocumentCoursComponent implements OnChanges {
     return this.ciblesRognage.filter((cible) => this.cibleDejaRognee(cible.code)).length;
   }
 
+  get titreCibleNavigationPdf(): string {
+    return this.ciblesRognage.find((cible) => cible.code === this.cibleNavigationPdfCode)?.titre ?? '';
+  }
+
   selectionnerCibleRognage(code: string): void {
     if (this.ciblesRognage.some((cible) => cible.code === code)) {
       this.cibleRognageSelectionnee.emit(code);
@@ -89,7 +101,9 @@ export class ParcoursDocumentCoursComponent implements OnChanges {
 
   naviguerCibleRognage(direction: -1 | 1, nonRogneeSeulement = false): void {
     if (this.ciblesRognage.length < 2) return;
-    const indexActuel = this.ciblesRognage.findIndex((cible) => cible.code === this.selectionCode);
+    const indexActuel = this.ciblesRognage.findIndex(
+      (cible) => cible.code === this.cibleNavigationPdfCode,
+    );
     for (let pas = 1; pas <= this.ciblesRognage.length; pas++) {
       const index = (indexActuel + direction * pas + this.ciblesRognage.length) % this.ciblesRognage.length;
       const cible = this.ciblesRognage[index];

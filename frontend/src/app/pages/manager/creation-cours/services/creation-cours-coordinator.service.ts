@@ -6,6 +6,7 @@ import { Course } from '../../../../core/models/cours.model';
 import { ModuleCours } from '../creation-cours.models';
 import { CreationCoursHelpersService } from './creation-cours-helpers.service';
 import {
+  AnalyseStructureCours,
   CreationCoursPersistenceService,
   CreationCoursSauvegardeContext,
 } from './creation-cours-persistence.service';
@@ -65,6 +66,10 @@ export class CreationCoursCoordinatorService {
 
   verifierAvantSauvegarde(ctx: CreationCoursSauvegardeContext): string | null {
     return this.persistence.verifierAvantSauvegarde(ctx);
+  }
+
+  analyserStructure(modules: ModuleCours[]): AnalyseStructureCours {
+    return this.persistence.analyserStructure(modules);
   }
 
   sauvegarderCours(

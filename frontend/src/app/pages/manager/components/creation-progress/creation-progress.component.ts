@@ -5,12 +5,12 @@ import { Component, Input } from '@angular/core';
   standalone: true,
   template: `
     <nav
-      aria-label="Avancement de la création du cours"
+      [attr.aria-label]="'Avancement de la création ' + intituleParcours"
       class="progress-nav"
       [class.is-compact]="compact"
     >
-      <ol class="progress-list">
-        @for (etape of etapes; track etape; let index = $index) {
+      <ol class="progress-list" [style.gridTemplateColumns]="'repeat(' + etapesAffichees.length + ', minmax(0, 1fr))'">
+        @for (etape of etapesAffichees; track etape; let index = $index) {
           <li
             class="progress-step"
             [class.is-complete]="index + 1 < etapeActive"
@@ -78,11 +78,17 @@ import { Component, Input } from '@angular/core';
 export class CreationProgressComponent {
   @Input() etapeActive = 1;
   @Input() compact = false;
+  @Input() intituleParcours = 'du cours';
+  @Input() etapesPersonnalisees: string[] | null = null;
 
-  readonly etapes = [
+  private readonly etapesCours = [
     'Processus',
     'Description du cours',
     'Assignation utilisateur',
     'Création du cours',
   ];
+
+  get etapesAffichees(): string[] {
+    return this.etapesPersonnalisees ?? this.etapesCours;
+  }
 }

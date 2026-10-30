@@ -148,7 +148,9 @@
 }
 
 .reader-content {
-  width: min(100%, 900px);
+  box-sizing: border-box;
+  width: max(100%, 1200px);
+  max-width: 1400px;
   min-height: 100%;
   margin: 0 auto;
   padding: clamp(12px, 2vw, 24px);
@@ -182,6 +184,8 @@
 
 .reader-lesson-body {
   min-height: 180px;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
   color: #302b2c;
   font-size: 12pt;
   line-height: 1.5;
@@ -207,8 +211,9 @@
 }
 
 :host ::ng-deep .reader-lesson-body table {
-  width: 100%;
-  max-width: 100%;
+  width: max-content;
+  min-width: 100%;
+  max-width: none;
   margin: 1.25em 0;
   border: 1px solid #cbd5ce;
   border-collapse: separate;

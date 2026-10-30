@@ -193,7 +193,7 @@ describe('CreationCoursPage', () => {
     page.modules = [{
       code: '01',
       titre: 'Module DOCX',
-      lecons: [{ code: '01.1', titre: 'Chapitre DOCX', complete: false, contenu: '' }],
+      lecons: [{ code: '01.1', titre: 'Chapitre DOCX', complete: true, contenu: '<p>Texte DOCX</p>' }],
     }];
     page.modulesGestion = structuredClone(page.modules);
     page.sauvegarderCours();
@@ -225,10 +225,11 @@ describe('CreationCoursPage', () => {
         code: '01',
         titre: 'Module extrait',
         lecons: [
-          { code: '01.1', titre: 'Chapitre extrait', complete: false, contenu: '', pagePdf: 4 },
+          { code: '01.1', titre: 'Chapitre extrait', complete: true, contenu: '<p>Texte</p>', pagePdf: 4 },
         ],
       },
     ];
+    page.modulesGestion = structuredClone(page.modules);
 
     page.sauvegarderCours();
 
@@ -267,6 +268,38 @@ describe('CreationCoursPage', () => {
     expect(page.sauvegardeEnCours).toBe(false);
   });
 
+  it('demande confirmation avant de retirer les chapitres vides à la sauvegarde', () => {
+    const cours = { id: 'course-with-empty-items', modules: [] };
+    const sauvegarder = vi.fn(() => of({ cours, lecons: [] }));
+    page = createPage({ sauvegarder });
+    page.processus = 'processus-1';
+    page.titre = 'Formation';
+    page.documentSelection = new File(['pdf'], 'source.pdf', { type: 'application/pdf' });
+    page.modulesGestion = [{
+      code: '01',
+      titre: 'Module',
+      lecons: [
+        { code: '01.1', titre: 'Chapitre utilisé', contenu: '<p>Texte</p>', complete: true },
+        { code: '01.2', titre: 'Chapitre importé vide', contenu: '', complete: false },
+      ],
+    }];
+
+    page.sauvegarderCours();
+
+    expect(page.afficherConfirmationSuppression).toBe(true);
+    expect(page.elementsSansContenu).toEqual(['Module > Chapitre importé vide']);
+    expect(sauvegarder).not.toHaveBeenCalled();
+
+    page.confirmerSuppressionEtSauvegarder();
+
+    expect(page.afficherConfirmationSuppression).toBe(false);
+    expect(sauvegarder).toHaveBeenCalledWith(expect.objectContaining({
+      modules: [expect.objectContaining({
+        lecons: [expect.objectContaining({ titre: 'Chapitre utilisé' })],
+      })],
+    }));
+  });
+
   it('prépare le PDF de rognage sans sauvegarder le cours', async () => {
     const sauvegarder = vi.fn(() => of({ cours: { id: 'course-123' }, lecons: [] }));
     page = createPage({ sauvegarder });
@@ -300,14 +333,14 @@ describe('CreationCoursPage', () => {
 
     await page.preparerRognagePdf();
     expect(page.modules).toBe(tableDesMatieres);
-    expect(page.selectionCode).toBe('TOC.1');
+    expect(page.selectionCode).toBe('01.1');
     expect(page.fichierSourceExtrait).toBe(fichier);
     expect(page.rognagesPdf).toEqual([rognageConserve]);
-    expect(page.elementRognageSelectionne?.titre).toBe('Chapitre source');
-    expect(page.ciblesRognage.map((cible) => cible.code)).toEqual(['TOC', 'TOC.1']);
+    expect(page.elementRognageSelectionne?.titre).toBe('Chapitre');
+    expect(page.ciblesRognage.map((cible) => cible.code)).toEqual(['01', '01.1']);
     expect(sauvegarder).not.toHaveBeenCalled();
 
-    expect(page.selectionCode).toBe('TOC.1');
+    expect(page.selectionCode).toBe('01.1');
   });
 
   it('insère chaque rognage dans le contenu de son élément sans modifier le PDF source', async () => {
@@ -342,6 +375,7 @@ describe('CreationCoursPage', () => {
         page: 3,
         zone: { x: 0.1, y: 0.1, largeur: 0.5, hauteur: 0.4 },
         apercu: 'data:image/png;base64,aW1hZ2U=',
+        contenuHtml: '<table><tr><td>Tableau source</td></tr></table>',
       },
     ];
 
@@ -351,19 +385,12 @@ describe('CreationCoursPage', () => {
       modules: [expect.objectContaining({
         contenu_texte: '',
         lecons: [expect.objectContaining({
-          contenu_texte: expect.stringContaining('<img src="data:image/png;base64,aW1hZ2U="'),
+          contenu_texte: expect.stringContaining('Tableau source'),
         })],
       })],
       source_modules: [expect.objectContaining({
         titre: 'Module validé',
         lecons: [expect.objectContaining({ titre: 'Chapitre <A>' })],
-      })],
-    }));
-    expect(sauvegarder).toHaveBeenCalledWith(expect.objectContaining({
-      modules: [expect.objectContaining({
-        lecons: [expect.objectContaining({
-          contenu_texte: expect.stringContaining('Chapitre &lt;A&gt; · page 3'),
-        })],
       })],
     }));
     expect(sauvegarderPdf).toHaveBeenCalledWith('course-123', fichier);

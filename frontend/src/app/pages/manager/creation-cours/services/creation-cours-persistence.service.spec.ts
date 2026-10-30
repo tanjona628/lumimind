@@ -46,6 +46,7 @@ describe('CreationCoursPersistenceService', () => {
 
   it('ne considère pas les modules sources importés comme une structure déposée', () => {
     expect(service.verifierAvantSauvegarde(creerContexte({
+      documentSelectionPeutExtraire: true,
       modules: [{
         code: '01',
         titre: 'Module importé',
@@ -164,5 +165,119 @@ describe('CreationCoursPersistenceService', () => {
     expect(payload.modules?.[0].titre).toBe('Module édité');
     expect(payload.source_modules?.[0].titre).toBe('Structure source');
     expect(payload.modules?.[0].lecons[0].contenu_texte).toBe('Texte');
+  });
+
+  it('sauvegarde les bornes de pages des modules et sous-chapitres', () => {
+    const payload = service.construireCoursePayload(
+      creerContexte({
+        modulesGestion: [{
+          code: '01',
+          titre: 'Module',
+          pagePdf: 3,
+          pagePdfFin: 9,
+          lecons: [{
+            code: '01.1',
+            titre: 'Chapitre',
+            contenu: 'Texte',
+            complete: true,
+            pagePdf: 4,
+            pagePdfFin: 6,
+            sousChapitres: [{
+              code: '01.1.1',
+              titre: 'Sous-chapitre',
+              contenu: 'Texte enfant',
+              complete: true,
+              pagePdf: 5,
+              pagePdfFin: 5,
+            }],
+          }],
+        }],
+      }),
+      new CreationCoursHelpersService(),
+    );
+
+    expect(payload.modules?.[0].page_pdf_fin).toBe(9);
+    expect(payload.modules?.[0].lecons[0].page_pdf_fin).toBe(6);
+    expect(payload.modules?.[0].lecons[0].sous_chapitres?.[0].page_pdf_fin).toBe(5);
+  });
+
+  it('retire les éléments vides tout en conservant les parents qui ont du contenu enfant', () => {
+    const analyse = service.analyserStructure([{
+      code: '01',
+      titre: 'Module principal',
+      lecons: [
+        {
+          code: '01.1',
+          titre: 'Chapitre à garder',
+          contenu: '',
+          complete: false,
+          sousChapitres: [{
+            code: '01.1.1',
+            titre: 'Sous-chapitre avec tableau',
+            contenu: '<figure><img src="/tableau.png"></figure>',
+            complete: true,
+          }],
+        },
+        {
+          code: '01.2',
+          titre: 'Chapitre vide',
+          contenu: '',
+          complete: false,
+        },
+        {
+          code: '01.3',
+          titre: 'Chapitre avec balises vides',
+          contenu: '<p><br></p>',
+          complete: false,
+        },
+      ],
+    }, {
+      code: '02',
+      titre: 'Module importé vide',
+      lecons: [],
+    }]);
+
+    expect(analyse.modules.map((module) => module.titre)).toEqual(['Module principal']);
+    expect(analyse.modules[0].lecons.map((lecon) => lecon.titre)).toEqual(['Chapitre à garder']);
+    expect(analyse.elementsSupprimes).toEqual([
+      'Module principal > Chapitre vide',
+      'Module principal > Chapitre avec balises vides',
+      'Module importé vide',
+    ]);
+  });
+
+  it('conserve un élément qui contient une image même sans texte associé', () => {
+    const analyse = service.analyserStructure([{
+      code: '01',
+      titre: 'Module avec figure',
+      lecons: [{
+        code: '01.1',
+        titre: 'Chapitre avec figure',
+        contenu: '<figure><img src="/tableau.png"></figure>',
+        complete: true,
+      }],
+    }]);
+
+    expect(analyse.modules).toHaveLength(1);
+    expect(analyse.modules[0].lecons).toHaveLength(1);
+    expect(analyse.elementsSupprimes).toEqual([]);
+  });
+
+  it('construit le payload sans les éléments vides de la structure finale', () => {
+    const payload = service.construireCoursePayload(
+      creerContexte({
+        modulesGestion: [{
+          code: '01',
+          titre: 'Module',
+          lecons: [
+            { code: '01.1', titre: 'Chapitre rempli', contenu: '<p>Texte</p>', complete: true },
+            { code: '01.2', titre: 'Chapitre vide', contenu: '', complete: false },
+          ],
+        }],
+      }),
+      new CreationCoursHelpersService(),
+    );
+
+    expect(payload.modules?.[0].lecons.map((lecon) => lecon.titre)).toEqual(['Chapitre rempli']);
   });
 });

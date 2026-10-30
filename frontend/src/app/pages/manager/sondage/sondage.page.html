@@ -34,6 +34,12 @@
         <button type="button" class="rounded-[9px] border border-[#dfe9e1] px-[11px] py-[8px] text-[0.7rem] font-bold"
           (click)="editeurOuvert = false">Retour à la liste</button>
       </div>
+      <app-creation-progress
+        class="mt-[14px]"
+        [etapeActive]="4"
+        intituleParcours="du sondage"
+        [etapesPersonnalisees]="['Processus', 'Titre et description', 'Utilisateurs', 'Création du sondage']"
+      />
       @if (commentaireCorrectionSondage) {
       <div class="mt-[14px] rounded-[10px] border border-[#e7c98d] bg-[#fff8e8] px-[14px] py-[12px]" role="note">
         <p class="m-0 text-[0.62rem] font-bold uppercase text-[#76520b]">Corrections demandées par l’administrateur</p>

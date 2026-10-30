@@ -86,6 +86,20 @@ export class CoursApiService {
     });
   }
 
+  extractCoursePdfPagesHtml(
+    file: File,
+    pageStart: number,
+    pageEnd: number,
+  ): Observable<{ pages: { numero: number; html: string }[] }> {
+    const formData = new FormData();
+    formData.append('file', file, file.name);
+    return this.http.post<{ pages: { numero: number; html: string }[] }>(
+      `${this.base}/pdf/pages-text-html`,
+      formData,
+      { params: { page_start: pageStart, page_end: pageEnd } },
+    );
+  }
+
   previewCourseDocx(file: File): Observable<DocxPreview> {
     const formData = new FormData();
     formData.append('file', file, file.name);

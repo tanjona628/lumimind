@@ -20,6 +20,8 @@ import { CreationProgressComponent } from '../creation-progress/creation-progres
 export class CreationMetadataDialogComponent implements OnInit {
   @Input({ required: true }) selection!: PlpfSelection;
   @Input() initialMetadata: CourseMetadata | null = null;
+  @Input() typeCreation: 'cours' | 'sondage' | 'test' = 'cours';
+  @Input() etapesAvancement: string[] | null = null;
 
   @Output() retour = new EventEmitter<void>();
   @Output() valider = new EventEmitter<CourseMetadata>();
@@ -52,7 +54,7 @@ export class CreationMetadataDialogComponent implements OnInit {
     const titre = this.metadata.titre.trim();
 
     if (!titre) {
-      this.erreur = 'Le titre du cours est obligatoire.';
+      this.erreur = `Le titre ${this.typeCreation === 'cours' ? 'du cours' : `du ${this.typeCreation}`} est obligatoire.`;
       return;
     }
 

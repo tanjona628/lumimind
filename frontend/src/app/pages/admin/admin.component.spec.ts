@@ -288,4 +288,52 @@ describe('AdminComponent', () => {
     expect(component.modulesApercu[0].lecons.map((lecon) => lecon.id)).toEqual(['child-1']);
     expect(component.leconApercue?.contenu_texte).toBe('<p>Contenu enfant</p>');
   });
+
+  it('renders table markup in the learner preview during course validation', () => {
+    const course = {
+      id: 'course-table',
+      titre: 'Formation avec tableau',
+      processus_id: 'processus-1',
+      ligne_id: null,
+      plan_id: null,
+      fonction_id: null,
+      statut: 'SOUMIS_N1',
+      cree_par: 'manager-1',
+      cree_le: '2026-10-14T00:00:00Z',
+      modules: [{
+        id: 'module-table',
+        cours_id: 'course-table',
+        titre: 'Module',
+        ordre: 1,
+        lecons: [{
+          id: 'lesson-table',
+          cours_id: 'course-table',
+          module_id: 'module-table',
+          parent_id: null,
+          titre: 'Leçon avec tableau',
+          ordre: 1,
+          statut: 'BROUILLON',
+          contenu_texte: '<table><thead><tr><th>Rang</th><th>Exportateur</th></tr></thead><tbody><tr><td>1</td><td>France</td></tr></tbody></table>',
+          sous_chapitres: [],
+        }],
+      }],
+    } as unknown as NonNullable<ValidationItem['cours']>;
+
+    component.ouvrirApercuCours({
+      id: course.id,
+      type: 'cours',
+      titre: course.titre,
+      description: '',
+      statut: course.statut,
+      creeLe: course.cree_le,
+      cours: course,
+    });
+    fixture.detectChanges();
+
+    const table = fixture.nativeElement.querySelector('.reader-body table');
+    expect(table).toBeTruthy();
+    expect(table.querySelectorAll('th')).toHaveLength(2);
+    expect(table.textContent).toContain('Exportateur');
+    expect(table.textContent).toContain('France');
+  });
 });

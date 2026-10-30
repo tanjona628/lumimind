@@ -334,6 +334,7 @@ export interface CourseModuleCreate {
   titre: string;
   ordre: number;
   page_pdf?: number | null;
+  page_pdf_fin?: number | null;
   contenu_texte?: string | null;
   lecons: CourseLessonCreate[];
 }
@@ -342,6 +343,7 @@ export interface CourseLessonCreate {
   id?: string;
   titre: string;
   page_pdf?: number | null;
+  page_pdf_fin?: number | null;
   contenu_texte?: string | null;
   duree_estimee?: number | null;
   sous_chapitres?: CourseLessonCreate[];
@@ -353,6 +355,7 @@ export interface CourseModule {
   titre: string;
   ordre: number;
   page_pdf?: number | null;
+  page_pdf_fin?: number | null;
   contenu_texte?: string | null;
   lecons: Lesson[];
 }
@@ -362,6 +365,7 @@ export interface ModuleContentSource {
   id: string;
   titre: string;
   page_pdf: number | null;
+  page_pdf_fin?: number | null;
   contenu_texte: string | null;
 }
 
@@ -388,6 +392,7 @@ export interface Lesson {
   module_id?: string | null;
   parent_id?: string | null;
   page_pdf?: number | null;
+  page_pdf_fin?: number | null;
   contenu_texte?: string;
   duree_estimee?: number;
   statut: string;
@@ -559,6 +564,21 @@ export interface SurveyEditorSettings {
   availableUntil: string;
   welcomeMessage: string;
   completionMessage: string;
+  managerCreation?: {
+    classification: {
+      processusId: string;
+      ligneId: string;
+      planId: string;
+      fonctionId: string;
+      libelles: { processus: string; ligne: string; plan: string; fonction: string };
+    };
+    assignation?: {
+      userIds: string[];
+      groupIds: string[];
+      allUsers: boolean;
+      excludedUserIds: string[];
+    };
+  };
 }
 
 export interface AssessmentDraftPayload<TSettings> {

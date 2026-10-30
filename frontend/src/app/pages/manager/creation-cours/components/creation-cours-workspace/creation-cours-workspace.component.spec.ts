@@ -4,7 +4,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ModuleCours } from '../../creation-cours.models';
 import { ArborescenceService } from '../../services/arborescence.service';
 import { CreationCoursHelpersService } from '../../services/creation-cours-helpers.service';
-import { CreationCoursSelectionService } from '../../services/creation-cours-selection.service';
 import { CreationCoursWorkspaceComponent } from './creation-cours-workspace.component';
 
 describe('CreationCoursWorkspaceComponent', () => {
@@ -14,7 +13,6 @@ describe('CreationCoursWorkspaceComponent', () => {
     workspace = new CreationCoursWorkspaceComponent(
       new ArborescenceService(),
       new CreationCoursHelpersService(),
-      new CreationCoursSelectionService(),
       { markForCheck: vi.fn() } as unknown as ChangeDetectorRef,
     );
   });
@@ -71,7 +69,7 @@ describe('CreationCoursWorkspaceComponent', () => {
     expect(workspace.vue).toBe('source');
   });
 
-  it('ouvre la page PDF associée à la leçon sélectionnée', () => {
+  it('ne redirige pas le PDF depuis une sélection dans la table des matières brute', () => {
     const pdfDemandee = vi.fn();
     const selectionChange = vi.fn();
     workspace.pdfDemandee.subscribe(pdfDemandee);
@@ -92,8 +90,40 @@ describe('CreationCoursWorkspaceComponent', () => {
     workspace.selectionnerLecon('01.1');
 
     expect(selectionChange).toHaveBeenCalledWith('01.1');
-    expect(workspace.vue).toBe('pdf');
-    expect(pdfDemandee).toHaveBeenCalledWith({ page: 18, mode: 'document' });
+    expect(workspace.vue).toBe('editeur');
+    expect(pdfDemandee).not.toHaveBeenCalled();
+  });
+
+  it('redirige les pages indépendamment de l’élément destinataire', () => {
+    const selectionChange = vi.fn();
+    workspace.selectionCode = '01.1';
+    workspace.ciblesRognage = [
+      { code: '01.1', titre: 'Chapitre destinataire' },
+      { code: '02.1', titre: 'Chapitre cible' },
+    ];
+    workspace.selectionCodeChange.subscribe(selectionChange);
+
+    workspace.selectionnerCibleRognage('02.1');
+
+    expect(workspace.codeCibleNavigationPdf).toBe('02.1');
+    expect(workspace.selectionCode).toBe('01.1');
+    expect(selectionChange).not.toHaveBeenCalled();
+  });
+
+  it('reste dans le rognage quand un élément de la structure validée est ajouté', () => {
+    const modulesGestionChange = vi.fn();
+    workspace.vue = 'rognage';
+    workspace.modulesGestionChange.subscribe(modulesGestionChange);
+    const modules = [{ code: '01', titre: 'Module', lecons: [] }];
+
+    workspace.recevoirChangementArborescence({
+      modules,
+      selectionCode: '01.1',
+      ouvrirEditeur: true,
+    });
+
+    expect(modulesGestionChange).toHaveBeenCalledWith(modules);
+    expect(workspace.vue).toBe('rognage');
   });
 
   it('ouvre le contenu du premier sous-chapitre d’un parent dans l’éditeur', () => {
@@ -165,6 +195,19 @@ describe('CreationCoursWorkspaceComponent', () => {
     workspace.selectionnerLecon('01.1');
 
     expect(selectionChange).toHaveBeenCalledWith('01.1');
+  });
+
+  it('retourne au rognage depuis l’éditeur PDF sans recharger le document source', () => {
+    const preparerRognage = vi.fn();
+    workspace.preparerRognage.subscribe(preparerRognage);
+    workspace.peutRognerPdf = true;
+    workspace.fichierSourceExtrait = new File(['pdf'], 'source.pdf', { type: 'application/pdf' });
+    workspace.vue = 'editeur';
+
+    workspace.retournerAuRognage();
+
+    expect(workspace.vue).toBe('rognage');
+    expect(preparerRognage).not.toHaveBeenCalled();
   });
 
   it('ouvre l’éditeur DOCX sur les feuilles de la structure validée', () => {

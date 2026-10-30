@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
+import { ChangeDetectorRef, Component, EventEmitter, Input, OnChanges, OnInit, Output, SimpleChanges, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { finalize, timeout } from 'rxjs';
 
@@ -9,18 +9,18 @@ import {
   AssessmentQuestionType,
   EvaluationTestRecord,
 } from '../../../services/api/api.services';
-import { PlpfSelectComponent } from '../components/plpf-select/plpf-select.component';
-import { PlpfSelectionService } from '../shared/plpf-selection.service';
+import { AssessmentCreationContext } from '../shared/assessment-creation-context';
+import { CreationProgressComponent } from '../components/creation-progress/creation-progress.component';
 
 @Component({
   selector: 'app-manager-tests',
   standalone: true,
-  imports: [CommonModule, FormsModule, PlpfSelectComponent],
-  providers: [PlpfSelectionService],
+  imports: [CommonModule, FormsModule, CreationProgressComponent],
   templateUrl: './tests.page.html',
 })
-export class TestsPage implements OnInit {
-  readonly plpf = inject(PlpfSelectionService);
+export class TestsPage implements OnChanges, OnInit {
+  @Input() creationInitiale: AssessmentCreationContext | null = null;
+  @Output() creationDemandee = new EventEmitter<void>();
   private readonly api = inject(ApiService);
   private readonly changeDetector = inject(ChangeDetectorRef);
 
@@ -48,15 +48,13 @@ export class TestsPage implements OnInit {
   ];
 
   ngOnInit(): void {
-    this.plpf.chargerProcessus((error) => {
-      if (this.creationOuverte) {
-        this.erreur = error;
-      } else {
-        this.erreurChargement = error;
-      }
-      this.changeDetector.markForCheck();
-    });
     this.chargerTests();
+  }
+
+  ngOnChanges(changes: SimpleChanges): void {
+    if (changes['creationInitiale'] && this.creationInitiale) {
+      this.initialiserNouveauTest(this.creationInitiale);
+    }
   }
 
   private questionVide(type: AssessmentQuestionType = 'SINGLE_CHOICE'): AssessmentQuestionDraft {
@@ -119,9 +117,13 @@ export class TestsPage implements OnInit {
   }
 
   nouveauTest(): void {
+    this.creationDemandee.emit();
+  }
+
+  private initialiserNouveauTest(context: AssessmentCreationContext): void {
     this.testSelectionne = null;
-    this.titre = '';
-    this.description = '';
+    this.titre = context.titre;
+    this.description = context.description;
     this.typeTest = 'COGNITIF';
     this.dureeMinutes = 30;
     this.questions = [this.questionVide()];
@@ -253,12 +255,11 @@ export class TestsPage implements OnInit {
       this.erreur = 'Saisissez le titre du test.';
       return;
     }
-    if (!this.plpf.complete) {
-      this.erreur = this.plpf.processusProduction
-        ? 'Pour Production, sélectionnez la ligne, le plan et la fonction.'
-        : 'Sélectionnez un processus.';
+    if (!this.creationInitiale?.plpf.processus_id) {
+      this.erreur = 'La classification PLPF est manquante. Recommencez la création du test.';
       return;
     }
+    const plpf = this.creationInitiale.plpf;
     if (!this.questions.length || this.questions.some((question) => !question.title.trim())) {
       this.erreur = 'Ajoutez au moins une question et renseignez chaque énoncé.';
       return;
@@ -286,10 +287,10 @@ export class TestsPage implements OnInit {
         description: this.description.trim(),
         type_test: this.typeTest,
         duree_minutes: this.dureeMinutes,
-        processus_id: this.plpf.processusId,
-        ligne_id: this.plpf.ligneId || null,
-        plan_id: this.plpf.planId || null,
-        fonction_id: this.plpf.fonctionId || null,
+        processus_id: plpf.processus_id,
+        ligne_id: plpf.ligne_id || null,
+        plan_id: plpf.plan_id || null,
+        fonction_id: plpf.fonction_id || null,
         questions: this.questions,
       })
       .subscribe({

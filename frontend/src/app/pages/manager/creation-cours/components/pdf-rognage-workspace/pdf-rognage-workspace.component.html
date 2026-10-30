@@ -2,19 +2,17 @@
   <header class="workspace-header">
     <div>
       <p class="eyebrow">Document source</p>
-      <h2>PDF complet</h2>
-      <p class="description">
-        Le texte extrait ou les zones rognées seront rattachés à
-        <strong>{{ cibleTitre || 'un élément de l’arborescence' }}</strong>.
-      </p>
+      <h2>Pages du PDF</h2>
     </div>
-    <span class="page-count">{{ nombrePages ? nombrePages + ' pages' : 'Lecture…' }}</span>
+    <span class="page-count">
+      {{ nombrePages ? nombrePagesAffichees + ' page(s) affichée(s) sur ' + nombrePages : 'Lecture…' }}
+    </span>
   </header>
 
   <div class="text-extraction">
     <div>
-      <strong>Extraire le texte d’une plage</strong>
-      <span>Les pages sans texte sélectionnable seront ignorées.</span>
+      <strong>Pages de la cible sélectionnée</strong>
+      <span>La plage suit la cible de redirection choisie dans la structure validée et reste modifiable. L’extraction conserve le numéro de chaque page.</span>
     </div>
     <label>
       Début
@@ -22,7 +20,7 @@
         type="number"
         min="1"
         [max]="nombrePages"
-        [value]="pageDebutExtraction"
+        [value]="pageDebutExtraction ?? ''"
         [disabled]="!nombrePages || extractionTexteEnCours"
         (change)="changerPageDebut($event)"
       />
@@ -31,19 +29,19 @@
       Fin
       <input
         type="number"
-        [min]="pageDebutExtraction"
+        [min]="pageDebutExtraction ?? 1"
         [max]="nombrePages"
-        [value]="pageFinExtraction"
+        [value]="pageFinExtraction ?? ''"
         [disabled]="!nombrePages || extractionTexteEnCours"
         (change)="changerPageFin($event)"
       />
     </label>
     <button
       type="button"
-      [disabled]="!cibleCode || !nombrePages || chargement || extractionEnCours || extractionTexteEnCours"
+      [disabled]="!cibleCode || !plagePagesValide || chargement || extractionEnCours || extractionTexteEnCours"
       (click)="extraireTextePages()"
     >
-      {{ extractionTexteEnCours ? 'Extraction…' : 'Extraire le texte' }}
+      {{ extractionTexteEnCours ? 'Extraction…' : 'Extraire ces pages' }}
     </button>
   </div>
 
@@ -78,18 +76,26 @@
         <span class="page-label">Page {{ numeroPage }}</span>
       </article>
     } @empty {
-      <p class="loading" role="status">{{ chargement ? 'Chargement du PDF…' : 'Aucune page à afficher.' }}</p>
+      <p class="loading" role="status">
+        @if (chargement) {
+          Chargement du PDF…
+        } @else if (!cibleCode) {
+          Sélectionnez dans la structure validée l’élément qui recevra le contenu.
+        } @else {
+          Aucun numéro de page n’est défini pour la cible de redirection. Sélectionnez une autre cible ou saisissez une plage ci-dessus.
+        }
+      </p>
     }
   </div>
 
   <footer class="workspace-footer">
     <span>
       @if (!cibleCode) {
-        Sélectionnez d’abord un module ou un chapitre dans l’arborescence.
+        Sélectionnez d’abord dans la structure validée l’élément qui recevra le contenu.
       } @else if (selection) {
         Zone sélectionnée sur la page {{ selection.page }}.
       } @else {
-        Tracez un rectangle sur une page pour préparer un rognage.
+        Définissez ou vérifiez la plage de pages, puis tracez un rectangle pour rogner une zone.
       }
     </span>
     <button

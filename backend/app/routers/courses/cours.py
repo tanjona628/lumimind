@@ -31,6 +31,7 @@ from app.services.course_pdf_storage import course_pdf_path, delete_course_pdf, 
 from app.services.course_pdf_crop import (
     extract_course_pdf_crop_html,
     extract_course_pdf_page_html,
+    extract_course_pdf_pages_html,
 )
 from app.services.course_module_page_storage import course_module_page_path, save_course_module_page
 from app.services.course_module_content import build_module_content_preview
@@ -431,6 +432,21 @@ async def extract_course_pdf_page_text(
     return {"html": html}
 
 
+@router.post("/pdf/pages-text-html", dependencies=[Depends(allow_manager)])
+async def extract_course_pdf_pages_text(
+    file: UploadFile = File(...),
+    page_start: int = Query(..., ge=1),
+    page_end: int = Query(..., ge=1),
+):
+    try:
+        pages = extract_course_pdf_pages_html(
+            await file.read(), page_start, page_end
+        )
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+    return {"pages": pages}
+
+
 @router.get("/{course_id}/pdf", dependencies=[Depends(allow_user)])
 def get_course_pdf(course_id: str, db: Session = Depends(obtenir_session)):
     course = db.get(Course, course_id)
@@ -527,7 +543,7 @@ def submit_course_for_validation(
     course = CourseService.get_course(db, course_id)
     if course is None:
         raise HTTPException(status_code=404, detail="Cours introuvable")
-    if course.statut not in {"BROUILLON", "CORRECTION_REQUISE"}:
+    if course.statut not in {"BROUILLON", "MODIFICATION_DEMANDEE"}:
         raise HTTPException(status_code=409, detail="Seuls les brouillons ou corrections peuvent être soumis.")
 
     course.statut = "SOUMIS_N1"
@@ -601,7 +617,7 @@ def request_course_correction(
     if course.statut != "SOUMIS_N1":
         raise HTTPException(status_code=409, detail="Ce cours n’est pas en attente de validation.")
 
-    course.statut = "CORRECTION_REQUISE"
+    course.statut = "MODIFICATION_DEMANDEE"
     db.add(
         CourseValidation(
             cours_id=course.id,

@@ -154,13 +154,13 @@
             >
               Modifier le cours
             </button>
-            @if (selectedCourse.statut === 'BROUILLON' || selectedCourse.statut === 'CORRECTION_REQUISE') {
+            @if (selectedCourse.statut === 'BROUILLON' || selectedCourse.statut === 'MODIFICATION_DEMANDEE') {
               <button
                 type="button"
                 class="inline-flex items-center justify-center rounded-[14px] border border-[#a7dcb5] bg-[#CFF4D5] px-[18px] py-[11px] text-[13px] font-bold text-[#1E1E1E] shadow-[0_12px_20px_-14px_rgba(45,122,82,0.55)] transition hover:bg-[#bfeec9]"
                 (click)="soumettrePourValidation(selectedCourse)"
               >
-                {{ selectedCourse.statut === 'CORRECTION_REQUISE' ? 'Soumettre la correction' : 'Soumettre à validation' }}
+                {{ selectedCourse.statut === 'MODIFICATION_DEMANDEE' ? 'Soumettre la correction' : 'Soumettre à validation' }}
               </button>
             }
           </div>

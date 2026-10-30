@@ -44,6 +44,7 @@ class CourseService:
                 titre=data.titre,
                 ordre=ordre,
                 page_pdf=data.page_pdf,
+                page_pdf_fin=data.page_pdf_fin,
                 contenu_texte=data.contenu_texte,
                 duree_estimee=data.duree_estimee,
                 statut=CourseService.STATUT_BROUILLON,
@@ -88,6 +89,7 @@ class CourseService:
             lecon.titre = data.titre
             lecon.ordre = ordre
             lecon.page_pdf = data.page_pdf
+            lecon.page_pdf_fin = data.page_pdf_fin
             lecon.contenu_texte = data.contenu_texte
             lecon.duree_estimee = data.duree_estimee
             lecon.course = course
@@ -128,6 +130,7 @@ class CourseService:
                     titre=data.titre,
                     ordre=ordre,
                     page_pdf=data.page_pdf,
+                    page_pdf_fin=data.page_pdf_fin,
                     contenu_texte=data.contenu_texte,
                     course=course,
                 )
@@ -137,6 +140,7 @@ class CourseService:
                 module.titre = data.titre
                 module.ordre = ordre
                 module.page_pdf = data.page_pdf
+                module.page_pdf_fin = data.page_pdf_fin
                 if "contenu_texte" in data.model_fields_set:
                     module.contenu_texte = data.contenu_texte
             conserves.add(module.id)
@@ -287,6 +291,7 @@ class CourseService:
                 titre=module_data.titre,
                 ordre=module_data.ordre,
                 page_pdf=module_data.page_pdf,
+                page_pdf_fin=module_data.page_pdf_fin,
                 contenu_texte=module_data.contenu_texte,
                 course=course,
             )
@@ -297,6 +302,7 @@ class CourseService:
                     titre=lesson_data.titre,
                     ordre=lesson_order,
                     page_pdf=lesson_data.page_pdf,
+                    page_pdf_fin=lesson_data.page_pdf_fin,
                     contenu_texte=lesson_data.contenu_texte,
                     duree_estimee=lesson_data.duree_estimee,
                     statut=CourseService.STATUT_BROUILLON,
@@ -446,7 +452,7 @@ class CourseService:
         if (update_values or assignation_demandee or modification_plpf_demandee) and course.statut in {
             "SOUMIS_N1",
             "VALIDE_N1",
-            "CORRECTION_REQUISE",
+            "MODIFICATION_DEMANDEE",
         }:
             course.statut = "BROUILLON"
 
@@ -491,6 +497,8 @@ class CourseService:
             cours_id=course_id,
             titre=lesson_data.titre,
             ordre=lesson_data.ordre,
+            page_pdf=getattr(lesson_data, "page_pdf", None),
+            page_pdf_fin=getattr(lesson_data, "page_pdf_fin", None),
             contenu_texte=lesson_data.contenu_texte,
             duree_estimee=lesson_data.duree_estimee,
             statut=CourseService.STATUT_BROUILLON,

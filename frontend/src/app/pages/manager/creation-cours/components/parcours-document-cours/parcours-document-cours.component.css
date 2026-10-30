@@ -180,6 +180,13 @@
   font-size: .68rem;
 }
 
+.target-help {
+  margin: 6px 0 0;
+  color: #68756e;
+  font-size: .62rem;
+  line-height: 1.5;
+}
+
 .crop-quick-navigation {
   display: flex;
   flex-wrap: wrap;

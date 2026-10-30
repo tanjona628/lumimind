@@ -32,6 +32,11 @@ export interface CreationCoursSauvegardeContext {
   processusEstAdministration: boolean;
 }
 
+export interface AnalyseStructureCours {
+  modules: ModuleCours[];
+  elementsSupprimes: string[];
+}
+
 @Injectable({ providedIn: 'root' })
 export class CreationCoursPersistenceService {
   verifierAvantSauvegarde(ctx: CreationCoursSauvegardeContext): string | null {
@@ -47,7 +52,11 @@ export class CreationCoursPersistenceService {
       return 'Le titre du cours est obligatoire.';
     }
 
-    const structureModules = ctx.modulesGestion;
+    const structureModules = ctx.modulesGestion.length
+      ? ctx.modulesGestion
+      : ctx.documentSelectionPeutExtraire || ctx.pdfUrl.trim()
+        ? []
+        : ctx.modules;
     const toutesLesLecons = structureModules.flatMap((module) => this.aplatir(module.lecons));
     const leconsAvecContenuRequis = structureModules.flatMap((module) => leconsTerminales(module.lecons));
     const pdfAssocie = ctx.documentSelectionPeutExtraire || !!ctx.pdfUrl.trim();
@@ -71,7 +80,9 @@ export class CreationCoursPersistenceService {
     ctx: CreationCoursSauvegardeContext,
     helpers: CreationCoursHelpersService,
   ): CourseCreate {
-    const structureModules = ctx.modulesGestion.length ? ctx.modulesGestion : ctx.modules;
+    const structureModules = this.analyserStructure(
+      ctx.modulesGestion.length ? ctx.modulesGestion : ctx.modules,
+    ).modules;
 
     return {
       processus_id: ctx.processus,
@@ -95,6 +106,7 @@ export class CreationCoursPersistenceService {
         titre: module.titre.trim(),
         ordre: moduleIndex + 1,
         page_pdf: module.pagePdf ?? null,
+        page_pdf_fin: module.pagePdfFin ?? null,
         contenu_texte: module.contenu ?? null,
         lecons: module.lecons.map((lecon) => helpers.versPayloadLecon(lecon)),
       })),
@@ -103,6 +115,7 @@ export class CreationCoursPersistenceService {
         titre: module.titre.trim(),
         ordre: moduleIndex + 1,
         page_pdf: module.pagePdf ?? null,
+        page_pdf_fin: module.pagePdfFin ?? null,
         contenu_texte: module.contenu ?? null,
         lecons: module.lecons.map((lecon) => helpers.versPayloadLecon(lecon)),
       })),
@@ -127,6 +140,41 @@ export class CreationCoursPersistenceService {
 
   toLeconsForModule(modules: ModuleCours[]): LeconCours[] {
     return modules.flatMap((module) => module.lecons);
+  }
+
+  analyserStructure(modules: ModuleCours[]): AnalyseStructureCours {
+    const elementsSupprimes: string[] = [];
+    const nettoyerLecons = (lecons: LeconCours[], chemin: string): LeconCours[] =>
+      lecons.flatMap((lecon) => {
+        const cheminLecon = `${chemin} > ${lecon.titre}`;
+        const sousChapitres = nettoyerLecons(lecon.sousChapitres ?? [], cheminLecon);
+        const possedeContenu = sousChapitres.length > 0 || this.contientContenu(lecon.contenu);
+        if (!possedeContenu) {
+          elementsSupprimes.push(cheminLecon);
+          return [];
+        }
+        return [{ ...lecon, sousChapitres }];
+      });
+
+    const structureNettoyee = modules.flatMap((module) => {
+      const lecons = nettoyerLecons(module.lecons, module.titre);
+      if (!this.contientContenu(module.contenu) && lecons.length === 0) {
+        elementsSupprimes.push(module.titre);
+        return [];
+      }
+      return [{ ...module, lecons }];
+    });
+
+    return { modules: structureNettoyee, elementsSupprimes };
+  }
+
+  private contientContenu(contenu: string | undefined): boolean {
+    if (!contenu?.trim()) return false;
+    const texte = contenu
+      .replace(/<[^>]*>/g, ' ')
+      .replace(/&nbsp;|&#160;/gi, ' ')
+      .trim();
+    return !!texte || /<(img|table|video|audio|iframe|svg)\b/i.test(contenu);
   }
 
   private aplatir(lecons: LeconCours[]): LeconCours[] {

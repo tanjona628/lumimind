@@ -56,13 +56,19 @@
         }
       } @else if (menuActif === 'Tests') {
         @defer {
-          <app-manager-tests />
+          <app-manager-tests
+            [creationInitiale]="contexteCreationTest"
+            (creationDemandee)="commencerCreationAssessment('test')"
+          />
         } @placeholder {
           <p class="m-0 p-[18px] text-[0.78rem] text-muted" role="status">Chargement des tests…</p>
         }
       } @else if (menuActif === 'Sondages') {
         @defer {
-          <app-manager-sondage />
+          <app-manager-sondage
+            [creationInitiale]="contexteCreationSondage"
+            (creationDemandee)="commencerCreationAssessment('sondage')"
+          />
         } @placeholder {
           <p class="m-0 p-[18px] text-[0.78rem] text-muted" role="status">Chargement des sondages…</p>
         }
@@ -113,13 +119,17 @@
             <p
               class="m-0 font-mono text-[0.58rem] font-semibold uppercase tracking-[0.18em] text-[#5d8f6d]"
             >
-              Nouveau cours - étape 1/4
+              @if (creationAssessment) {
+                Nouveau {{ creationAssessment }} - étape 1
+              } @else {
+                Nouveau cours - étape 1/4
+              }
             </p>
             <h2
               id="creation-plpf-title"
               class="mt-[8px] text-[1.8rem] font-semibold leading-[1.1] tracking-[-0.04em] text-[#1E1E1E]"
             >
-              Assigner le processus
+              {{ creationAssessment ? 'Classifier le ' + creationAssessment : 'Assigner le processus' }}
             </h2>
           </div>
           <button
@@ -132,10 +142,15 @@
           </button>
         </div>
 
-        <app-creation-progress class="mt-[14px]" [etapeActive]="1" />
+        <app-creation-progress
+          class="mt-[14px]"
+          [etapeActive]="1"
+          [intituleParcours]="creationAssessment ? 'du ' + creationAssessment : 'du cours'"
+          [etapesPersonnalisees]="etapesCreationAssessment"
+        />
 
         <p class="mt-[16px] text-[0.75rem] leading-6 text-[#4d5a54]">
-          Ces informations permettent d’indexer le cours dans la bonne branche métier.
+          {{ creationAssessment ? 'Ces informations permettent de classer le ' + creationAssessment + ' dans la bonne branche métier.' : 'Ces informations permettent d’indexer le cours dans la bonne branche métier.' }}
         </p>
 
         <div class="mt-[22px] grid gap-[16px] sm:grid-cols-2">
@@ -229,7 +244,7 @@
             "
             (click)="soumettreClassification()"
           >
-            Soumettre et créer le cours
+            {{ creationAssessment ? 'Continuer' : 'Soumettre et créer le cours' }}
           </button>
         </div>
       </section>
@@ -240,6 +255,8 @@
     <app-creation-metadata-dialog
       [selection]="selectionPlpf"
       [initialMetadata]="metadonneesCours"
+      [typeCreation]="creationAssessment ?? 'cours'"
+      [etapesAvancement]="etapesCreationAssessment"
       (retour)="revenirAuPlpf()"
       (valider)="validerMetadonnees($event)"
     />
@@ -259,10 +276,14 @@
         <header class="flex shrink-0 items-start justify-between gap-[16px] border-b border-[#dfe9e1] pb-[16px]">
           <div class="min-w-0">
             <p class="m-0 font-mono text-[0.58rem] font-semibold uppercase tracking-[0.16em] text-[#5d8f6d]">
-              Nouveau cours - étape 3/4
+              @if (creationAssessment === 'sondage') {
+                Nouveau sondage - étape 3
+              } @else {
+                Nouveau cours - étape 3/4
+              }
             </p>
             <h2 id="creation-assignation-title" class="mt-[6px] text-[1.5rem] font-semibold leading-tight text-[#1E1E1E] sm:text-[1.8rem]">
-              Assigner le cours
+              {{ creationAssessment === 'sondage' ? 'Assigner le sondage' : 'Assigner le cours' }}
             </h2>
             <p class="mt-[5px] break-words text-[0.78rem] text-[#53615c]">
               {{ metadonneesCours?.titre }}
@@ -278,7 +299,16 @@
           </button>
         </header>
 
-        <app-creation-progress class="mt-[14px] shrink-0 px-[18px] sm:px-[24px]" [etapeActive]="3" />
+        @if (!creationAssessment) {
+          <app-creation-progress class="mt-[14px] shrink-0 px-[18px] sm:px-[24px]" [etapeActive]="3" />
+        } @else {
+          <app-creation-progress
+            class="mt-[14px] shrink-0 px-[18px] sm:px-[24px]"
+            [etapeActive]="3"
+            intituleParcours="du sondage"
+            [etapesPersonnalisees]="etapesCreationAssessment"
+          />
+        }
 
         <p class="mt-[10px] text-[0.68rem] text-[#68756e]">Vous pouvez combiner plusieurs groupes GPAO et plusieurs utilisateurs.</p>
 
@@ -484,7 +514,7 @@
             class="rounded-[10px] border border-[#dfe9e1] bg-white px-[15px] py-[9px] text-[0.72rem] font-semibold text-[#364640] hover:bg-[#f4faf5]"
             (click)="revenirAuxMetadonnees()"
           >
-            Retour aux métadonnées
+            {{ creationAssessment === 'sondage' ? 'Retour aux informations' : 'Retour aux métadonnées' }}
           </button>
           @if (!assignationValide) {
             <p class="m-0 self-center text-[0.68rem] text-[#68756e]" role="status">

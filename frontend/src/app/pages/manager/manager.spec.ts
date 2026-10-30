@@ -59,6 +59,54 @@ describe('Manager', () => {
     expect(fixture.nativeElement.textContent).not.toContain('Assigner le cours');
   });
 
+  it('routes survey creation through PLPF, metadata, and user assignment', () => {
+    component.commencerCreationAssessment('sondage');
+    component.processusOptions = [{ id: 'quality', label: 'Qualité' }];
+    component.onProcessusChange('quality');
+    component.soumettreClassification();
+    component.validerMetadonnees({
+      titre: 'Retour qualité',
+      description: 'Questionnaire de suivi',
+      objectifs: '',
+      modeCreation: 'manuelle',
+    });
+
+    expect(component.popupAssignationOuvert).toBe(true);
+    expect(component.contexteCreationSondage).toBeNull();
+
+    component.assignationCoursIds = ['user-1'];
+    component.validerAssignation();
+
+    expect(component.popupAssignationOuvert).toBe(false);
+    expect(component.contexteCreationSondage).toMatchObject({
+      titre: 'Retour qualité',
+      description: 'Questionnaire de suivi',
+      plpf: { processus_id: 'quality' },
+      assignation: { userIds: ['user-1'] },
+    });
+  });
+
+  it('routes test creation from metadata directly to the existing test form', () => {
+    component.commencerCreationAssessment('test');
+    component.processusOptions = [{ id: 'quality', label: 'Qualité' }];
+    component.onProcessusChange('quality');
+    component.soumettreClassification();
+    component.validerMetadonnees({
+      titre: 'Test qualité',
+      description: 'Évaluation',
+      objectifs: '',
+      modeCreation: 'manuelle',
+    });
+
+    expect(component.popupAssignationOuvert).toBe(false);
+    expect(component.contexteCreationTest).toMatchObject({
+      titre: 'Test qualité',
+      description: 'Évaluation',
+      plpf: { processus_id: 'quality' },
+      assignation: undefined,
+    });
+  });
+
   it('confirms logout with the application dialog', () => {
     const logout = vi.mocked(component.authService.logout);
 

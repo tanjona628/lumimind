@@ -5,6 +5,7 @@ export interface LeconCours {
   complete: boolean;
   contenu: string;
   pagePdf?: number;
+  pagePdfFin?: number;
   sousChapitres?: LeconCours[];
 }
 
@@ -13,6 +14,7 @@ export interface ModuleCours {
   code: string;
   titre: string;
   pagePdf?: number;
+  pagePdfFin?: number;
   contenu?: string;
   lecons: LeconCours[];
 }
