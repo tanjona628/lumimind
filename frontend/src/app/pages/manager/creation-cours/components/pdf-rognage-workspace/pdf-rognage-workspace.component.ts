@@ -1,7 +1,10 @@
 import { CommonModule } from '@angular/common';
 import { firstValueFrom } from 'rxjs';
 import DOMPurify from 'dompurify';
-import { CoursApiService } from '../../../../../core/api/cours-api.service';
+import {
+  CoursePdfVisualCandidate,
+  CoursApiService,
+} from '../../../../../core/api/cours-api.service';
 import {
   AfterViewInit,
   ChangeDetectorRef,
@@ -19,11 +22,12 @@ import {
   inject,
 } from '@angular/core';
 import {
+  LeconCours,
   ModuleCours,
   RognagePdfValide,
-  TexteExtraitPdf,
 } from '../../creation-cours.models';
-import { CreationCoursPdfPageRangeService } from '../../services/creation-cours-pdf-page-range.service';
+import { CreationCoursPdfPageRangeService } from '../../services/documents/pdf/creation-cours-pdf-page-range.service';
+import { CreationCoursPdfWorkflowService } from '../../services/documents/pdf/creation-cours-pdf-workflow.service';
 
 @Component({
   selector: 'app-pdf-rognage-workspace',
@@ -35,28 +39,32 @@ import { CreationCoursPdfPageRangeService } from '../../services/creation-cours-
 export class PdfRognageWorkspaceComponent implements AfterViewInit, OnChanges, OnDestroy {
   private readonly changeDetectorRef = inject(ChangeDetectorRef);
   private readonly pageRangeService = inject(CreationCoursPdfPageRangeService);
+  private readonly pdfWorkflowService = inject(CreationCoursPdfWorkflowService);
   @Input({ required: true }) fichier!: File;
   @Input() cibleCode = '';
   @Input() cibleTitre = '';
+  @Input() nombreRognagesAssocies = 0;
   @Input() codeNavigationPdf = '';
+  @Input() idSourceNavigationPdf = '';
   @Input() titreNavigationPdf = '';
+  @Input() pageNavigationDemandee: { code: string; page: number; version: number } | null = null;
   @Input() modules: ModuleCours[] = [];
   @Input() modulesTableDesMatieres: ModuleCours[] = [];
+  @Input() plagesSourceFigees = false;
   @Output() rognageValide = new EventEmitter<RognagePdfValide>();
-  @Output() texteExtrait = new EventEmitter<TexteExtraitPdf>();
   @Output() plagePagesChange = new EventEmitter<{
     cibleCode: string;
+    idSource?: string;
     pageDebut: number;
     pageFin: number;
   }>();
+  @Output() plagesSourceCalculees = new EventEmitter<ModuleCours[]>();
   @ViewChild('documentViewport') private documentViewport?: ElementRef<HTMLElement>;
   @ViewChildren('pageSurface') private pageSurfaces!: QueryList<ElementRef<HTMLElement>>;
 
   pages: number[] = [];
   nombrePages = 0;
-  get nombrePagesAffichees(): number {
-    return this.pages.length;
-  }
+  pageAfficheeUnique: number | null = null;
   get plagePagesValide(): boolean {
     return this.pageDebutExtraction !== null &&
       this.pageFinExtraction !== null &&
@@ -66,7 +74,10 @@ export class PdfRognageWorkspaceComponent implements AfterViewInit, OnChanges, O
   }
   chargement = false;
   extractionEnCours = false;
-  extractionTexteEnCours = false;
+  detectionVisuelleEnCours = false;
+  detectionVisuelleTerminee = false;
+  candidatsVisuels: CoursePdfVisualCandidate[] = [];
+  readonly candidatsVisuelsAjoutes = new Set<string>();
   erreur = '';
   pageDebutExtraction: number | null = null;
   pageFinExtraction: number | null = null;
@@ -77,24 +88,42 @@ export class PdfRognageWorkspaceComponent implements AfterViewInit, OnChanges, O
   private observer?: IntersectionObserver;
   private pointInitial: { page: number; x: number; y: number } | null = null;
   private readonly pagesRendues = new Set<number>();
-  private readonly pagesEnRendu = new Set<number>();
+  private readonly pagesEnRendu = new Map<number, number>();
   private readonly tachesRendu = new Map<number, {
     cancel(): void;
     promise: Promise<unknown>;
   }>();
+  private readonly plagesPagesModifiees = new Map<string, { pageDebut: number; pageFin: number }>();
   private generationRendu = 0;
+  private pageNavigationEnAttente: number | null = null;
 
   constructor(private readonly coursApi: CoursApiService) {}
 
   async ngOnChanges(changes: SimpleChanges): Promise<void> {
     if (changes['fichier'] && this.fichier) {
+      this.plagesPagesModifiees.clear();
       await this.chargerPdf();
     }
     if (changes['cibleCode']) {
       this.selection = null;
     }
-    if (changes['codeNavigationPdf'] || changes['modules'] || changes['modulesTableDesMatieres']) {
+    if (changes['pageNavigationDemandee'] && this.pageNavigationDemandee) {
+      this.pageNavigationEnAttente = this.pageNavigationDemandee.page;
+    } else if (changes['pageNavigationDemandee']) {
+      this.pageNavigationEnAttente = null;
+      this.pageAfficheeUnique = null;
+    }
+    if (
+      changes['codeNavigationPdf'] ||
+      changes['idSourceNavigationPdf'] ||
+      changes['modulesTableDesMatieres'] ||
+      changes['plagesSourceFigees'] ||
+      (changes['pageNavigationDemandee'] && !this.pageNavigationDemandee)
+    ) {
       this.initialiserPlageCible();
+    }
+    if (changes['pageNavigationDemandee']) {
+      queueMicrotask(() => this.naviguerVersPageEnAttente());
     }
   }
 
@@ -141,6 +170,26 @@ export class PdfRognageWorkspaceComponent implements AfterViewInit, OnChanges, O
     if (!this.pointInitial) return;
     this.deplacerSelection(event);
     this.pointInitial = null;
+    this.agrandirSelection();
+  }
+
+  private agrandirSelection(): void {
+    if (!this.selection) return;
+    const marge = 0.005;
+    const { x, y, largeur, hauteur } = this.selection.zone;
+    const gauche = Math.max(0, x - marge);
+    const haut = Math.max(0, y - marge);
+    const droite = Math.min(1, x + largeur + marge);
+    const bas = Math.min(1, y + hauteur + marge);
+    this.selection = {
+      ...this.selection,
+      zone: {
+        x: gauche,
+        y: haut,
+        largeur: droite - gauche,
+        hauteur: bas - haut,
+      },
+    };
   }
 
   changerPageDebut(event: Event): void {
@@ -174,76 +223,100 @@ export class PdfRognageWorkspaceComponent implements AfterViewInit, OnChanges, O
     this.appliquerPlage(true);
   }
 
-  async extraireTextePages(): Promise<void> {
-    if (
-      !this.pdf || !this.cibleCode || this.extractionEnCours || this.extractionTexteEnCours ||
-      this.pageDebutExtraction === null || this.pageFinExtraction === null ||
-      this.pageDebutExtraction < 1 || this.pageFinExtraction > this.nombrePages ||
-      this.pageFinExtraction < this.pageDebutExtraction
-    ) {
+  async analyserElementsVisuels(): Promise<void> {
+    if (!this.fichier || this.detectionVisuelleEnCours || !this.pdf) return;
+
+    const pageUnique = this.selection?.page ?? this.pageAfficheeUnique;
+    const pageStart = pageUnique ?? this.pageDebutExtraction;
+    const pageEnd = pageUnique ?? this.pageFinExtraction;
+    if (pageStart === null || pageEnd === null) {
+      this.erreur = 'Aucune page n’est définie pour cet élément.';
       return;
     }
 
-    this.extractionTexteEnCours = true;
+    this.detectionVisuelleEnCours = true;
+    this.detectionVisuelleTerminee = false;
+    this.candidatsVisuels = [];
+    this.candidatsVisuelsAjoutes.clear();
     this.erreur = '';
     try {
-      const pages: { numero: number; html: string }[] = [];
       const resultat = await firstValueFrom(
-        this.coursApi.extractCoursePdfPagesHtml(
-          this.fichier,
-          this.pageDebutExtraction,
-          this.pageFinExtraction,
-        ),
+        this.coursApi.detectCoursePdfVisualCandidates(this.fichier, pageStart, pageEnd),
       );
-      for (const { numero, html } of resultat.pages) {
-        const htmlSansTableaux = this.convertirTableauxEnParagraphes(html);
-        const htmlSecurise = DOMPurify.sanitize(htmlSansTableaux, {
-          ALLOWED_TAGS: [
-            'h2', 'p', 'br', 'strong', 'em', 'ul', 'ol', 'li',
-          ],
-          ALLOWED_ATTR: [],
-        });
-        if (htmlSecurise.trim()) pages.push({ numero, html: htmlSecurise });
-      }
-
-      if (!pages.length) {
-        throw new Error('Aucun texte sélectionnable dans cette plage. Les pages numérisées nécessitent une étape OCR.');
-      }
-      this.texteExtrait.emit({
-        cibleCode: this.cibleCode,
-        pageDebut: this.pageDebutExtraction,
-        pageFin: this.pageFinExtraction,
-        pages,
-      });
+      this.candidatsVisuels = resultat.candidates;
+      this.detectionVisuelleTerminee = true;
     } catch (error) {
       this.erreur = error instanceof Error
         ? error.message
-        : 'Impossible d’extraire le texte de cette plage PDF.';
+        : 'Impossible d’analyser les tableaux et figures de ce PDF.';
     } finally {
-      this.extractionTexteEnCours = false;
+      this.detectionVisuelleEnCours = false;
       this.changeDetectorRef.markForCheck();
     }
   }
 
-  private convertirTableauxEnParagraphes(html: string): string {
-    const documentHtml = new DOMParser().parseFromString(html, 'text/html');
-    for (const tableau of documentHtml.querySelectorAll('table')) {
-      const paragraphes = [...tableau.querySelectorAll('th, td')]
-        .map((cellule) => {
-          const paragraphe = documentHtml.createElement('p');
-          paragraphe.innerHTML = cellule.innerHTML;
-          return paragraphe;
-        })
-        .filter((paragraphe) => paragraphe.textContent?.trim());
-      tableau.replaceWith(...paragraphes);
+  get libelleAnalyseVisuelle(): string {
+    return this.selection || this.pageAfficheeUnique
+      ? 'Analyser cette page'
+      : 'Analyser les pages de l’élément';
+  }
+
+  ajouterCandidatVisuel(candidat: CoursePdfVisualCandidate): void {
+    if (!this.cibleCode || this.candidatsVisuelsAjoutes.has(candidat.id)) return;
+    const image = `data:image/png;base64,${candidat.image_base64}`;
+    const type: RognagePdfValide['type'] = candidat.type === 'tableau' ? 'tableau' : 'image';
+    const echapperHtml = (texte: string): string => texte.replace(
+      /[&<>"']/g,
+      (caractere) => ({
+        '&': '&amp;',
+        '<': '&lt;',
+        '>': '&gt;',
+        '"': '&quot;',
+        "'": '&#39;',
+      })[caractere] ?? caractere,
+    );
+    const contenuHtml = candidat.type === 'tableau'
+      ? DOMPurify.sanitize(candidat.contenu_html ?? '', {
+        ALLOWED_TAGS: ['table', 'caption', 'thead', 'tbody', 'tr', 'th', 'td', 'br'],
+        ALLOWED_ATTR: ['colspan', 'rowspan'],
+      })
+      : DOMPurify.sanitize(
+        `<figure><img src="${image}" alt="${echapperHtml(candidat.texte || candidat.legende || `Figure de la page ${candidat.page}`)}" />` +
+        `${candidat.legende ? `<figcaption>${echapperHtml(candidat.legende)}</figcaption>` : ''}` +
+        `${candidat.texte ? `<p>${echapperHtml(candidat.texte)}</p>` : ''}</figure>`,
+        {
+          ALLOWED_TAGS: ['figure', 'img', 'figcaption', 'p'],
+          ALLOWED_ATTR: ['src', 'alt'],
+        },
+      );
+    if (candidat.type === 'tableau' && !contenuHtml.includes('<table')) {
+      this.erreur = 'Le tableau détecté ne peut pas être converti en tableau éditable.';
+      return;
     }
-    return documentHtml.body.innerHTML;
+
+    this.rognageValide.emit({
+      id: globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`,
+      type,
+      ordre: this.pdfWorkflowService.prochainOrdreContenu(),
+      cibleCode: this.cibleCode,
+      cibleTitre: this.cibleTitre,
+      page: candidat.page,
+      zone: {
+        x: candidat.x,
+        y: candidat.y,
+        largeur: candidat.width,
+        hauteur: candidat.height,
+      },
+      apercu: image,
+      contenuHtml,
+    });
+    this.candidatsVisuelsAjoutes.add(candidat.id);
   }
 
   async validerRognage(): Promise<void> {
     const selection = this.selection;
     if (
-      !selection || !this.cibleCode || this.extractionEnCours || this.extractionTexteEnCours ||
+      !selection || !this.cibleCode || this.extractionEnCours ||
       selection.zone.largeur < 0.01 || selection.zone.hauteur < 0.01
     ) {
       return;
@@ -272,13 +345,14 @@ export class PdfRognageWorkspaceComponent implements AfterViewInit, OnChanges, O
     );
     this.extractionEnCours = true;
     this.erreur = '';
+    const ordre = this.pdfWorkflowService.prochainOrdreContenu();
     try {
       const { html } = await firstValueFrom(
         this.coursApi.extractCoursePdfCropHtml(this.fichier, selection.page, selection.zone),
       );
       const contenuHtml = DOMPurify.sanitize(html, {
         ALLOWED_TAGS: [
-          'h2', 'p', 'br', 'strong', 'em', 'table', 'thead', 'tbody', 'tr', 'th', 'td',
+          'h2', 'h3', 'h4', 'p', 'br', 'strong', 'em', 'table', 'thead', 'tbody', 'tr', 'th', 'td', 'pre', 'code',
         ],
         ALLOWED_ATTR: [],
       });
@@ -287,6 +361,8 @@ export class PdfRognageWorkspaceComponent implements AfterViewInit, OnChanges, O
       }
       this.rognageValide.emit({
         id: globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`,
+        type: 'rognage',
+        ordre,
         cibleCode: this.cibleCode,
         cibleTitre: this.cibleTitre,
         page: selection.page,
@@ -320,6 +396,9 @@ export class PdfRognageWorkspaceComponent implements AfterViewInit, OnChanges, O
     this.pagesEnRendu.clear();
     this.chargement = true;
     this.erreur = '';
+    this.detectionVisuelleTerminee = false;
+    this.candidatsVisuels = [];
+    this.candidatsVisuelsAjoutes.clear();
     this.pdf = null;
     this.pages = [];
     this.nombrePages = 0;
@@ -333,6 +412,11 @@ export class PdfRognageWorkspaceComponent implements AfterViewInit, OnChanges, O
       this.pdfTask = task;
       this.pdf = await task.promise;
       this.nombrePages = this.pdf.numPages;
+      if (!this.plagesSourceFigees && this.modulesTableDesMatieres.length) {
+        this.plagesSourceCalculees.emit(
+          this.pageRangeService.figerPlagesSource(this.modulesTableDesMatieres, this.nombrePages),
+        );
+      }
       this.initialiserPlageCible();
     } catch {
       this.erreur = 'Impossible de lire ce PDF. Vérifiez que le fichier n’est pas endommagé ou protégé.';
@@ -344,44 +428,102 @@ export class PdfRognageWorkspaceComponent implements AfterViewInit, OnChanges, O
   }
 
   private initialiserPlageCible(): void {
-    const plage = this.codeNavigationPdf
-      ? this.pageRangeService.plagePourCible(
-          this.modules,
-          this.codeNavigationPdf,
-          this.nombrePages,
-          this.modulesTableDesMatieres,
-        )
-      : null;
+    const identifiantCible = this.idSourceNavigationPdf || this.codeNavigationPdf;
+    const plageModifiee = this.plagesPagesModifiees.get(identifiantCible);
+    const plage = plageModifiee ?? (this.plagesSourceFigees
+      ? this.plageSourceFigee(this.idSourceNavigationPdf)
+      : this.codeNavigationPdf
+        ? this.pageRangeService.plagePourCible(
+            this.modules,
+            this.codeNavigationPdf,
+            this.nombrePages,
+            this.modulesTableDesMatieres,
+          )
+        : null);
     this.pageDebutExtraction = plage?.pageDebut ?? null;
     this.pageFinExtraction = plage?.pageFin ?? null;
     this.appliquerPlage();
   }
 
+  private plageSourceFigee(idSource: string): { pageDebut: number; pageFin: number } | null {
+    if (!idSource) return null;
+    const trouverDansLecons: (
+      lecons: ModuleCours['lecons'],
+    ) => LeconCours | undefined = (lecons) => {
+      for (const lecon of lecons) {
+        if (lecon.idSource === idSource) return lecon;
+        const enfant = trouverDansLecons(lecon.sousChapitres ?? []);
+        if (enfant) return enfant;
+      }
+      return undefined;
+    };
+    for (const module of this.modulesTableDesMatieres) {
+      const noeud = module.idSource === idSource
+        ? module
+        : trouverDansLecons(module.lecons);
+      if (
+        noeud &&
+        noeud.pagePdf !== undefined &&
+        noeud.pagePdfFin !== undefined
+      ) {
+        return { pageDebut: noeud.pagePdf, pageFin: noeud.pagePdfFin };
+      }
+      if (noeud) return null;
+    }
+    return null;
+  }
+
   private appliquerPlage(enregistrer = false): void {
+    this.pageAfficheeUnique = null;
+    this.pageNavigationEnAttente = null;
+    const pageDebut = this.pageDebutExtraction;
+    const pageFin = this.pageFinExtraction;
+    const pages = this.plagePagesValide && pageDebut !== null && pageFin !== null
+      ? Array.from(
+        { length: pageFin - pageDebut + 1 },
+        (_, index) => pageDebut + index,
+      )
+      : [];
+    this.definirPagesAffichees(pages);
+    if (enregistrer && this.codeNavigationPdf) {
+      const identifiantCible = this.idSourceNavigationPdf || this.codeNavigationPdf;
+      if (this.plagePagesValide && pageDebut !== null && pageFin !== null) {
+        this.plagesPagesModifiees.set(identifiantCible, { pageDebut, pageFin });
+      } else {
+        this.plagesPagesModifiees.delete(identifiantCible);
+      }
+      this.plagePagesChange.emit({
+        cibleCode: this.codeNavigationPdf,
+        ...(this.idSourceNavigationPdf ? { idSource: this.idSourceNavigationPdf } : {}),
+        pageDebut: this.pageDebutExtraction ?? 0,
+        pageFin: this.pageFinExtraction ?? 0,
+      });
+    }
+    queueMicrotask(() => this.naviguerVersPageEnAttente());
+  }
+
+  private naviguerVersPageEnAttente(): void {
+    const page = this.pageNavigationEnAttente;
+    if (page === null || page < 1 || page > this.nombrePages) return;
+    this.pageNavigationEnAttente = null;
+    this.pageAfficheeUnique = page;
+    this.definirPagesAffichees([page]);
+  }
+
+  afficherPlageComplete(): void {
+    this.pageNavigationEnAttente = null;
+    this.appliquerPlage();
+  }
+
+  private definirPagesAffichees(pages: number[]): void {
     this.generationRendu++;
     for (const tache of this.tachesRendu.values()) tache.cancel();
     this.tachesRendu.clear();
     this.observer?.disconnect();
     this.pagesRendues.clear();
     this.pagesEnRendu.clear();
+    this.pages = pages;
     if (this.documentViewport) this.documentViewport.nativeElement.scrollTop = 0;
-    const pageDebut = this.pageDebutExtraction;
-    const pageFin = this.pageFinExtraction;
-    if (this.plagePagesValide && pageDebut !== null && pageFin !== null) {
-      this.pages = Array.from(
-        { length: pageFin - pageDebut + 1 },
-        (_, index) => pageDebut + index,
-      );
-    } else {
-      this.pages = [];
-    }
-    if (enregistrer && this.codeNavigationPdf) {
-      this.plagePagesChange.emit({
-        cibleCode: this.codeNavigationPdf,
-        pageDebut: this.pageDebutExtraction ?? 0,
-        pageFin: this.pageFinExtraction ?? 0,
-      });
-    }
     this.changeDetectorRef.markForCheck();
     queueMicrotask(() => this.observerPages());
   }
@@ -405,7 +547,7 @@ export class PdfRognageWorkspaceComponent implements AfterViewInit, OnChanges, O
   private async rendrePage(pageNumber: number, canvas: HTMLCanvasElement | null): Promise<void> {
     if (!this.pdf || !canvas || this.pagesRendues.has(pageNumber) || this.pagesEnRendu.has(pageNumber)) return;
     const generation = this.generationRendu;
-    this.pagesEnRendu.add(pageNumber);
+    this.pagesEnRendu.set(pageNumber, generation);
     let tache: { cancel(): void; promise: Promise<unknown> } | undefined;
     try {
       const page = await this.pdf.getPage(pageNumber);
@@ -431,8 +573,8 @@ export class PdfRognageWorkspaceComponent implements AfterViewInit, OnChanges, O
     } finally {
       if (tache && this.tachesRendu.get(pageNumber) === tache) {
         this.tachesRendu.delete(pageNumber);
-        this.pagesEnRendu.delete(pageNumber);
-      } else if (generation === this.generationRendu) {
+      }
+      if (this.pagesEnRendu.get(pageNumber) === generation) {
         this.pagesEnRendu.delete(pageNumber);
       }
       this.changeDetectorRef.markForCheck();

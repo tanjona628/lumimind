@@ -26,6 +26,7 @@ import { ManagerHeaderComponent } from './components/header/header.component';
 import { ManagerSidebarComponent } from './components/sidebar/sidebar.component';
 import { CoursPage } from './cours/cours.page';
 import { CreationCoursPage } from './creation-cours/creation-cours.page';
+import { PublicationPlanificationPage } from './publication-planification/publication-planification.page';
 import { PlpfSelection } from './shared/plpf-selection.service';
 import { AssessmentCreationContext } from './shared/assessment-creation-context';
 import { QuizPage } from './quiz/quiz.page';
@@ -46,6 +47,7 @@ import { ConfirmationDialogComponent } from '../../shared/confirmation-dialog.co
     PlpfSelectComponent,
     CoursPage,
     CreationCoursPage,
+    PublicationPlanificationPage,
     // QuizPage,
     SondagePage,
     TestsPage,
@@ -109,6 +111,7 @@ export class ManagerComponent {
 
   private readonly menusManager = [
     { label: 'Cours & Formations', icon: 'book-open' },
+    { label: 'Publication & planification', icon: 'calendar-days' },
     { label: 'Sondages', icon: 'clipboard-list' },
     { label: 'Tests', icon: 'list-checks' },
   ];

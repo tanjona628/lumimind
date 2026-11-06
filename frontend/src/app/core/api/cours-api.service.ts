@@ -28,6 +28,22 @@ export interface DocxPreview {
   mode: 'headings' | 'pages';
 }
 
+export interface CoursePdfVisualCandidate {
+  id: string;
+  type: 'tableau' | 'figure';
+  page: number;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  image_base64: string;
+  contenu_html?: string;
+  texte: string;
+  legende: string;
+  origine: 'tableau' | 'tableau_non_structure' | 'dessin' | 'image';
+  score_structure: number | null;
+}
+
 @Injectable({ providedIn: 'root' })
 export class CoursApiService {
   private readonly base = `${environment.apiUrl}/courses`;
@@ -78,26 +94,26 @@ export class CoursApiService {
     });
   }
 
+  detectCoursePdfVisualCandidates(
+    file: File,
+    pageStart: number,
+    pageEnd: number,
+  ): Observable<{ candidates: CoursePdfVisualCandidate[] }> {
+    const formData = new FormData();
+    formData.append('file', file, file.name);
+    return this.http.post<{ candidates: CoursePdfVisualCandidate[] }>(
+      `${this.base}/pdf/visual-candidates`,
+      formData,
+      { params: { page_start: pageStart, page_end: pageEnd } },
+    );
+  }
+
   extractCoursePdfPageHtml(file: File, pageNumber: number): Observable<{ html: string }> {
     const formData = new FormData();
     formData.append('file', file, file.name);
     return this.http.post<{ html: string }>(`${this.base}/pdf/page-text-html`, formData, {
       params: { page_number: pageNumber },
     });
-  }
-
-  extractCoursePdfPagesHtml(
-    file: File,
-    pageStart: number,
-    pageEnd: number,
-  ): Observable<{ pages: { numero: number; html: string }[] }> {
-    const formData = new FormData();
-    formData.append('file', file, file.name);
-    return this.http.post<{ pages: { numero: number; html: string }[] }>(
-      `${this.base}/pdf/pages-text-html`,
-      formData,
-      { params: { page_start: pageStart, page_end: pageEnd } },
-    );
   }
 
   previewCourseDocx(file: File): Observable<DocxPreview> {

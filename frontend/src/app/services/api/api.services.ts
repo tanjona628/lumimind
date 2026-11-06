@@ -56,6 +56,43 @@ export class ApiService {
     return this.http.get<Course[]>(this.endpoint('/courses/my-courses'), { params: { skip, limit } });
   }
 
+  updateCourseSchedule(courseId: string, schedule: CourseScheduleUpdate): Observable<Course> {
+    return this.http.put<Course>(
+      this.endpoint(`/courses/${courseId}/planification`),
+      schedule,
+    );
+  }
+
+  publishCourse(courseId: string): Observable<Course> {
+    return this.http.post<Course>(this.endpoint(`/courses/${courseId}/publier`), {});
+  }
+
+  updateSurveySchedule(surveyId: string, date_publication_prevue: string | null): Observable<SurveyRecord> {
+    return this.http.put<SurveyRecord>(
+      this.endpoint(`/surveys/${surveyId}/planification`),
+      { date_publication_prevue },
+    );
+  }
+
+  updateTestSchedule(testId: string, date_publication_prevue: string | null): Observable<EvaluationTestRecord> {
+    return this.http.put<EvaluationTestRecord>(
+      this.endpoint(`/tests/${testId}/planification`),
+      { date_publication_prevue },
+    );
+  }
+
+  publishTest(id: string): Observable<EvaluationTestRecord> {
+    return this.http.post<EvaluationTestRecord>(this.endpoint(`/tests/${id}/publier`), {});
+  }
+
+  submitTestForValidation(id: string): Observable<EvaluationTestRecord> {
+    return this.http.post<EvaluationTestRecord>(this.endpoint(`/tests/${id}/soumettre-validation`), {});
+  }
+
+  validateTest(id: string): Observable<EvaluationTestRecord> {
+    return this.http.post<EvaluationTestRecord>(this.endpoint(`/tests/${id}/valider`), {});
+  }
+
   getAssignedCourses(skip: number = 0, limit: number = 100): Observable<Course[]> {
     return this.http.get<Course[]>(this.endpoint('/courses/assigned-courses'), {
       params: { skip, limit },
@@ -153,6 +190,10 @@ export class ApiService {
     return this.http.get<EvaluationTestRecord[]>(this.endpoint('/tests'));
   }
 
+  getMyTests(): Observable<EvaluationTestRecord[]> {
+    return this.http.get<EvaluationTestRecord[]>(this.endpoint('/tests/mes'));
+  }
+
   getAssignableCourseUsers(search = '', first = 0): Observable<AssignableKeycloakUser[]> {
     return this.http.get<AssignableKeycloakUser[]>(
       this.endpoint('/courses/utilisateurs-assignables'),
@@ -211,6 +252,10 @@ export class ApiService {
 
   getSurveys(): Observable<SurveyRecord[]> {
     return this.http.get<SurveyRecord[]>(this.endpoint('/surveys'));
+  }
+
+  getMySurveys(): Observable<SurveyRecord[]> {
+    return this.http.get<SurveyRecord[]>(this.endpoint('/surveys/mes'));
   }
 
   createSurvey(survey: AssessmentDraftPayload<SurveyEditorSettings>): Observable<SurveyRecord> {
@@ -296,6 +341,8 @@ export interface Course {
   plan_source_id?: string;
   fonction_source_id?: string;
   statut: string;
+  date_publication_prevue?: string | null;
+  publie_le?: string | null;
   numero_version?: number;
   commentaire_correction?: string | null;
   cree_par: string;
@@ -339,6 +386,11 @@ export interface CourseModuleCreate {
   lecons: CourseLessonCreate[];
 }
 
+export interface CourseScheduleUpdate {
+  date_publication_prevue: string | null;
+  modules: { id: string; date_ouverture: string | null }[];
+}
+
 export interface CourseLessonCreate {
   id?: string;
   titre: string;
@@ -357,6 +409,7 @@ export interface CourseModule {
   page_pdf?: number | null;
   page_pdf_fin?: number | null;
   contenu_texte?: string | null;
+  date_ouverture?: string | null;
   lecons: Lesson[];
 }
 
@@ -436,7 +489,9 @@ export interface QuizQuestion {
 export interface SurveyRecord extends AssessmentDraftPayload<SurveyEditorSettings> {
   id: string;
   cours_id: string | null;
-  statut: 'BROUILLON' | 'SOUMIS_N1' | 'CORRECTION_REQUISE' | 'PUBLIE' | 'ARCHIVE';
+  statut: 'BROUILLON' | 'SOUMIS_N1' | 'CORRECTION_REQUISE' | 'VALIDE_N1' | 'PLANIFIE' | 'PUBLIE' | 'ARCHIVE';
+  date_publication_prevue?: string | null;
+  publie_le?: string | null;
   commentaire_correction: string | null;
   cree_par: string;
   cree_le: string;
@@ -613,7 +668,9 @@ export interface EvaluationTestRecord extends EvaluationTestCreate {
   ligne_label: string | null;
   plan_label: string | null;
   fonction_label: string | null;
-  statut: string;
+  statut: 'BROUILLON' | 'SOUMIS_N1' | 'VALIDE_N1' | 'PLANIFIE' | 'PUBLIE';
+  date_publication_prevue?: string | null;
+  publie_le?: string | null;
   cree_par: string;
   cree_le: string;
 }

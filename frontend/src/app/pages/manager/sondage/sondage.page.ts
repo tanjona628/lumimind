@@ -5,20 +5,12 @@ import {
   AssessmentDraftPayload,
   AssessmentQuestionDraft,
   AssessmentQuestionType,
-  ApiService,
-  SurveyRecord,
   SurveyEditorSettings,
 } from '../../../services/api/api.services';
+import { AssessmentQuestionEditorService } from '../shared/assessment-question-editor.service';
 import { AssessmentCreationContext } from '../shared/assessment-creation-context';
 import { CreationProgressComponent } from '../components/creation-progress/creation-progress.component';
-
-interface SurveyListItem {
-  id: string;
-  payload: AssessmentDraftPayload<SurveyEditorSettings>;
-  status: 'Brouillon' | 'En attente' | 'Correction requise' | 'Actif' | 'Archivé';
-  commentaireCorrection: string | null;
-  updatedAt: string;
-}
+import { SondageFacade, SurveyListItem } from './sondage.facade';
 
 @Component({
   selector: 'app-manager-sondage',
@@ -79,7 +71,10 @@ export class SondagePage implements OnChanges {
 
   private readonly changeDetector = inject(ChangeDetectorRef);
 
-  constructor(private readonly api: ApiService) {
+  constructor(
+    private readonly sondageFacade: SondageFacade,
+    private readonly questionEditor: AssessmentQuestionEditorService,
+  ) {
     this.chargerSondages();
   }
 
@@ -112,87 +107,12 @@ export class SondagePage implements OnChanges {
     };
   }
 
-  private questionVide(type: AssessmentQuestionType = 'SINGLE_CHOICE'): AssessmentQuestionDraft {
-    const id = `question-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-    const options =
-      type === 'SINGLE_CHOICE' ||
-      type === 'MULTIPLE_CHOICE' ||
-      type === 'DROPDOWN' ||
-      type === 'RANKING'
-        ? [
-            { id: `${id}-a`, label: '', score: 0 },
-            { id: `${id}-b`, label: '', score: 0 },
-          ]
-        : [];
-    return {
-      id,
-      type,
-      title: '',
-      description: '',
-      required: false,
-      points: 0,
-      options,
-      matrixRows:
-        type === 'MATRIX'
-          ? [
-              { id: `${id}-row-a`, label: '' },
-              { id: `${id}-row-b`, label: '' },
-            ]
-          : [],
-      matrixColumns:
-        type === 'MATRIX'
-          ? [
-              { id: `${id}-column-a`, label: '' },
-              { id: `${id}-column-b`, label: '' },
-            ]
-          : [],
-      correctOptionIds: [],
-      correctAnswer: '',
-      feedbackCorrect: '',
-      feedbackIncorrect: '',
-      minimum: type === 'RATING' ? 1 : type === 'NPS' ? 0 : undefined,
-      maximum: type === 'RATING' ? 5 : type === 'NPS' ? 10 : undefined,
-      showIfQuestionId: '',
-      showIfValue: '',
-    };
-  }
-
-  private afficherSondage(survey: SurveyRecord): SurveyListItem {
-    const status =
-      survey.statut === 'PUBLIE'
-        ? 'Actif'
-        : survey.statut === 'ARCHIVE'
-          ? 'Archivé'
-          : survey.statut === 'SOUMIS_N1'
-            ? 'En attente'
-            : survey.statut === 'CORRECTION_REQUISE'
-              ? 'Correction requise'
-            : 'Brouillon';
-    return {
-      id: survey.id,
-      payload: {
-        schemaVersion: survey.schemaVersion,
-        standard: survey.standard,
-        kind: survey.kind,
-        settings: {
-          ...survey.settings,
-        },
-        questions: survey.questions,
-      },
-      status,
-      commentaireCorrection: survey.commentaire_correction,
-      updatedAt: survey.mis_a_jour_le
-        ? new Date(survey.mis_a_jour_le).toLocaleString('fr-FR')
-        : new Date(survey.cree_le).toLocaleString('fr-FR'),
-    };
-  }
-
   chargerSondages(): void {
     this.chargement = true;
     this.erreurChargement = '';
-    this.api.getSurveys().subscribe({
+    this.sondageFacade.getSurveys().subscribe({
       next: (surveys) => {
-        this.sondages = surveys.map((survey) => this.afficherSondage(survey));
+        this.sondages = surveys;
         this.changeDetector.markForCheck();
       },
       error: (error) => {
@@ -222,7 +142,7 @@ export class SondagePage implements OnChanges {
     this.sondageSettings = this.nouveauxParametres();
     this.sondageSettings.title = context.titre;
     this.sondageSettings.description = context.description;
-    this.questions = [this.questionVide()];
+    this.questions = [this.questionEditor.createQuestion('SINGLE_CHOICE', 'SURVEY')];
     this.commentaireCorrectionSondage = '';
   }
 
@@ -239,13 +159,13 @@ export class SondagePage implements OnChanges {
       showProgressBar: true,
       completionMessage: 'Merci, votre retour contribuera à améliorer la formation.',
     };
-    const rating = this.questionVide('RATING');
+    const rating = this.questionEditor.createQuestion('RATING', 'SURVEY');
     rating.title = 'Dans quelle mesure la formation vous a-t-elle aidé à identifier les risques ?';
     rating.description = '1 = pas du tout, 5 = énormément';
     rating.minimum = 1;
     rating.maximum = 5;
     rating.required = true;
-    const choice = this.questionVide('SINGLE_CHOICE');
+    const choice = this.questionEditor.createQuestion('SINGLE_CHOICE', 'SURVEY');
     choice.title = 'Quel sujet souhaitez-vous approfondir ?';
     choice.options = [
       { id: `${choice.id}-a`, label: 'Consignation des énergies' },
@@ -253,12 +173,12 @@ export class SondagePage implements OnChanges {
       { id: `${choice.id}-c`, label: 'Signalement des situations dangereuses' },
       { id: `${choice.id}-d`, label: 'Aucun sujet particulier' },
     ];
-    const nps = this.questionVide('NPS');
+    const nps = this.questionEditor.createQuestion('NPS', 'SURVEY');
     nps.title = 'Recommanderiez-vous cette formation à un collègue ?';
     nps.minimum = 0;
     nps.maximum = 10;
     nps.required = true;
-    const comment = this.questionVide('LONG_TEXT');
+    const comment = this.questionEditor.createQuestion('LONG_TEXT', 'SURVEY');
     comment.title = 'Quel changement concret proposeriez-vous pour la prochaine session ?';
     comment.required = false;
     this.questions = [rating, choice, nps, comment];
@@ -266,41 +186,27 @@ export class SondagePage implements OnChanges {
   }
 
   ajouterQuestion(type: AssessmentQuestionType = 'SINGLE_CHOICE'): void {
-    this.questions.push(this.questionVide(type));
+    this.questionEditor.addQuestion(this.questions, type, 'SURVEY');
   }
 
   supprimerQuestion(index: number): void {
-    this.questions.splice(index, 1);
+    this.questionEditor.removeQuestion(this.questions, index);
   }
 
   deplacerQuestion(index: number, direction: -1 | 1): void {
-    const destination = index + direction;
-    if (destination < 0 || destination >= this.questions.length) return;
-    [this.questions[index], this.questions[destination]] = [
-      this.questions[destination],
-      this.questions[index],
-    ];
+    this.questionEditor.moveQuestion(this.questions, index, direction);
   }
 
   changerTypeQuestion(question: AssessmentQuestionDraft): void {
-    const replacement = this.questionVide(question.type);
-    question.options = replacement.options;
-    question.matrixRows = replacement.matrixRows;
-    question.matrixColumns = replacement.matrixColumns;
-    question.minimum = replacement.minimum;
-    question.maximum = replacement.maximum;
+    this.questionEditor.changeQuestionType(question, 'SURVEY');
   }
 
   ajouterOption(question: AssessmentQuestionDraft): void {
-    question.options.push({
-      id: `${question.id}-option-${Date.now()}`,
-      label: '',
-    });
+    this.questionEditor.addOption(question, 'SURVEY');
   }
 
   ajouterElementMatrice(question: AssessmentQuestionDraft, axis: 'row' | 'column'): void {
-    const items = axis === 'row' ? question.matrixRows : question.matrixColumns;
-    items.push({ id: `${question.id}-${axis}-${Date.now()}`, label: '' });
+    this.questionEditor.addMatrixElement(question, axis);
   }
 
   supprimerElementMatrice(
@@ -308,21 +214,15 @@ export class SondagePage implements OnChanges {
     axis: 'row' | 'column',
     index: number,
   ): void {
-    const items = axis === 'row' ? question.matrixRows : question.matrixColumns;
-    items.splice(index, 1);
+    this.questionEditor.removeMatrixElement(question, axis, index);
   }
 
   deplacerOption(question: AssessmentQuestionDraft, index: number, direction: -1 | 1): void {
-    const destination = index + direction;
-    if (destination < 0 || destination >= question.options.length) return;
-    [question.options[index], question.options[destination]] = [
-      question.options[destination],
-      question.options[index],
-    ];
+    this.questionEditor.moveOption(question, index, direction);
   }
 
   supprimerOption(question: AssessmentQuestionDraft, index: number): void {
-    question.options.splice(index, 1);
+    this.questionEditor.removeOption(question, index);
   }
 
   get payloadSondage(): AssessmentDraftPayload<SurveyEditorSettings> {
@@ -411,12 +311,9 @@ export class SondagePage implements OnChanges {
     }
     this.chargement = true;
     this.erreur = '';
-    const request = this.sondageIdEnCours
-      ? this.api.updateSurvey(this.sondageIdEnCours, this.payloadSondage)
-      : this.api.createSurvey(this.payloadSondage);
+    const request = this.sondageFacade.save(this.sondageIdEnCours, this.payloadSondage);
     request.subscribe({
-      next: (survey) => {
-        const updated = this.afficherSondage(survey);
+      next: (updated) => {
         this.sondages = [
           updated,
           ...this.sondages.filter((item) => item.id !== updated.id),
@@ -451,9 +348,8 @@ export class SondagePage implements OnChanges {
   }
 
   publierSondage(sondage: SurveyListItem): void {
-    this.api.publishSurvey(sondage.id).subscribe({
-      next: (survey) => {
-        const updated = this.afficherSondage(survey);
+    this.sondageFacade.publish(sondage.id).subscribe({
+      next: (updated) => {
         this.sondages = this.sondages.map((item) => (item.id === updated.id ? updated : item));
         this.message = 'Le sondage a été publié.';
       },
@@ -465,9 +361,8 @@ export class SondagePage implements OnChanges {
 
   soumettreSondagePourValidation(sondage: SurveyListItem): void {
     this.actionEnCours = sondage.id;
-    this.api.submitSurveyForValidation(sondage.id).subscribe({
-      next: (survey) => {
-        const updated = this.afficherSondage(survey);
+    this.sondageFacade.submitForValidation(sondage.id).subscribe({
+      next: (updated) => {
         this.sondages = this.sondages.map((item) => (item.id === updated.id ? updated : item));
         this.message = 'Le sondage a été soumis à la validation.';
         this.commentaireCorrectionSondage = '';
@@ -482,7 +377,7 @@ export class SondagePage implements OnChanges {
   }
 
   supprimerSondage(sondage: SurveyListItem): void {
-    this.api.deleteSurvey(sondage.id).subscribe({
+    this.sondageFacade.delete(sondage.id).subscribe({
       next: () => {
         this.sondages = this.sondages.filter((item) => item.id !== sondage.id);
         this.message = 'Le brouillon a été supprimé.';

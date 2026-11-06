@@ -1,18 +1,16 @@
 <section class="workspace" aria-label="Rognage du PDF">
   <header class="workspace-header">
     <div>
-      <p class="eyebrow">Document source</p>
-      <h2>Pages du PDF</h2>
+      <p class="eyebrow">Élément sélectionné</p>
+      <h2>{{ cibleTitre || 'Sélectionnez un module ou un chapitre' }}</h2>
+      <p class="selected-crop-count">{{ nombreRognagesAssocies }} rognage(s) associé(s)</p>
     </div>
-    <span class="page-count">
-      {{ nombrePages ? nombrePagesAffichees + ' page(s) affichée(s) sur ' + nombrePages : 'Lecture…' }}
-    </span>
   </header>
 
-  <div class="text-extraction">
+  <div class="page-range">
     <div>
-      <strong>Pages de la cible sélectionnée</strong>
-      <span>La plage suit la cible de redirection choisie dans la structure validée et reste modifiable. L’extraction conserve le numéro de chaque page.</span>
+      <strong>Plage de pages de l’élément sélectionné</strong>
+      <span>La plage correspond à l’élément sélectionné dans la structure et reste modifiable. Faites glisser les pages dans l’élément pour ajouter leur contenu.</span>
     </div>
     <label>
       Début
@@ -21,7 +19,7 @@
         min="1"
         [max]="nombrePages"
         [value]="pageDebutExtraction ?? ''"
-        [disabled]="!nombrePages || extractionTexteEnCours"
+        [disabled]="!nombrePages"
         (change)="changerPageDebut($event)"
       />
     </label>
@@ -32,18 +30,59 @@
         [min]="pageDebutExtraction ?? 1"
         [max]="nombrePages"
         [value]="pageFinExtraction ?? ''"
-        [disabled]="!nombrePages || extractionTexteEnCours"
+        [disabled]="!nombrePages"
         (change)="changerPageFin($event)"
       />
     </label>
-    <button
-      type="button"
-      [disabled]="!cibleCode || !plagePagesValide || chargement || extractionEnCours || extractionTexteEnCours"
-      (click)="extraireTextePages()"
-    >
-      {{ extractionTexteEnCours ? 'Extraction…' : 'Extraire ces pages' }}
-    </button>
   </div>
+
+  <section class="visual-detection" aria-label="Détection des tableaux et figures">
+    <div class="visual-detection-heading">
+      <div>
+        <strong>Tableaux et figures détectés</strong>
+        <span>Analyse limitée à la page sélectionnée ou aux pages de l’élément choisi.</span>
+      </div>
+      <button
+        type="button"
+        [disabled]="!nombrePages || !plagePagesValide || chargement || detectionVisuelleEnCours"
+        (click)="analyserElementsVisuels()"
+      >
+        {{ detectionVisuelleEnCours ? 'Analyse…' : detectionVisuelleTerminee ? 'Relancer l’analyse' : libelleAnalyseVisuelle }}
+      </button>
+    </div>
+    @if (detectionVisuelleEnCours) {
+      <p class="visual-detection-status" role="status">Recherche des tableaux et figures…</p>
+    } @else if (detectionVisuelleTerminee && candidatsVisuels.length) {
+      <div class="visual-candidates">
+        @for (candidat of candidatsVisuels; track candidat.id) {
+          <article class="visual-candidate">
+            <img
+              [src]="'data:image/png;base64,' + candidat.image_base64"
+              [alt]="(candidat.type === 'tableau' ? 'Tableau' : 'Figure') + ' détecté page ' + candidat.page"
+            />
+            <div class="visual-candidate-details">
+              <span>{{ candidat.type === 'tableau' ? 'Tableau' : 'Figure' }} · Page {{ candidat.page }}</span>
+              <button
+                type="button"
+                [disabled]="!cibleCode || candidatsVisuelsAjoutes.has(candidat.id)"
+                (click)="ajouterCandidatVisuel(candidat)"
+              >
+                @if (candidatsVisuelsAjoutes.has(candidat.id)) {
+                  Ajouté
+                } @else if (candidat.type === 'tableau') {
+                  Ajouter comme tableau
+                } @else {
+                  Ajouter comme image
+                }
+              </button>
+            </div>
+          </article>
+        }
+      </div>
+    } @else if (detectionVisuelleTerminee) {
+      <p class="visual-detection-status" role="status">Aucun tableau ou figure détecté. Vous pouvez toujours tracer une zone manuellement.</p>
+    }
+  </section>
 
   @if (erreur) {
     <p class="error" role="alert">{{ erreur }}</p>
@@ -82,7 +121,7 @@
         } @else if (!cibleCode) {
           Sélectionnez dans la structure validée l’élément qui recevra le contenu.
         } @else {
-          Aucun numéro de page n’est défini pour la cible de redirection. Sélectionnez une autre cible ou saisissez une plage ci-dessus.
+          Aucun numéro de page n’est défini pour cet élément. Sélectionnez un autre élément ou saisissez une plage ci-dessus.
         }
       </p>
     }
@@ -100,7 +139,7 @@
     </span>
     <button
       type="button"
-      [disabled]="!selection || !cibleCode || chargement || extractionEnCours || extractionTexteEnCours"
+      [disabled]="!selection || !cibleCode || chargement || extractionEnCours"
       (click)="validerRognage()"
     >
       {{ extractionEnCours ? 'Extraction du texte…' : 'Valider le rognage' }}

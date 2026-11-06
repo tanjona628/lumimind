@@ -1,7 +1,7 @@
 import '@angular/compiler';
 import { describe, expect, it, vi } from 'vitest';
-import { CreationCoursModuleEditorService } from '../../services/creation-cours-module-editor.service';
-import { CreationCoursPdfPreviewService } from '../../services/creation-cours-pdf-preview.service';
+import { CreationCoursModuleEditorService } from '../../services/workflow/creation-cours-module-editor.service';
+import { CreationCoursPdfPreviewService } from '../../services/documents/pdf/creation-cours-pdf-preview.service';
 import { EditeurModulesPdfComponent } from './editeur-modules-pdf.component';
 
 const moduleCours = {

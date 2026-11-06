@@ -44,6 +44,18 @@ Après une modification des modèles :
 La commande `upgrade head` ne supprime pas les tables existantes. Elle applique
 les migrations manquantes sur la base indiquée par `DATABASE_URL`.
 
+Après déploiement de la planification des cours, sondages et tests, appliquez
+cette commande sur la base configurée pour l’API avant de démarrer la nouvelle
+version. Elle ajoute les dates de publication et d’ouverture des modules :
+
+```powershell
+& .\.venv\Scripts\python.exe -m alembic upgrade head
+```
+
+Vérifiez que `DATABASE_URL` pointe vers la même base que celle utilisée par
+l’API. Sans les migrations de planification (`w14c5678def0` et
+`y16e7890fa12`), les publications programmées ne peuvent pas être traitées.
+
 Le script utilise l'environnement Infisical `dev` par défaut. Ajoutez-y ces clés
 backend avant le premier lancement : `DEBUG`, `DATABASE_URL`, `GPAO_DATABASE_URL`,
 `REFERENCE_DATABASE_URL`,

@@ -28,6 +28,11 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+.tox .tox-dialog .tox-label {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .reader-lesson-body p,
 .text-preview p {
   margin: 0 0 0.8em;

@@ -258,15 +258,6 @@
                         </button>
                       </div>
                     </div>
-                    @if (confirmationDeconnexionOuverte) {
-                      <app-confirmation-dialog
-                        titre="Se déconnecter ?"
-                        message="Voulez-vous vraiment vous déconnecter ?"
-                        texteConfirmer="Se déconnecter"
-                        (confirmer)="confirmerDeconnexion()"
-                        (annuler)="annulerDeconnexion()"
-                      />
-                    }
                   </article>
                 }
               </div>
@@ -283,4 +274,13 @@
       </section>
     </main>
   </div>
+  @if (confirmationDeconnexionOuverte) {
+    <app-confirmation-dialog
+      titre="Se déconnecter ?"
+      message="Voulez-vous vraiment vous déconnecter ?"
+      texteConfirmer="Se déconnecter"
+      (confirmer)="confirmerDeconnexion()"
+      (annuler)="annulerDeconnexion()"
+    />
+  }
 </div>

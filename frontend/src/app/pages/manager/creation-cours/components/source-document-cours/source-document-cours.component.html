@@ -5,7 +5,7 @@
         {{ courseId ? 'Modification du cours' : 'Création du cours' }}
       </p>
       <h2 class="mt-[6px] text-[1.8rem] font-semibold leading-[1.1] tracking-[-0.04em] text-[#1E1E1E]">
-        Structure et leçons du cours
+        Récupération de la source
       </h2>
     </div>
   </div>
@@ -41,7 +41,7 @@
     @if (documentSelectionPeutExtraire) {
       <div class="mt-[12px] flex flex-wrap items-center justify-between gap-[10px] rounded-[10px] border border-[#dfe9e1] bg-white px-[12px] py-[10px]">
         @if (chargementPlanPdf) {
-          <p class="m-0 text-[0.72rem] text-[#53615c]" role="status">{{ documentSelectionEstDocx ? 'Lecture du DOCX et extraction de sa structure...' : 'Lecture de la table des matières...' }}</p>
+          <p class="m-0 text-[0.72rem] text-[#53615c]" role="status">{{ documentSelectionEstDocx ? 'Récupération de la source DOCX...' : 'Récupération de la source PDF...' }}</p>
         } @else if (planPdfExtrait?.length) {
           <div>
             <p class="m-0 text-[0.72rem] text-[#53615c]">{{ planPdfExtrait.length }} module(s), {{ nombreElementsPlanPdf }} leçon(s){{ documentSelectionEstDocx ? (sourceNumerosPagesDocx === 'table_of_contents' ? ' · pagination de la table des matières' : sourceNumerosPagesDocx === 'mixed' ? ' · pagination mixte' : ' · ' + nombrePagesDocx + ' page(s) estimée(s)') : '' }}</p>
@@ -60,7 +60,7 @@
             @if (modules.length && !peutRemplacerArborescence) {
               <p class="m-0 text-[0.64rem] text-[#68756e]">Sélectionnez à nouveau un document pour autoriser le remplacement.</p>
             }
-            <button type="button" class="rounded-[9px] border border-[#a7dcb5] bg-[#CFF4D5] px-[12px] py-[8px] text-[0.68rem] font-bold text-[#1E1E1E] disabled:cursor-not-allowed disabled:opacity-50" [disabled]="modules.length > 0 && !peutRemplacerArborescence" (click)="demanderImportPlan()">{{ modules.length ? 'Remplacer l’arborescence' : 'Importer la structure' }}</button>
+            <button type="button" class="rounded-[9px] border border-[#a7dcb5] bg-[#CFF4D5] px-[12px] py-[8px] text-[0.68rem] font-bold text-[#1E1E1E] disabled:cursor-not-allowed disabled:opacity-50" [disabled]="modules.length > 0 && !peutRemplacerArborescence" (click)="demanderImportPlan()">{{ modules.length ? 'Remplacer la source récupérée' : 'Récupérer la source' }}</button>
           </div>
         } @else if (erreurPlanPdf) {
           <p class="m-0 text-[0.7rem] text-[#53615c]" role="status">{{ erreurPlanPdf }}</p>

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
 from typing import Any
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
@@ -13,7 +14,7 @@ from sqlalchemy.orm import Session
 from app.core.base import obtenir_session
 from app.core.gpao import obtenir_session_gpao_optionnelle
 from app.core.reference import obtenir_session_reference_optionnelle
-from app.dependencies import RoleChecker
+from app.dependencies import RoleChecker, get_roles
 from app.models.entities import Course, CourseModule, CourseValidation, CourseVersion, Fonction, LigneProduction, Plan, Processus
 from app.models.utilisateur import User
 from app.routers.courses.dependencies import allow_manager, allow_user, current_user
@@ -23,12 +24,21 @@ from app.schemas.cours import (
     ModuleContentPreviewRead,
     CourseListItem,
     CourseRead,
+    CourseScheduleUpdate,
     CourseUpdate,
     CourseVersionRead,
 )
 from app.services.course_service import CourseService
+from app.services.course_publication_service import (
+    course_has_scheduled_modules_not_open,
+    learner_has_course_access,
+    module_is_open,
+    publish_course_now,
+    update_course_schedule,
+)
 from app.services.course_pdf_storage import course_pdf_path, delete_course_pdf, save_course_pdf
 from app.services.course_pdf_crop import (
+    detect_course_pdf_visual_candidates,
     extract_course_pdf_crop_html,
     extract_course_pdf_page_html,
     extract_course_pdf_pages_html,
@@ -52,10 +62,46 @@ from app.services.gpao_groups import (
 router = APIRouter(dependencies=[Depends(allow_user)])
 
 
-def _course_read(course: Course) -> CourseRead:
+def _is_manager_role(roles: list[str]) -> bool:
+    return any(role in {"manager", "admin", "superadmin"} for role in roles)
+
+
+def _verifier_acces_apprenant(
+    course: Course,
+    user: User,
+    roles: list[str],
+    *,
+    source_complet_requis: bool = False,
+) -> None:
+    if _is_manager_role(roles):
+        return
+    if not learner_has_course_access(course, user):
+        raise HTTPException(status_code=404, detail="Cours introuvable")
+    if source_complet_requis and course_has_scheduled_modules_not_open(course):
+        raise HTTPException(
+            status_code=404,
+            detail="Le document complet reste indisponible tant que tous les modules ne sont pas ouverts.",
+        )
+
+
+def _course_read(course: Course, roles: list[str] | None = None) -> CourseRead:
     course_read = CourseRead.model_validate(course)
     if course_docx_path(course.id).is_file():
         course_read.docx_url = f"/api/courses/{course.id}/docx"
+    if roles is not None and not _is_manager_role(roles):
+        course_read.modules = [
+            module for module in course_read.modules
+            if module.date_ouverture is None or module.date_ouverture <= datetime.now(timezone.utc)
+        ]
+        modules_ouverts = {module.id for module in course_read.modules}
+        course_read.lecons = [
+            lesson for lesson in course_read.lecons
+            if lesson.module_id is None or lesson.module_id in modules_ouverts
+        ]
+        course_read.source_modules = []
+        if course_has_scheduled_modules_not_open(course):
+            course_read.pdf_url = None
+            course_read.docx_url = None
     return course_read
 
 
@@ -143,7 +189,11 @@ async def get_assignable_group_users(
         raise HTTPException(status_code=503, detail=str(error)) from error
 
 
-def _avec_libelles_plpf(db: Session, courses: list[Any]) -> list[CourseListItem]:
+def _avec_libelles_plpf(
+    db: Session,
+    courses: list[Any],
+    roles: list[str] | None = None,
+) -> list[CourseListItem]:
     """Joint les 4 niveaux PLPF locaux pour exposer leurs libellés."""
     processus_ids = {course.processus_id for course in courses}
     ligne_ids = {course.ligne_id for course in courses if course.ligne_id}
@@ -200,6 +250,20 @@ def _avec_libelles_plpf(db: Session, courses: list[Any]) -> list[CourseListItem]
         item.ligne_source_id = sources_lignes.get(course.ligne_id or '', '')
         item.plan_source_id = sources_plans.get(course.plan_id or '', '')
         item.fonction_source_id = sources_fonctions.get(course.fonction_id or '', '')
+        if roles is not None and not _is_manager_role(roles):
+            item.modules = [
+                module for module in item.modules
+                if module.date_ouverture is None or module.date_ouverture <= datetime.now(timezone.utc)
+            ]
+            modules_ouverts = {module.id for module in item.modules}
+            item.lecons = [
+                lesson for lesson in item.lecons
+                if lesson.module_id is None or lesson.module_id in modules_ouverts
+            ]
+            item.source_modules = []
+            if course_has_scheduled_modules_not_open(course):
+                item.pdf_url = None
+                item.docx_url = None
         items.append(item)
     return items
 
@@ -276,13 +340,14 @@ def get_assigned_courses(
     limit: int = Query(100, ge=1, le=100),
     db: Session = Depends(obtenir_session),
     user: User = Depends(current_user),
+    roles: list[str] = Depends(get_roles),
 ):
     if not user.matricule:
         return []
     courses = CourseService.get_assigned_courses_by_matricule(
         db, matricule=user.matricule, skip=skip, limit=limit
     )
-    return _avec_libelles_plpf(db, courses)
+    return _avec_libelles_plpf(db, courses, roles)
 
 
 @router.get("")
@@ -290,17 +355,32 @@ def get_courses(
     skip: int = Query(0, ge=0),
     limit: int = Query(100, ge=1, le=100),
     db: Session = Depends(obtenir_session),
+    user: User = Depends(current_user),
+    roles: list[str] = Depends(get_roles),
 ):
-    courses = CourseService.get_courses(db, skip=skip, limit=limit)
-    return _avec_libelles_plpf(db, courses)
+    if _is_manager_role(roles):
+        courses = CourseService.get_courses(db, skip=skip, limit=limit)
+    elif user.matricule:
+        courses = CourseService.get_assigned_courses_by_matricule(
+            db, matricule=user.matricule, skip=skip, limit=limit
+        )
+    else:
+        courses = []
+    return _avec_libelles_plpf(db, courses, roles)
 
 
 @router.get("/{course_id}")
-def get_course(course_id: str, db: Session = Depends(obtenir_session)):
+def get_course(
+    course_id: str,
+    db: Session = Depends(obtenir_session),
+    user: User = Depends(current_user),
+    roles: list[str] = Depends(get_roles),
+):
     course = CourseService.get_course(db, course_id)
     if course is None:
         raise HTTPException(status_code=404, detail="Cours introuvable")
-    course_read = _course_read(course)
+    _verifier_acces_apprenant(course, user, roles)
+    course_read = _course_read(course, roles)
     processus = db.get(Processus, course.processus_id)
     course_read.processus_label = processus.libelle if processus else ''
     return course_read
@@ -373,11 +453,17 @@ async def upload_course_docx(
 
 
 @router.get("/{course_id}/docx")
-def get_course_docx(course_id: str, db: Session = Depends(obtenir_session)):
+def get_course_docx(
+    course_id: str,
+    db: Session = Depends(obtenir_session),
+    user: User = Depends(current_user),
+    roles: list[str] = Depends(get_roles),
+):
     course = db.get(Course, course_id)
     path = course_docx_path(course_id)
     if course is None or not path.is_file():
         raise HTTPException(status_code=404, detail="Document DOCX du cours introuvable.")
+    _verifier_acces_apprenant(course, user, roles, source_complet_requis=True)
     return FileResponse(
         path,
         media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
@@ -420,6 +506,23 @@ async def extract_course_pdf_crop(
     return {"html": html}
 
 
+@router.post("/pdf/visual-candidates", dependencies=[Depends(allow_manager)])
+async def detect_course_pdf_visuals(
+    file: UploadFile = File(...),
+    page_start: int = Query(..., ge=1),
+    page_end: int = Query(..., ge=1),
+):
+    try:
+        candidates = detect_course_pdf_visual_candidates(
+            await file.read(),
+            page_start,
+            page_end,
+        )
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+    return {"candidates": candidates}
+
+
 @router.post("/pdf/page-text-html", dependencies=[Depends(allow_manager)])
 async def extract_course_pdf_page_text(
     file: UploadFile = File(...),
@@ -448,10 +551,16 @@ async def extract_course_pdf_pages_text(
 
 
 @router.get("/{course_id}/pdf", dependencies=[Depends(allow_user)])
-def get_course_pdf(course_id: str, db: Session = Depends(obtenir_session)):
+def get_course_pdf(
+    course_id: str,
+    db: Session = Depends(obtenir_session),
+    user: User = Depends(current_user),
+    roles: list[str] = Depends(get_roles),
+):
     course = db.get(Course, course_id)
     if course is None or course.pdf_url != f"/api/courses/{course_id}/pdf":
         raise HTTPException(status_code=404, detail="PDF du cours introuvable.")
+    _verifier_acces_apprenant(course, user, roles, source_complet_requis=True)
 
     path = course_pdf_path(course_id)
     if not path.is_file():
@@ -488,9 +597,17 @@ def get_course_module_page(
     module_id: str,
     page_number: int,
     db: Session = Depends(obtenir_session),
+    user: User = Depends(current_user),
+    roles: list[str] = Depends(get_roles),
 ):
     module = db.get(CourseModule, module_id)
     if module is None or module.cours_id != course_id:
+        raise HTTPException(status_code=404, detail="Module introuvable dans ce cours.")
+    course = db.get(Course, course_id)
+    if course is None:
+        raise HTTPException(status_code=404, detail="Cours introuvable.")
+    _verifier_acces_apprenant(course, user, roles)
+    if not _is_manager_role(roles) and not module_is_open(module):
         raise HTTPException(status_code=404, detail="Module introuvable dans ce cours.")
 
     path = course_module_page_path(course_id, module_id, page_number)
@@ -532,6 +649,40 @@ async def update_course(
     if course is None:
         raise HTTPException(status_code=404, detail="Cours introuvable")
     return CourseRead.model_validate(course)
+
+
+@router.put("/{course_id}/planification", dependencies=[Depends(allow_manager)])
+def update_course_publication_schedule(
+    course_id: str,
+    schedule: CourseScheduleUpdate,
+    db: Session = Depends(obtenir_session),
+    user: User = Depends(current_user),
+):
+    course = db.get(Course, course_id)
+    if course is None or course.cree_par != user.id:
+        raise HTTPException(status_code=404, detail="Cours introuvable ou inaccessible.")
+    try:
+        return _course_read(
+            update_course_schedule(db, course_id, user.id, schedule)
+        )
+    except ValueError as error:
+        raise HTTPException(status_code=409, detail=str(error)) from error
+
+
+@router.post("/{course_id}/publier", dependencies=[Depends(allow_manager)])
+def publish_course(
+    course_id: str,
+    db: Session = Depends(obtenir_session),
+    user: User = Depends(current_user),
+):
+    try:
+        return _course_read(publish_course_now(db, course_id, user.id))
+    except ValueError as error:
+        if db.get(Course, course_id) is None:
+            raise HTTPException(status_code=404, detail="Cours introuvable.") from error
+        if db.get(Course, course_id).cree_par != user.id:
+            raise HTTPException(status_code=404, detail="Cours introuvable.") from error
+        raise HTTPException(status_code=409, detail=str(error)) from error
 
 
 @router.post("/{course_id}/soumettre-validation", dependencies=[Depends(allow_manager)])

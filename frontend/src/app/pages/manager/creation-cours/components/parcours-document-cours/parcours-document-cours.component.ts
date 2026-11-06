@@ -1,20 +1,28 @@
 import { CommonModule } from '@angular/common';
-import { Component, EventEmitter, Input, OnChanges, Output, SimpleChanges } from '@angular/core';
+import {
+  Component,
+  EventEmitter,
+  Input,
+  OnChanges,
+  OnDestroy,
+  Output,
+  SimpleChanges,
+} from '@angular/core';
 import { SafeResourceUrl } from '@angular/platform-browser';
 import { ConfirmationDialogComponent } from '../../../../../shared/confirmation-dialog.component';
 import {
   ModuleCours,
   RognagePdfValide,
-  TexteExtraitPdf,
 } from '../../creation-cours.models';
 import { PdfRognageWorkspaceComponent } from '../pdf-rognage-workspace/pdf-rognage-workspace.component';
 import { SourceDocumentCoursComponent } from '../source-document-cours/source-document-cours.component';
-import { CreationCoursDocxPreviewService } from '../../services/creation-cours-docx-preview.service';
-import { CreationCoursHelpersService } from '../../services/creation-cours-helpers.service';
-import { CreationCoursPdfOutlineService } from '../../services/creation-cours-pdf-outline.service';
-import { CreationCoursSelectionService } from '../../services/creation-cours-selection.service';
+import { CreationCoursDocxPreviewService } from '../../services/documents/docx/creation-cours-docx-preview.service';
+import { CreationCoursHelpersService } from '../../services/structure/creation-cours-helpers.service';
+import { CreationCoursPdfOutlineService } from '../../services/documents/pdf/creation-cours-pdf-outline.service';
+import { CreationCoursSelectionService } from '../../services/structure/creation-cours-selection.service';
 
 export type VueParcoursDocument = 'source' | 'pdf' | 'rognage';
+const TYPE_TRANSFERT_PAGE_PDF = 'application/x-lumimind-page';
 
 @Component({
   selector: 'app-parcours-document-cours',
@@ -28,7 +36,7 @@ export type VueParcoursDocument = 'source' | 'pdf' | 'rognage';
   templateUrl: './parcours-document-cours.component.html',
   styleUrl: './parcours-document-cours.component.css',
 })
-export class ParcoursDocumentCoursComponent implements OnChanges {
+export class ParcoursDocumentCoursComponent implements OnChanges, OnDestroy {
   @Input({ required: true }) vue!: VueParcoursDocument;
   @Input() courseId: string | null = null;
   @Input() titreCours = '';
@@ -44,16 +52,17 @@ export class ParcoursDocumentCoursComponent implements OnChanges {
   @Input() erreurPdf = '';
   @Input() fichierSourceExtrait: File | null = null;
   @Input() elementRognageSelectionne: { code: string; titre: string } | null = null;
-  @Input() rognagesSelectionnes: RognagePdfValide[] = [];
   @Input() toutesLesRognages: RognagePdfValide[] = [];
-  @Input() ciblesRognage: { code: string; titre: string }[] = [];
+  @Input() ciblesRognage: { code: string; titre: string; idSource?: string }[] = [];
   @Input() selectionCode = '';
+  @Input() pageNavigationDemandee: { code: string; page: number; version: number } | null = null;
   @Input() cibleNavigationPdfCode = '';
   @Input() chargementExtrait = false;
   @Input() sauvegardeEnCours = false;
   @Input() messageExtractionPdf = '';
   @Input() pdfUrlSecurisee: SafeResourceUrl | null = null;
   @Input() pdfNavigationVersion = 0;
+  @Input() plagesSourceFigees = false;
 
   @Output() documentSelectionne = new EventEmitter<File>();
   @Output() documentApercuChange = new EventEmitter<File | null>();
@@ -63,17 +72,19 @@ export class ParcoursDocumentCoursComponent implements OnChanges {
   @Output() afficherPdfSource = new EventEmitter<void>();
   @Output() modifierDocument = new EventEmitter<void>();
   @Output() rognageValide = new EventEmitter<RognagePdfValide>();
-  @Output() texteExtrait = new EventEmitter<TexteExtraitPdf>();
   @Output() plagePagesChange = new EventEmitter<{
     cibleCode: string;
+    idSource?: string;
     pageDebut: number;
     pageFin: number;
   }>();
+  @Output() plagesSourceCalculees = new EventEmitter<ModuleCours[]>();
   @Output() rognageSupprime = new EventEmitter<string>();
   @Output() finaliserRognages = new EventEmitter<void>();
+  @Output() cibleRedirectionChange = new EventEmitter<string>();
+  @Output() pageEntiereDeposee = new EventEmitter<{ cibleCode: string; page: number }>();
   @Output() retourStructure = new EventEmitter<void>();
   @Output() retourImportDocument = new EventEmitter<void>();
-  @Output() cibleRognageSelectionnee = new EventEmitter<string>();
 
   planPdfExtrait: ModuleCours[] | null = null;
   modeExtractionDocx: 'headings' | 'pages' | null = null;
@@ -82,53 +93,60 @@ export class ParcoursDocumentCoursComponent implements OnChanges {
   chargementPlanPdf = false;
   erreurPlanPdf = '';
   confirmationRemplacementOuverte = false;
+  pageDropActif = false;
+  notificationFlottante = '';
+  notificationFlottanteEstErreur = false;
 
   private fichierEnCours: File | null = null;
+  private notificationTimer: ReturnType<typeof setTimeout> | null = null;
 
-  get nombreCiblesRognees(): number {
-    return this.ciblesRognage.filter((cible) => this.cibleDejaRognee(cible.code)).length;
+  get elementRedirectionSelectionne(): { code: string; titre: string } | null {
+    const cible = this.ciblesRognage.find((item) => item.code === this.cibleNavigationPdfCode);
+    return cible ? { code: cible.code, titre: cible.titre } : null;
   }
 
-  get titreCibleNavigationPdf(): string {
-    return this.ciblesRognage.find((cible) => cible.code === this.cibleNavigationPdfCode)?.titre ?? '';
+  get rognagesRediriges(): RognagePdfValide[] {
+    return this.toutesLesRognages.filter(
+      (rognage) => rognage.cibleCode === this.cibleNavigationPdfCode,
+    ).sort((premier, second) => (premier.ordre ?? 0) - (second.ordre ?? 0));
   }
 
-  selectionnerCibleRognage(code: string): void {
+  get idSourceNavigationPdf(): string {
+    return this.ciblesRognage.find((cible) => cible.code === this.selectionCode)?.idSource ?? '';
+  }
+
+  selectionnerCibleRedirection(event: Event): void {
+    const code = (event.target as HTMLSelectElement).value;
     if (this.ciblesRognage.some((cible) => cible.code === code)) {
-      this.cibleRognageSelectionnee.emit(code);
+      this.cibleRedirectionChange.emit(code);
     }
   }
 
-  naviguerCibleRognage(direction: -1 | 1, nonRogneeSeulement = false): void {
-    if (this.ciblesRognage.length < 2) return;
-    const indexActuel = this.ciblesRognage.findIndex(
-      (cible) => cible.code === this.cibleNavigationPdfCode,
-    );
-    for (let pas = 1; pas <= this.ciblesRognage.length; pas++) {
-      const index = (indexActuel + direction * pas + this.ciblesRognage.length) % this.ciblesRognage.length;
-      const cible = this.ciblesRognage[index];
-      if (!nonRogneeSeulement || !this.cibleDejaRognee(cible.code)) {
-        this.cibleRognageSelectionnee.emit(cible.code);
-        return;
-      }
+  autoriserDepotPage(event: DragEvent): void {
+    const types = Array.from(event.dataTransfer?.types ?? []);
+    if (!types.includes(TYPE_TRANSFERT_PAGE_PDF) || !this.cibleNavigationPdfCode) return;
+    event.preventDefault();
+    if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
+    this.pageDropActif = true;
+  }
+
+  terminerSurvolDepotPage(event: DragEvent): void {
+    const zone = event.currentTarget as HTMLElement;
+    if (!zone.contains(event.relatedTarget as Node | null)) this.pageDropActif = false;
+  }
+
+  deposerPageDansPanneau(event: DragEvent): void {
+    const transfert = event.dataTransfer;
+    if (!transfert || !Array.from(transfert.types).includes(TYPE_TRANSFERT_PAGE_PDF)) return;
+    event.preventDefault();
+    const page = Number(transfert.getData(TYPE_TRANSFERT_PAGE_PDF));
+    if (
+      Number.isInteger(page) && page > 0 &&
+      this.ciblesRognage.some((cible) => cible.code === this.cibleNavigationPdfCode)
+    ) {
+      this.pageEntiereDeposee.emit({ cibleCode: this.cibleNavigationPdfCode, page });
     }
-  }
-
-  cibleDejaRognee(code: string): boolean {
-    return this.toutesLesRognages.some((rognage) => rognage.cibleCode === code) ||
-      this.modules.some((module) =>
-        module.code === code
-          ? Boolean(module.contenu?.trim())
-          : this.contientContenu(module.lecons, code),
-      );
-  }
-
-  private contientContenu(lecons: ModuleCours['lecons'], code: string): boolean {
-    return lecons.some((lecon) =>
-      lecon.code === code
-        ? Boolean(lecon.contenu.trim())
-        : this.contientContenu(lecon.sousChapitres ?? [], code),
-    );
+    this.pageDropActif = false;
   }
 
   constructor(
@@ -139,8 +157,40 @@ export class ParcoursDocumentCoursComponent implements OnChanges {
   ) {}
 
   ngOnChanges(changes: SimpleChanges): void {
+    const erreur = changes['erreurSauvegarde']?.currentValue as string | undefined;
+    const message = changes['messageExtractionPdf']?.currentValue as string | undefined;
+    const notification = erreur || message;
+    if (notification) {
+      this.afficherNotification(notification, !!erreur);
+    } else if (changes['erreurSauvegarde'] || changes['messageExtractionPdf']) {
+      this.masquerNotification();
+    }
+
     if (changes['documentSelection'] && this.documentSelection !== this.fichierEnCours) {
       this.preparerDocumentSelectionne(this.documentSelection);
+    }
+  }
+
+  ngOnDestroy(): void {
+    this.annulerNotificationTimer();
+  }
+
+  private afficherNotification(message: string, estErreur: boolean): void {
+    this.annulerNotificationTimer();
+    this.notificationFlottante = message;
+    this.notificationFlottanteEstErreur = estErreur;
+    this.notificationTimer = setTimeout(() => this.masquerNotification(), 5000);
+  }
+
+  private masquerNotification(): void {
+    this.annulerNotificationTimer();
+    this.notificationFlottante = '';
+  }
+
+  private annulerNotificationTimer(): void {
+    if (this.notificationTimer !== null) {
+      clearTimeout(this.notificationTimer);
+      this.notificationTimer = null;
     }
   }
 

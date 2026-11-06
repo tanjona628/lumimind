@@ -1,7 +1,7 @@
 import { ChangeDetectorRef, Component, EventEmitter, Input, OnChanges, OnDestroy, Output, SimpleChanges, ViewChild } from '@angular/core';
 import { EditeurComponent } from '../editeur/editeur.component';
 import { LeconCours, ModuleCours } from '../../creation-cours.models';
-import { CreationCoursModuleEditorService } from '../../services/creation-cours-module-editor.service';
+import { CreationCoursModuleEditorService } from '../../services/workflow/creation-cours-module-editor.service';
 
 @Component({
   selector: 'app-editeur-modules-pdf',

@@ -1,0 +1,213 @@
+<section class="planning-page">
+  <header class="page-header">
+    <div>
+      <p class="eyebrow">Diffusion des contenus</p>
+      <h1>Publication &amp; planification</h1>
+      <p class="intro">Organisez la publication des cours, sondages et tests après leur validation.</p>
+    </div>
+    <button type="button" class="refresh-button" (click)="chargerContenus()" [disabled]="chargement">
+      Actualiser
+    </button>
+  </header>
+
+  @if (erreur && !fenetreOuverte) {
+    <p class="feedback error" role="alert">{{ erreur }}</p>
+  }
+  @if (message && !fenetreOuverte) {
+    <p class="feedback success" role="status">{{ message }}</p>
+  }
+
+  @if (chargement) {
+    <div class="empty-state" role="status">Chargement des contenus…</div>
+  } @else if (!contenus.length) {
+    <div class="empty-state">Aucun cours, sondage ou test n’est associé à votre compte.</div>
+  } @else {
+    <div class="course-table-card">
+      <div class="table-heading">
+        <div>
+          <p class="section-label">Vos contenus</p>
+          <h2>Programme de publication</h2>
+        </div>
+        <span>{{ contenus.length }} contenu(s)</span>
+      </div>
+      <div class="table-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Type</th>
+              <th scope="col">Titre</th>
+              <th scope="col">Classification PLPF</th>
+              <th scope="col">Statut</th>
+              <th scope="col">Publication</th>
+              <th scope="col">Modules</th>
+              <th scope="col"><span class="visually-hidden">Actions</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (item of contenus; track item.type + '-' + item.id) {
+              <tr>
+                <td><span class="type-chip" [attr.data-type]="item.type">{{ libelleType(item.type) }}</span></td>
+                <td>
+                  <button type="button" class="course-title-button" (click)="selectionnerContenu(item)">
+                    {{ item.titre }}
+                  </button>
+                </td>
+                <td class="classification-cell">{{ item.classification }}</td>
+                <td>
+                  <span class="status-chip" [attr.data-status]="item.statut">
+                    {{ statutContenu(item.statut) }}
+                  </span>
+                </td>
+                <td>
+                  @if (item.statut === 'PLANIFIE' && item.datePublication) {
+                    <span class="schedule-date">{{ item.datePublication | date:'medium' }}</span>
+                  } @else if (item.statut === 'PUBLIE' && item.publieLe) {
+                    <span class="schedule-date">Publié le {{ item.publieLe | date:'mediumDate' }}</span>
+                  } @else {
+                    <span class="muted-value">Non programmée</span>
+                  }
+                </td>
+                <td>{{ item.type === 'cours' ? item.cours?.modules?.length ?? 0 : '—' }}</td>
+                <td class="table-action-cell">
+                  <button
+                    type="button"
+                    class="table-action"
+                    [attr.aria-label]="'Configurer la publication de ' + item.titre"
+                    (click)="selectionnerContenu(item)"
+                  >
+                    Paramétrer
+                  </button>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </div>
+  }
+
+  @if (fenetreOuverte && contenuSelectionne; as item) {
+    <div class="modal-backdrop" (click)="fermerFenetre()">
+      <section
+        class="planning-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="planning-modal-title"
+        (click)="$event.stopPropagation()"
+      >
+        <header class="modal-header">
+          <div>
+            <p class="eyebrow">Paramètres de diffusion · {{ libelleType(item.type) }}</p>
+            <h2 id="planning-modal-title">{{ item.titre }}</h2>
+          </div>
+          <button
+            type="button"
+            class="close-button"
+            aria-label="Fermer les paramètres"
+            [disabled]="sauvegardeEnCours || publicationEnCours"
+            (click)="fermerFenetre()"
+          >
+            ×
+          </button>
+        </header>
+
+        <div class="modal-content">
+          @if (erreur) {
+            <p class="feedback error" role="alert">{{ erreur }}</p>
+          }
+          @if (message) {
+            <p class="feedback success" role="status">{{ message }}</p>
+          }
+
+          <div class="modal-course-status">
+            <span class="status-chip" [attr.data-status]="item.statut">
+              {{ statutContenu(item.statut) }}
+            </span>
+            @if (!publicationPossible) {
+              <span class="muted-value">La publication sera disponible après validation.</span>
+            }
+          </div>
+
+          <section class="publication-section">
+            <div>
+              <h3>Publication du {{ nomContenu(item.type) }}</h3>
+              <p>
+                Programmez la date à laquelle le contenu devient accessible. Sans date, publiez-le manuellement.
+              </p>
+            </div>
+            <label class="date-field">
+              Date et heure
+              <input
+                type="datetime-local"
+                [(ngModel)]="datePublication"
+                [disabled]="!publicationPossible || sauvegardeEnCours || publicationEnCours"
+              />
+            </label>
+          </section>
+
+          @if (item.type === 'cours') {
+            <section class="module-section">
+              <div class="section-heading">
+                <div>
+                  <h3>Ouverture des modules</h3>
+                  <p>Laissez une date vide pour rendre le module disponible dès la publication du cours.</p>
+                </div>
+                <span>{{ modules.length }} module(s)</span>
+              </div>
+
+              @if (modules.length) {
+                <div class="module-list">
+                  @for (module of modules; track module.id) {
+                    <label class="module-row">
+                      <span class="module-number">{{ module.ordre }}</span>
+                      <span class="module-title">{{ module.titre }}</span>
+                      <span class="date-field">
+                        Ouverture
+                        <input
+                          type="datetime-local"
+                          [(ngModel)]="module.dateOuverture"
+                          [name]="'ouverture-' + module.id"
+                          [disabled]="sauvegardeEnCours || publicationEnCours"
+                        />
+                      </span>
+                    </label>
+                  }
+                </div>
+              } @else {
+                <p class="empty-modules">Ajoutez des modules au cours pour définir leur calendrier d’ouverture.</p>
+              }
+            </section>
+          }
+
+          <footer class="planning-actions">
+            @if (item.statut === 'PLANIFIE' && item.datePublication) {
+              <p>Publication prévue le {{ item.datePublication | date:'medium' }}.</p>
+            } @else if (item.statut === 'PUBLIE' && item.publieLe) {
+              <p>Publié le {{ item.publieLe | date:'medium' }}.</p>
+            }
+            <div>
+              <button
+                type="button"
+                class="secondary-action"
+                [disabled]="sauvegardeEnCours || publicationEnCours || !publicationPossible"
+                (click)="enregistrerPlanning()"
+              >
+                {{ sauvegardeEnCours ? 'Enregistrement…' : 'Enregistrer le programme' }}
+              </button>
+              @if (publicationPossible) {
+                <button
+                  type="button"
+                  class="primary-action"
+                  [disabled]="sauvegardeEnCours || publicationEnCours"
+                  (click)="publierMaintenant()"
+                >
+                  {{ publicationEnCours ? 'Publication…' : 'Publier maintenant' }}
+                </button>
+              }
+            </div>
+          </footer>
+        </div>
+      </section>
+    </div>
+  }
+</section>

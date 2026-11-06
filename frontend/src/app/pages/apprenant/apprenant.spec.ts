@@ -71,15 +71,20 @@ describe('UserComponent', () => {
 
   it('confirms logout with the application dialog', () => {
     const logout = vi.mocked(component.authService.logout);
+    component.cours = [];
 
     component.demanderDeconnexion();
+    fixture.detectChanges();
 
     expect(component.confirmationDeconnexionOuverte).toBe(true);
+    expect(fixture.nativeElement.textContent).toContain('Voulez-vous vraiment vous déconnecter ?');
     expect(logout).not.toHaveBeenCalled();
 
     component.confirmerDeconnexion();
+    fixture.detectChanges();
 
     expect(component.confirmationDeconnexionOuverte).toBe(false);
+    expect(fixture.nativeElement.textContent).not.toContain('Voulez-vous vraiment vous déconnecter ?');
     expect(logout).toHaveBeenCalledOnce();
   });
 

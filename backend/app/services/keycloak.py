@@ -31,11 +31,11 @@ async def get_admin_token() -> str:
 
     async with httpx.AsyncClient(timeout=5.0) as client:
         try:
-            res = await client.post(url, data=payload)
-            res.raise_for_status()
-            data = res.json()
-            _admin_token_cache["token"] = data["access_token"]
-            _admin_token_cache["expires_at"] = current_time + data.get("expires_in", 60)
+            reponse_http = await client.post(url, data=payload)
+            reponse_http.raise_for_status()
+            donnees_jeton = reponse_http.json()
+            _admin_token_cache["token"] = donnees_jeton["access_token"]
+            _admin_token_cache["expires_at"] = current_time + donnees_jeton.get("expires_in", 60)
             return _admin_token_cache["token"]
         except httpx.HTTPStatusError as error:
             raise HTTPException(
@@ -55,10 +55,10 @@ async def fetch_user_client_roles_rest(user_id: str, client_uuid: str) -> list[s
     headers = {"Authorization": f"Bearer {admin_token}"}
 
     async with httpx.AsyncClient(timeout=5.0) as client:
-        res = await client.get(url, headers=headers)
-        if res.status_code != 200:
+        reponse_http = await client.get(url, headers=headers)
+        if reponse_http.status_code != 200:
             return []
-        return [r["name"] for r in res.json()]
+        return [role["name"] for role in reponse_http.json()]
 
 
 def _public_user(user: dict[str, Any]) -> dict[str, str]:

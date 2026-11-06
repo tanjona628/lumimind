@@ -39,6 +39,8 @@ export interface Course {
   assignation_exclue_ids?: string[];
   assignations?: CourseAssignment[];
   statut: string;
+  date_publication_prevue?: string | null;
+  publie_le?: string | null;
   cree_par: string;
   cree_le: string;
   lecons?: Lesson[];

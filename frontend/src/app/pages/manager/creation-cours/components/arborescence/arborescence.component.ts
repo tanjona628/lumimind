@@ -2,8 +2,8 @@ import { CommonModule } from '@angular/common';
 import { Component, EventEmitter, Input, Output } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { CdkDrag, CdkDragHandle, CdkDropList } from '@angular/cdk/drag-drop';
-import { ModuleCours } from '../../creation-cours.models';
-import { ArborescenceService, ElementTitre } from '../../services/arborescence.service';
+import { LeconCours, ModuleCours } from '../../creation-cours.models';
+import { ArborescenceService, ElementTitre } from '../../services/structure/arborescence.service';
 
 export interface ChangementArborescence {
   modules: ModuleCours[];
@@ -22,6 +22,8 @@ export class ArborescenceComponent {
   @Input() modules: ModuleCours[] = [];
   @Input() selectionCode = '';
   @Input() titre = 'Arborescence';
+  @Input() afficherPages = false;
+  @Input() pageNavigationDemandee: { code: string; page: number; version: number } | null = null;
   private modeLectureSeule = false;
   @Input()
   set lectureSeule(value: boolean) {
@@ -32,8 +34,13 @@ export class ArborescenceComponent {
     return this.modeLectureSeule;
   }
   @Output() leconSelectionnee = new EventEmitter<string>();
+  @Output() pageSelectionnee = new EventEmitter<{ code: string; page: number }>();
+  @Output() pageEntiereDeposee = new EventEmitter<{ cibleCode: string; page: number }>();
   @Output() modulesChange = new EventEmitter<ChangementArborescence>();
   modulesOuverts = new Set<string>();
+  pagesOuvertes = new Set<string>();
+  pageEnGlisser: number | null = null;
+  elementDepotSurvole = '';
   elementEnEdition: { type: 'module' | 'lecon'; code: string } | null = null;
   titreEnEdition = '';
 
@@ -43,11 +50,73 @@ export class ArborescenceComponent {
     if (!this.modulesOuverts.size) {
       this.modulesOuverts = new Set(this.modules.map((module) => module.code));
     }
+    if (this.afficherPages && this.selectionCode) {
+      const segments = this.selectionCode.split('.');
+      for (let index = 1; index < segments.length; index++) {
+        this.modulesOuverts.add(segments.slice(0, index).join('.'));
+      }
+      this.pagesOuvertes.add(this.selectionCode);
+    }
   }
 
   toggleModule(code: string): void {
     if (this.modulesOuverts.has(code)) this.modulesOuverts.delete(code);
     else this.modulesOuverts.add(code);
+  }
+
+  togglePages(code: string, event: Event): void {
+    event.stopPropagation();
+    if (this.pagesOuvertes.has(code)) this.pagesOuvertes.delete(code);
+    else this.pagesOuvertes.add(code);
+  }
+
+  pagesPourPlage(pageDebut?: number, pageFin?: number): number[] {
+    if (!this.afficherPages || pageDebut === undefined || pageDebut < 1) return [];
+    const dernierePage = Math.max(pageDebut, pageFin ?? pageDebut);
+    return Array.from({ length: dernierePage - pageDebut + 1 }, (_, index) => pageDebut + index);
+  }
+
+  peutListerPagesModule(module: ModuleCours): boolean {
+    return this.afficherPages && module.lecons.length === 0 && module.pagePdf !== undefined;
+  }
+
+  peutListerPagesLecon(lecon: LeconCours): boolean {
+    return this.afficherPages && !lecon.sousChapitres?.length && lecon.pagePdf !== undefined;
+  }
+
+  selectionnerPage(code: string, page: number): void {
+    this.pageSelectionnee.emit({ code, page });
+  }
+
+  commencerGlisserPage(event: DragEvent, page: number): void {
+    this.pageEnGlisser = page;
+    this.elementDepotSurvole = '';
+    if (event.dataTransfer) {
+      event.dataTransfer.effectAllowed = 'copy';
+      event.dataTransfer.setData('text/plain', String(page));
+      event.dataTransfer.setData('application/x-lumimind-page', String(page));
+    }
+  }
+
+  autoriserDepotPage(event: DragEvent, cibleCode: string): void {
+    if (this.pageEnGlisser === null) return;
+    event.preventDefault();
+    if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
+    this.elementDepotSurvole = cibleCode;
+  }
+
+  deposerPageEntiere(event: DragEvent, cibleCode: string): void {
+    if (this.pageEnGlisser === null) return;
+    event.preventDefault();
+    event.stopPropagation();
+    this.pageEntiereDeposee.emit({ cibleCode, page: this.pageEnGlisser });
+    this.pageEnGlisser = null;
+    this.elementDepotSurvole = '';
+  }
+
+  terminerGlisserPage(): void {
+    this.pageEnGlisser = null;
+    this.elementDepotSurvole = '';
   }
 
   commencerEdition(type: 'module' | 'lecon', code: string, titre: string, event: Event): void {

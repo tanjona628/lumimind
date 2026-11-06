@@ -3,6 +3,8 @@ import { ChangeDetectorRef, SimpleChange } from '@angular/core';
 import { of } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiService, CourseModule, Quiz } from '../../../services/api/api.services';
+import { AssessmentQuestionEditorService } from '../shared/assessment-question-editor.service';
+import { QuizFacade } from './quiz.facade';
 import { QuizPage } from './quiz.page';
 
 describe('QuizPage', () => {
@@ -38,7 +40,8 @@ describe('QuizPage', () => {
       getQuizzes: vi.fn(() => of([quiz])),
     };
     component = new QuizPage(
-      api as unknown as ApiService,
+      new QuizFacade(api as unknown as ApiService),
+      new AssessmentQuestionEditorService(),
       { markForCheck: vi.fn() } as unknown as ChangeDetectorRef,
     );
   });
@@ -80,7 +83,8 @@ describe('QuizPage', () => {
       submitQuizForValidation: vi.fn(() => of(submittedQuiz)),
     };
     const page = new QuizPage(
-      api as unknown as ApiService,
+      new QuizFacade(api as unknown as ApiService),
+      new AssessmentQuestionEditorService(),
       { markForCheck: vi.fn() } as unknown as ChangeDetectorRef,
     );
 
@@ -152,7 +156,8 @@ describe('QuizPage', () => {
       createAssessmentQuiz: vi.fn(),
     };
     const page = new QuizPage(
-      api as unknown as ApiService,
+      new QuizFacade(api as unknown as ApiService),
+      new AssessmentQuestionEditorService(),
       { markForCheck: vi.fn() } as unknown as ChangeDetectorRef,
     );
     page.coursContextuelId = 'course-1';

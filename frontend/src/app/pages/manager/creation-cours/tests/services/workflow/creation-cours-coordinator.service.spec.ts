@@ -1,0 +1,130 @@
+import { firstValueFrom, of, throwError } from 'rxjs';
+import { describe, expect, it, vi } from 'vitest';
+import { Course } from '../../../../../../core/models/cours.model';
+import { CreationCoursHelpersService } from '../../../services/structure/creation-cours-helpers.service';
+import {
+  CreationCoursCoordinatorError,
+  CreationCoursCoordinatorService,
+} from '../../../services/workflow/creation-cours-coordinator.service';
+import {
+  CreationCoursPersistenceService,
+  CreationCoursSauvegardeContext,
+} from '../../../services/persistence/creation-cours-persistence.service';
+
+const contexte: CreationCoursSauvegardeContext = {
+  processus: 'processus-1',
+  ligneProduction: '',
+  plan: '',
+  fonction: '',
+  assignationIds: [],
+  assignationGroupIds: [],
+  assignerTousUtilisateurs: false,
+  assignationExclueIds: [],
+  titre: 'Cours test',
+  description: '',
+  objectifs: '',
+  publicCible: '',
+  niveau: 'Intermédiaire',
+  ton: 'Pédagogique',
+  pdfUrl: '',
+  modules: [],
+  modulesGestion: [],
+  documentSelectionPeutExtraire: false,
+  processusEstProduction: false,
+  processusEstAdministration: false,
+};
+
+const creerCoordinateur = (api: unknown, saving: unknown) =>
+  new CreationCoursCoordinatorService(
+    api as any,
+    saving as any,
+    new CreationCoursPersistenceService(),
+  );
+
+describe('CreationCoursCoordinatorService', () => {
+  it('charge le cours et prépare ses structures pour la page', async () => {
+    const cours = { id: 'course-1', modules: [], source_modules: [] } as Course;
+    const coordinateur = creerCoordinateur(
+      { getCourse: vi.fn(() => of(cours)) },
+      {},
+    );
+
+    await expect(firstValueFrom(coordinateur.chargerCours(
+      'course-1',
+      new CreationCoursHelpersService(),
+    ))).resolves.toEqual({
+      cours,
+      modules: [],
+      modulesGestion: [],
+      documentSource: null,
+    });
+  });
+
+  it('sauvegarde les métadonnées et téléverse le PDF local après la création', async () => {
+    const cours: Course = { id: 'course-1', modules: [] } as Course;
+    const fichierPdf = new File(['pdf'], 'cours.pdf', { type: 'application/pdf' });
+    const sauvegarder = vi.fn(() => of({ cours, lecons: [] }));
+    const sauvegarderPdf = vi.fn(() => of({ ...cours, pdf_url: '/api/course-1/pdf' }));
+    const coordinateur = creerCoordinateur({}, { sauvegarder, sauvegarderPdf });
+    const resultat = await firstValueFrom(coordinateur.sauvegarderCours(
+      { ...contexte, documentSelectionPeutExtraire: true },
+      new CreationCoursHelpersService(),
+      null,
+      fichierPdf,
+      false,
+      false,
+    ));
+
+    expect(sauvegarder).toHaveBeenCalledOnce();
+    expect(sauvegarder).toHaveBeenCalledWith(expect.objectContaining({ titre: 'Cours test' }));
+    expect(sauvegarderPdf).toHaveBeenCalledWith('course-1', fichierPdf);
+    expect(resultat).toMatchObject({
+      cours: { id: 'course-1', pdf_url: '/api/course-1/pdf' },
+      documentTeleverse: 'pdf',
+      modules: [],
+      modulesGestion: [],
+    });
+  });
+
+  it('expose le cours créé si le téléversement échoue pour permettre une nouvelle tentative', async () => {
+    const cours: Course = { id: 'course-1', modules: [] } as Course;
+    const sauvegarder = vi.fn(() => of({ cours, lecons: [] }));
+    const sauvegarderDocx = vi.fn(() => throwError(() => new Error('écriture impossible')));
+    const coordinateur = creerCoordinateur({}, { sauvegarder, sauvegarderDocx });
+    const fichierDocx = new File(['docx'], 'cours.docx');
+
+    await expect(firstValueFrom(coordinateur.sauvegarderCours(
+      { ...contexte, documentSelectionPeutExtraire: true },
+      new CreationCoursHelpersService(),
+      null,
+      fichierDocx,
+      false,
+      false,
+    ))).rejects.toMatchObject({
+      name: 'CreationCoursCoordinatorError',
+      courseId: 'course-1',
+      documentType: 'docx',
+    } satisfies Partial<CreationCoursCoordinatorError>);
+  });
+
+  it('met à jour un cours existant sans déclencher un second téléversement déjà effectué', async () => {
+    const cours: Course = { id: 'course-1', modules: [] } as Course;
+    const sauvegarder = vi.fn(() => of({ cours, lecons: [] }));
+    const sauvegarderPdf = vi.fn();
+    const coordinateur = creerCoordinateur({}, { sauvegarder, sauvegarderPdf });
+    const fichierPdf = new File(['pdf'], 'cours.pdf', { type: 'application/pdf' });
+
+    const resultat = await firstValueFrom(coordinateur.sauvegarderCours(
+      { ...contexte, documentSelectionPeutExtraire: true },
+      new CreationCoursHelpersService(),
+      'course-1',
+      fichierPdf,
+      true,
+      false,
+    ));
+
+    expect(sauvegarder).toHaveBeenCalledWith(expect.any(Object), 'course-1');
+    expect(sauvegarderPdf).not.toHaveBeenCalled();
+    expect(resultat.documentTeleverse).toBeNull();
+  });
+});

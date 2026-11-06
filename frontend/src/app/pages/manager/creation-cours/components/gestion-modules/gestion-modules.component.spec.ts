@@ -3,7 +3,7 @@ import '@angular/compiler';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ModuleCours } from '../../creation-cours.models';
-import { ArborescenceService } from '../../services/arborescence.service';
+import { ArborescenceService } from '../../services/structure/arborescence.service';
 import { GestionModulesComponent } from './gestion-modules.component';
 
 describe('GestionModulesComponent', () => {

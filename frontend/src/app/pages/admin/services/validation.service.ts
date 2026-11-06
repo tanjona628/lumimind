@@ -2,7 +2,13 @@ import { Injectable, inject } from '@angular/core';
 import { signal, computed } from '@angular/core';
 import { Observable, forkJoin, timeout, finalize } from 'rxjs';
 
-import { ApiService, Course, Quiz, SurveyRecord } from '../../../services/api/api.services';
+import {
+  ApiService,
+  Course,
+  EvaluationTestRecord,
+  Quiz,
+  SurveyRecord,
+} from '../../../services/api/api.services';
 import { ValidationItem } from '../models/admin.models';
 
 /** Service de chargement et validation des contenus en attente. */
@@ -24,11 +30,12 @@ export class ValidationService {
       courses: this.api.getCourses(),
       quizzes: this.api.getQuizzes(),
       surveys: this.api.getSurveys(),
+      tests: this.api.getTests(),
     }).pipe(
       timeout({ first: 15_000 }),
       finalize(() => this.chargement.set(false)),
     ).subscribe({
-      next: ({ courses, quizzes, surveys }) => {
+      next: ({ courses, quizzes, surveys, tests }) => {
         const courseItems = courses
           .filter((c) => c.statut === 'SOUMIS_N1')
           .map((c) => this.toItem(c, 'cours'));
@@ -38,8 +45,11 @@ export class ValidationService {
         const surveyItems = surveys
           .filter((s) => s.statut === 'SOUMIS_N1')
           .map((s) => this.toItem(s, 'sondage'));
+        const testItems = tests
+          .filter((test) => test.statut === 'SOUMIS_N1')
+          .map((test) => this.toItem(test, 'test'));
 
-        this.validations.set([...courseItems, ...quizItems, ...surveyItems]);
+        this.validations.set([...courseItems, ...quizItems, ...surveyItems, ...testItems]);
       },
       error: (error) => this.gererErreur(error),
     });
@@ -50,7 +60,7 @@ export class ValidationService {
     return this.validations().filter((item) => {
       if (sousMenuActif === 'Cours') return item.type === 'cours';
       if (sousMenuActif === 'Quiz') return item.type === 'quiz';
-      return item.type === 'sondage';
+      return item.type === 'sondage' || item.type === 'test';
     });
   }
 
@@ -81,6 +91,18 @@ export class ValidationService {
 
     if (item.type === 'quiz') {
       this.api.validateQuiz(item.id).subscribe({
+        next: () => {
+          this.validations.update((v) => v.filter((e) => e.id !== item.id));
+          onSuccess();
+          this.actionEnCours.set(false);
+        },
+        error: traiterErreur,
+      });
+      return;
+    }
+
+    if (item.type === 'test') {
+      this.api.validateTest(item.id).subscribe({
         next: () => {
           this.validations.update((v) => v.filter((e) => e.id !== item.id));
           onSuccess();
@@ -134,7 +156,10 @@ export class ValidationService {
     });
   }
 
-  private toItem(item: Course | Quiz | SurveyRecord, type: ValidationItem['type']): ValidationItem {
+  private toItem(
+    item: Course | Quiz | SurveyRecord | EvaluationTestRecord,
+    type: ValidationItem['type'],
+  ): ValidationItem {
     const settings = (item as Quiz | SurveyRecord).settings ?? {};
     const titre = 'titre' in item ? item.titre : (settings.title ?? '');
     const description = 'description' in item && item.description
@@ -157,6 +182,7 @@ export class ValidationService {
       ...(type === 'cours' ? { cours: item as Course } : {}),
       ...(type === 'quiz' ? { quiz: item as Quiz } : {}),
       ...(type === 'sondage' ? { sondage: item as SurveyRecord } : {}),
+      ...(type === 'test' ? { test: item as EvaluationTestRecord } : {}),
     };
   }
 

@@ -18,4 +18,5 @@ export class AdminApiService {
   getUserData(): Observable<unknown> {
     return this.http.get(`${this.base}/user/data`);
   }
+  
 }

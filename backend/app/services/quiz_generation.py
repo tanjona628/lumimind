@@ -137,8 +137,8 @@ def _parse_groq_response(response: httpx.Response) -> QuizGenerationResult:
             if content.endswith("```"):
                 content = content[:-3]
             content = content.strip()
-        data = json.loads(content)
-        return QuizGenerationResult.model_validate(data)
+        donnees_quiz = json.loads(content)
+        return QuizGenerationResult.model_validate(donnees_quiz)
     except json.JSONDecodeError as error:
         logger.warning(
             "Groq returned invalid quiz JSON: position=%s reason=%s",

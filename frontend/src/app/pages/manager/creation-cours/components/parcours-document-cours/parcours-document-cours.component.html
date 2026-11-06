@@ -40,7 +40,7 @@
     <header class="workflow-header">
       <div class="min-w-0">
         <p class="eyebrow">
-          {{ vue === 'rognage' ? 'Rogner le PDF' : 'Document PDF du cours' }}
+          {{ vue === 'rognage' ? 'Conception des contenus' : 'Document PDF du cours' }}
         </p>
         <h2>{{ titreCours || 'Nouveau cours' }}</h2>
         @if (vue === 'pdf' && titreLecon) {
@@ -68,66 +68,86 @@
       }
     </header>
 
-    @if (erreurSauvegarde) {
-      <p class="notice error" role="alert">{{ erreurSauvegarde }}</p>
-    }
-    @if (messageExtractionPdf) {
-      <p class="notice success" role="status">{{ messageExtractionPdf }}</p>
+    @if (notificationFlottante) {
+      <p
+        class="notice"
+        [class.error]="notificationFlottanteEstErreur"
+        [class.success]="!notificationFlottanteEstErreur"
+        [attr.role]="notificationFlottanteEstErreur ? 'alert' : 'status'"
+      >{{ notificationFlottante }}</p>
     }
 
     @if (vue === 'rognage' && fichierSourceExtrait) {
       <div class="crop-layout">
         <app-pdf-rognage-workspace
           [fichier]="fichierSourceExtrait"
-          [cibleCode]="elementRognageSelectionne?.code ?? ''"
-          [cibleTitre]="elementRognageSelectionne?.titre ?? ''"
-          [codeNavigationPdf]="cibleNavigationPdfCode"
-          [titreNavigationPdf]="titreCibleNavigationPdf"
+          [cibleCode]="elementRedirectionSelectionne?.code ?? ''"
+          [cibleTitre]="elementRedirectionSelectionne?.titre ?? ''"
+          [nombreRognagesAssocies]="rognagesRediriges.length"
+          [codeNavigationPdf]="selectionCode"
+          [idSourceNavigationPdf]="idSourceNavigationPdf"
+          [titreNavigationPdf]="elementRognageSelectionne?.titre ?? ''"
           [modules]="modules"
           [modulesTableDesMatieres]="modulesTableDesMatieres"
+          [plagesSourceFigees]="plagesSourceFigees"
+          [pageNavigationDemandee]="pageNavigationDemandee"
           (rognageValide)="rognageValide.emit($event)"
-          (texteExtrait)="texteExtrait.emit($event)"
           (plagePagesChange)="plagePagesChange.emit($event)"
+          (plagesSourceCalculees)="plagesSourceCalculees.emit($event)"
         />
         <aside class="crop-sidebar" aria-label="Extraits associés">
-          <header>
-            <p class="eyebrow">Élément sélectionné</p>
-            <h2>{{ elementRognageSelectionne?.titre ?? 'Sélectionnez un module ou un chapitre' }}</h2>
-            <p>{{ rognagesSelectionnes.length }} rognage(s) associé(s)</p>
-            <label class="crop-target-label">
-              Rediriger le PDF vers
-              <select [value]="cibleNavigationPdfCode" (change)="selectionnerCibleRognage($any($event.target).value)">
-                @for (cible of ciblesRognage; track cible.code) {
-                  <option [value]="cible.code">{{ cibleDejaRognee(cible.code) ? '✓ ' : '' }}{{ cible.code }} · {{ cible.titre }}</option>
-                }
-              </select>
-            </label>
-            <p class="target-help">
-              Les pages de début et de fin sont calculées pour cette cible. Le contenu extrait reste ajouté à l’élément sélectionné dans la structure.
-            </p>
-            <div class="crop-quick-navigation" aria-label="Navigation rapide entre les cibles">
-              <button type="button" [disabled]="ciblesRognage.length < 2" (click)="naviguerCibleRognage(-1)">Précédent</button>
-              <button type="button" [disabled]="ciblesRognage.length < 2" (click)="naviguerCibleRognage(1)">Suivant</button>
-              <button type="button" [disabled]="nombreCiblesRognees >= ciblesRognage.length" (click)="naviguerCibleRognage(1, true)">Prochain sans rognage</button>
+          <section class="crop-current-element" aria-label="Élément actif">
+            <label class="crop-target-label" for="crop-element-select">Rediriger les nouveaux extraits vers</label>
+            <select
+              id="crop-element-select"
+              class="crop-target-select"
+              aria-label="Choisir l’élément destinataire des extraits"
+              [value]="cibleNavigationPdfCode"
+              [disabled]="!ciblesRognage.length"
+              (change)="selectionnerCibleRedirection($event)"
+            >
+              @for (cible of ciblesRognage; track cible.code) {
+                <option [value]="cible.code">{{ cible.code }} · {{ cible.titre }}</option>
+              }
+            </select>
+            @if (elementRedirectionSelectionne; as element) {
+              <p class="target-help">
+                {{ rognagesRediriges.length }} rognage(s) associé(s) à cet élément.
+              </p>
+            } @else {
+              <p class="target-help">Sélectionnez un destinataire pour les nouveaux extraits.</p>
+            }
+          </section>
+          <div
+            class="crop-list"
+            [class.page-drop-active]="pageDropActif"
+            (dragenter)="autoriserDepotPage($event)"
+            (dragover)="autoriserDepotPage($event)"
+            (dragleave)="terminerSurvolDepotPage($event)"
+            (drop)="deposerPageDansPanneau($event)"
+          >
+            <div class="page-drop-zone" [class.active]="pageDropActif">
+              {{ pageDropActif ? 'Relâchez pour ajouter la page à l’élément sélectionné.' : 'Glissez une page ici pour l’ajouter à l’élément sélectionné.' }}
             </div>
-          </header>
-          <div class="crop-list">
-            @for (rognage of rognagesSelectionnes; track rognage.id) {
+            @for (rognage of rognagesRediriges; track rognage.id) {
               <article>
-                <img [src]="rognage.apercu" [alt]="'Rognage de la page ' + rognage.page" />
+                @if (rognage.type === 'page') {
+                  <div class="full-page-preview" aria-label="Page entière ajoutée comme contenu">
+                    <span>Page entière</span>
+                  </div>
+                } @else if (rognage.apercu) {
+                  <img [src]="rognage.apercu" [alt]="'Rognage de la page ' + rognage.page" />
+                }
                 <div class="crop-item-footer">
-                  <span>Page {{ rognage.page }}</span>
-                  <button type="button" (click)="rognageSupprime.emit(rognage.id)">Retirer</button>
+                  <span>{{ rognage.type === 'page' ? 'Page entière' : rognage.type === 'tableau' ? 'Tableau éditable' : rognage.type === 'image' ? 'Image détectée' : 'Zone' }} · Page {{ rognage.page }}</span>
+                  <button type="button" [attr.aria-label]="'Retirer le contenu de la page ' + rognage.page" (click)="rognageSupprime.emit(rognage.id)">Retirer</button>
                 </div>
               </article>
             } @empty {
-              <p>Les zones validées pour cet élément apparaîtront ici.</p>
+              <p>Glisser et déposer vos pages et rognages ici.</p>
             }
           </div>
           <footer>
-            @if (erreurSauvegarde) {
-              <p class="error" role="alert">{{ erreurSauvegarde }}</p>
-            }
             <button
               type="button"
               class="save-button"

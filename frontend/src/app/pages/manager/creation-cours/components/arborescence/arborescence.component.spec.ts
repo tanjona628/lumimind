@@ -1,7 +1,7 @@
 import '@angular/compiler';
 import { describe, expect, it, vi } from 'vitest';
 import { ModuleCours } from '../../creation-cours.models';
-import { ArborescenceService } from '../../services/arborescence.service';
+import { ArborescenceService } from '../../services/structure/arborescence.service';
 import { ArborescenceComponent } from './arborescence.component';
 
 describe('ArborescenceComponent', () => {
@@ -26,6 +26,119 @@ describe('ArborescenceComponent', () => {
 
     component.toggleModule('01');
     expect(component.modulesOuverts.has('01')).toBe(true);
+  });
+
+  it('liste chaque numéro de page de la plage de l’élément', () => {
+    const component = creerComposant();
+    component.afficherPages = true;
+
+    expect(component.pagesPourPlage(16, 18)).toEqual([16, 17, 18]);
+    expect(component.pagesPourPlage(16, 16)).toEqual([16]);
+    expect(component.pagesPourPlage(16, 51)).toHaveLength(36);
+    expect(component.pagesPourPlage(16, 51).at(-1)).toBe(51);
+  });
+
+  it('ne propose les pages que pour les éléments sans enfant en mode rognage', () => {
+    const component = creerComposant();
+    component.afficherPages = true;
+    const moduleParent: ModuleCours = {
+      code: '01',
+      titre: 'Module parent',
+      pagePdf: 1,
+      pagePdfFin: 36,
+      lecons: [{
+        code: '01.1',
+        titre: 'Chapitre parent',
+        complete: false,
+        contenu: '',
+        pagePdf: 10,
+        pagePdfFin: 36,
+        sousChapitres: [{
+          code: '01.1.1',
+          titre: 'Dernier sous-chapitre',
+          complete: false,
+          contenu: '',
+          pagePdf: 16,
+          pagePdfFin: 36,
+        }],
+      }],
+    };
+    const chapitreParent = moduleParent.lecons[0];
+    const sousChapitre = chapitreParent.sousChapitres![0];
+    const moduleFeuille: ModuleCours = { code: '02', titre: 'Module feuille', pagePdf: 37, lecons: [] };
+
+    expect(component.peutListerPagesModule(moduleParent)).toBe(false);
+    expect(component.peutListerPagesLecon(chapitreParent)).toBe(false);
+    expect(component.peutListerPagesLecon(sousChapitre)).toBe(true);
+    expect(component.peutListerPagesModule(moduleFeuille)).toBe(true);
+  });
+
+  it('ouvre la liste de pages de la cible sélectionnée et ses ancêtres', () => {
+    const component = creerComposant([{
+      code: '01',
+      titre: 'Module',
+      pagePdf: 1,
+      pagePdfFin: 36,
+      lecons: [{
+        code: '01.1',
+        titre: 'Chapitre',
+        complete: false,
+        contenu: '',
+        pagePdf: 10,
+        pagePdfFin: 36,
+        sousChapitres: [{
+          code: '01.1.1',
+          titre: 'Sous-chapitre',
+          complete: false,
+          contenu: '',
+          pagePdf: 16,
+          pagePdfFin: 36,
+        }],
+      }],
+    }]);
+    component.afficherPages = true;
+    component.selectionCode = '01.1.1';
+
+    component.ngOnChanges();
+
+    expect(component.modulesOuverts.has('01')).toBe(true);
+    expect(component.modulesOuverts.has('01.1')).toBe(true);
+    expect(component.pagesOuvertes.has('01.1.1')).toBe(true);
+  });
+
+  it('émet la page sélectionnée avec le code de sa cible', () => {
+    const component = creerComposant();
+    const selection = vi.fn();
+    component.pageSelectionnee.subscribe(selection);
+
+    component.selectionnerPage('01.1', 18);
+
+    expect(selection).toHaveBeenCalledWith({ code: '01.1', page: 18 });
+  });
+
+  it('dépose une page entière sur l’élément cible', () => {
+    const component = creerComposant();
+    const selection = vi.fn();
+    const dataTransfer = {
+      effectAllowed: '',
+      dropEffect: '',
+      setData: vi.fn(),
+    };
+    component.pageEntiereDeposee.subscribe(selection);
+
+    component.commencerGlisserPage({ dataTransfer } as unknown as DragEvent, 21);
+    const dragOver = { preventDefault: vi.fn() } as unknown as DragEvent;
+    component.autoriserDepotPage(dragOver, '01.1');
+    const drop = {
+      preventDefault: vi.fn(),
+      stopPropagation: vi.fn(),
+    } as unknown as DragEvent;
+    component.deposerPageEntiere(drop, '01.1');
+
+    expect(dragOver.preventDefault).toHaveBeenCalledOnce();
+    expect(dataTransfer.setData).toHaveBeenCalledWith('application/x-lumimind-page', '21');
+    expect(selection).toHaveBeenCalledWith({ cibleCode: '01.1', page: 21 });
+    expect(component.pageEnGlisser).toBeNull();
   });
 
   it('ajoute un chapitre et transmet la nouvelle structure ainsi que la sélection', () => {

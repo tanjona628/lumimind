@@ -49,6 +49,9 @@
               [cdkDragData]="{ type: 'module', code: module.code }"
               class="tree-row module-row"
               [class.selected]="selectionCode.startsWith(module.code)"
+              [class.page-drop-target]="elementDepotSurvole === module.code"
+              (dragover)="autoriserDepotPage($event, module.code)"
+              (drop)="deposerPageEntiere($event, module.code)"
             >
               @if (!lectureSeule) {
                 <span cdkDragHandle class="drag-grip" title="Glisser vers la gestion des modules" aria-hidden="true">⠿</span>
@@ -66,11 +69,23 @@
                 <span class="tree-icon">📁</span>
                 <span class="tree-label">{{ module.titre }}</span>
                 <span class="tree-count">
-                  {{ module.pagePdf
+                  {{ module.pagePdf && (!afficherPages || !module.lecons.length)
                     ? 'p. ' + module.pagePdf + (module.pagePdfFin ? '–' + module.pagePdfFin : '')
                     : module.lecons.length }}
                 </span>
               </button>
+              @if (peutListerPagesModule(module)) {
+                <button
+                  type="button"
+                  class="page-list-toggle"
+                  [attr.aria-expanded]="pagesOuvertes.has(module.code)"
+                  [attr.aria-label]="(pagesOuvertes.has(module.code) ? 'Masquer' : 'Afficher') + ' les pages de ' + module.titre"
+                  [title]="(pagesOuvertes.has(module.code) ? 'Masquer' : 'Afficher') + ' les pages'"
+                  (click)="togglePages(module.code, $event)"
+                >
+                  {{ pagesOuvertes.has(module.code) ? '−' : '+' }} {{ pagesPourPlage(module.pagePdf, module.pagePdfFin).length }}
+                </button>
+              }
               @if (!lectureSeule) {
               <button
                 type="button"
@@ -99,6 +114,23 @@
               >
                 ×
               </button>
+              }
+            </div>
+          }
+
+          @if (peutListerPagesModule(module) && pagesOuvertes.has(module.code)) {
+            <div class="page-list" role="group" [attr.aria-label]="'Pages de ' + module.titre">
+              @for (page of pagesPourPlage(module.pagePdf, module.pagePdfFin); track page) {
+                <button
+                  type="button"
+                  class="page-link"
+                  draggable="true"
+                  [class.selected-page]="pageNavigationDemandee?.code === module.code && pageNavigationDemandee?.page === page"
+                  [attr.aria-current]="pageNavigationDemandee?.code === module.code && pageNavigationDemandee?.page === page ? 'page' : null"
+                  (dragstart)="commencerGlisserPage($event, page)"
+                  (dragend)="terminerGlisserPage()"
+                  (click)="selectionnerPage(module.code, page)"
+                >Page {{ page }}</button>
               }
             </div>
           }
@@ -142,7 +174,10 @@
                 [cdkDragData]="{ type: 'lecon', code: lecon.code }"
                 class="tree-row lesson-row"
                 [class.selected]="selectionCode === lecon.code"
+                [class.page-drop-target]="elementDepotSurvole === lecon.code"
                 [style.margin-left.px]="16 + level * 12"
+                (dragover)="autoriserDepotPage($event, lecon.code)"
+                (drop)="deposerPageEntiere($event, lecon.code)"
               >
                 @if (!lectureSeule) {
                   <span cdkDragHandle class="drag-grip" title="Glisser vers la gestion des modules" aria-hidden="true">⠿</span>
@@ -157,16 +192,44 @@
                 <button type="button" class="tree-main-action" (click)="leconSelectionnee.emit(lecon.code)">
                   <span class="tree-icon">{{ lecon.complete ? '◉' : '◌' }}</span>
                   <span class="tree-label">{{ lecon.titre }}</span>
-                  @if (lecon.pagePdf) {
+                  @if (lecon.pagePdf && (!afficherPages || !lecon.sousChapitres?.length)) {
                     <span class="tree-count">
                       p. {{ lecon.pagePdf }}{{ lecon.pagePdfFin ? '–' + lecon.pagePdfFin : '' }}
                     </span>
                   }
                 </button>
+                @if (peutListerPagesLecon(lecon)) {
+                  <button
+                    type="button"
+                    class="page-list-toggle"
+                    [attr.aria-expanded]="pagesOuvertes.has(lecon.code)"
+                    [attr.aria-label]="(pagesOuvertes.has(lecon.code) ? 'Masquer' : 'Afficher') + ' les pages de ' + lecon.titre"
+                    [title]="(pagesOuvertes.has(lecon.code) ? 'Masquer' : 'Afficher') + ' les pages'"
+                    (click)="togglePages(lecon.code, $event)"
+                  >
+                    {{ pagesOuvertes.has(lecon.code) ? '−' : '+' }} {{ pagesPourPlage(lecon.pagePdf, lecon.pagePdfFin).length }}
+                  </button>
+                }
                 @if (!lectureSeule) {
                   <button type="button" class="tree-action" title="Ajouter un sous-chapitre" aria-label="Ajouter un sous-chapitre" (click)="ajouterSousChapitre(lecon.code)">＋</button>
                   <button type="button" class="tree-action" title="Renommer le chapitre" aria-label="Renommer le chapitre" (click)="commencerEdition('lecon', lecon.code, lecon.titre, $event)">✎</button>
                   <button type="button" class="tree-action" title="Supprimer le chapitre" aria-label="Supprimer le chapitre" (click)="supprimerLecon(moduleCode, lecon.code, $event)">×</button>
+                }
+              </div>
+            }
+            @if (peutListerPagesLecon(lecon) && pagesOuvertes.has(lecon.code)) {
+              <div class="page-list lesson-page-list" role="group" [style.margin-left.px]="32 + level * 12" [attr.aria-label]="'Pages de ' + lecon.titre">
+                @for (page of pagesPourPlage(lecon.pagePdf, lecon.pagePdfFin); track page) {
+                  <button
+                    type="button"
+                    class="page-link"
+                    draggable="true"
+                    [class.selected-page]="pageNavigationDemandee?.code === lecon.code && pageNavigationDemandee?.page === page"
+                    [attr.aria-current]="pageNavigationDemandee?.code === lecon.code && pageNavigationDemandee?.page === page ? 'page' : null"
+                    (dragstart)="commencerGlisserPage($event, page)"
+                    (dragend)="terminerGlisserPage()"
+                    (click)="selectionnerPage(lecon.code, page)"
+                  >Page {{ page }}</button>
                 }
               </div>
             }

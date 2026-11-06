@@ -13,7 +13,15 @@ from app.core.gpao import obtenir_session_gpao_optionnelle
 from app.dependencies import RoleChecker, decode_access_token
 from app.models.entities import EvaluationTest, Fonction, LigneProduction, Plan, Processus, User
 from app.services.plpf_references import sync_reference
-from app.schemas.entities import EvaluationTestCreate, EvaluationTestRead
+from app.schemas.entities import (
+    EvaluationTestCreate,
+    EvaluationTestRead,
+    PublicationScheduleUpdate,
+)
+from app.services.assessment_publication_service import (
+    publish_test_now,
+    update_test_schedule,
+)
 
 router = APIRouter(prefix="/api/tests", tags=["Tests"])
 allow_manager = RoleChecker(["manager", "admin", "superadmin"])
@@ -144,6 +152,8 @@ def _read(
         fonction_label=fonction.libelle if fonction else None,
         questions=test.questions,
         statut=test.statut,
+        date_publication_prevue=test.date_publication_prevue,
+        publie_le=test.publie_le,
         cree_par=test.cree_par,
         cree_le=test.cree_le,
     )
@@ -172,6 +182,29 @@ def list_tests(db: Session = Depends(obtenir_session)):
     return [_read_with_references(db, test) for test in tests]
 
 
+def _creator_id(token: dict[str, Any], db: Session) -> str:
+    subject = str(token.get("sub") or "")
+    user = db.scalar(select(User).where(User.keycloak_subject == subject))
+    if user is None:
+        user = db.get(User, subject)
+    if user is None:
+        raise HTTPException(status_code=401, detail="Utilisateur non provisionné.")
+    return user.id
+
+
+@router.get("/mes", response_model=list[EvaluationTestRead], dependencies=[Depends(allow_manager)])
+def list_my_tests(
+    db: Session = Depends(obtenir_session),
+    token: dict[str, Any] = Depends(decode_access_token),
+):
+    tests = db.scalars(
+        select(EvaluationTest)
+        .where(EvaluationTest.cree_par == _creator_id(token, db))
+        .order_by(EvaluationTest.cree_le.desc())
+    ).all()
+    return [_read_with_references(db, test) for test in tests]
+
+
 @router.post("", status_code=status.HTTP_201_CREATED, response_model=EvaluationTestRead, dependencies=[Depends(allow_manager)])
 async def create_test(
     request: EvaluationTestCreate,
@@ -180,11 +213,7 @@ async def create_test(
     token: dict[str, Any] = Depends(decode_access_token),
 ):
     _validate_questions(request)
-    user = db.scalar(select(User).where(User.keycloak_subject == str(token.get("sub") or "")))
-    if user is None:
-        user = db.get(User, str(token.get("sub") or ""))
-    if user is None:
-        raise HTTPException(status_code=401, detail="Utilisateur non provisionné.")
+    user_id = _creator_id(token, db)
 
     try:
         processus, ligne, plan, fonction = _resolve_plpf(db, gpao, request)
@@ -199,7 +228,7 @@ async def create_test(
             fonction_id=fonction.id if fonction else None,
             questions=[question.model_dump(mode="json") for question in request.questions],
             statut="BROUILLON",
-            cree_par=user.id,
+            cree_par=user_id,
         )
         db.add(test)
         db.commit()
@@ -209,6 +238,63 @@ async def create_test(
         raise
 
     return _read(test, (processus, ligne, plan, fonction))
+
+
+@router.post("/{test_id}/soumettre-validation", dependencies=[Depends(allow_manager)])
+def submit_test_for_validation(test_id: str, db: Session = Depends(obtenir_session)):
+    test = db.get(EvaluationTest, test_id)
+    if test is None:
+        raise HTTPException(status_code=404, detail="Test introuvable.")
+    if test.statut != "BROUILLON":
+        raise HTTPException(status_code=409, detail="Seuls les brouillons peuvent être soumis à validation.")
+    if not test.questions:
+        raise HTTPException(status_code=400, detail="Un test doit contenir au moins une question.")
+    test.statut = "SOUMIS_N1"
+    db.commit()
+    db.refresh(test)
+    return _read_with_references(db, test)
+
+
+@router.post("/{test_id}/valider", dependencies=[Depends(RoleChecker(["admin", "superadmin"]))])
+def validate_test(test_id: str, db: Session = Depends(obtenir_session)):
+    test = db.get(EvaluationTest, test_id)
+    if test is None:
+        raise HTTPException(status_code=404, detail="Test introuvable.")
+    if test.statut != "SOUMIS_N1":
+        raise HTTPException(status_code=409, detail="Ce test n’est pas en attente de validation.")
+    if not test.questions:
+        raise HTTPException(status_code=400, detail="Un test doit contenir au moins une question.")
+    test.statut = "VALIDE_N1"
+    db.commit()
+    db.refresh(test)
+    return _read_with_references(db, test)
+
+
+@router.put("/{test_id}/planification", dependencies=[Depends(allow_manager)])
+def schedule_test_publication(
+    test_id: str,
+    schedule: PublicationScheduleUpdate,
+    db: Session = Depends(obtenir_session),
+    token: dict[str, Any] = Depends(decode_access_token),
+):
+    try:
+        test = update_test_schedule(db, test_id, _creator_id(token, db), schedule)
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+    return _read_with_references(db, test)
+
+
+@router.post("/{test_id}/publier", dependencies=[Depends(allow_manager)])
+def publish_test(
+    test_id: str,
+    db: Session = Depends(obtenir_session),
+    token: dict[str, Any] = Depends(decode_access_token),
+):
+    try:
+        test = publish_test_now(db, test_id, _creator_id(token, db))
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+    return _read_with_references(db, test)
 
 
 @router.delete("/{test_id}", status_code=status.HTTP_204_NO_CONTENT, dependencies=[Depends(allow_manager)])

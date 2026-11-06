@@ -1,4 +1,5 @@
 from collections.abc import Generator
+from datetime import datetime, timedelta, timezone
 
 import pytest
 from fastapi.testclient import TestClient
@@ -10,7 +11,17 @@ from app import dependencies
 from app.config import settings
 from app.core.base import Base, obtenir_session
 from app.main import app
-from app.models.entities import Course, CourseAssignment, Processus, Quiz, Role, User, UserRole
+from app.models.entities import (
+    Course,
+    CourseAssignment,
+    CourseModule,
+    Lesson,
+    Processus,
+    Quiz,
+    Role,
+    User,
+    UserRole,
+)
 
 
 @pytest.fixture
@@ -281,6 +292,114 @@ def test_learners_only_see_published_courses_assigned_to_their_matricule(
         legacy_course.statut = "BROUILLON"
         session.commit()
     assert access_client.get("/api/courses/assigned-courses").json() == []
+
+
+def test_learners_only_receive_modules_whose_opening_time_has_arrived(
+    access_client: TestClient,
+):
+    course_id = _create_published_course(access_client)
+    with access_client.test_sessions() as session:
+        course = session.get(Course, course_id)
+        assert course is not None
+        course.pdf_url = f"/api/courses/{course_id}/pdf"
+        session.add_all(
+            [
+                CourseAssignment(
+                    cours_id=course_id,
+                    utilisateur_id="access-learner",
+                    matricule="E100",
+                    nom="Alice",
+                ),
+                CourseModule(
+                    id="module-open",
+                    cours_id=course_id,
+                    titre="Module ouvert",
+                    ordre=1,
+                ),
+                CourseModule(
+                    id="module-future",
+                    cours_id=course_id,
+                    titre="Module futur",
+                    ordre=2,
+                    date_ouverture=datetime.now(timezone.utc) + timedelta(days=1),
+                ),
+                Lesson(
+                    id="lesson-open",
+                    cours_id=course_id,
+                    module_id="module-open",
+                    titre="Leçon ouverte",
+                    ordre=1,
+                    statut="PUBLIE",
+                ),
+                Lesson(
+                    id="lesson-future",
+                    cours_id=course_id,
+                    module_id="module-future",
+                    titre="Leçon future",
+                    ordre=1,
+                    statut="PUBLIE",
+                ),
+            ]
+        )
+        session.commit()
+
+    _set_identity(access_client, "access-learner-sub", "apprenant")
+    response = access_client.get(f"/api/courses/{course_id}")
+    assert response.status_code == 200
+    assert [module["titre"] for module in response.json()["modules"]] == ["Module ouvert"]
+    assert response.json()["source_modules"] == []
+    assert response.json()["pdf_url"] is None
+    assigned = access_client.get("/api/courses/assigned-courses")
+    assert [module["titre"] for module in assigned.json()[0]["modules"]] == ["Module ouvert"]
+    lessons = access_client.get(f"/api/courses/{course_id}/lessons")
+    assert [lesson["titre"] for lesson in lessons.json()] == [
+        "Contenu confidentiel",
+        "Leçon ouverte",
+    ]
+    assert access_client.get(f"/api/courses/{course_id}/pdf").status_code == 404
+    assert access_client.get(
+        f"/api/courses/{course_id}/modules/module-future/pages/1"
+    ).status_code == 404
+
+
+def test_manager_can_schedule_and_publish_a_validated_course(access_client: TestClient):
+    course_id = _create_published_course(access_client)
+    with access_client.test_sessions() as session:
+        course = session.get(Course, course_id)
+        assert course is not None
+        course.statut = "VALIDE_N1"
+        session.add(
+            CourseModule(
+                id="module-to-schedule",
+                cours_id=course_id,
+                titre="Module programmé",
+                ordre=1,
+            )
+        )
+        session.commit()
+
+    publication = datetime.now(timezone.utc) + timedelta(days=2)
+    opening = publication + timedelta(hours=1)
+    scheduled = access_client.put(
+        f"/api/courses/{course_id}/planification",
+        json={
+            "date_publication_prevue": publication.isoformat(),
+            "modules": [
+                {
+                    "id": "module-to-schedule",
+                    "date_ouverture": opening.isoformat(),
+                }
+            ],
+        },
+    )
+    assert scheduled.status_code == 200, scheduled.text
+    assert scheduled.json()["statut"] == "PLANIFIE"
+    assert scheduled.json()["modules"][0]["date_ouverture"] is not None
+
+    published = access_client.post(f"/api/courses/{course_id}/publier", json={})
+    assert published.status_code == 200, published.text
+    assert published.json()["statut"] == "PUBLIE"
+    assert published.json()["date_publication_prevue"] is None
 
 
 def test_only_course_manager_can_manage_matricule_access(access_client: TestClient):

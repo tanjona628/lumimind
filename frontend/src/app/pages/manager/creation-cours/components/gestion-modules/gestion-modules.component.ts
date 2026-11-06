@@ -9,7 +9,7 @@ import {
 } from '@angular/cdk/drag-drop';
 
 import { LeconCours, ModuleCours } from '../../creation-cours.models';
-import { ArborescenceService, DepotCible, DepotSource } from '../../services/arborescence.service';
+import { ArborescenceService, DepotCible, DepotSource } from '../../services/structure/arborescence.service';
 
 interface ElementGlissable {
   type: 'module' | 'lecon';

@@ -11,7 +11,16 @@ from sqlalchemy.orm import Session
 from app.core.base import obtenir_session
 from app.dependencies import RoleChecker, decode_access_token
 from app.models.entities import Survey, User
-from app.schemas.entities import AssessmentDraftCreate, AssessmentRead, SurveyCorrectionRequest
+from app.schemas.entities import (
+    AssessmentDraftCreate,
+    AssessmentRead,
+    PublicationScheduleUpdate,
+    SurveyCorrectionRequest,
+)
+from app.services.assessment_publication_service import (
+    publish_survey_now,
+    update_survey_schedule,
+)
 
 router = APIRouter(prefix="/api/surveys", tags=["Sondages"])
 allow_manager = RoleChecker(["manager", "admin", "superadmin"])
@@ -140,6 +149,8 @@ def _read(survey: Survey) -> AssessmentRead:
             "settings": settings,
             "questions": survey.questions,
             "statut": survey.statut,
+            "date_publication_prevue": survey.date_publication_prevue,
+            "publie_le": survey.publie_le,
             "commentaire_correction": survey.commentaire_correction,
             "cree_par": survey.cree_par,
             "cree_le": survey.cree_le,
@@ -151,6 +162,19 @@ def _read(survey: Survey) -> AssessmentRead:
 @router.get("", dependencies=[Depends(allow_assessment_reader)])
 def list_surveys(db: Session = Depends(obtenir_session)) -> list[AssessmentRead]:
     surveys = db.scalars(select(Survey).order_by(Survey.mis_a_jour_le.desc())).all()
+    return [_read(survey) for survey in surveys]
+
+
+@router.get("/mes", dependencies=[Depends(allow_manager)])
+def list_my_surveys(
+    db: Session = Depends(obtenir_session),
+    token: dict[str, Any] = Depends(decode_access_token),
+) -> list[AssessmentRead]:
+    surveys = db.scalars(
+        select(Survey)
+        .where(Survey.cree_par == _creator_id(token, db))
+        .order_by(Survey.mis_a_jour_le.desc())
+    ).all()
     return [_read(survey) for survey in surveys]
 
 
@@ -200,14 +224,30 @@ def update_survey(
     return _read(survey)
 
 
-@router.post("/{survey_id}/publier", dependencies=[Depends(RoleChecker(["admin", "superadmin"]))])
-def publish_survey(survey_id: str, db: Session = Depends(obtenir_session)) -> AssessmentRead:
-    survey = db.get(Survey, survey_id)
-    if survey is None:
-        raise HTTPException(status_code=404, detail="Sondage introuvable.")
-    survey.statut = "PUBLIE"
-    db.commit()
-    db.refresh(survey)
+@router.put("/{survey_id}/planification", dependencies=[Depends(allow_manager)])
+def schedule_survey_publication(
+    survey_id: str,
+    schedule: PublicationScheduleUpdate,
+    db: Session = Depends(obtenir_session),
+    token: dict[str, Any] = Depends(decode_access_token),
+) -> AssessmentRead:
+    try:
+        survey = update_survey_schedule(db, survey_id, _creator_id(token, db), schedule)
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+    return _read(survey)
+
+
+@router.post("/{survey_id}/publier", dependencies=[Depends(allow_manager)])
+def publish_survey(
+    survey_id: str,
+    db: Session = Depends(obtenir_session),
+    token: dict[str, Any] = Depends(decode_access_token),
+) -> AssessmentRead:
+    try:
+        survey = publish_survey_now(db, survey_id, _creator_id(token, db))
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
     return _read(survey)
 
 
@@ -254,7 +294,7 @@ def validate_survey(survey_id: str, db: Session = Depends(obtenir_session)) -> A
         raise HTTPException(status_code=404, detail="Sondage introuvable.")
     if survey.statut != "SOUMIS_N1":
         raise HTTPException(status_code=409, detail="Ce sondage n’est pas en attente de validation.")
-    survey.statut = "PUBLIE"
+    survey.statut = "VALIDE_N1"
     db.commit()
     db.refresh(survey)
     return _read(survey)

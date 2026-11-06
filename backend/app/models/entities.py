@@ -106,7 +106,7 @@ class Fonction(Base):
 
 class Course(Base):
     __tablename__ = "cours"
-    __table_args__ = (CheckConstraint("statut IN ('BROUILLON','SOUMIS_N1','MODIFICATION_DEMANDEE','VALIDE_N1','REJETE_N1','SOUMIS_N2','VALIDE_N2','REJETE_N2','PUBLIE','ARCHIVE')", name="ck_cours_statut"),)
+    __table_args__ = (CheckConstraint("statut IN ('BROUILLON','SOUMIS_N1','MODIFICATION_DEMANDEE','VALIDE_N1','REJETE_N1','SOUMIS_N2','VALIDE_N2','REJETE_N2','PLANIFIE','PUBLIE','ARCHIVE')", name="ck_cours_statut"),)
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uuid_value)
     titre: Mapped[str] = mapped_column(String(255), nullable=False)
     description: Mapped[str | None] = mapped_column(Text)
@@ -125,6 +125,7 @@ class Course(Base):
     assignation_nom: Mapped[str | None] = mapped_column(String(255))
     numero_version: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     statut: Mapped[str] = mapped_column(String(40), default="BROUILLON", nullable=False)
+    date_publication_prevue: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     cree_par: Mapped[str] = mapped_column(ForeignKey("utilisateurs.id", ondelete="RESTRICT"), nullable=False)
     cree_le: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     publie_le: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -182,6 +183,7 @@ class CourseModule(Base):
     page_pdf: Mapped[int | None] = mapped_column(Integer)
     page_pdf_fin: Mapped[int | None] = mapped_column(Integer)
     contenu_texte: Mapped[str | None] = mapped_column(Text)
+    date_ouverture: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     course: Mapped[Course] = relationship(back_populates="modules")
     lecons: Mapped[list[Lesson]] = relationship(
         back_populates="module",
@@ -417,7 +419,7 @@ class Quiz(Base):
 class Survey(Base):
     __tablename__ = "sondages"
     __table_args__ = (
-        CheckConstraint("statut IN ('BROUILLON','SOUMIS_N1','CORRECTION_REQUISE','PUBLIE','ARCHIVE')", name="ck_sondages_statut"),
+        CheckConstraint("statut IN ('BROUILLON','SOUMIS_N1','CORRECTION_REQUISE','VALIDE_N1','PLANIFIE','PUBLIE','ARCHIVE')", name="ck_sondages_statut"),
     )
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uuid_value)
     titre: Mapped[str] = mapped_column(String(255), nullable=False)
@@ -426,6 +428,8 @@ class Survey(Base):
     questions: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list, nullable=False)
     statut: Mapped[str] = mapped_column(String(20), default="BROUILLON", nullable=False)
     commentaire_correction: Mapped[str | None] = mapped_column(Text)
+    date_publication_prevue: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    publie_le: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     cree_par: Mapped[str] = mapped_column(ForeignKey("utilisateurs.id", ondelete="RESTRICT"), nullable=False)
     cree_le: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     mis_a_jour_le: Mapped[datetime] = mapped_column(
@@ -437,7 +441,7 @@ class EvaluationTest(Base):
     __tablename__ = "tests_evaluation"
     __table_args__ = (
         CheckConstraint("type_test IN ('COGNITIF','EMBAUCHE')", name="ck_tests_evaluation_type"),
-        CheckConstraint("statut = 'BROUILLON'", name="ck_tests_evaluation_statut"),
+        CheckConstraint("statut IN ('BROUILLON','SOUMIS_N1','VALIDE_N1','PLANIFIE','PUBLIE')", name="ck_tests_evaluation_statut"),
     )
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uuid_value)
     titre: Mapped[str] = mapped_column(String(255), nullable=False)
@@ -450,6 +454,8 @@ class EvaluationTest(Base):
     fonction_id: Mapped[str | None] = mapped_column(ForeignKey("fonctions.id", ondelete="RESTRICT"), nullable=True)
     questions: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list, nullable=False)
     statut: Mapped[str] = mapped_column(String(20), default="BROUILLON", nullable=False)
+    date_publication_prevue: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    publie_le: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     cree_par: Mapped[str] = mapped_column(ForeignKey("utilisateurs.id", ondelete="RESTRICT"), nullable=False)
     cree_le: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 

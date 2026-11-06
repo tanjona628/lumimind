@@ -1,47 +1,11 @@
-import { ChangeDetectorRef, Component, EventEmitter, OnInit, Output, signal, computed } from '@angular/core';
+import { ChangeDetectorRef, Component, EventEmitter, OnInit, Output, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { finalize, map, take, timeout } from 'rxjs';
-import { ApiService, Course, CourseModule, ParametrageOption } from '../../../services/api/api.services';
+import { finalize, take, timeout } from 'rxjs';
 
 import { QuizPage } from '../quiz/quiz.page';
-import {
-  CoursApercu,
-  LIBELLES_STATUT,
-  ModuleApercu,
-} from './data/cours-apercu';
-
-type CoursCatalogue = Omit<CoursApercu, 'statut'> & {
-  statut: string;
-  numero_version?: number;
-  commentaire_correction?: string | null;
-  ligneId: string;
-  planId: string;
-  fonctionId: string;
-  processusLabel: string;
-  ligneLabel: string;
-  planLabel: string;
-  fonctionLabel: string;
-  assignationMatricule?: string;
-  assignationNom?: string;
-  courseModules: CourseModule[];
-};
-
-type PlpfNiveau = 'processus' | 'ligne' | 'plan' | 'fonction';
-
-const CHAMPS_PLPF: Record<PlpfNiveau, [keyof CoursCatalogue, keyof CoursCatalogue]> = {
-  processus: ['categorie', 'processusLabel'],
-  ligne: ['ligneId', 'ligneLabel'],
-  plan: ['planId', 'planLabel'],
-  fonction: ['fonctionId', 'fonctionLabel'],
-};
-
-interface ProcessusTable {
-  processusId: string;
-  processusLabel: string;
-  cours: CoursCatalogue[];
-  isOpen: boolean;
-}
+import { CoursCatalogue, CoursCatalogueFacade, ProcessusTable } from './cours-catalogue.facade';
+import { LIBELLES_STATUT } from './data/cours-apercu';
 
 @Component({
   selector: 'app-manager-cours',
@@ -72,7 +36,7 @@ export class CoursPage implements OnInit {
   processusTables = signal<ProcessusTable[]>([]);
 
   constructor(
-    private readonly api: ApiService,
+    private readonly catalogue: CoursCatalogueFacade,
     private readonly changeDetectorRef: ChangeDetectorRef,
   ) {}
 
@@ -84,24 +48,15 @@ export class CoursPage implements OnInit {
   chargerQuizsCours(): void {
     this.quizsCoursEnChargement = true;
     this.erreurChargementQuizsCours = '';
-    this.api
-      .getQuizzes()
+    this.catalogue
+      .getQuizCounts()
       .pipe(
         timeout({ first: 20_000 }),
         take(1),
         finalize(() => (this.quizsCoursEnChargement = false)),
       )
       .subscribe({
-        next: (quizs) => {
-          this.quizCountByCourse = new Map();
-          for (const quiz of quizs) {
-            if (!quiz.cours_id) continue;
-            this.quizCountByCourse.set(
-              quiz.cours_id,
-              (this.quizCountByCourse.get(quiz.cours_id) ?? 0) + 1,
-            );
-          }
-        },
+        next: (counts) => (this.quizCountByCourse = counts),
         error: (error) => {
           this.erreurChargementQuizsCours =
             (error.name === 'TimeoutError' && 'Le chargement des quiz prend trop de temps.') ||
@@ -156,11 +111,10 @@ export class CoursPage implements OnInit {
   chargerCours(): void {
     this.chargement.set(true);
     this.erreurChargement.set('');
-    this.api
+    this.catalogue
       .getCourses()
       .pipe(
         timeout({ first: 20_000 }),
-        map((courses) => courses.map((course) => this.adapterCours(course))),
         finalize(() => this.chargement.set(false)),
       )
       .subscribe({
@@ -182,60 +136,7 @@ export class CoursPage implements OnInit {
   }
 
   private buildProcessusTables(courses: CoursCatalogue[]): void {
-    const groupes = new Map<string, { label: string; cours: CoursCatalogue[] }>();
-    for (const cours of courses) {
-      const key = cours.categorie || 'sans-processus';
-      const label = cours.processusLabel || 'Sans processus';
-      const groupe = groupes.get(key) || { label, cours: [] };
-      groupe.cours.push(cours);
-      groupes.set(key, groupe);
-    }
-    const tables: ProcessusTable[] = [...groupes.entries()]
-      .map(([processusId, { label, cours }]) => ({
-        processusId,
-        processusLabel: label,
-        cours: cours.sort((a, b) => a.titre.localeCompare(b.titre, 'fr')),
-        isOpen: true,
-      }))
-      .sort((a, b) => a.processusLabel.localeCompare(b.processusLabel, 'fr'));
-    this.processusTables.set(tables);
-  }
-
-  private adapterCours(course: Course): CoursCatalogue {
-    const modules: ModuleApercu[] = (course.modules ?? []).map((module) => ({
-      titre: module.titre,
-      duree: `${module.lecons.length} leçon${module.lecons.length === 1 ? '' : 's'}`,
-      items: module.lecons.map((lecon) => lecon.titre),
-    }));
-    const nombreLecons = modules.reduce((total, module) => total + module.items.length, 0);
-
-    return {
-      id: course.id,
-      titre: course.titre,
-      description: course.description ?? '',
-      statut: course.statut,
-      numero_version: course.numero_version ?? 0,
-      commentaire_correction: course.commentaire_correction ?? null,
-      categorie: course.processus_source_id ?? course.processus_id,
-      ligneId: course.ligne_source_id ?? course.ligne_id ?? '',
-      planId: course.plan_source_id ?? course.plan_id ?? '',
-      fonctionId: course.fonction_source_id ?? course.fonction_id ?? '',
-      processusLabel: course.processus_label ?? '',
-      ligneLabel: course.ligne_label ?? '',
-      planLabel: course.plan_label ?? '',
-      fonctionLabel: course.fonction_label ?? '',
-      assignationMatricule:
-        course.assignations?.map((assignee) => assignee.matricule).filter(Boolean).join(', ') ??
-        course.assignation_matricule ?? '',
-      assignationNom:
-        course.assignations?.map((assignee) => assignee.nom).join(', ') ??
-        course.assignation_nom ?? '',
-      duree: `${modules.length} module${modules.length === 1 ? '' : 's'} · ${nombreLecons} leçon${nombreLecons === 1 ? '' : 's'}`,
-      objectifs: course.objectifs ? [course.objectifs] : [],
-      modules,
-      courseModules: course.modules ?? [],
-      image: '',
-    };
+    this.processusTables.set(this.catalogue.groupByProcessus(courses));
   }
 
   toggleProcessusTable(processusId: string): void {
@@ -253,7 +154,7 @@ export class CoursPage implements OnInit {
 
   soumettrePourValidation(cours: CoursCatalogue): void {
     this.erreurAction = '';
-    this.api.submitCourseForValidation(cours.id).subscribe({
+    this.catalogue.submitForValidation(cours.id).subscribe({
       next: (course) => {
         this.cours.update((items) =>
           items.map((item) =>
@@ -293,7 +194,7 @@ export class CoursPage implements OnInit {
     if (!cours || this.suppressionEnCours) return;
     this.suppressionEnCours = true;
     this.erreurAction = '';
-    this.api.deleteCourse(cours.id).pipe(
+    this.catalogue.delete(cours.id).pipe(
       timeout({ first: 20_000 }),
       take(1),
       finalize(() => {
@@ -336,6 +237,7 @@ export class CoursPage implements OnInit {
       SOUMIS_N2: 'Soumis N2',
       VALIDE_N2: 'Validé N2',
       REJETE_N2: 'Rejeté N2',
+      PLANIFIE: 'Publication programmée',
       PUBLIE: 'Publié',
       ARCHIVE: 'Archivé',
     };
@@ -346,6 +248,8 @@ export class CoursPage implements OnInit {
     switch (statut) {
       case 'PUBLIE':
         return 'bg-[#C9F0D2] text-[#1E1E1E]';
+      case 'PLANIFIE':
+        return 'bg-[#EAF1FF] text-[#315A98]';
       case 'VALIDE_N1':
       case 'VALIDE_N2':
         return 'bg-[#CFF4D5] text-[#1E1E1E]';

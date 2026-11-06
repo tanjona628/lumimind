@@ -5,12 +5,13 @@ import {
   Quiz,
   QuizQuestion,
   SurveyRecord,
+  EvaluationTestRecord,
 } from '../../../services/api/api.services';
 
 /** Élément de la liste de validation (cours, quiz ou sondage). */
 export interface ValidationItem {
   id: string;
-  type: 'cours' | 'quiz' | 'sondage';
+  type: 'cours' | 'quiz' | 'sondage' | 'test';
   titre: string;
   description: string;
   statut: string;
@@ -18,6 +19,7 @@ export interface ValidationItem {
   cours?: Course;
   quiz?: Quiz;
   sondage?: SurveyRecord;
+  test?: EvaluationTestRecord;
 }
 
 /** Résultat détaillé d'une question lors de la correction. */

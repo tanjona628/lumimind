@@ -1,4 +1,5 @@
 from collections.abc import Generator
+from datetime import datetime, timedelta, timezone
 import json
 from types import SimpleNamespace
 
@@ -652,6 +653,9 @@ def test_survey_create_update_publish_and_delete_are_persisted(
 
     listed = assessment_client.get("/api/surveys")
     assert [item["id"] for item in listed.json()] == [survey["id"]]
+    mine = assessment_client.get("/api/surveys/mes")
+    assert mine.status_code == 200
+    assert [item["id"] for item in mine.json()] == [survey["id"]]
 
     updated_payload = _survey_payload()
     updated_payload["settings"]["responseLimit"] = 50
@@ -664,9 +668,12 @@ def test_survey_create_update_publish_and_delete_are_persisted(
     app.dependency_overrides[dependencies.decode_access_token] = lambda: _roles("admin")
     published = assessment_client.post(f"/api/surveys/{survey['id']}/valider")
     assert published.status_code == 200
-    assert published.json()["statut"] == "PUBLIE"
+    assert published.json()["statut"] == "VALIDE_N1"
 
     app.dependency_overrides[dependencies.decode_access_token] = lambda: _roles("manager")
+    published = assessment_client.post(f"/api/surveys/{survey['id']}/publier")
+    assert published.status_code == 200
+    assert published.json()["statut"] == "PUBLIE"
     cannot_delete_published = assessment_client.delete(f"/api/surveys/{survey['id']}")
     assert cannot_delete_published.status_code == 409
 
@@ -676,7 +683,7 @@ def test_survey_requires_submission_before_admin_validation(assessment_client: T
     survey_id = created.json()["id"]
 
     manager_publish = assessment_client.post(f"/api/surveys/{survey_id}/publier")
-    assert manager_publish.status_code == 403
+    assert manager_publish.status_code == 400
 
     submitted = assessment_client.post(f"/api/surveys/{survey_id}/soumettre-validation")
     assert submitted.status_code == 200
@@ -685,7 +692,7 @@ def test_survey_requires_submission_before_admin_validation(assessment_client: T
     app.dependency_overrides[dependencies.decode_access_token] = lambda: _roles("admin")
     validated = assessment_client.post(f"/api/surveys/{survey_id}/valider")
     assert validated.status_code == 200
-    assert validated.json()["statut"] == "PUBLIE"
+    assert validated.json()["statut"] == "VALIDE_N1"
 
 
 def test_survey_correction_can_be_requested_and_resubmitted(assessment_client: TestClient):
@@ -767,6 +774,9 @@ def test_test_creation_requires_plpf_only_for_production_and_lists_saved_drafts(
     listed = assessment_client.get("/api/tests")
     assert listed.status_code == 200
     assert [item["id"] for item in listed.json()] == [test["id"]]
+    mine = assessment_client.get("/api/tests/mes")
+    assert mine.status_code == 200
+    assert [item["id"] for item in mine.json()] == [test["id"]]
 
     no_lpf = _test_payload()
     for field in ("ligne_id", "plan_id", "fonction_id"):
@@ -792,6 +802,69 @@ def test_test_draft_can_be_deleted(assessment_client: TestClient):
     deleted = assessment_client.delete(f"/api/tests/{created.json()['id']}")
 
     assert deleted.status_code == 204
+
+
+def test_test_requires_validation_before_scheduled_or_immediate_publication(
+    assessment_client: TestClient,
+):
+    created = assessment_client.post("/api/tests", json=_test_payload())
+    assert created.status_code == 201
+    test_id = created.json()["id"]
+
+    invalid_schedule = assessment_client.put(
+        f"/api/tests/{test_id}/planification",
+        json={"date_publication_prevue": (datetime.now(timezone.utc) + timedelta(days=1)).isoformat()},
+    )
+    assert invalid_schedule.status_code == 400
+
+    submitted = assessment_client.post(f"/api/tests/{test_id}/soumettre-validation")
+    assert submitted.status_code == 200
+    assert submitted.json()["statut"] == "SOUMIS_N1"
+
+    app.dependency_overrides[dependencies.decode_access_token] = lambda: _roles("admin")
+    validated = assessment_client.post(f"/api/tests/{test_id}/valider")
+    assert validated.status_code == 200
+    assert validated.json()["statut"] == "VALIDE_N1"
+
+    app.dependency_overrides[dependencies.decode_access_token] = lambda: _roles("manager")
+    publication = (datetime.now(timezone.utc) + timedelta(days=1)).isoformat()
+    scheduled = assessment_client.put(
+        f"/api/tests/{test_id}/planification",
+        json={"date_publication_prevue": publication},
+    )
+    assert scheduled.status_code == 200
+    assert scheduled.json()["statut"] == "PLANIFIE"
+    assert scheduled.json()["date_publication_prevue"] is not None
+
+    published = assessment_client.post(f"/api/tests/{test_id}/publier")
+    assert published.status_code == 200
+    assert published.json()["statut"] == "PUBLIE"
+    assert published.json()["publie_le"] is not None
+
+
+def test_survey_can_be_scheduled_after_admin_validation(assessment_client: TestClient):
+    created = assessment_client.post("/api/surveys", json=_survey_payload())
+    survey_id = created.json()["id"]
+    submitted = assessment_client.post(f"/api/surveys/{survey_id}/soumettre-validation")
+    assert submitted.status_code == 200
+
+    app.dependency_overrides[dependencies.decode_access_token] = lambda: _roles("admin")
+    validated = assessment_client.post(f"/api/surveys/{survey_id}/valider")
+    assert validated.status_code == 200
+    assert validated.json()["statut"] == "VALIDE_N1"
+
+    app.dependency_overrides[dependencies.decode_access_token] = lambda: _roles("manager")
+    scheduled = assessment_client.put(
+        f"/api/surveys/{survey_id}/planification",
+        json={
+            "date_publication_prevue": (
+                datetime.now(timezone.utc) + timedelta(days=1)
+            ).isoformat()
+        },
+    )
+    assert scheduled.status_code == 200
+    assert scheduled.json()["statut"] == "PLANIFIE"
+    assert scheduled.json()["date_publication_prevue"] is not None
 
 
 def test_survey_remains_independent_from_courses(assessment_client: TestClient):

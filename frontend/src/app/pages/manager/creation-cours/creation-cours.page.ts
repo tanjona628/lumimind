@@ -1,5 +1,7 @@
 import { ChangeDetectorRef, Component, Input, OnDestroy, OnInit } from '@angular/core';
 import { SafeResourceUrl } from '@angular/platform-browser';
+import { firstValueFrom } from 'rxjs';
+import DOMPurify from 'dompurify';
 import { CourseMetadata } from '../../../core/models/cours.model';
 import { ChangementArborescence } from './components/arborescence/arborescence.component';
 import { CreationCoursWorkspaceComponent, VueWorkspaceCours } from './components/creation-cours-workspace/creation-cours-workspace.component';
@@ -7,20 +9,19 @@ import {
   LeconCours,
   ModuleCours,
   RognagePdfValide,
-  TexteExtraitPdf,
   leconsTerminales,
 } from './creation-cours.models';
-import { ArborescenceService } from './services/arborescence.service';
-import { CreationCoursHelpersService } from './services/creation-cours-helpers.service';
+import { ArborescenceService } from './services/structure/arborescence.service';
+import { CreationCoursHelpersService } from './services/structure/creation-cours-helpers.service';
 import {
   CoursCoordonne,
   CreationCoursCoordinatorError,
   CreationCoursCoordinatorService,
-} from './services/creation-cours-coordinator.service';
-import { CreationCoursPdfPreviewService } from './services/creation-cours-pdf-preview.service';
-import { CreationCoursPdfViewerService } from './services/creation-cours-pdf-viewer.service';
-import { CreationCoursPdfWorkflowService } from './services/creation-cours-pdf-workflow.service';
-import { CreationCoursSauvegardeContext } from './services/creation-cours-persistence.service';
+} from './services/workflow/creation-cours-coordinator.service';
+import { CreationCoursPdfPreviewService } from './services/documents/pdf/creation-cours-pdf-preview.service';
+import { CreationCoursPdfViewerService } from './services/documents/pdf/creation-cours-pdf-viewer.service';
+import { CreationCoursPdfWorkflowService } from './services/documents/pdf/creation-cours-pdf-workflow.service';
+import { CreationCoursSauvegardeContext } from './services/persistence/creation-cours-persistence.service';
 
 @Component({
   selector: 'app-creation-cours',
@@ -77,15 +78,70 @@ export class CreationCoursPage implements OnInit, OnDestroy {
   assignerTousUtilisateurs = false;
   assignationExclueIds: string[] = [];
   sauvegardeEnCours = false;
+  versionOuvertureEditeur = 0;
   afficherConfirmationSuppression = false;
   elementsSansContenu: string[] = [];
   coursEnregistreId: string | null = null;
   erreurSauvegarde = '';
   arborescenceValidee = false;
+  private actionApresSauvegarde?: () => void;
 
   ngOnDestroy(): void {
     this.creationCoursPdfPreviewService.invaliderApercus();
     this.creationCoursPdfViewerService.liberer();
+  }
+
+  private avecIdentitesSource(modules: ModuleCours[]): ModuleCours[] {
+    const identifiant = (id: string | undefined, code: string): string =>
+      id
+        ? `source:${id}`
+        : `source:${globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`}:${code}`;
+    const copierLecon = (lecon: LeconCours): LeconCours => ({
+      ...lecon,
+      idSource: lecon.idSource ?? identifiant(lecon.id, lecon.code),
+      ...(lecon.sousChapitres
+        ? { sousChapitres: lecon.sousChapitres.map(copierLecon) }
+        : {}),
+    });
+    return modules.map((module) => ({
+      ...module,
+      idSource: module.idSource ?? identifiant(module.id, module.code),
+      lecons: module.lecons.map(copierLecon),
+    }));
+  }
+
+  private lierIdentitesSource(
+    modules: ModuleCours[],
+    modulesSource: ModuleCours[],
+  ): ModuleCours[] {
+    const lierLecons = (lecons: LeconCours[], sources: LeconCours[]): LeconCours[] =>
+      lecons.map((lecon) => {
+        const source = sources.find((element) =>
+          (lecon.id && element.id === lecon.id) || element.code === lecon.code,
+        );
+        return {
+          ...lecon,
+          ...(lecon.idSource || !source?.idSource ? {} : { idSource: source.idSource }),
+          ...(lecon.sousChapitres
+            ? {
+              sousChapitres: lierLecons(
+                lecon.sousChapitres,
+                source?.sousChapitres ?? [],
+              ),
+            }
+            : {}),
+        };
+      });
+    return modules.map((module) => {
+      const source = modulesSource.find((element) =>
+        (module.id && element.id === module.id) || element.code === module.code,
+      );
+      return {
+        ...module,
+        ...(module.idSource || !source?.idSource ? {} : { idSource: source.idSource }),
+        lecons: lierLecons(module.lecons, source?.lecons ?? []),
+      };
+    });
   }
 
   constructor(
@@ -155,8 +211,14 @@ export class CreationCoursPage implements OnInit, OnDestroy {
         this.assignationGroupIds = course.assignation_groupe_ids ?? [];
         this.assignerTousUtilisateurs = course.assigner_tous_utilisateurs ?? false;
         this.assignationExclueIds = course.assignation_exclue_ids ?? [];
-        this.modulesGestion = modulesGestion;
-        this.modules = modules;
+        this.modules = this.avecIdentitesSource(modules);
+        this.modulesGestion = this.lierIdentitesSource(modulesGestion, this.modules);
+        this.modulesTableDesMatieres = this.copierModulesPourTableDesMatieres(this.modules);
+        this.modulesTableDesMatieres = this.lierIdentitesSource(
+          this.modulesTableDesMatieres,
+          this.modules,
+        );
+        this.plagesSourceFigees = false;
         this.selectionCode = this.arborescenceService.premiereLecon(this.modules);
         if (course.docx_url) {
           this.modeEditionModulesPdf = false;
@@ -202,10 +264,12 @@ export class CreationCoursPage implements OnInit, OnDestroy {
 
   modules: ModuleCours[] = [];
   modulesGestion: ModuleCours[] = [];
+  modulesTableDesMatieres: ModuleCours[] = [];
+  plagesSourceFigees = false;
 
 
   recevoirChangementArborescence(changement: ChangementArborescence): void {
-    this.modules = changement.modules;
+    this.modules = this.lierIdentitesSource(changement.modules, this.modules);
     if (changement.selectionCode !== undefined) {
       this.selectionCode = changement.selectionCode;
     }
@@ -275,6 +339,8 @@ export class CreationCoursPage implements OnInit, OnDestroy {
     }
 
     this.documentSelection = file;
+    this.modulesTableDesMatieres = [];
+    this.plagesSourceFigees = false;
     this.peutRemplacerArborescence = true;
     this.modeEditionDocx = false;
     this.modeEditionModulesPdf = false;
@@ -289,7 +355,9 @@ export class CreationCoursPage implements OnInit, OnDestroy {
 
   importerPlanPdfDansArborescence(modulesExtraits: ModuleCours[]): void {
     if (!modulesExtraits.length) return;
-    this.modules = modulesExtraits;
+    this.plagesSourceFigees = false;
+    this.modules = this.avecIdentitesSource(modulesExtraits);
+    this.modulesTableDesMatieres = this.copierModulesPourTableDesMatieres(this.modules);
     this.modulesGestion = [];
     this.selectionCode = this.arborescenceService.premiereLecon(this.modules);
     this.arborescenceValidee = false;
@@ -298,6 +366,26 @@ export class CreationCoursPage implements OnInit, OnDestroy {
     this.modeEditionModulesPdf = false;
     this.modeEditionDocx = false;
     this.modeWorkspaceInitial = 'source';
+  }
+
+  private copierModulesPourTableDesMatieres(modules: ModuleCours[]): ModuleCours[] {
+    return modules.map((module) => ({
+      ...module,
+      lecons: module.lecons.map((lecon) => this.copierLeconPourTableDesMatieres(lecon)),
+    }));
+  }
+
+  private copierLeconPourTableDesMatieres(lecon: LeconCours): LeconCours {
+    return {
+      ...lecon,
+      ...(lecon.sousChapitres
+        ? {
+          sousChapitres: lecon.sousChapitres.map((sousChapitre) =>
+            this.copierLeconPourTableDesMatieres(sousChapitre),
+          ),
+        }
+        : {}),
+    };
   }
 
   get documentSelectionEstPdf(): boolean {
@@ -334,7 +422,7 @@ export class CreationCoursPage implements OnInit, OnDestroy {
   }
 
   mettreAJourModules(modules: ModuleCours[]): void {
-    this.modulesGestion = modules;
+    this.modulesGestion = this.lierIdentitesSource(modules, this.modulesGestion);
     const codesDisponibles = new Set([
       ...modules.map((module) => module.code),
       ...this.arborescenceService.aplatirLecons(
@@ -411,8 +499,8 @@ export class CreationCoursPage implements OnInit, OnDestroy {
   }
 
   recevoirModulesPdf(changement: { modules: ModuleCours[]; modulesGestion: ModuleCours[] }): void {
-    this.modules = changement.modules;
-    this.modulesGestion = changement.modulesGestion;
+    this.modules = this.lierIdentitesSource(changement.modules, this.modules);
+    this.modulesGestion = this.lierIdentitesSource(changement.modulesGestion, this.modulesGestion);
   }
   genererLecon(): void {
     const lecon = this.leconSelectionnee;
@@ -421,7 +509,8 @@ export class CreationCoursPage implements OnInit, OnDestroy {
       lecon.complete = true;
     }
   }
-  sauvegarderCours(confirmerSuppression = false): void {
+  sauvegarderCours(confirmerSuppression = false, apresSauvegarde?: () => void): void {
+    if (apresSauvegarde) this.actionApresSauvegarde = apresSauvegarde;
     const contexte: CreationCoursSauvegardeContext = {
       processus: this.processus,
       ligneProduction: this.ligneProduction,
@@ -447,6 +536,7 @@ export class CreationCoursPage implements OnInit, OnDestroy {
     const validationErreur = this.creationCoursCoordinator.verifierAvantSauvegarde(contexte);
 
     if (validationErreur) {
+      this.actionApresSauvegarde = undefined;
       this.erreurSauvegarde = validationErreur;
       return;
     }
@@ -489,9 +579,13 @@ export class CreationCoursPage implements OnInit, OnDestroy {
         if (resultat.documentTeleverse) {
           this.ouvrirPremierModuleDansEditeur();
         }
+        const action = this.actionApresSauvegarde;
+        this.actionApresSauvegarde = undefined;
+        action?.();
       },
       error: (error: unknown) => {
         console.error('Erreur lors de la sauvegarde du cours:', error);
+        this.actionApresSauvegarde = undefined;
         if (error instanceof CreationCoursCoordinatorError && error.courseId) {
           this.coursEnregistreId = error.courseId;
         }
@@ -509,10 +603,21 @@ export class CreationCoursPage implements OnInit, OnDestroy {
     this.sauvegarderCours(true);
   }
 
+  annulerConfirmationSuppression(): void {
+    this.afficherConfirmationSuppression = false;
+    this.actionApresSauvegarde = undefined;
+  }
+
   private terminerSauvegardeCours({ cours, modules, modulesGestion }: CoursCoordonne): void {
     const selectionCode = this.selectionCode;
-    this.modulesGestion = modulesGestion;
-    this.modules = modules;
+    this.modules = this.lierIdentitesSource(
+      this.lierIdentitesSource(modules, this.modules),
+      this.modulesTableDesMatieres,
+    );
+    this.modulesGestion = this.lierIdentitesSource(
+      this.lierIdentitesSource(modulesGestion, this.modulesGestion),
+      this.modulesTableDesMatieres,
+    );
     this.coursEnregistreId = cours.id;
     const modulesSelectionnes = this.modeEditionDocx ? this.modulesGestion : this.modules;
     const selectionValide = modulesSelectionnes
@@ -584,74 +689,155 @@ export class CreationCoursPage implements OnInit, OnDestroy {
     return this.rognagesPdf.filter((rognage) => rognage.cibleCode === this.selectionCode);
   }
 
-  get ciblesRognage(): { code: string; titre: string }[] {
+  get ciblesRognage(): { code: string; titre: string; idSource?: string }[] {
     return this.modulesGestion.flatMap((module) => [
-      { code: module.code, titre: module.titre },
+      { code: module.code, titre: module.titre, idSource: module.idSource },
       ...this.arborescenceService.aplatirLecons(module.lecons)
-        .map((lecon) => ({ code: lecon.code, titre: lecon.titre })),
+        .map((lecon) => ({ code: lecon.code, titre: lecon.titre, idSource: lecon.idSource })),
     ]);
+  }
+
+  recevoirPlagesSource(modulesFiges: ModuleCours[]): void {
+    this.modulesTableDesMatieres = modulesFiges;
+    this.modules = this.fusionnerPlagesParIdSource(this.modules, modulesFiges);
+    if (this.modulesGestion.length) {
+      this.modulesGestion = this.fusionnerPlagesParIdSource(this.modulesGestion, modulesFiges);
+    }
+    this.plagesSourceFigees = true;
+  }
+
+  private fusionnerPlagesParIdSource(
+    modules: ModuleCours[],
+    modulesSource: ModuleCours[],
+  ): ModuleCours[] {
+    const indexer = (noeuds: ModuleCours[]): Map<string, { pagePdf?: number; pagePdfFin?: number }> => {
+      const index = new Map<string, { pagePdf?: number; pagePdfFin?: number }>();
+      const ajouterLecons = (lecons: LeconCours[]): void => {
+        for (const lecon of lecons) {
+          if (lecon.idSource) index.set(lecon.idSource, lecon);
+          ajouterLecons(lecon.sousChapitres ?? []);
+        }
+      };
+      for (const module of noeuds) {
+        if (module.idSource) index.set(module.idSource, module);
+        ajouterLecons(module.lecons);
+      }
+      return index;
+    };
+    const plages = indexer(modulesSource);
+    const fusionnerLecons = (lecons: LeconCours[]): LeconCours[] =>
+      lecons.map((lecon) => {
+        const plage = lecon.idSource ? plages.get(lecon.idSource) : undefined;
+        return {
+          ...lecon,
+          ...(plage ? { pagePdf: plage.pagePdf, pagePdfFin: plage.pagePdfFin } : {}),
+          sousChapitres: fusionnerLecons(lecon.sousChapitres ?? []),
+        };
+      });
+    return modules.map((module) => {
+      const plage = module.idSource ? plages.get(module.idSource) : undefined;
+      return {
+        ...module,
+        ...(plage ? { pagePdf: plage.pagePdf, pagePdfFin: plage.pagePdfFin } : {}),
+        lecons: fusionnerLecons(module.lecons),
+      };
+    });
   }
 
   mettreAJourPlagePagesPdf(plage: {
     cibleCode: string;
+    idSource?: string;
     pageDebut: number;
     pageFin: number;
   }): void {
+    const correspond = (noeud: { code: string; idSource?: string }): boolean =>
+      plage.idSource ? noeud.idSource === plage.idSource : noeud.code === plage.cibleCode;
     const mettreAJour = (modules: ModuleCours[]): ModuleCours[] =>
       modules.map((module) => ({
         ...module,
-        ...(module.code === plage.cibleCode
+        ...(correspond(module)
           ? { pagePdf: plage.pageDebut || undefined, pagePdfFin: plage.pageFin || undefined }
           : {}),
-        lecons: this.mettreAJourPlageLecons(module.lecons, plage),
+        lecons: this.mettreAJourPlageLecons(module.lecons, plage, correspond),
       }));
 
-    if (this.modulesGestion.length) {
-      this.modulesGestion = mettreAJour(this.modulesGestion);
-    } else {
-      this.modules = mettreAJour(this.modules);
-    }
+    this.modules = mettreAJour(this.modules);
+    this.modulesGestion = mettreAJour(this.modulesGestion);
+    this.modulesTableDesMatieres = mettreAJour(this.modulesTableDesMatieres);
   }
 
   private mettreAJourPlageLecons(
     lecons: LeconCours[],
     plage: { cibleCode: string; pageDebut: number; pageFin: number },
+    correspond: (noeud: { code: string; idSource?: string }) => boolean,
   ): LeconCours[] {
     return lecons.map((lecon) => ({
       ...lecon,
-      ...(lecon.code === plage.cibleCode
+      ...(correspond(lecon)
         ? { pagePdf: plage.pageDebut || undefined, pagePdfFin: plage.pageFin || undefined }
         : {}),
-      sousChapitres: this.mettreAJourPlageLecons(lecon.sousChapitres ?? [], plage),
+      sousChapitres: this.mettreAJourPlageLecons(
+        lecon.sousChapitres ?? [],
+        plage,
+        correspond,
+      ),
     }));
   }
 
   ajouterRognagePdf(rognage: RognagePdfValide): void {
-    this.rognagesPdf = [...this.rognagesPdf, rognage];
-    this.selectionCode = rognage.cibleCode;
+    this.rognagesPdf = [...this.rognagesPdf, rognage]
+      .sort((premier, second) => (premier.ordre ?? 0) - (second.ordre ?? 0));
   }
 
-  integrerTexteExtraitPdf(extrait: TexteExtraitPdf): void {
-    try {
-      this.modulesGestion = this.creationCoursPdfWorkflowService.ajouterTexteExtrait(
-        this.modulesGestion.length ? this.modulesGestion : this.modules,
-        extrait,
+  ajouterPagePdfCommeContenu(selection: { page: number; cibleCode: string }): void {
+    const cible = this.ciblesRognage.find((element) => element.code === selection.cibleCode);
+    if (!cible || selection.page < 1) return;
+
+    this.ajouterRognagePdf({
+      id: globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`,
+      type: 'page',
+      ordre: this.creationCoursPdfWorkflowService.prochainOrdreContenu(),
+      cibleCode: cible.code,
+      cibleTitre: cible.titre,
+      page: selection.page,
+    });
+    this.messageExtractionPdf = `Page ${selection.page} ajoutée à « ${cible.titre} ». Son texte et ses tableaux seront extraits à l’enregistrement.`;
+    this.erreurSauvegarde = '';
+  }
+
+  private async extrairePagesAvantEnregistrement(
+    fichier: File,
+    contenus: RognagePdfValide[],
+  ): Promise<RognagePdfValide[]> {
+    return Promise.all(contenus.map(async (contenu) => {
+      if (contenu.type !== 'page' || contenu.contenuHtml?.trim()) return contenu;
+      const { html } = await firstValueFrom(
+        this.creationCoursCoordinator.extrairePagePdfCommeContenu(fichier, contenu.page),
       );
-      this.selectionCode = extrait.cibleCode;
-      const pagesIgnorees = extrait.pageFin - extrait.pageDebut + 1 - extrait.pages.length;
-      this.messageExtractionPdf = `Texte extrait de ${extrait.pages.length} page(s) et ajouté à « ${
-        this.elementRognageSelectionne?.titre ?? 'la structure validée'
-      } ».${pagesIgnorees > 0 ? ` ${pagesIgnorees} page(s) sans texte sélectionnable ignorée(s).` : ''} Enregistrez le cours pour conserver le contenu.`;
-      this.erreurSauvegarde = '';
-    } catch (error) {
-      this.erreurSauvegarde = error instanceof Error
-        ? error.message
-        : 'Impossible d’ajouter le texte extrait à la structure validée.';
-    }
+      const contenuHtml = DOMPurify.sanitize(html, {
+        ALLOWED_TAGS: [
+          'h2', 'h3', 'h4', 'p', 'br', 'strong', 'em', 'ul', 'ol', 'li',
+          'pre', 'code', 'table', 'thead', 'tbody', 'tr', 'th', 'td',
+        ],
+        ALLOWED_ATTR: [],
+      });
+      if (!contenuHtml.trim() || !DOMPurify.sanitize(html, { ALLOWED_TAGS: [], ALLOWED_ATTR: [] }).trim()) {
+        throw new Error(`La page ${contenu.page} ne contient aucun texte sélectionnable.`);
+      }
+      return { ...contenu, contenuHtml };
+    }));
   }
 
   supprimerRognagePdf(id: string): void {
-    this.rognagesPdf = this.rognagesPdf.filter((rognage) => rognage.id !== id || rognage.integre);
+    const rognage = this.rognagesPdf.find((item) => item.id === id);
+    if (rognage?.integre) {
+      this.modules = this.creationCoursPdfWorkflowService.retirerRognage(this.modules, rognage);
+      this.modulesGestion = this.creationCoursPdfWorkflowService.retirerRognage(
+        this.modulesGestion,
+        rognage,
+      );
+    }
+    this.rognagesPdf = this.rognagesPdf.filter((item) => item.id !== id);
   }
 
   async finaliserRognagesPdf(): Promise<void> {
@@ -661,9 +847,22 @@ export class CreationCoursPage implements OnInit, OnDestroy {
     this.chargementExtrait = true;
     this.erreurSauvegarde = '';
     try {
+      const contenusEnAttente = this.rognagesPdf.filter((rognage) => !rognage.integre);
+      const contenusAvecPagesExtraites = await this.extrairePagesAvantEnregistrement(
+        fichierSource,
+        contenusEnAttente,
+      );
+      const pagesExtraitesParId = new Map(
+        contenusAvecPagesExtraites
+          .filter((contenu) => contenu.type === 'page')
+          .map((contenu) => [contenu.id, contenu]),
+      );
+      this.rognagesPdf = this.rognagesPdf.map((contenu) =>
+        pagesExtraitesParId.get(contenu.id) ?? contenu,
+      );
       const resultat = this.creationCoursPdfWorkflowService.finaliserRognages(
         this.modulesGestion.length ? this.modulesGestion : this.modules,
-        this.rognagesPdf.filter((rognage) => !rognage.integre),
+        contenusAvecPagesExtraites,
       );
       const modulesAvecRognages = resultat.modules;
       this.modules = modulesAvecRognages;
@@ -671,8 +870,7 @@ export class CreationCoursPage implements OnInit, OnDestroy {
       this.rognagesPdf = this.rognagesPdf.map((rognage) => ({ ...rognage, integre: true }));
       if (resultat.selectionCode) this.selectionCode = resultat.selectionCode;
 
-      this.modeEditionModulesPdf = true;
-      this.sauvegarderCours();
+      this.sauvegarderCours(false, () => this.versionOuvertureEditeur++);
     } catch (error) {
       this.erreurSauvegarde = error instanceof Error
         ? error.message

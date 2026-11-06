@@ -1,4 +1,8 @@
 <div class="container-editeur">
+  @if (erreurRognageImage) {
+    <div class="erreur-rognage" role="alert">{{ erreurRognageImage }}</div>
+  }
+
   <!-- États de lecture et fichier actuellement sélectionné. -->
   @if (chargementDocument) {
     <div
@@ -139,6 +143,82 @@
   } @else {
     <div class="editor-shell">
       <editor [(ngModel)]="contenuCours" [init]="tinyMceConfig"></editor>
+    </div>
+  }
+
+  @if (rognageImageOuvert) {
+    <div class="dialogue-rognage-fond" (click)="fermerRognageImage()" (keydown.escape)="fermerRognageImage()">
+      <section
+        class="dialogue-rognage"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="titre-rognage-image"
+        (click)="$event.stopPropagation()"
+      >
+        <header class="entete-rognage">
+          <div>
+            <h2 id="titre-rognage-image">Rogner l’image</h2>
+            <p>Déplacez le cadre ou tirez sa poignée pour choisir la partie à conserver.</p>
+          </div>
+          <button type="button" class="fermer-rognage" aria-label="Fermer" (click)="fermerRognageImage()">
+            ×
+          </button>
+        </header>
+
+        <div class="zone-apercu-rognage">
+          <div
+            #surfaceRognage
+            class="surface-rognage"
+            [style.width.px]="largeurApercuRognage"
+            [style.height.px]="hauteurApercuRognage"
+            (pointermove)="deplacerCadreRognage($event)"
+            (pointerup)="terminerRognage($event)"
+            (pointercancel)="terminerRognage($event)"
+          >
+            <img
+              [src]="sourceImageRognage"
+              [alt]="altImageRognage"
+              draggable="false"
+              (load)="erreurRognageImage = ''"
+              (error)="erreurRognageImage = 'Impossible de charger cette image pour la rogner.'"
+            />
+            <div
+              class="cadre-rognage"
+              [style.left.%]="cadreRognage.x * 100"
+              [style.top.%]="cadreRognage.y * 100"
+              [style.width.%]="cadreRognage.largeur * 100"
+              [style.height.%]="cadreRognage.hauteur * 100"
+              (pointerdown)="commencerRognage($event, 'deplacer')"
+            >
+              <button
+                type="button"
+                class="poignee-rognage"
+                aria-label="Redimensionner le cadre de rognage"
+                [attr.aria-valuenow]="cadreRognage.largeur * 100"
+                role="slider"
+                aria-valuemin="8"
+                aria-valuemax="100"
+                aria-orientation="horizontal"
+                (pointerdown)="commencerRognage($event, 'redimensionner')"
+                (keydown)="ajusterCadreRognage($event)"
+              ></button>
+            </div>
+          </div>
+        </div>
+
+        <footer class="actions-rognage">
+          <button type="button" class="bouton-reinitialiser-rognage" (click)="reinitialiserCadreRognage()">
+            Réinitialiser
+          </button>
+          <span class="espace-actions-rognage"></span>
+          <button type="button" class="bouton-annuler-rognage" (click)="fermerRognageImage()">
+            Annuler
+          </button>
+          <button type="button" class="bouton-appliquer-rognage" (click)="appliquerRognageImage()">
+            Appliquer
+          </button>
+        </footer>
+      </section>
     </div>
   }
 </div>

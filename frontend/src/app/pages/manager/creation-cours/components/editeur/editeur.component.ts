@@ -1,7 +1,9 @@
 import {
   Component,
+  ChangeDetectorRef,
   EventEmitter,
   Input,
+  NgZone,
   OnChanges,
   OnDestroy,
   Output,
@@ -21,6 +23,7 @@ import { normaliserHtmlPdfEditable } from './utils/texte-document';
 import {
   creerConfigTinyMce,
 } from './editeur.config';
+import type { EditeurTinyMcePourImage } from './editeur.config';
 
 const ENTITES_HTML: Record<string, string> = {
   '&': '&amp;',
@@ -29,6 +32,15 @@ const ENTITES_HTML: Record<string, string> = {
   '"': '&quot;',
   "'": '&#39;',
 };
+
+interface CadreRognageImage {
+  x: number;
+  y: number;
+  largeur: number;
+  hauteur: number;
+}
+
+type MouvementRognage = 'deplacer' | 'redimensionner' | null;
 
 @Component({
   selector: 'app-editeur-cours',
@@ -55,9 +67,22 @@ export class EditeurComponent implements OnChanges, OnDestroy {
   contenuCours: string = '<p>Saisissez le contenu de votre cours ici...</p>';
   chargementDocument = false;
   erreurLectureDocument = '';
+  erreurRognageImage = '';
   modeAffichage: 'apercu' | 'edition' = 'apercu';
   documentUrl: string | null = null;
   documentUrlSecurisee: SafeResourceUrl | null = null;
+  rognageImageOuvert = false;
+  sourceImageRognage = '';
+  altImageRognage = '';
+  largeurApercuRognage = 0;
+  hauteurApercuRognage = 0;
+  cadreRognage: CadreRognageImage = { x: 0, y: 0, largeur: 1, hauteur: 1 };
+  private imageSelectionneeRognage: HTMLImageElement | null = null;
+  private editeurImageRognage: EditeurTinyMcePourImage | null = null;
+  private mouvementRognage: MouvementRognage = null;
+  private positionInitialeRognage: { x: number; y: number; cadre: CadreRognageImage } | null = null;
+  private readonly zone = inject(NgZone);
+  private readonly changeDetectorRef = inject(ChangeDetectorRef);
   private readonly platformId = inject(PLATFORM_ID);
 
   constructor(
@@ -281,7 +306,175 @@ export class EditeurComponent implements OnChanges, OnDestroy {
     }
   }
 
-  readonly tinyMceConfig = creerConfigTinyMce();
+  readonly tinyMceConfig = creerConfigTinyMce(
+    (image, editeur) => this.zone.run(() => this.ouvrirRognageImage(image, editeur)),
+  );
+
+  private ouvrirRognageImage(
+    image: HTMLImageElement,
+    editeur: EditeurTinyMcePourImage,
+  ): void {
+    const wrapper = image.closest<HTMLElement>('[data-rognage-image="true"]');
+    this.imageSelectionneeRognage = image;
+    this.editeurImageRognage = editeur;
+    this.sourceImageRognage = image.currentSrc || image.src;
+    this.altImageRognage = image.alt;
+    const valeurCadre = (cle: string, defaut: number): number => {
+      const valeur = Number(wrapper?.dataset[cle] ?? defaut);
+      return Number.isFinite(valeur) ? valeur : defaut;
+    };
+    const x = this.limiter(valeurCadre('rognageX', 0), 0, 0.92);
+    const y = this.limiter(valeurCadre('rognageY', 0), 0, 0.92);
+    this.cadreRognage = {
+      x,
+      y,
+      largeur: this.limiter(valeurCadre('rognageLargeur', 1), 0.08, 1 - x),
+      hauteur: this.limiter(valeurCadre('rognageHauteur', 1), 0.08, 1 - y),
+    };
+    this.erreurRognageImage = '';
+    this.rognageImageOuvert = true;
+    this.changeDetectorRef.markForCheck();
+
+    const apercu = new Image();
+    apercu.onload = () => {
+      this.zone.run(() => {
+        const echelle = Math.min(1, 760 / apercu.naturalWidth, 420 / apercu.naturalHeight);
+        this.largeurApercuRognage = apercu.naturalWidth * echelle;
+        this.hauteurApercuRognage = apercu.naturalHeight * echelle;
+        this.changeDetectorRef.markForCheck();
+      });
+    };
+    apercu.onerror = () => {
+      this.zone.run(() => {
+        this.erreurRognageImage = 'Impossible de charger cette image pour la rogner.';
+        this.fermerRognageImage();
+      });
+    };
+    apercu.src = this.sourceImageRognage;
+  }
+
+  commencerRognage(event: PointerEvent, mouvement: Exclude<MouvementRognage, null>): void {
+    event.preventDefault();
+    event.stopPropagation();
+    const surface = (event.currentTarget as HTMLElement).closest<HTMLElement>('.surface-rognage');
+    if (!surface) return;
+    surface.setPointerCapture(event.pointerId);
+    this.mouvementRognage = mouvement;
+    this.positionInitialeRognage = {
+      x: event.clientX,
+      y: event.clientY,
+      cadre: { ...this.cadreRognage },
+    };
+  }
+
+  deplacerCadreRognage(event: PointerEvent): void {
+    if (!this.mouvementRognage || !this.positionInitialeRognage) return;
+    const surface = event.currentTarget as HTMLElement;
+    const bounds = surface.getBoundingClientRect();
+    const deltaX = (event.clientX - this.positionInitialeRognage.x) / bounds.width;
+    const deltaY = (event.clientY - this.positionInitialeRognage.y) / bounds.height;
+    const initial = this.positionInitialeRognage.cadre;
+    if (this.mouvementRognage === 'deplacer') {
+      this.cadreRognage = {
+        ...initial,
+        x: this.limiter(initial.x + deltaX, 0, 1 - initial.largeur),
+        y: this.limiter(initial.y + deltaY, 0, 1 - initial.hauteur),
+      };
+      return;
+    }
+    const largeur = this.limiter(initial.largeur + deltaX, 0.08, 1 - initial.x);
+    const hauteur = this.limiter(initial.hauteur + deltaY, 0.08, 1 - initial.y);
+    this.cadreRognage = { ...initial, largeur, hauteur };
+  }
+
+  terminerRognage(event: PointerEvent): void {
+    const surface = event.currentTarget as HTMLElement;
+    if (surface.hasPointerCapture(event.pointerId)) {
+      surface.releasePointerCapture(event.pointerId);
+    }
+    this.mouvementRognage = null;
+    this.positionInitialeRognage = null;
+  }
+
+  ajusterCadreRognage(event: KeyboardEvent): void {
+    const pas = event.shiftKey ? 0.05 : 0.01;
+    const largeur = this.limiter(
+      this.cadreRognage.largeur + (event.key === 'ArrowRight' ? pas : event.key === 'ArrowLeft' ? -pas : 0),
+      0.08,
+      1 - this.cadreRognage.x,
+    );
+    const hauteur = this.limiter(
+      this.cadreRognage.hauteur + (event.key === 'ArrowDown' ? pas : event.key === 'ArrowUp' ? -pas : 0),
+      0.08,
+      1 - this.cadreRognage.y,
+    );
+    if (largeur !== this.cadreRognage.largeur || hauteur !== this.cadreRognage.hauteur) {
+      event.preventDefault();
+      this.cadreRognage = { ...this.cadreRognage, largeur, hauteur };
+    }
+  }
+
+  reinitialiserCadreRognage(): void {
+    this.cadreRognage = { x: 0, y: 0, largeur: 1, hauteur: 1 };
+  }
+
+  appliquerRognageImage(): void {
+    const image = this.imageSelectionneeRognage;
+    const editeur = this.editeurImageRognage;
+    if (!image || !editeur || !image.naturalWidth || !image.naturalHeight) return;
+    editeur.undoManager.transact(() => this.enregistrerCadreRognage(image));
+    editeur.selection.select(image);
+    editeur.nodeChanged();
+    this.fermerRognageImage();
+  }
+
+  fermerRognageImage(): void {
+    this.rognageImageOuvert = false;
+    this.imageSelectionneeRognage = null;
+    this.editeurImageRognage = null;
+    this.mouvementRognage = null;
+    this.positionInitialeRognage = null;
+  }
+
+  private enregistrerCadreRognage(image: HTMLImageElement): void {
+    const documentImage = image.ownerDocument;
+    let wrapper = image.closest<HTMLElement>('[data-rognage-image="true"]');
+    const largeurComplete = Number(wrapper?.dataset['imageLargeur'])
+      || image.getBoundingClientRect().width
+      || image.naturalWidth;
+    const hauteurComplete = largeurComplete * image.naturalHeight / image.naturalWidth;
+    if (!wrapper) {
+      wrapper = documentImage.createElement('span');
+      wrapper.dataset['rognageImage'] = 'true';
+      image.replaceWith(wrapper);
+      wrapper.append(image);
+    }
+
+    const { x, y, largeur, hauteur } = this.cadreRognage;
+    wrapper.dataset['rognageX'] = String(x);
+    wrapper.dataset['rognageY'] = String(y);
+    wrapper.dataset['rognageLargeur'] = String(largeur);
+    wrapper.dataset['rognageHauteur'] = String(hauteur);
+    wrapper.dataset['imageLargeur'] = String(largeurComplete);
+    wrapper.dataset['imageHauteur'] = String(hauteurComplete);
+    wrapper.style.display = 'inline-block';
+    wrapper.style.position = 'relative';
+    wrapper.style.overflow = 'hidden';
+    wrapper.style.width = `${largeurComplete * largeur}px`;
+    wrapper.style.height = `${hauteurComplete * hauteur}px`;
+    wrapper.style.verticalAlign = 'middle';
+    wrapper.style.lineHeight = '0';
+    image.style.display = 'block';
+    image.style.width = `${largeurComplete}px`;
+    image.style.height = `${hauteurComplete}px`;
+    image.style.maxWidth = 'none';
+    image.style.transform = `translate(${-largeurComplete * x}px, ${-hauteurComplete * y}px)`;
+    image.style.verticalAlign = 'top';
+  }
+
+  private limiter(valeur: number, minimum: number, maximum: number): number {
+    return Math.max(minimum, Math.min(maximum, valeur));
+  }
 
   emettreContenu(): void {
     this.contenuSauvegarde.emit(this.contenuCours);

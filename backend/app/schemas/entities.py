@@ -202,6 +202,8 @@ class AssessmentRead(ApiModel):
     settings: dict[str, Any]
     questions: list[dict[str, Any]]
     statut: str
+    date_publication_prevue: datetime | None = None
+    publie_le: datetime | None = None
     cree_par: str
     cree_le: datetime
     mis_a_jour_le: datetime | None = None
@@ -217,6 +219,10 @@ class SurveyCorrectionRequest(ApiModel):
         if not self.commentaire:
             raise ValueError("Le commentaire de correction est obligatoire.")
         return self
+
+
+class PublicationScheduleUpdate(ApiModel):
+    date_publication_prevue: datetime | None = None
 
 
 class EvaluationTestCreate(ApiModel):
@@ -247,6 +253,8 @@ class EvaluationTestRead(ApiModel):
     fonction_label: str | None = None
     questions: list[dict[str, Any]]
     statut: str
+    date_publication_prevue: datetime | None = None
+    publie_le: datetime | None = None
     cree_par: str
     cree_le: datetime
 

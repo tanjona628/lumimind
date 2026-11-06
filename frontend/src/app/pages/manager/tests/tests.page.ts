@@ -144,6 +144,25 @@ export class TestsPage implements OnChanges, OnInit {
     this.changeDetector.markForCheck();
   }
 
+  soumettreTestPourValidation(test: EvaluationTestRecord): void {
+    this.actionTestEnCours = test.id;
+    this.erreurChargement = '';
+    this.api.submitTestForValidation(test.id).subscribe({
+      next: (updated) => {
+        this.tests = this.tests.map((item) => item.id === updated.id ? updated : item);
+        if (this.testSelectionne?.id === updated.id) this.testSelectionne = updated;
+        this.actionTestEnCours = null;
+        this.message = 'Le test a été soumis à la validation.';
+        this.changeDetector.markForCheck();
+      },
+      error: (error) => {
+        this.erreurChargement = error.error?.detail ?? 'Impossible de soumettre le test à la validation.';
+        this.actionTestEnCours = null;
+        this.changeDetector.markForCheck();
+      },
+    });
+  }
+
   supprimerTest(test: EvaluationTestRecord): void {
     this.actionTestEnCours = test.id;
     this.erreurChargement = '';

@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timezone
 import re
 from urllib.parse import urlsplit
 
@@ -11,6 +11,12 @@ def _validate_page_pdf_fin(value: int | None, info: ValidationInfo) -> int | Non
     page_start = info.data.get("page_pdf")
     if value is not None and page_start is not None and value < page_start:
         raise ValueError("La page de fin doit être supérieure ou égale à la page de début.")
+    return value
+
+
+def _normalize_schedule_datetime(value: datetime | None) -> datetime | None:
+    if value is not None and value.tzinfo is None:
+        return value.replace(tzinfo=timezone.utc)
     return value
 
 
@@ -89,7 +95,13 @@ class CourseModuleRead(ApiModel):
     page_pdf: int | None = None
     page_pdf_fin: int | None = None
     contenu_texte: str | None = None
+    date_ouverture: datetime | None = None
     lecons: list[CourseModuleLessonRead] = Field(default_factory=list)
+
+    @field_validator("date_ouverture", mode="before")
+    @classmethod
+    def normaliser_date_ouverture(cls, value: datetime | None) -> datetime | None:
+        return _normalize_schedule_datetime(value)
 
     @field_validator("lecons", mode="before")
     @classmethod
@@ -180,6 +192,8 @@ class CourseRead(CourseCreate):
     processus_label: str = ''
     docx_url: str | None = None
     statut: str
+    date_publication_prevue: datetime | None = None
+    publie_le: datetime | None = None
     numero_version: int = 0
     commentaire_correction: str | None = None
     cree_le: datetime
@@ -191,6 +205,11 @@ class CourseRead(CourseCreate):
     lecons: list[LessonRead] = Field(default_factory=list)
     modules: list[CourseModuleRead] = Field(default_factory=list)
     source_modules: list[CourseModuleCreate] = Field(default_factory=list)
+
+    @field_validator("date_publication_prevue", "publie_le", mode="before")
+    @classmethod
+    def normaliser_dates_publication(cls, value: datetime | None) -> datetime | None:
+        return _normalize_schedule_datetime(value)
 
 
 class CourseListItem(CourseRead):
@@ -228,6 +247,35 @@ class CourseUpdate(ApiModel):
     @classmethod
     def validate_pdf_url(cls, value: str | None) -> str | None:
         return _validate_pdf_url(value)
+
+
+class CourseScheduleModule(ApiModel):
+    id: str
+    date_ouverture: datetime | None = None
+
+
+class CourseScheduleUpdate(ApiModel):
+    date_publication_prevue: datetime | None = None
+    modules: list[CourseScheduleModule] = Field(default_factory=list, max_length=100)
+
+    @field_validator("date_publication_prevue")
+    @classmethod
+    def publication_avec_fuseau(
+        cls, value: datetime | None
+    ) -> datetime | None:
+        if value is not None and value.tzinfo is None:
+            raise ValueError("La date de publication doit inclure un fuseau horaire.")
+        return value
+
+    @field_validator("modules")
+    @classmethod
+    def dates_ouverture_avec_fuseau(
+        cls, value: list[CourseScheduleModule]
+    ) -> list[CourseScheduleModule]:
+        for module in value:
+            if module.date_ouverture is not None and module.date_ouverture.tzinfo is None:
+                raise ValueError("Les dates d’ouverture doivent inclure un fuseau horaire.")
+        return value
 
 
 class CourseCorrectionRequest(ApiModel):

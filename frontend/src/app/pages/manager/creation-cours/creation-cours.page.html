@@ -3,7 +3,7 @@
     <div
       class="fixed inset-0 z-[120] flex items-center justify-center bg-[#1E1E1E]/50 px-[16px] py-[24px]"
       role="presentation"
-      (click)="afficherConfirmationSuppression = false"
+      (click)="annulerConfirmationSuppression()"
     >
       <section
         class="w-full max-w-[520px] rounded-[16px] border border-[#e6ece7] bg-white p-[24px] shadow-[0_24px_80px_rgba(0,0,0,0.25)]"
@@ -28,7 +28,7 @@
           <button
             type="button"
             class="rounded-[10px] border border-[#dfe5df] bg-white px-[16px] py-[10px] text-[0.78rem] font-semibold text-[#36433c] transition hover:bg-[#f7faf8]"
-            (click)="afficherConfirmationSuppression = false"
+            (click)="annulerConfirmationSuppression()"
           >
             Revenir à la structure
           </button>
@@ -57,7 +57,7 @@
     [fonction]="fonction"
     [modules]="modules"
     [modulesGestion]="modulesGestion"
-    [modulesTableDesMatieres]="modules"
+    [modulesTableDesMatieres]="modulesTableDesMatieres"
     [selectionCode]="selectionCode"
     [documentSelection]="documentSelection"
     [documentPourApercu]="documentPourApercu"
@@ -79,7 +79,9 @@
     [elementRognageSelectionne]="elementRognageSelectionne"
     [rognagesSelectionnes]="rognagesSelectionnes"
     [toutesLesRognages]="rognagesPdf"
+    [versionOuvertureEditeur]="versionOuvertureEditeur"
     [ciblesRognage]="ciblesRognage"
+    [plagesSourceFigees]="plagesSourceFigees"
     [modeInitial]="modeWorkspaceInitial"
     (modulesChange)="recevoirChangementArborescence($event)"
     (modulesGestionChange)="mettreAJourModules($event)"
@@ -93,8 +95,9 @@
     (pdfUrlChange)="recevoirPdfUrl($event)"
     (pdfDemandee)="ouvrirPdfCours($event.page, $event.mode)"
     (rognageValide)="ajouterRognagePdf($event)"
-    (texteExtrait)="integrerTexteExtraitPdf($event)"
+    (pageEntiereDeposee)="ajouterPagePdfCommeContenu($event)"
     (plagePagesChange)="mettreAJourPlagePagesPdf($event)"
+    (plagesSourceCalculees)="recevoirPlagesSource($event)"
     (rognageSupprime)="supprimerRognagePdf($event)"
     (finaliserRognages)="finaliserRognagesPdf()"
     (sauvegardeDemandee)="sauvegarderCours()"

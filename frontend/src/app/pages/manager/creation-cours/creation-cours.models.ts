@@ -1,5 +1,6 @@
 export interface LeconCours {
   id?: string;
+  idSource?: string;
   code: string;
   titre: string;
   complete: boolean;
@@ -11,6 +12,7 @@ export interface LeconCours {
 
 export interface ModuleCours {
   id?: string;
+  idSource?: string;
   code: string;
   titre: string;
   pagePdf?: number;
@@ -46,18 +48,13 @@ export interface ApercuPagesModule {
 
 export interface RognagePdfValide {
   id: string;
+  type?: 'rognage' | 'page' | 'image' | 'tableau';
+  ordre?: number;
   cibleCode: string;
   cibleTitre: string;
   page: number;
-  zone: { x: number; y: number; largeur: number; hauteur: number };
-  apercu: string;
+  zone?: { x: number; y: number; largeur: number; hauteur: number };
+  apercu?: string;
   contenuHtml?: string;
   integre?: boolean;
-}
-
-export interface TexteExtraitPdf {
-  cibleCode: string;
-  pageDebut: number;
-  pageFin: number;
-  pages: { numero: number; html: string }[];
 }

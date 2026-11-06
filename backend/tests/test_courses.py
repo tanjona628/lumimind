@@ -1,6 +1,8 @@
 import asyncio
+import base64
 from collections.abc import Iterator
 from io import BytesIO
+from types import SimpleNamespace
 
 import pytest
 import pymupdf
@@ -17,7 +19,8 @@ from app.main import app
 from app.models.entities import CourseValidation, CourseVersion, Quiz, Survey, TrainingSession
 from app.models.plpf import Fonction, LigneProduction, Plan, Processus
 from app.routers.courses import cours as courses_router
-from app.services import course_pdf_storage
+from app.services import course_pdf_crop, course_pdf_storage
+from app.services.course_pdf_crop import _tableau_textuel_coherent
 from app.services import course_docx
 from app.services import keycloak as keycloak_service
 
@@ -163,6 +166,117 @@ def test_extraction_html_rognage_pdf_preserve_les_tableaux_comme_tableaux(cours_
     assert html.count("R&amp;D") == 1
 
 
+def test_extraction_html_rognage_retourne_le_tableau_entier_si_zone_partielle(cours_client: TestClient):
+    document = pymupdf.open()
+    page = document.new_page(width=400, height=240)
+    for x in (30, 130, 230):
+        page.draw_line((x, 60), (x, 140))
+    for y in (60, 100, 140):
+        page.draw_line((30, y), (230, y))
+    page.insert_text((38, 85), "Nom", fontsize=10)
+    page.insert_text((138, 85), "Valeur", fontsize=10)
+    page.insert_text((38, 125), "Alpha", fontsize=10)
+    page.insert_text((138, 125), "42", fontsize=10)
+    pdf_bytes = document.tobytes()
+    document.close()
+
+    response = cours_client.post(
+        "/api/courses/pdf/crop-html",
+        params={"page_number": 1, "x": 0.075, "y": 0.2, "width": 0.25, "height": 0.45},
+        files={"file": ("source.pdf", pdf_bytes, "application/pdf")},
+    )
+
+    assert response.status_code == 200, response.text
+    html = response.json()["html"]
+    assert "<th>Nom</th><th>Valeur</th>" in html
+    assert "<tr><td>Alpha</td><td>42</td></tr>" in html
+
+
+def test_analyse_pdf_propose_tableaux_et_figures_avec_apercus(cours_client: TestClient):
+    document = pymupdf.open()
+    illustration = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 80, 60), False)
+    illustration.clear_with(220)
+    for page_number in (1, 2):
+        page = document.new_page(width=500, height=300)
+        page.insert_text((170, 25), "Banque", fontsize=10)
+        for x in (100, 196, 292):
+            page.draw_line((x, 40), (x, 130))
+        for y in (40, 85, 130):
+            page.draw_line((100, y), (292, y))
+        page.insert_text((108, 68), "Nom", fontsize=10)
+        page.insert_text((204, 68), "Valeur", fontsize=10)
+        page.insert_text((108, 112), "Alpha", fontsize=10)
+        page.insert_text((204, 112), "42", fontsize=10)
+        page.insert_image(
+            pymupdf.Rect(360, 50, 480, 140),
+            stream=illustration.tobytes("png"),
+        )
+    pdf_bytes = document.tobytes()
+    document.close()
+
+    response = cours_client.post(
+        "/api/courses/pdf/visual-candidates",
+        params={"page_start": 2, "page_end": 2},
+        files={"file": ("source.pdf", pdf_bytes, "application/pdf")},
+    )
+
+    assert response.status_code == 200, response.text
+    candidates = response.json()["candidates"]
+    assert {candidate["type"] for candidate in candidates} == {"tableau", "figure"}
+    assert {candidate["page"] for candidate in candidates} == {2}
+    assert all(0 <= candidate["x"] <= 1 for candidate in candidates)
+    assert all(0 < candidate["width"] <= 1 for candidate in candidates)
+    tableau = next(candidate for candidate in candidates if candidate["type"] == "tableau")
+    assert "<table>" in tableau["contenu_html"]
+    assert "<td>Nom</td>" in tableau["contenu_html"]
+    assert "<td>Alpha</td>" in tableau["contenu_html"]
+    assert "Banque" in tableau["contenu_html"]
+    assert tableau["y"] < 0.1
+    assert tableau["x"] == 0
+    assert tableau["width"] == 1
+    apercu = base64.b64decode(tableau["image_base64"])
+    assert apercu.startswith(b"\x89PNG\r\n\x1a\n")
+
+
+def test_analyse_pdf_preserve_les_cellules_fusionnees_pour_editeur(cours_client: TestClient):
+    document = pymupdf.open()
+    page = document.new_page(width=800, height=400)
+    for y in (100, 145, 190, 235):
+        page.draw_line((100, y), (700, y))
+    for x in (100, 400, 700):
+        page.draw_line((x, 100), (x, 235))
+    for x in (200, 600):
+        page.draw_line((x, 145), (x, 235))
+    page.insert_text((300, 88), "Banque", fontsize=12)
+    page.insert_text((120, 132), "Actif", fontsize=12)
+    page.insert_text((420, 132), "Passif", fontsize=12)
+    page.insert_text((110, 177), "1 000", fontsize=12)
+    page.insert_text((210, 177), "Billets", fontsize=12)
+    page.insert_text((410, 177), "5 000", fontsize=12)
+    page.insert_text((110, 222), "4 000", fontsize=12)
+    pdf_bytes = document.tobytes()
+    document.close()
+
+    response = cours_client.post(
+        "/api/courses/pdf/visual-candidates",
+        params={"page_start": 1, "page_end": 1},
+        files={"file": ("source.pdf", pdf_bytes, "application/pdf")},
+    )
+
+    assert response.status_code == 200, response.text
+    tableau = next(
+        candidate
+        for candidate in response.json()["candidates"]
+        if candidate["type"] == "tableau"
+    )
+    html = tableau["contenu_html"]
+    assert "<caption>Banque</caption>" in html
+    assert '<td colspan="2">Actif</td>' in html
+    assert '<td colspan="2">Passif</td>' in html
+    assert "<td>1 000</td><td>Billets</td><td>5 000</td>" in html
+    assert "<td>4 000</td>" in html
+
+
 def test_extraction_html_rognage_pdf_reconnait_un_tableau_sans_bordures(cours_client: TestClient):
     document = pymupdf.open()
     page = document.new_page(width=400, height=240)
@@ -188,6 +302,65 @@ def test_extraction_html_rognage_pdf_reconnait_un_tableau_sans_bordures(cours_cl
     assert "<tr><td>Alpha</td><td>42</td></tr>" in html
     assert "<tr><td>Beta</td><td>73</td></tr>" in html
     assert "<td></td>" not in html
+
+
+def test_detection_textuelle_rejette_une_colonne_qui_coupe_un_mot():
+    document = pymupdf.open()
+    page = document.new_page(width=200, height=100)
+    page.insert_text((30, 50), "questions", fontsize=12)
+    x0, y0, x1, y1, *_ = page.get_text("words")[0]
+    frontiere = (x0 + x1) / 2
+    table = SimpleNamespace(
+        bbox=(x0, y0, x1 + 30, y1),
+        rows=[
+            SimpleNamespace(
+                cells=[
+                    (x0, y0, frontiere, y1),
+                    (frontiere, y0, x1 + 30, y1),
+                ],
+            ),
+        ],
+    )
+
+    assert not _tableau_textuel_coherent(page, table)
+
+    table.rows[0].cells = [
+        (x0, y0, x1 + 10, y1),
+        (x1 + 10, y0, x1 + 30, y1),
+    ]
+    assert _tableau_textuel_coherent(page, table)
+    document.close()
+
+
+def test_extraction_html_rognage_pdf_retablit_les_espaces_visuels_dans_les_cellules(
+    cours_client: TestClient,
+):
+    document = pymupdf.open()
+    page = document.new_page(width=300, height=180)
+    for x in (30, 130, 230):
+        page.draw_line((x, 80), (x, 170))
+    for y in (80, 120, 170):
+        page.draw_line((30, y), (230, y))
+    page.insert_text((38, 105), "Nom", fontsize=10)
+    page.insert_text((138, 105), "Valeur", fontsize=10)
+    page.insert_text((38, 155), "Menu", fontsize=10)
+    position_mot_suivant = (
+        38 + pymupdf.get_text_length("Menu", fontname="helv", fontsize=10) + 1.5
+    )
+    page.insert_text((position_mot_suivant, 155), "propre", fontsize=10)
+    page.insert_text((138, 155), "42", fontsize=10)
+    pdf_bytes = document.tobytes()
+    document.close()
+
+    response = cours_client.post(
+        "/api/courses/pdf/crop-html",
+        params={"page_number": 1, "x": 0, "y": 0, "width": 1, "height": 1},
+        files={"file": ("source.pdf", pdf_bytes, "application/pdf")},
+    )
+
+    assert response.status_code == 200, response.text
+    html = response.json()["html"]
+    assert "<tr><td>Menu propre</td><td>42</td></tr>" in html
 
 
 def test_extraction_html_intervalle_pdf_preserve_les_listes_sans_detecter_de_tableau(
@@ -219,6 +392,36 @@ def test_extraction_html_intervalle_pdf_preserve_les_listes_sans_detecter_de_tab
     assert "Opérateur" in html
     assert "Action" in html
     assert "Contrôle" in html
+
+
+def test_extraction_html_reconstruit_paragraphes_titres_et_code(cours_client: TestClient):
+    document = pymupdf.open()
+    page = document.new_page(width=400, height=240)
+    page.insert_text((40, 35), "Cette phrase se termine par le mot", fontsize=11)
+    page.insert_text((40, 49), "suivant sans ponctuation.", fontsize=11)
+    page.insert_text((40, 85), "2.1. Principes de base", fontsize=11)
+    page.insert_text((40, 110), "2.1.1. Exemple pratique", fontsize=11)
+    page.insert_text((40, 150), ">>> print('salut')", fontname="cour", fontsize=10)
+    page.insert_text((40, 165), "Traceback (most recent call last):", fontname="cour", fontsize=10)
+    page.insert_text((40, 180), '  File "<stdin>", line 1', fontname="cour", fontsize=10)
+    page.insert_text((40, 195), "NameError: name is not defined", fontname="cour", fontsize=10)
+    pdf_bytes = document.tobytes()
+    document.close()
+
+    response = cours_client.post(
+        "/api/courses/pdf/page-text-html",
+        params={"page_number": 1},
+        files={"file": ("source.pdf", pdf_bytes, "application/pdf")},
+    )
+
+    assert response.status_code == 200, response.text
+    html = response.json()["html"]
+    assert "<p>Cette phrase se termine par le mot suivant sans ponctuation.</p>" in html
+    assert "<h3>2.1. Principes de base</h3>" in html
+    assert "<h4>2.1.1. Exemple pratique</h4>" in html
+    assert "<pre><code>&gt;&gt;&gt; print(&#x27;salut&#x27;)" in html
+    assert "File &quot;&lt;stdin&gt;&quot;, line 1" in html
+    assert "NameError: name is not defined</code></pre>" in html
 
 
 def test_extraction_html_plage_pdf_retourne_chaque_page_une_seule_fois(cours_client: TestClient):

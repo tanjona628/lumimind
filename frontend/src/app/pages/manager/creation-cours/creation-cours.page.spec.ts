@@ -1,16 +1,18 @@
 import '@angular/compiler';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { JSDOM } from 'jsdom';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { of } from 'rxjs';
 
 import { CreationCoursPage } from './creation-cours.page';
-import { ArborescenceService } from './services/arborescence.service';
-import { CreationCoursCoordinatorService } from './services/creation-cours-coordinator.service';
-import { CreationCoursHelpersService } from './services/creation-cours-helpers.service';
-import { CreationCoursPdfPreviewService } from './services/creation-cours-pdf-preview.service';
-import { CreationCoursPersistenceService } from './services/creation-cours-persistence.service';
-import { CreationCoursRognageService } from './services/creation-cours-rognage.service';
-import { CreationCoursPdfWorkflowService } from './services/creation-cours-pdf-workflow.service';
-import { CreationCoursPdfViewerService } from './services/creation-cours-pdf-viewer.service';
+import { ArborescenceService } from './services/structure/arborescence.service';
+import { CreationCoursCoordinatorService } from './services/workflow/creation-cours-coordinator.service';
+import { CreationCoursHelpersService } from './services/structure/creation-cours-helpers.service';
+import { CreationCoursPdfPreviewService } from './services/documents/pdf/creation-cours-pdf-preview.service';
+import { CreationCoursPersistenceService } from './services/persistence/creation-cours-persistence.service';
+import { CreationCoursRognageService } from './services/documents/pdf/creation-cours-rognage.service';
+import { CreationCoursPdfWorkflowService } from './services/documents/pdf/creation-cours-pdf-workflow.service';
+import { CreationCoursPdfViewerService } from './services/documents/pdf/creation-cours-pdf-viewer.service';
+import { CreationCoursPdfPageRangeService } from './services/documents/pdf/creation-cours-pdf-page-range.service';
 
 const createPage = (coursSavingService: unknown = {}) => {
   const api = {
@@ -44,7 +46,12 @@ describe('CreationCoursPage', () => {
   let page: CreationCoursPage;
 
   beforeEach(() => {
+    vi.stubGlobal('DOMParser', new JSDOM('').window.DOMParser);
     page = createPage();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
   });
 
   it('autorise le remplacement après une nouvelle sélection, même du même document', async () => {
@@ -65,7 +72,13 @@ describe('CreationCoursPage', () => {
     page.selectionnerDocument(fichier);
     page.importerPlanPdfDansArborescence(modulesExtraits);
 
-    expect(page.modules).toEqual(modulesExtraits);
+    expect(page.modules).toMatchObject(modulesExtraits);
+    expect(page.modulesTableDesMatieres).toMatchObject(modulesExtraits);
+    expect(page.modulesTableDesMatieres).not.toBe(modulesExtraits);
+    expect(page.modulesTableDesMatieres[0].lecons).not.toBe(modulesExtraits[0].lecons);
+    expect(page.modules[0].idSource).toBeTruthy();
+    expect(page.modulesTableDesMatieres[0].idSource).toBe(page.modules[0].idSource);
+    expect(page.modules[0].lecons[0].idSource).toBe(page.modulesTableDesMatieres[0].lecons[0].idSource);
     expect(page.selectionCode).toBe('01.1');
     expect(page.arborescenceValidee).toBe(false);
     expect(page.peutRemplacerArborescence).toBe(false);
@@ -74,10 +87,12 @@ describe('CreationCoursPage', () => {
       new File(['contenu PDF original'], 'cours.pdf', { type: 'application/pdf' }),
     );
     expect(page.peutRemplacerArborescence).toBe(true);
+    expect(page.modulesTableDesMatieres).toEqual([]);
 
     const nouvelleStructure = [{ ...modulesExtraits[0], titre: 'Structure réimportée' }];
     page.importerPlanPdfDansArborescence(nouvelleStructure);
-    expect(page.modules).toEqual(nouvelleStructure);
+    expect(page.modules).toMatchObject(nouvelleStructure);
+    expect(page.modulesTableDesMatieres).toMatchObject(nouvelleStructure);
     expect(page.modulesGestion).toEqual([]);
     expect(page.modeWorkspaceInitial).toBe('source');
     expect(page.peutRemplacerArborescence).toBe(false);
@@ -353,13 +368,15 @@ describe('CreationCoursPage', () => {
     page.titre = 'Formation PDF';
     page.documentSelection = fichier;
     page.fichierSourceExtrait = fichier;
-    page.modules = [
+    const tableDesMatieresSource = [
       {
         code: 'TOC',
         titre: 'Table des matières complète',
         lecons: [{ code: 'TOC.1', titre: 'Chapitre source', complete: false, contenu: '' }],
       },
     ];
+    page.importerPlanPdfDansArborescence(tableDesMatieresSource);
+    const tableDesMatieresConservee = page.modulesTableDesMatieres;
     page.modulesGestion = [
       {
         code: '01',
@@ -395,5 +412,95 @@ describe('CreationCoursPage', () => {
     }));
     expect(sauvegarderPdf).toHaveBeenCalledWith('course-123', fichier);
     expect(page.documentSelection).toBe(fichier);
+    expect(page.versionOuvertureEditeur).toBe(1);
+    expect(page.modulesTableDesMatieres).toBe(tableDesMatieresConservee);
+    expect(page.modulesTableDesMatieres).toMatchObject(tableDesMatieresSource);
+  });
+
+  it('fige les plages de la table des matières et les met à jour dans les trois arbres par identité source', () => {
+    const source = [{
+      code: 'TOC.1',
+      titre: 'Module source',
+      pagePdf: 22,
+      pagePdfFin: 65,
+      idSource: 'module-source',
+      lecons: [{
+        code: 'TOC.1.1',
+        titre: 'Leçon source',
+        pagePdf: 24,
+        complete: false,
+        contenu: '',
+        idSource: 'lesson-source',
+      }],
+    }, {
+      code: 'TOC.2',
+      titre: 'Module suivant',
+      pagePdf: 98,
+      idSource: 'module-next',
+      lecons: [],
+    }];
+    page.modulesTableDesMatieres = source;
+    page.modules = [{
+      code: '01',
+      titre: 'Module réorganisé',
+      idSource: 'module-source',
+      lecons: [{
+        code: '01.1',
+        titre: 'Leçon renommée',
+        complete: false,
+        contenu: '',
+        idSource: 'lesson-source',
+      }],
+    }];
+    page.modulesGestion = structuredClone(page.modules);
+
+    page.recevoirPlagesSource(
+      new CreationCoursPdfPageRangeService().figerPlagesSource(source, 120),
+    );
+
+    expect(page.plagesSourceFigees).toBe(true);
+    expect(page.modulesTableDesMatieres[0].pagePdfFin).toBe(97);
+    expect(page.modules[0].pagePdfFin).toBe(97);
+    expect(page.modulesGestion[0].pagePdfFin).toBe(97);
+
+    page.mettreAJourPlagePagesPdf({
+      cibleCode: '01.1',
+      idSource: 'lesson-source',
+      pageDebut: 30,
+      pageFin: 40,
+    });
+
+    expect(page.modules[0].lecons[0]).toMatchObject({ pagePdf: 30, pagePdfFin: 40 });
+    expect(page.modulesGestion[0].lecons[0]).toMatchObject({ pagePdf: 30, pagePdfFin: 40 });
+    expect(page.modulesTableDesMatieres[0].lecons[0]).toMatchObject({ pagePdf: 30, pagePdfFin: 40 });
+  });
+
+  it('retire un rognage intégré de la liste et du contenu de la structure', () => {
+    page.modules = [{
+      code: '01',
+      titre: 'Module',
+      lecons: [{
+        code: '01.1',
+        titre: 'Chapitre',
+        complete: true,
+        contenu: '<p>Texte conservé</p><div data-rognage-id="crop-1"><p>Extrait à retirer</p></div>',
+      }],
+    }];
+    page.modulesGestion = structuredClone(page.modules);
+    page.rognagesPdf = [{
+      id: 'crop-1',
+      cibleCode: '01.1',
+      cibleTitre: 'Chapitre',
+      page: 2,
+      zone: { x: 0, y: 0, largeur: 1, hauteur: 1 },
+      apercu: 'data:image/png;base64,crop',
+      integre: true,
+    }];
+
+    page.supprimerRognagePdf('crop-1');
+
+    expect(page.rognagesPdf).toEqual([]);
+    expect(page.modulesGestion[0].lecons[0].contenu).toBe('<p>Texte conservé</p>');
+    expect(page.modules[0].lecons[0].contenu).toBe('<p>Texte conservé</p>');
   });
 });

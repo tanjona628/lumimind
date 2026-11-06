@@ -14,7 +14,6 @@ import {
   AssessmentDraftPayload,
   AssessmentQuestionDraft,
   AssessmentQuestionType,
-  ApiService,
   Course,
   CourseModule,
   ParametrageOption,
@@ -22,6 +21,8 @@ import {
   QuizGenerationRequest,
   QuizEditorSettings,
 } from '../../../services/api/api.services';
+import { AssessmentQuestionEditorService } from '../shared/assessment-question-editor.service';
+import { QuizFacade } from './quiz.facade';
 import { QuizEditorComponent, QuizEditorAction } from './editor/quiz-editor.component';
 
 @Component({
@@ -77,19 +78,20 @@ export class QuizPage implements OnChanges {
   private readonly changeDetector: ChangeDetectorRef;
 
   constructor(
-    private readonly api: ApiService,
+    private readonly quizFacade: QuizFacade,
+    private readonly questionEditor: AssessmentQuestionEditorService,
     changeDetector: ChangeDetectorRef,
   ) {
     this.changeDetector = changeDetector;
-    this.api.getCourses().subscribe({
+    this.quizFacade.getCourses().subscribe({
       next: (courses) => (this.cours = courses),
       error: () => (this.erreurChargement = 'Impossible de charger les cours.'),
     });
-    this.api.getProcessus().subscribe({
+    this.quizFacade.getProcessus().subscribe({
       next: (options) => (this.processusOptions = options),
       error: () => (this.erreurChargement = 'Impossible de charger les catégories.'),
     });
-    this.api.getQuizGenerationConfig().pipe(take(1)).subscribe({
+    this.quizFacade.getGenerationConfig().pipe(take(1)).subscribe({
       next: ({ provider, model }) => {
         this.generationFournisseur = provider;
         this.generationModele = model;
@@ -163,7 +165,7 @@ export class QuizPage implements OnChanges {
   chargerQuiz(): void {
     this.chargementQuiz = true;
     this.erreurChargement = '';
-    this.api.getQuizzes().subscribe({
+    this.quizFacade.getQuizzes().subscribe({
       next: (quizs) => {
         this.quizs = quizs;
         this.changeDetector.markForCheck();
@@ -199,57 +201,6 @@ export class QuizPage implements OnChanges {
       showFeedback: true,
       availableFrom: '',
       availableUntil: '',
-    };
-  }
-
-  private questionVide(type: AssessmentQuestionType = 'SINGLE_CHOICE'): AssessmentQuestionDraft {
-    const id = `question-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-    const options =
-      type === 'TRUE_FALSE'
-        ? [
-            { id: `${id}-true`, label: 'Vrai', score: 1 },
-            { id: `${id}-false`, label: 'Faux', score: 0 },
-          ]
-        : type === 'SINGLE_CHOICE' ||
-            type === 'MULTIPLE_CHOICE' ||
-            type === 'DROPDOWN' ||
-            type === 'RANKING'
-          ? [
-              { id: `${id}-a`, label: '', score: 0 },
-              { id: `${id}-b`, label: '', score: 0 },
-            ]
-          : [];
-    return {
-      id,
-      type,
-      title: '',
-      description: '',
-      required: true,
-      points: 1,
-      options,
-      matrixRows:
-        type === 'MATRIX'
-          ? [
-              { id: `${id}-row-a`, label: '' },
-              { id: `${id}-row-b`, label: '' },
-            ]
-          : [],
-      matrixColumns:
-        type === 'MATRIX'
-          ? [
-              { id: `${id}-column-a`, label: '' },
-              { id: `${id}-column-b`, label: '' },
-            ]
-          : [],
-      correctOptionIds: [],
-      correctAnswer: '',
-      feedbackCorrect: '',
-      feedbackIncorrect: '',
-      minimum: type === 'RATING' ? 1 : type === 'NPS' || type === 'NUMERIC' ? 0 : undefined,
-      maximum:
-        type === 'RATING' ? 5 : type === 'NPS' ? 10 : type === 'NUMERIC' ? 100 : undefined,
-      showIfQuestionId: '',
-      showIfValue: '',
     };
   }
 
@@ -331,8 +282,8 @@ export class QuizPage implements OnChanges {
     const moduleId = this.moduleGenerationId;
     this.generationEnCours = true;
     this.generationErreur = '';
-    this.api
-      .generateQuiz({
+    this.quizFacade
+      .generate({
         cours_id: this.coursContextuelId,
         module_id: moduleId,
         titre: `Quiz · ${this.moduleGenerationTitle}`,
@@ -395,55 +346,11 @@ export class QuizPage implements OnChanges {
 
   modifierQuiz(quiz: Quiz): void {
     if (quiz.statut !== 'BROUILLON') return;
-    const typeLegacy: Record<string, AssessmentQuestionType> = {
-      QCM: 'SINGLE_CHOICE',
-      VRAI_FAUX: 'TRUE_FALSE',
-      REPONSE_COURTE: 'SHORT_TEXT',
-    };
-    const questions = quiz.questions.map((question, index): AssessmentQuestionDraft | null => {
-      const type = question.type ?? typeLegacy[question.type_question];
-      if (!type || !this.typesQuestion.some((item) => item.value === type)) return null;
-      const options =
-        question.type && question.options
-          ? question.options.map((option) => ({ ...option }))
-          : question.propositions.map((label, optionIndex) => ({
-              id: `${question.id ?? `legacy-${index}`}-option-${optionIndex}`,
-              label,
-              score: 0,
-            }));
-      const legacyCorrect = Array.isArray(question.reponse_correcte)
-        ? question.reponse_correcte
-        : question.reponse_correcte
-          ? [question.reponse_correcte]
-          : [];
-      return {
-        id: question.id ?? `legacy-question-${index}`,
-        type,
-        title: question.title ?? question.enonce,
-        description: question.description ?? '',
-        required: question.required ?? true,
-        points: question.points,
-        options,
-        matrixRows: question.matrixRows?.map((item) => ({ ...item })) ?? [],
-        matrixColumns: question.matrixColumns?.map((item) => ({ ...item })) ?? [],
-        correctOptionIds:
-          question.correctOptionIds ??
-          options.filter((option) => legacyCorrect.includes(option.label)).map((option) => option.id),
-        correctAnswer:
-          question.correctAnswer ??
-          (type === 'SHORT_TEXT' && typeof question.reponse_correcte === 'string'
-            ? question.reponse_correcte
-            : ''),
-        feedbackCorrect: question.feedbackCorrect ?? '',
-        feedbackIncorrect: question.feedbackIncorrect ?? '',
-        minimum: question.minimum,
-        maximum: question.maximum,
-        showIfQuestionId: question.showIfQuestionId ?? '',
-        showIfValue: question.showIfValue ?? '',
-        source: question.source ? { ...question.source } : null,
-      };
-    });
-    if (questions.some((question) => question === null)) {
+    const questions = this.quizFacade.toDraftQuestions(
+      quiz,
+      this.typesQuestion.map((questionType) => questionType.value),
+    );
+    if (!questions) {
       this.erreur = 'Ce quiz contient un ancien type de question qui ne peut pas être modifié ici.';
       return;
     }
@@ -461,9 +368,7 @@ export class QuizPage implements OnChanges {
       difficulty: settings.difficulty ?? quiz.niveau,
       durationMinutes: settings.durationMinutes ?? quiz.duree_minutes ?? null,
     };
-    this.questions = questions.filter(
-      (question): question is AssessmentQuestionDraft => question !== null,
-    );
+    this.questions = questions;
     this.quizSelectionne = null;
     this.editeurOuvert = true;
     this.erreur = '';
@@ -516,7 +421,7 @@ export class QuizPage implements OnChanges {
   }
 
   ajouterQuestion(type: AssessmentQuestionType = 'SINGLE_CHOICE'): void {
-    this.questions.push(this.questionVide(type));
+    this.questionEditor.addQuestion(this.questions, type, 'QUIZ');
   }
 
   chargerExempleQuiz(): void {
@@ -535,7 +440,7 @@ export class QuizPage implements OnChanges {
       shuffleAnswers: true,
     };
 
-    const first = this.questionVide('SINGLE_CHOICE');
+    const first = this.questionEditor.createQuestion('SINGLE_CHOICE', 'QUIZ');
     first.title = 'Avant toute intervention, quelle action doit être réalisée ?';
     first.points = 2;
     first.options = [
@@ -547,13 +452,13 @@ export class QuizPage implements OnChanges {
     first.feedbackCorrect = 'Bonne réponse. Il faut toujours identifier les risques et isoler la machine.';
     first.feedbackIncorrect = 'La machine doit être isolée et les risques identifiés avant toute intervention.';
 
-    const second = this.questionVide('TRUE_FALSE');
+    const second = this.questionEditor.createQuestion('TRUE_FALSE', 'QUIZ');
     second.title = 'Une consigne de sécurité peut être levée seulement par la personne qui l’a déposée.';
     second.points = 2;
     second.correctOptionIds = [`${second.id}-true`];
     second.feedbackCorrect = 'Correct. La consignation ne doit être levée que par la personne responsable.';
 
-    const third = this.questionVide('MULTIPLE_CHOICE');
+    const third = this.questionEditor.createQuestion('MULTIPLE_CHOICE', 'QUIZ');
     third.title = 'Quels équipements permettent de se protéger contre les risques électriques ?';
     third.points = 3;
     third.options = [
@@ -566,7 +471,7 @@ export class QuizPage implements OnChanges {
     third.feedbackCorrect = 'Correct. Ces équipements contribuent à une protection adaptée.';
     third.feedbackIncorrect = 'Les équipements adaptés sont les gants isolants, les lunettes et la clé de désarmement.';
 
-    const fourth = this.questionVide('SINGLE_CHOICE');
+    const fourth = this.questionEditor.createQuestion('SINGLE_CHOICE', 'QUIZ');
     fourth.title = 'Quel signal indique une situation d’urgence ?';
     fourth.points = 2;
     fourth.options = [
@@ -576,7 +481,7 @@ export class QuizPage implements OnChanges {
     ];
     fourth.correctOptionIds = [`${fourth.id}-a`];
 
-    const fifth = this.questionVide('TRUE_FALSE');
+    const fifth = this.questionEditor.createQuestion('TRUE_FALSE', 'QUIZ');
     fifth.title = 'Le port d’une écharpe de sécurité est obligatoire lors d’un déplacement en zone de circulation.';
     fifth.points = 1;
     fifth.correctOptionIds = [`${fifth.id}-true`];
@@ -586,23 +491,15 @@ export class QuizPage implements OnChanges {
   }
 
   supprimerQuestion(index: number): void {
-    this.questions.splice(index, 1);
+    this.questionEditor.removeQuestion(this.questions, index);
   }
 
   changerTypeQuestion(question: AssessmentQuestionDraft): void {
-    const replacement = this.questionVide(question.type);
-    question.options = replacement.options;
-    question.matrixRows = replacement.matrixRows;
-    question.matrixColumns = replacement.matrixColumns;
-    question.correctOptionIds = [];
-    question.correctAnswer = '';
-    question.minimum = replacement.minimum;
-    question.maximum = replacement.maximum;
+    this.questionEditor.changeQuestionType(question, 'QUIZ');
   }
 
   ajouterElementMatrice(question: AssessmentQuestionDraft, axis: 'row' | 'column'): void {
-    const items = axis === 'row' ? question.matrixRows : question.matrixColumns;
-    items.push({ id: `${question.id}-${axis}-${Date.now()}`, label: '' });
+    this.questionEditor.addMatrixElement(question, axis);
   }
 
   supprimerElementMatrice(
@@ -610,53 +507,27 @@ export class QuizPage implements OnChanges {
     axis: 'row' | 'column',
     index: number,
   ): void {
-    const items = axis === 'row' ? question.matrixRows : question.matrixColumns;
-    items.splice(index, 1);
+    this.questionEditor.removeMatrixElement(question, axis, index);
   }
 
   deplacerOption(question: AssessmentQuestionDraft, index: number, direction: -1 | 1): void {
-    const destination = index + direction;
-    if (destination < 0 || destination >= question.options.length) return;
-    [question.options[index], question.options[destination]] = [
-      question.options[destination],
-      question.options[index],
-    ];
+    this.questionEditor.moveOption(question, index, direction);
   }
 
   ajouterOption(question: AssessmentQuestionDraft): void {
-    question.options.push({
-      id: `${question.id}-option-${Date.now()}`,
-      label: '',
-      score: 0,
-    });
+    this.questionEditor.addOption(question, 'QUIZ');
   }
 
   supprimerOption(question: AssessmentQuestionDraft, index: number): void {
-    const [removed] = question.options.splice(index, 1);
-    question.correctOptionIds = question.correctOptionIds.filter((id) => id !== removed?.id);
+    this.questionEditor.removeOption(question, index);
   }
 
   basculerBonneReponse(question: AssessmentQuestionDraft, optionId: string): void {
-    if (question.correctOptionIds.includes(optionId)) {
-      question.correctOptionIds = question.correctOptionIds.filter((id) => id !== optionId);
-    } else if (
-      question.type === 'SINGLE_CHOICE' ||
-      question.type === 'TRUE_FALSE' ||
-      question.type === 'DROPDOWN'
-    ) {
-      question.correctOptionIds = [optionId];
-    } else {
-      question.correctOptionIds = [...question.correctOptionIds, optionId];
-    }
+    this.questionEditor.toggleCorrectAnswer(question, optionId);
   }
 
   deplacerQuestion(index: number, direction: -1 | 1): void {
-    const destination = index + direction;
-    if (destination < 0 || destination >= this.questions.length) return;
-    [this.questions[index], this.questions[destination]] = [
-      this.questions[destination],
-      this.questions[index],
-    ];
+    this.questionEditor.moveQuestion(this.questions, index, direction);
   }
 
   get payloadQuiz(): AssessmentDraftPayload<QuizEditorSettings> {
@@ -751,9 +622,7 @@ export class QuizPage implements OnChanges {
     }
     this.sauvegardeEnCours = true;
     this.erreur = '';
-    const save = this.quizIdEnCours
-      ? this.api.updateQuiz(this.quizIdEnCours, this.payloadQuiz)
-      : this.api.createAssessmentQuiz(this.payloadQuiz);
+    const save = this.quizFacade.save(this.quizIdEnCours, this.payloadQuiz);
     save
       .pipe(
         timeout({ first: 30_000 }),
@@ -764,19 +633,19 @@ export class QuizPage implements OnChanges {
         }),
       )
       .subscribe({
-      next: (quiz) => {
-        this.quizs = [quiz, ...this.quizs.filter((item) => item.id !== quiz.id)];
-        this.editeurOuvert = false;
-        this.quizIdEnCours = quiz.id;
-        this.message = 'Le quiz a été enregistré en brouillon.';
-        this.quizsModifies.emit();
-      },
-      error: (error) => {
-        this.erreur =
-          (error.name === 'TimeoutError' && 'L’enregistrement prend trop de temps.') ||
-          error.error?.detail ||
-          'Impossible d’enregistrer le brouillon du quiz.';
-      },
+        next: (quiz) => {
+          this.quizs = [quiz, ...this.quizs.filter((item) => item.id !== quiz.id)];
+          this.editeurOuvert = false;
+          this.quizIdEnCours = quiz.id;
+          this.message = 'Le quiz a été enregistré en brouillon.';
+          this.quizsModifies.emit();
+        },
+        error: (error) => {
+          this.erreur =
+            (error.name === 'TimeoutError' && 'L’enregistrement prend trop de temps.') ||
+            error.error?.detail ||
+            'Impossible d’enregistrer le brouillon du quiz.';
+        },
       });
   }
 
@@ -836,7 +705,7 @@ export class QuizPage implements OnChanges {
     this.actionQuizEnCours = quiz.id;
     this.erreur = '';
     this.message = '';
-    this.api.publishQuiz(quiz.id).subscribe({
+    this.quizFacade.publish(quiz.id).subscribe({
       next: (published) => {
         this.quizs = this.quizs.map((item) => (item.id === published.id ? published : item));
         this.quizSelectionne = published;
@@ -854,7 +723,7 @@ export class QuizPage implements OnChanges {
     this.actionQuizEnCours = quiz.id;
     this.erreur = '';
     this.message = '';
-    this.api.submitQuizForValidation(quiz.id).subscribe({
+    this.quizFacade.submitForValidation(quiz.id).subscribe({
       next: (submitted) => {
         this.quizs = this.quizs.map((item) => (item.id === submitted.id ? submitted : item));
         this.message = 'Le quiz a été soumis à la validation.';
@@ -871,8 +740,8 @@ export class QuizPage implements OnChanges {
     this.actionQuizEnCours = quiz.id;
     this.erreur = '';
     this.message = '';
-    this.api
-      .deleteQuiz(quiz.id)
+    this.quizFacade
+      .delete(quiz.id)
       .pipe(
         timeout({ first: 30_000 }),
         take(1),

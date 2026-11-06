@@ -54,6 +54,12 @@
         } @placeholder {
           <p class="m-0 p-[18px] text-[0.78rem] text-muted" role="status">Chargement de l’éditeur de cours…</p>
         }
+      } @else if (menuActif === 'Publication & planification') {
+        @defer {
+          <app-publication-planification />
+        } @placeholder {
+          <p class="m-0 p-[18px] text-[0.78rem] text-muted" role="status">Chargement de la planification…</p>
+        }
       } @else if (menuActif === 'Tests') {
         @defer {
           <app-manager-tests
@@ -172,7 +178,7 @@
             <label
               class="flex min-w-0 min-h-[88px] flex-col text-[0.62rem] font-bold uppercase tracking-[0.12em] text-[#44524c]"
             >
-              {{ processusEstAdministration ? 'Ligne' : 'Ligne de production' }}
+              {{ processusEstAdministration ? 'Sous-processus' : 'Ligne de production' }}
               <app-plpf-select
                 class="mt-[8px]"
                 [options]="lignesProduction"

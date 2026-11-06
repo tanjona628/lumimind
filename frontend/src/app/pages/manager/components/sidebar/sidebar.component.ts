@@ -2,6 +2,7 @@ import { Component, EventEmitter, Input, Output } from '@angular/core';
 import {
   LucideArchive,
   LucideBookOpen,
+  LucideCalendarDays,
   LucideClipboardList,
   LucideLayers,
   LucideListChecks,
@@ -14,6 +15,7 @@ import {
   imports: [
     LucideArchive,
     LucideBookOpen,
+    LucideCalendarDays,
     LucideClipboardList,
     LucideLayers,
     LucideListChecks,

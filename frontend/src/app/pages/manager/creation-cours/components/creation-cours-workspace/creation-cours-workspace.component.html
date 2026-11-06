@@ -7,11 +7,15 @@
 >
   <app-arborescence-cours
     class="block h-full min-h-0 border-r border-line bg-surface2"
-    [modules]="vue === 'rognage' || modeEditionDocx ? modulesGestion : modules"
+    [modules]="modulesArborescence"
     [selectionCode]="selectionCode"
-    [titre]="vue === 'rognage' || modeEditionDocx ? 'Structure validée' : 'Table des matières'"
+    [titre]="titreArborescence"
+    [afficherPages]="vue === 'rognage'"
+    [pageNavigationDemandee]="pageNavigationDemandee"
     [lectureSeule]="modeEditionDocx"
     (leconSelectionnee)="selectionnerLecon($event)"
+    (pageSelectionnee)="selectionnerPageRognage($event)"
+    (pageEntiereDeposee)="recevoirPageEntiereDeposee($event)"
     (modulesChange)="recevoirChangementArborescence($event)"
   />
 
@@ -48,10 +52,11 @@
       [erreurPdf]="pdfErreur"
       [fichierSourceExtrait]="fichierSourceExtrait"
       [elementRognageSelectionne]="elementRognageSelectionne"
-      [rognagesSelectionnes]="rognagesSelectionnes"
       [toutesLesRognages]="toutesLesRognages"
       [ciblesRognage]="ciblesRognage"
+      [plagesSourceFigees]="plagesSourceFigees"
       [selectionCode]="selectionCode"
+      [pageNavigationDemandee]="pageNavigationDemandee"
       [cibleNavigationPdfCode]="codeCibleNavigationPdf"
       [chargementExtrait]="chargementExtrait"
       [sauvegardeEnCours]="sauvegardeEnCours"
@@ -67,11 +72,12 @@
       (modifierDocument)="ouvrirEditeur()"
       (retourStructure)="retournerStructure()"
       (rognageValide)="rognageValide.emit($event)"
-      (texteExtrait)="texteExtrait.emit($event)"
       (plagePagesChange)="plagePagesChange.emit($event)"
+      (plagesSourceCalculees)="plagesSourceCalculees.emit($event)"
       (rognageSupprime)="rognageSupprime.emit($event)"
       (finaliserRognages)="finaliserRognagesPdf()"
-      (cibleRognageSelectionnee)="selectionnerCibleRognage($event)"
+      (cibleRedirectionChange)="selectionnerCibleRedirection($event)"
+      (pageEntiereDeposee)="recevoirPageEntiereDeposee($event)"
       (retourImportDocument)="retournerAImportDocument()"
     >
       <app-classification-cours

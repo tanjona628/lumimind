@@ -24,4 +24,7 @@ backend/.infisical.json
 *.xlsx
 *.pptx
 *.svg
-
+.vscode
+.pytest_cache/
+node_modules/
+*.md
