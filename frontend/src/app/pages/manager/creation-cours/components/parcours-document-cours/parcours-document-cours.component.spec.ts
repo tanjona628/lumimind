@@ -165,6 +165,25 @@ describe('ParcoursDocumentCoursComponent', () => {
     expect(pageDeposee).toHaveBeenCalledWith({ cibleCode: '01.2', page: 23 });
   });
 
+  it('émet le nouvel ordre des pages et rognages après un déplacement', () => {
+    const component = creerParcours();
+    component.cibleNavigationPdfCode = '01.1';
+    component.toutesLesRognages = [
+      { id: 'page-1', cibleCode: '01.1', cibleTitre: 'Chapitre', page: 1 },
+      { id: 'crop-2', cibleCode: '01.1', cibleTitre: 'Chapitre', page: 2 },
+      { id: 'page-3', cibleCode: '01.1', cibleTitre: 'Chapitre', page: 3 },
+    ];
+    const ordreChange = vi.fn();
+    component.ordreRognagesChange.subscribe(ordreChange);
+
+    component.reordonnerRognages({
+      previousIndex: 0,
+      currentIndex: 2,
+    } as never);
+
+    expect(ordreChange).toHaveBeenCalledWith(['crop-2', 'page-3', 'page-1']);
+  });
+
   it('prépare le plan DOCX et conserve le document pour son aperçu navigateur', () => {
     const documentApercu = new File(['docx'], 'cours.docx');
     const preview = {

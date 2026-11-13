@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 
 from app.core.base import Base
 from app.models.entities import EvaluationTest, Processus, Survey, User
-from app.services.assessment_publication_service import publish_due_assessments
+from app.services.assessments.assessment_publication_service import publish_due_assessments
 
 
 def test_due_surveys_and_tests_are_published():

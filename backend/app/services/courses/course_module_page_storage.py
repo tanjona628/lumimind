@@ -6,7 +6,7 @@ from uuid import UUID, uuid4
 
 from fastapi import HTTPException, UploadFile
 
-from app.services.course_pdf_storage import COURSE_PDF_ROOT
+from app.services.courses.course_pdf_storage import COURSE_PDF_ROOT
 
 MAX_MODULE_PAGE_SIZE = 3 * 1024 * 1024
 

@@ -29,6 +29,54 @@ class CourseCreate(ApiModel):
     cree_par: str | None = None
 
 
+class CourseSubmissionLesson(ApiModel):
+    titre: str = Field(min_length=1, max_length=255)
+    ordre: int = Field(gt=0)
+    contenu_texte: str | None = None
+    duree_estimee: int | None = Field(default=None, ge=0)
+
+
+class CourseSubmissionCreate(CourseCreate):
+    matricule_validateur: str = Field(min_length=1, max_length=100)
+    document_ids: list[str] = Field(default_factory=list, max_length=100)
+    matricules_autorises: list[str] = Field(default_factory=list, max_length=500)
+    lecons: list[CourseSubmissionLesson] = Field(default_factory=list, max_length=100)
+
+
+class CourseResubmissionCreate(ApiModel):
+    matricule_validateur: str = Field(min_length=1, max_length=100)
+    document_ids: list[str] | None = Field(default=None, max_length=100)
+
+
+class CourseAccessCreate(ApiModel):
+    matricule: str = Field(min_length=1, max_length=100)
+
+
+class CourseAccessBatchCreate(ApiModel):
+    matricules: list[str] = Field(min_length=1, max_length=500)
+
+    @model_validator(mode="after")
+    def valider_matricules_uniques(self) -> "CourseAccessBatchCreate":
+        self.matricules = [matricule.strip() for matricule in self.matricules]
+        if any(not matricule for matricule in self.matricules):
+            raise ValueError("Chaque matricule doit être renseigné.")
+        if len(set(self.matricules)) != len(self.matricules):
+            raise ValueError("La liste contient des matricules en double.")
+        return self
+
+
+class CourseDecision(ApiModel):
+    decision: Literal["VALIDER", "REFUSER", "DEMANDER_MODIFICATIONS"]
+    commentaire: str | None = Field(default=None, max_length=4000)
+
+    @model_validator(mode="after")
+    def valider_commentaire(self) -> "CourseDecision":
+        self.commentaire = self.commentaire.strip() if self.commentaire else None
+        if self.decision != "VALIDER" and not self.commentaire:
+            raise ValueError("Un commentaire est obligatoire pour cette décision.")
+        return self
+
+
 class CourseRead(CourseCreate):
     id: str
     statut: str

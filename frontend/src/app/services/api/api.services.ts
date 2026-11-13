@@ -2,13 +2,22 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
 
+import { AdminApiService } from '../../core/api/admin-api.service';
+import { ParametrageApiService } from '../../core/api/parametrage-api.service';
+import { ParametrageOption } from '../../core/models/parametrage.model';
 import { environment } from '../../../environments/env.dev';
+
+export type { ParametrageOption } from '../../core/models/parametrage.model';
 
 @Injectable({ providedIn: 'root' })
 export class ApiService {
   private readonly API_URL = environment.apiUrl;
 
-  constructor(private readonly http: HttpClient) {}
+  constructor(
+    private readonly http: HttpClient,
+    private readonly adminApi: AdminApiService,
+    private readonly parametrageApi: ParametrageApiService,
+  ) {}
 
   private endpoint(path: string): string {
     const normalizedPath = path.startsWith('/') ? path : `/${path}`;
@@ -17,34 +26,28 @@ export class ApiService {
 
   // Administration et utilisateur
   getAdminData(): Observable<any> {
-    return this.http.get(this.endpoint('/admin/data'));
+    return this.adminApi.getAdminData();
   }
 
   getUserData(): Observable<any> {
-    return this.http.get(this.endpoint('/user/data'));
+    return this.adminApi.getUserData();
   }
 
   // Référentiels de paramétrage PLPF
   getProcessus(): Observable<ParametrageOption[]> {
-    return this.http.get<ParametrageOption[]>(this.endpoint('/parametrage/processus'));
+    return this.parametrageApi.getProcessus();
   }
 
   getLignesProduction(processusId: string): Observable<ParametrageOption[]> {
-    return this.http.get<ParametrageOption[]>(this.endpoint('/parametrage/lignes-production'), {
-      params: { processus_id: processusId },
-    });
+    return this.parametrageApi.getLignesProduction(processusId);
   }
 
   getPlans(ligneId: string): Observable<ParametrageOption[]> {
-    return this.http.get<ParametrageOption[]>(this.endpoint('/parametrage/plans'), {
-      params: { ligne_id: ligneId },
-    });
+    return this.parametrageApi.getPlans(ligneId);
   }
 
   getFonctions(planId: string): Observable<ParametrageOption[]> {
-    return this.http.get<ParametrageOption[]>(this.endpoint('/parametrage/fonctions'), {
-      params: { plan_id: planId },
-    });
+    return this.parametrageApi.getFonctions(planId);
   }
 
   // Cours et leçons
@@ -298,12 +301,6 @@ export class ApiService {
   deleteLesson(courseId: string, lessonId: string): Observable<{ message: string }> {
     return this.http.delete<{ message: string }>(this.endpoint(`/courses/${courseId}/lessons/${lessonId}`));
   }
-}
-
-// Contrat de paramétrage
-export interface ParametrageOption {
-  id: string | number;
-  label: string;
 }
 
 export interface AssignableGroup {

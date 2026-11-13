@@ -303,4 +303,51 @@ describe('CreationCoursPersistenceService', () => {
       'Chapitre rempli',
     ]);
   });
+
+  it('conserve les pages DOCX sélectionnées et retire les pages sans contenu de la source', () => {
+    const modules = [{
+      code: '01',
+      titre: 'Document',
+      lecons: [
+        {
+          code: '01.1',
+          titre: 'Page 1',
+          pagePdf: 1,
+          contenu: '<p>Contenu sélectionné</p>',
+          complete: true,
+        },
+        {
+          code: '01.2',
+          titre: 'Page 2',
+          pagePdf: 2,
+          contenu: '',
+          complete: false,
+        },
+      ],
+    }];
+    const modulesGestion = [{
+      code: '01',
+      titre: 'Document',
+      lecons: [{
+        code: '01.1',
+        titre: 'Page 1',
+        pagePdf: 1,
+        contenu: '<p>Contenu sélectionné</p>',
+        complete: true,
+      }],
+    }];
+
+    const payload = service.construireCoursePayload(
+      creerContexte({
+        documentSelectionPeutExtraire: true,
+        modules,
+        modulesGestion,
+      }),
+      new CreationCoursHelpersService(),
+    );
+
+    expect(payload.modules?.[0].lecons.map((lecon) => lecon.titre)).toEqual(['Page 1']);
+    expect(payload.modules?.[0].lecons[0].contenu_texte).toBe('<p>Contenu sélectionné</p>');
+    expect(payload.source_modules?.[0].lecons.map((lecon) => lecon.titre)).toEqual(['Page 1']);
+  });
 });

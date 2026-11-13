@@ -12,6 +12,7 @@ from app.core.base import obtenir_session
 from app.dependencies import RoleChecker, decode_access_token, get_roles
 from app.config import settings
 from app.models.entities import Course, CourseModule, Quiz, User
+from app.routers.courses.dependencies import current_user
 from app.schemas.entities import (
     AssessmentDraftCreate,
     AssessmentQuestion,
@@ -20,8 +21,9 @@ from app.schemas.entities import (
     QuizGenerationRequest,
     QuizRead,
 )
-from app.services.quiz_generation_context import build_module_quiz_context
-from app.services.quiz_generation import generate_quiz_draft
+from app.services.assessments.quiz_generation_context import build_module_quiz_context
+from app.services.assessments.quiz_generation import generate_quiz_draft
+from app.services.courses.course_publication_service import learner_has_course_access
 
 router = APIRouter(prefix="/api/quizzes", tags=["Quiz"])
 allow_manager = RoleChecker(["manager", "admin", "superadmin"])
@@ -352,10 +354,33 @@ def quiz_generation_config() -> dict[str, str]:
     return {"provider": "Groq", "model": settings.groq_model}
 
 
+@router.get("/publies", dependencies=[Depends(allow_user)])
+def list_published_quizzes(
+    db: Session = Depends(obtenir_session),
+    user: User = Depends(current_user),
+    roles: list[str] = Depends(get_roles),
+) -> list[QuizRead]:
+    manager = bool({"manager", "admin", "superadmin"} & set(roles))
+    quizzes = db.scalars(
+        select(Quiz).where(Quiz.statut == "PUBLIE").order_by(Quiz.cree_le.desc())
+    ).all()
+    return [
+        _read_quiz(quiz, reveal_answers=manager)
+        for quiz in quizzes
+        if manager
+        or quiz.cours_id is None
+        or (
+            (course := db.get(Course, quiz.cours_id)) is not None
+            and learner_has_course_access(course, user)
+        )
+    ]
+
+
 @router.get("/{quiz_id}", dependencies=[Depends(allow_user)])
 def get_quiz(
     quiz_id: str,
     db: Session = Depends(obtenir_session),
+    user: User = Depends(current_user),
     roles: list[str] = Depends(get_roles),
 ) -> QuizRead:
     quiz = db.get(Quiz, quiz_id)
@@ -364,6 +389,10 @@ def get_quiz(
     manager = bool({"manager", "admin", "superadmin"} & set(roles))
     if not manager and quiz.statut != "PUBLIE":
         raise HTTPException(status_code=404, detail="Quiz introuvable.")
+    if not manager and quiz.cours_id:
+        course = db.get(Course, quiz.cours_id)
+        if course is None or not learner_has_course_access(course, user):
+            raise HTTPException(status_code=404, detail="Quiz introuvable.")
     return _read_quiz(quiz, reveal_answers=manager)
 
 

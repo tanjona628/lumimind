@@ -69,6 +69,60 @@ describe('CreationCoursWorkspaceComponent', () => {
     expect(workspace.vue).toBe('source');
   });
 
+  it('migre toute la table vers les sources récupérées sans quitter la sélection', () => {
+    const lecon = {
+      code: '01.1',
+      titre: 'Page 1',
+      complete: true,
+      contenu: '<p>Contenu de la page</p>',
+      sousChapitres: [{
+        code: '01.1.1',
+        titre: 'Section',
+        complete: true,
+        contenu: '<p>Contenu de la section</p>',
+      }],
+    };
+    const modules = [{ code: '01', titre: 'Cours', lecons: [lecon] }];
+    const migration = vi.fn();
+    const selectionChange = vi.fn();
+    workspace.modules = modules;
+    workspace.modulesTableDesMatieres = modules;
+    workspace.modulesGestionChange.subscribe(migration);
+    workspace.selectionCodeChange.subscribe(selectionChange);
+
+    workspace.demanderMigrationTableDesMatieres();
+
+    expect(migration).toHaveBeenCalledOnce();
+    const migres = migration.mock.calls[0][0];
+    expect(migres).toEqual(modules);
+    expect(migres).not.toBe(modules);
+    expect(migres[0].lecons[0]).not.toBe(lecon);
+    expect(migres[0].lecons[0].sousChapitres![0]).not.toBe(lecon.sousChapitres![0]);
+    expect(selectionChange).toHaveBeenCalledWith('01.1.1');
+    expect(workspace.vue).toBe('source');
+  });
+
+  it('demande confirmation avant de remplacer les sources déjà récupérées', () => {
+    workspace.modulesTableDesMatieres = [{
+      code: '01',
+      titre: 'Cours',
+      lecons: [{ code: '01.1', titre: 'Page 1', complete: true, contenu: 'Contenu' }],
+    }];
+    workspace.modulesGestion = [{ code: '02', titre: 'Source existante', lecons: [] }];
+    const migration = vi.fn();
+    workspace.modulesGestionChange.subscribe(migration);
+
+    workspace.demanderMigrationTableDesMatieres();
+
+    expect(workspace.confirmationMigrationTableOuverte).toBe(true);
+    expect(migration).not.toHaveBeenCalled();
+
+    workspace.confirmerMigrationTableDesMatieres();
+
+    expect(workspace.confirmationMigrationTableOuverte).toBe(false);
+    expect(migration).toHaveBeenCalledOnce();
+  });
+
   it('ne redirige pas le PDF depuis une sélection dans la table des matières brute', () => {
     const pdfDemandee = vi.fn();
     const selectionChange = vi.fn();

@@ -5,17 +5,28 @@
   [class.pdf-crop-workspace]="vue === 'rognage'"
   [style.--arborescence-width]="largeurArborescence + 'px'"
 >
+  @if (confirmationMigrationTableOuverte) {
+    <app-confirmation-dialog
+      titre="Ajouter toute la table des matières ?"
+      message="La table des matières complète remplacera les sources déjà récupérées."
+      texteConfirmer="Tout migrer"
+      (confirmer)="confirmerMigrationTableDesMatieres()"
+      (annuler)="annulerMigrationTableDesMatieres()"
+    />
+  }
   <app-arborescence-cours
     class="block h-full min-h-0 border-r border-line bg-surface2"
     [modules]="modulesArborescence"
     [selectionCode]="selectionCode"
     [titre]="titreArborescence"
+    [afficherActionMigrationTable]="vue === 'source' && modulesTableDesMatieres.length > 0"
     [afficherPages]="vue === 'rognage'"
     [pageNavigationDemandee]="pageNavigationDemandee"
     [lectureSeule]="modeEditionDocx"
     (leconSelectionnee)="selectionnerLecon($event)"
     (pageSelectionnee)="selectionnerPageRognage($event)"
     (pageEntiereDeposee)="recevoirPageEntiereDeposee($event)"
+    (migrationTableDemandee)="demanderMigrationTableDesMatieres()"
     (modulesChange)="recevoirChangementArborescence($event)"
   />
 
@@ -75,6 +86,7 @@
       (plagePagesChange)="plagePagesChange.emit($event)"
       (plagesSourceCalculees)="plagesSourceCalculees.emit($event)"
       (rognageSupprime)="rognageSupprime.emit($event)"
+      (ordreRognagesChange)="ordreRognagesChange.emit($event)"
       (finaliserRognages)="finaliserRognagesPdf()"
       (cibleRedirectionChange)="selectionnerCibleRedirection($event)"
       (pageEntiereDeposee)="recevoirPageEntiereDeposee($event)"

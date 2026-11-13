@@ -41,3 +41,28 @@ export function normaliserHtmlPdfEditable(contenu: string): string {
 
   return documentHtml.body.innerHTML;
 }
+
+export function normaliserHabillageImages(contenu: string): string {
+  if (!contenu || typeof DOMParser === 'undefined') return contenu;
+
+  const documentHtml = new DOMParser().parseFromString(contenu, 'text/html');
+  documentHtml.body
+    .querySelectorAll<HTMLElement>('img, [data-rognage-image="true"]')
+    .forEach((element) => {
+      if (element.matches('img') && element.closest('[data-rognage-image="true"]')) return;
+
+      const cote = element.style.float;
+      if (cote !== 'left' && cote !== 'right') return;
+
+      element.style.position = 'static';
+      element.style.left = '';
+      element.style.top = '';
+      element.style.transform = '';
+      element.style.zIndex = '';
+      element.style.shapeOutside = '';
+      element.style.shapeMargin = '';
+      element.style.margin = cote === 'left' ? '0 1em 1em 0' : '0 0 1em 1em';
+    });
+
+  return documentHtml.body.innerHTML;
+}

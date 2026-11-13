@@ -19,10 +19,9 @@ from app.main import app
 from app.models.entities import CourseValidation, CourseVersion, Quiz, Survey, TrainingSession
 from app.models.plpf import Fonction, LigneProduction, Plan, Processus
 from app.routers.courses import cours as courses_router
-from app.services import course_pdf_crop, course_pdf_storage
-from app.services.course_pdf_crop import _tableau_textuel_coherent
-from app.services import course_docx
-from app.services import keycloak as keycloak_service
+from app.services.courses import course_docx, course_pdf_crop, course_pdf_storage
+from app.services.courses.course_pdf_crop import _tableau_textuel_coherent
+from app.services.identity import keycloak as keycloak_service
 
 JETON = {
     "sub": "cours-test-manager",
@@ -232,8 +231,8 @@ def test_analyse_pdf_propose_tableaux_et_figures_avec_apercus(cours_client: Test
     assert "<td>Alpha</td>" in tableau["contenu_html"]
     assert "Banque" in tableau["contenu_html"]
     assert tableau["y"] < 0.1
-    assert tableau["x"] == 0
-    assert tableau["width"] == 1
+    assert tableau["x"] > 0
+    assert tableau["width"] < 1
     apercu = base64.b64decode(tableau["image_base64"])
     assert apercu.startswith(b"\x89PNG\r\n\x1a\n")
 

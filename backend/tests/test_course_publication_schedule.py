@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 from app.core.base import Base
 from app.models.entities import Course, CourseModule, Processus, User
 from app.schemas.cours import CourseScheduleModule, CourseScheduleUpdate
-from app.services.course_publication_service import (
+from app.services.courses.course_publication_service import (
     publish_due_courses,
     update_course_schedule,
 )

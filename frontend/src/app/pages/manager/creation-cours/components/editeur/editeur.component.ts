@@ -19,7 +19,11 @@ import { EditorModule, TINYMCE_SCRIPT_SRC } from '@tinymce/tinymce-angular';
 import DOMPurify from 'dompurify';
 import { LeconCours, ModuleCours, leconsTerminales } from '../../creation-cours.models';
 import { DocxViewerComponent } from '../docx-viewer/docx-viewer.component';
-import { normaliserHtmlPdfEditable } from './utils/texte-document';
+import {
+  normaliserHabillageImages,
+  normaliserHtmlPdfEditable,
+} from './utils/texte-document';
+import { surlignerBlocsCode } from './utils/surlignage-code';
 import {
   creerConfigTinyMce,
 } from './editeur.config';
@@ -103,7 +107,9 @@ export class EditeurComponent implements OnChanges, OnDestroy {
     }
 
     if (changes['contenuInitial']) {
-      this.contenuCours = normaliserHtmlPdfEditable(this.contenuInitial) || '<p></p>';
+      this.contenuCours = normaliserHabillageImages(
+        normaliserHtmlPdfEditable(this.contenuInitial),
+      ) || '<p></p>';
     }
 
     if (changes['ouvrirEnEdition']) {
@@ -191,8 +197,11 @@ export class EditeurComponent implements OnChanges, OnDestroy {
   }
 
   get contenuApercuSecurise(): SafeHtml {
-    const contenu =
+    const contenuBrut =
       this.leconApercue?.contenu || '<p>Cette leçon ne contient pas encore de contenu.</p>';
+    const contenu = surlignerBlocsCode(
+      normaliserHabillageImages(normaliserHtmlPdfEditable(contenuBrut)),
+    );
     const contenuNettoye = isPlatformBrowser(this.platformId)
       ? DOMPurify.sanitize(contenu)
       : (this.sanitizer.sanitize(SecurityContext.HTML, contenu) ?? '');
@@ -200,9 +209,12 @@ export class EditeurComponent implements OnChanges, OnDestroy {
   }
 
   get contenuDocumentSecurise(): SafeHtml {
+    const contenu = surlignerBlocsCode(
+      normaliserHabillageImages(normaliserHtmlPdfEditable(this.contenuCours)),
+    );
     const contenuNettoye = isPlatformBrowser(this.platformId)
-      ? DOMPurify.sanitize(this.contenuCours)
-      : (this.sanitizer.sanitize(SecurityContext.HTML, this.contenuCours) ?? '');
+      ? DOMPurify.sanitize(contenu)
+      : (this.sanitizer.sanitize(SecurityContext.HTML, contenu) ?? '');
     return this.sanitizer.bypassSecurityTrustHtml(contenuNettoye);
   }
 
@@ -283,7 +295,9 @@ export class EditeurComponent implements OnChanges, OnDestroy {
 
   private async chargerDocumentSelectionne(): Promise<void> {
     this.erreurLectureDocument = '';
-    this.contenuCours = normaliserHtmlPdfEditable(this.contenuInitial) || '<p>Saisissez le contenu de votre cours ici...</p>';
+    this.contenuCours = normaliserHabillageImages(
+      normaliserHtmlPdfEditable(this.contenuInitial),
+    ) || '<p>Saisissez le contenu de votre cours ici...</p>';
 
     if (!this.documentSelection || this.typeDocument !== 'texte') {
       this.chargementDocument = false;
@@ -449,6 +463,8 @@ export class EditeurComponent implements OnChanges, OnDestroy {
       image.replaceWith(wrapper);
       wrapper.append(image);
     }
+    wrapper.draggable = false;
+    image.draggable = false;
 
     const { x, y, largeur, hauteur } = this.cadreRognage;
     wrapper.dataset['rognageX'] = String(x);

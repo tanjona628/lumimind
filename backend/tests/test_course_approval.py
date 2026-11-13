@@ -11,7 +11,7 @@ from app.config import settings
 from app.core.base import Base, obtenir_session
 from app.main import app
 from app.models.entities import Notification, Processus, Role, User, UserRole
-from app.services.ged_catalog import _documents, _lock
+from app.services.integrations.ged_catalog import _documents, _lock
 
 
 @pytest.fixture

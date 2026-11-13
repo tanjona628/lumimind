@@ -15,9 +15,27 @@ from app.core.base import obtenir_session
 from app.core.gpao import obtenir_session_gpao_optionnelle
 from app.core.reference import obtenir_session_reference_optionnelle
 from app.dependencies import RoleChecker, get_roles
-from app.models.entities import Course, CourseModule, CourseValidation, CourseVersion, Fonction, LigneProduction, Plan, Processus
-from app.models.utilisateur import User
+from app.models.entities import (
+    Course,
+    CourseAccess,
+    CourseModule,
+    CourseValidation,
+    CourseVersion,
+    Fonction,
+    LigneProduction,
+    Plan,
+    Processus,
+    Notification,
+    User,
+)
 from app.routers.courses.dependencies import allow_manager, allow_user, current_user
+from app.schemas.entities import (
+    CourseAccessCreate,
+    CourseAccessBatchCreate,
+    CourseDecision,
+    CourseResubmissionCreate,
+    CourseSubmissionCreate,
+)
 from app.schemas.cours import (
     CourseCorrectionRequest,
     CourseCreateRequest,
@@ -28,38 +46,48 @@ from app.schemas.cours import (
     CourseUpdate,
     CourseVersionRead,
 )
-from app.services.course_service import CourseService
-from app.services.course_publication_service import (
+from app.services.courses.course_service import CourseService
+from app.services.courses.course_publication_service import (
     course_has_scheduled_modules_not_open,
     learner_has_course_access,
     module_is_open,
     publish_course_now,
     update_course_schedule,
 )
-from app.services.course_pdf_storage import course_pdf_path, delete_course_pdf, save_course_pdf
-from app.services.course_pdf_crop import (
+from app.services.courses.course_pdf_storage import course_pdf_path, delete_course_pdf, save_course_pdf
+from app.services.courses.course_pdf_crop import (
     detect_course_pdf_visual_candidates,
     extract_course_pdf_crop_html,
     extract_course_pdf_page_html,
     extract_course_pdf_pages_html,
 )
-from app.services.course_module_page_storage import course_module_page_path, save_course_module_page
-from app.services.course_module_content import build_module_content_preview
-from app.services.course_docx import (
+from app.services.courses.course_module_page_storage import course_module_page_path, save_course_module_page
+from app.services.courses.course_module_content import build_module_content_preview
+from app.services.courses.course_docx import (
     course_docx_path,
     create_docx_preview,
     extract_course_docx_module_content,
     save_course_docx,
 )
-from app.services.gpao_groups import (
+from app.services.integrations.gpao_groups import (
     GpaoGroupsConfigurationError,
     list_all_assignable_users,
     list_assignable_users,
     list_group_users,
     list_groups,
 )
+from app.services.courses.course_approval_service import (
+    create_and_submit_course,
+    course_history,
+    decide_course,
+    pending_courses,
+    publish_course as publish_approved_course,
+    submit_course,
+    validator_by_matricule,
+)
 
 router = APIRouter(dependencies=[Depends(allow_user)])
+validation_router = APIRouter()
 
 
 def _is_manager_role(roles: list[str]) -> bool:
@@ -343,9 +371,12 @@ def get_assigned_courses(
     roles: list[str] = Depends(get_roles),
 ):
     if not user.matricule:
-        return []
+        courses = CourseService.get_assigned_courses_by_matricule(
+            db, matricule="", skip=skip, limit=limit, user_id=user.id
+        )
+        return _avec_libelles_plpf(db, courses, roles)
     courses = CourseService.get_assigned_courses_by_matricule(
-        db, matricule=user.matricule, skip=skip, limit=limit
+        db, matricule=user.matricule, skip=skip, limit=limit, user_id=user.id
     )
     return _avec_libelles_plpf(db, courses, roles)
 
@@ -360,13 +391,85 @@ def get_courses(
 ):
     if _is_manager_role(roles):
         courses = CourseService.get_courses(db, skip=skip, limit=limit)
-    elif user.matricule:
-        courses = CourseService.get_assigned_courses_by_matricule(
-            db, matricule=user.matricule, skip=skip, limit=limit
-        )
     else:
-        courses = []
+        courses = CourseService.get_assigned_courses_by_matricule(
+            db,
+            matricule=user.matricule or "",
+            skip=skip,
+            limit=limit,
+            user_id=user.id,
+        )
     return _avec_libelles_plpf(db, courses, roles)
+
+
+@router.post("/soumettre", status_code=status.HTTP_201_CREATED, dependencies=[Depends(allow_manager)])
+def create_and_submit_course_for_validation(
+    submission: CourseSubmissionCreate,
+    db: Session = Depends(obtenir_session),
+    user: User = Depends(current_user),
+):
+    try:
+        course = create_and_submit_course(db, submission, user)
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+    return CourseRead.model_validate(course)
+
+
+@router.get("/validateurs/{matricule}", dependencies=[Depends(allow_manager)])
+def get_course_validator(
+    matricule: str,
+    db: Session = Depends(obtenir_session),
+    manager: User = Depends(current_user),
+):
+    try:
+        validator = validator_by_matricule(db, matricule, manager)
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+    return {
+        "id": validator.id,
+        "nom": validator.nom,
+        "prenom": validator.prenom,
+        "matricule": validator.matricule,
+    }
+
+
+@validation_router.get(
+    "/validations/en-attente",
+    dependencies=[Depends(RoleChecker(["chef", "chef_hierarchique", "validateur"]))],
+)
+def get_pending_course_validations(
+    db: Session = Depends(obtenir_session),
+    validator: User = Depends(current_user),
+):
+    return pending_courses(db, validator)
+
+
+@router.get("/employes", dependencies=[Depends(allow_manager)])
+def search_course_access_employees(
+    recherche: str = Query("", max_length=100),
+    db: Session = Depends(obtenir_session),
+):
+    search = recherche.strip()
+    if search and len(search) < 2:
+        raise HTTPException(status_code=422, detail="La recherche doit contenir au moins 2 caractères.")
+    statement = select(User).where(User.actif.is_(True), User.matricule.is_not(None))
+    if search:
+        pattern = f"%{search}%"
+        statement = statement.where(
+            User.nom.ilike(pattern)
+            | User.prenom.ilike(pattern)
+            | User.matricule.ilike(pattern)
+        )
+    employees = db.scalars(statement.order_by(User.nom, User.prenom).limit(100)).all()
+    return [
+        {
+            "id": employee.id,
+            "matricule": employee.matricule,
+            "nom": employee.nom,
+            "prenom": employee.prenom,
+        }
+        for employee in employees
+    ]
 
 
 @router.get("/{course_id}")
@@ -384,6 +487,175 @@ def get_course(
     processus = db.get(Processus, course.processus_id)
     course_read.processus_label = processus.libelle if processus else ''
     return course_read
+
+
+@router.get("/notifications/miennes", dependencies=[Depends(allow_user)])
+def get_my_course_notifications(
+    db: Session = Depends(obtenir_session),
+    user: User = Depends(current_user),
+):
+    notifications = db.scalars(
+        select(Notification)
+        .where(
+            Notification.utilisateur_id == user.id,
+            Notification.type == "VALIDATION_COURS",
+        )
+        .order_by(Notification.date_envoi.desc())
+    ).all()
+    return [
+        {
+            "id": notification.id,
+            "message": notification.message,
+            "lu": notification.lu,
+            "date_envoi": notification.date_envoi,
+        }
+        for notification in notifications
+    ]
+
+
+@router.get("/{course_id}/autorisations", dependencies=[Depends(allow_manager)])
+def get_course_access_grants(
+    course_id: str,
+    db: Session = Depends(obtenir_session),
+):
+    if db.get(Course, course_id) is None:
+        raise HTTPException(status_code=404, detail="Cours introuvable.")
+    grants = db.scalars(
+        select(CourseAccess).where(CourseAccess.cours_id == course_id)
+    ).all()
+    return [
+        {
+            "id": grant.id,
+            "matricule": grant.user.matricule,
+            "nom": grant.user.nom,
+            "prenom": grant.user.prenom,
+        }
+        for grant in grants
+    ]
+
+
+@router.post(
+    "/{course_id}/autorisations",
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(allow_manager)],
+)
+def add_course_access_grant(
+    course_id: str,
+    access: CourseAccessCreate,
+    db: Session = Depends(obtenir_session),
+):
+    if db.get(Course, course_id) is None:
+        raise HTTPException(status_code=404, detail="Cours introuvable.")
+    users = db.scalars(
+        select(User).where(User.matricule == access.matricule.strip()).limit(2)
+    ).all()
+    if not users:
+        raise HTTPException(status_code=422, detail="Aucun utilisateur ne correspond à ce matricule.")
+    if len(users) > 1:
+        raise HTTPException(status_code=409, detail="Ce matricule correspond à plusieurs utilisateurs.")
+    user = users[0]
+    if not user.actif:
+        raise HTTPException(status_code=422, detail="Le compte utilisateur est inactif.")
+    if db.scalar(
+        select(CourseAccess.id).where(
+            CourseAccess.cours_id == course_id,
+            CourseAccess.utilisateur_id == user.id,
+        )
+    ):
+        raise HTTPException(status_code=409, detail="Cet utilisateur est déjà autorisé.")
+
+    grant = CourseAccess(cours_id=course_id, utilisateur_id=user.id)
+    db.add(grant)
+    db.commit()
+    db.refresh(grant)
+    return {
+        "id": grant.id,
+        "matricule": user.matricule,
+        "nom": user.nom,
+        "prenom": user.prenom,
+    }
+
+
+@router.post(
+    "/{course_id}/autorisations/batch",
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(allow_manager)],
+)
+def add_course_access_grants(
+    course_id: str,
+    access: CourseAccessBatchCreate,
+    db: Session = Depends(obtenir_session),
+):
+    if db.get(Course, course_id) is None:
+        raise HTTPException(status_code=404, detail="Cours introuvable.")
+    users: list[User] = []
+    for matricule in access.matricules:
+        matches = db.scalars(
+            select(User).where(User.matricule == matricule).limit(2)
+        ).all()
+        if not matches:
+            raise HTTPException(
+                status_code=422,
+                detail=f"Aucun utilisateur ne correspond au matricule {matricule}.",
+            )
+        if len(matches) > 1:
+            raise HTTPException(
+                status_code=409,
+                detail=f"Le matricule {matricule} correspond à plusieurs utilisateurs.",
+            )
+        if not matches[0].actif:
+            raise HTTPException(
+                status_code=422,
+                detail=f"Le compte associé au matricule {matricule} est inactif.",
+            )
+        if db.scalar(
+            select(CourseAccess.id).where(
+                CourseAccess.cours_id == course_id,
+                CourseAccess.utilisateur_id == matches[0].id,
+            )
+        ):
+            raise HTTPException(
+                status_code=409,
+                detail=f"L'utilisateur {matricule} est déjà autorisé.",
+            )
+        users.append(matches[0])
+
+    grants = [
+        CourseAccess(cours_id=course_id, utilisateur_id=user.id)
+        for user in users
+    ]
+    db.add_all(grants)
+    db.commit()
+    for grant in grants:
+        db.refresh(grant)
+    return {
+        "ajoutes": [
+            {
+                "id": grant.id,
+                "matricule": user.matricule,
+                "nom": user.nom,
+                "prenom": user.prenom,
+            }
+            for grant, user in zip(grants, users, strict=True)
+        ]
+    }
+
+
+@router.delete(
+    "/{course_id}/autorisations/{grant_id}",
+    dependencies=[Depends(allow_manager)],
+)
+def delete_course_access_grant(
+    course_id: str,
+    grant_id: str,
+    db: Session = Depends(obtenir_session),
+):
+    grant = db.get(CourseAccess, grant_id)
+    if grant is None or grant.cours_id != course_id:
+        raise HTTPException(status_code=404, detail="Autorisation introuvable.")
+    db.delete(grant)
+    db.commit()
+    return {"message": "Autorisation supprimée."}
 
 
 @router.get(
@@ -714,6 +986,28 @@ def submit_course_for_validation(
     return CourseRead.model_validate(course)
 
 
+@router.post("/{course_id}/soumettre", dependencies=[Depends(allow_manager)])
+def resubmit_course_for_validation(
+    course_id: str,
+    submission: CourseResubmissionCreate,
+    db: Session = Depends(obtenir_session),
+    user: User = Depends(current_user),
+):
+    try:
+        course = submit_course(
+            db,
+            course_id,
+            user,
+            submission.matricule_validateur,
+            submission.document_ids,
+        )
+    except ValueError as error:
+        if db.get(Course, course_id) is None:
+            raise HTTPException(status_code=404, detail=str(error)) from error
+        raise HTTPException(status_code=409, detail=str(error)) from error
+    return CourseRead.model_validate(course)
+
+
 @router.get("/{course_id}/versions", response_model=list[CourseVersionRead])
 def get_course_versions(course_id: str, db: Session = Depends(obtenir_session)):
     if CourseService.get_course(db, course_id) is None:
@@ -724,6 +1018,45 @@ def get_course_versions(course_id: str, db: Session = Depends(obtenir_session)):
         .order_by(CourseVersion.numero_version)
     ).all()
     return versions
+
+
+@validation_router.post(
+    "/{course_id}/decision",
+    dependencies=[Depends(RoleChecker(["chef", "chef_hierarchique", "validateur"]))],
+)
+def decide_course_validation(
+    course_id: str,
+    decision: CourseDecision,
+    db: Session = Depends(obtenir_session),
+    validator: User = Depends(current_user),
+):
+    try:
+        course = decide_course(
+            db,
+            course_id,
+            validator,
+            decision.decision,
+            decision.commentaire,
+        )
+    except ValueError as error:
+        if db.get(Course, course_id) is None:
+            raise HTTPException(status_code=404, detail=str(error)) from error
+        raise HTTPException(status_code=409, detail=str(error)) from error
+    return CourseRead.model_validate(course)
+
+
+@router.get("/{course_id}/historique", dependencies=[Depends(allow_manager)])
+def get_course_history(
+    course_id: str,
+    db: Session = Depends(obtenir_session),
+    manager: User = Depends(current_user),
+):
+    try:
+        return course_history(db, course_id, manager)
+    except ValueError as error:
+        if db.get(Course, course_id) is None:
+            raise HTTPException(status_code=404, detail=str(error)) from error
+        raise HTTPException(status_code=403, detail=str(error)) from error
 
 
 @router.post("/{course_id}/valider", dependencies=[Depends(RoleChecker(["admin", "superadmin"]))])
@@ -787,6 +1120,8 @@ def request_course_correction(
 def delete_course(course_id: str, db: Session = Depends(obtenir_session)):
     try:
         success = CourseService.delete_course(db, course_id)
+    except ValueError as error:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(error)) from error
     except IntegrityError as error:
         db.rollback()
         raise HTTPException(

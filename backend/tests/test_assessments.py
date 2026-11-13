@@ -17,8 +17,8 @@ from app.core.base import Base, obtenir_session
 from app.core.gpao import obtenir_session_gpao_optionnelle
 from app.main import app
 from app.models.entities import Fonction, LigneProduction, Plan, Processus, User
-from app.services import quiz_generation
-from app.services.quiz_generation_context import (
+from app.services.assessments import quiz_generation
+from app.services.assessments.quiz_generation_context import (
     MAX_QUIZ_CONTEXT_CHARACTERS,
     build_module_quiz_context,
 )

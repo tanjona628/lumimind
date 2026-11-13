@@ -8,8 +8,10 @@ import re
 import tempfile
 import unicodedata
 import zipfile
+from math import ceil
 from pathlib import Path
 from uuid import UUID
+from xml.etree import ElementTree
 
 from docx import Document
 from docx.oxml.ns import qn
@@ -22,6 +24,7 @@ COURSE_DOCUMENT_ROOT = Path(__file__).resolve().parents[2] / "storage" / "ged" /
 MAX_DOCX_SIZE = 20 * 1024 * 1024
 MAX_EXPANDED_DOCX_SIZE = 100 * 1024 * 1024
 MAX_DOCX_PAGES = 500
+ESTIMATED_WORDS_PER_PAGE = 400
 
 
 @dataclass(frozen=True)
@@ -189,11 +192,6 @@ def _blocks_html(blocks: list[_DocxBlock]) -> str:
     return "\n".join(output)
 
 
-def _is_toc_style(style_name: str) -> bool:
-    normalized_style = _normalize(style_name)
-    return normalized_style.startswith("toc") or normalized_style.startswith("tabledesmatieres")
-
-
 def _normalize_heading_title(title: str) -> str:
     without_number = re.sub(
         r"^\s*(?:\d+(?:\.\d+)*|[IVXLCDM]+)[.)]?\s+",
@@ -223,40 +221,99 @@ def _read_docx_paragraphs(docx_path: Path) -> tuple[list[_DocxBlock], int]:
     return paragraphs, page
 
 
-def _parse_toc_entry(text: str, style_name: str) -> tuple[str, int, int] | None:
-    if not _is_toc_style(style_name):
-        return None
-    match = re.match(r"^(.*?)(?:\.{2,}|…+|·{2,}|\t+|\s{2,})(\d{1,3})\s*$", text)
-    if not match:
-        return None
-    title = match.group(1).strip().rstrip(".…· \t")
-    title = re.sub(
-        r"^\s*(?:\d+(?:\.\d+)*|[IVXLCDM]+)[.)]?\s+",
-        "",
-        title,
-        flags=re.IGNORECASE,
+def _cached_docx_page_count(docx_path: Path) -> int | None:
+    with zipfile.ZipFile(docx_path) as archive:
+        try:
+            properties = ElementTree.fromstring(archive.read("docProps/app.xml"))
+        except KeyError:
+            return None
+        except ElementTree.ParseError as error:
+            raise HTTPException(
+                status_code=400,
+                detail="Les propriétés du document DOCX sont endommagées.",
+            ) from error
+
+    pages = properties.find(
+        ".//{http://schemas.openxmlformats.org/officeDocument/2006/extended-properties}Pages"
     )
-    if not title:
+    if pages is None or not pages.text:
         return None
-    level_match = re.search(r"(\d+)$", _normalize(style_name))
-    level = int(level_match.group(1)) if level_match else 1
-    page = int(match.group(2))
-    return title, level, page
+    try:
+        page_count = int(pages.text)
+    except ValueError:
+        return None
+    return page_count if page_count > 0 else None
+
+
+def _estimate_docx_page_count(paragraphs: list[_DocxBlock]) -> int:
+    word_count = sum(len(block.text.split()) for block in paragraphs)
+    return max(1, ceil(word_count / ESTIMATED_WORDS_PER_PAGE))
+
+
+def _redistribute_blocks_by_text(
+    paragraphs: list[_DocxBlock],
+    page_count: int,
+) -> list[_DocxBlock]:
+    total_words = sum(max(1, len(block.text.split())) for block in paragraphs)
+    if not total_words:
+        return paragraphs
+
+    redistributed: list[_DocxBlock] = []
+    words_before = 0
+    for block in paragraphs:
+        weight = max(1, len(block.text.split()))
+        page = min(page_count, int((words_before + weight / 2) * page_count / total_words) + 1)
+        redistributed.append(
+            _DocxBlock(block.text, page, block.style_name, block.html, block.list_type)
+        )
+        words_before += weight
+    return redistributed
 
 
 def _modules_from_paragraphs(
     paragraphs: list[_DocxBlock],
+    page_count: int,
+    page_number_source: str,
 ) -> tuple[list[dict], str, str]:
+    if page_count > max((block.page for block in paragraphs), default=1):
+        paragraphs = _redistribute_blocks_by_text(paragraphs, page_count)
+
+    page_texts: dict[int, list[_DocxBlock]] = {}
+    page_titles: dict[int, str] = {}
+    for block in paragraphs:
+        page_texts.setdefault(block.page, []).append(block)
+        is_heading = re.search(r"(?:heading|titre)\s*\d+", block.style_name, re.IGNORECASE)
+        is_title = _normalize(block.style_name) in {"title", "titre"}
+        if block.page not in page_titles and (is_heading or is_title):
+            page_titles[block.page] = block.text
+
+    lessons = [
+        {
+            "code": f"01.{page}",
+            "titre": page_titles.get(page, f"Page {page}"),
+            "complete": False,
+            "contenu": _blocks_html(page_texts.get(page, [])),
+            "pagePdf": page,
+            "sousChapitres": [],
+        }
+        for page in range(1, max(page_texts, default=1) + 1)
+    ]
+    if not lessons:
+        lessons = [{
+            "code": "01.1",
+            "titre": "Page 1",
+            "complete": False,
+            "contenu": "",
+            "pagePdf": 1,
+            "sousChapitres": [],
+        }]
+    return [{"code": "01", "titre": "Document", "pagePdf": 1, "lecons": lessons}], "pages", page_number_source
+
+
+def _modules_from_heading_styles(paragraphs: list[_DocxBlock]) -> list[dict]:
     sections: list[dict] = []
-    toc_entries: list[tuple[str, int, int]] = []
     current: dict | None = None
     for block in paragraphs:
-        toc_entry = _parse_toc_entry(block.text, block.style_name)
-        if toc_entry:
-            toc_entries.append(toc_entry)
-            continue
-        if _is_toc_style(block.style_name):
-            continue
         match = re.search(r"(?:heading|titre)\s*(\d+)", block.style_name, re.IGNORECASE)
         if match:
             current = {
@@ -269,57 +326,9 @@ def _modules_from_paragraphs(
         elif current is not None:
             current["paragraphs"].append(block)
 
-    if toc_entries:
-        pages_by_title: dict[str, list[int]] = {}
-        for title, _, page in toc_entries:
-            pages_by_title.setdefault(_normalize_heading_title(title), []).append(page)
-        title_occurrences: dict[str, int] = {}
-        for section in sections:
-            key = _normalize_heading_title(section["title"])
-            matching_pages = pages_by_title.get(key, [])
-            occurrence = title_occurrences.get(key, 0)
-            if occurrence < len(matching_pages):
-                section["page"] = matching_pages[occurrence]
-                title_occurrences[key] = occurrence + 1
-                section["page_source"] = "table_of_contents"
-
-        if not sections:
-            sections = [
-                {
-                    "level": level,
-                    "title": title,
-                    "page": page,
-                    "paragraphs": [],
-                    "page_source": "table_of_contents",
-                }
-                for title, level, page in toc_entries
-            ]
-
     if not sections:
-        page_texts: dict[int, list[_DocxBlock]] = {}
-        for block in paragraphs:
-            page_texts.setdefault(block.page, []).append(block)
-        lessons = [
-            {
-                "code": f"01.{page}",
-                "titre": f"Page {page}",
-                "complete": False,
-                "contenu": _blocks_html(page_texts.get(page, [])),
-                "pagePdf": page,
-                "sousChapitres": [],
-            }
-            for page in range(1, max(page_texts, default=1) + 1)
-        ]
-        if not lessons:
-            lessons = [{
-                "code": "01.1",
-                "titre": "Contenu",
-                "complete": False,
-                "contenu": "",
-                "pagePdf": 1,
-                "sousChapitres": [],
-            }]
-        return [{"code": "01", "titre": "Document", "pagePdf": 1, "lecons": lessons}], "pages", "page_breaks"
+        page_count = max((block.page for block in paragraphs), default=1)
+        return _modules_from_paragraphs(paragraphs, page_count, "page_breaks")[0]
 
     minimum_level = min(section["level"] for section in sections)
     modules: list[dict] = []
@@ -390,17 +399,33 @@ def _modules_from_paragraphs(
                     if part
                 )
                 module.pop("paragraphs")
-    page_sources = {section.get("page_source", "page_breaks") for section in sections}
-    page_number_source = (
-        "mixed" if len(page_sources) > 1
-        else next(iter(page_sources), "page_breaks")
-    )
-    return modules, "headings", page_number_source
+    return modules
 
 
 def _extract_docx(docx_path: Path) -> dict:
-    paragraphs, estimated_page_count = _read_docx_paragraphs(docx_path)
-    modules, mode, page_number_source = _modules_from_paragraphs(paragraphs)
+    paragraphs, explicit_page_count = _read_docx_paragraphs(docx_path)
+    cached_page_count = _cached_docx_page_count(docx_path)
+    content_page_count = _estimate_docx_page_count(paragraphs)
+    utiliser_proprietes_document = (
+        cached_page_count is not None
+        and cached_page_count > explicit_page_count
+    )
+    estimated_page_count = max(
+        explicit_page_count,
+        cached_page_count if utiliser_proprietes_document else content_page_count,
+    )
+    if estimated_page_count > MAX_DOCX_PAGES:
+        raise HTTPException(status_code=422, detail="Le document dépasse 500 pages estimées.")
+    page_number_source = (
+        "document_properties" if utiliser_proprietes_document
+        else "content_estimate" if content_page_count > explicit_page_count
+        else "page_breaks"
+    )
+    modules, mode, page_number_source = _modules_from_paragraphs(
+        paragraphs,
+        estimated_page_count,
+        page_number_source,
+    )
     return {
         "modules": modules,
         "estimated_page_count": estimated_page_count,
@@ -414,7 +439,8 @@ def extract_course_docx_module_content(
     module_titles: list[str],
     module_order: int,
 ) -> list[dict[str, str | int | None]] | None:
-    extracted_modules = _extract_docx(docx_path)["modules"]
+    paragraphs, _ = _read_docx_paragraphs(docx_path)
+    extracted_modules = _modules_from_heading_styles(paragraphs)
     normalized_titles = {
         _normalize_heading_title(title)
         for title in module_titles
@@ -470,7 +496,8 @@ def extract_course_docx_module_images(
         for title in module_titles
         if title.strip()
     }
-    extracted_modules = _extract_docx(docx_path)["modules"]
+    paragraphs, _ = _read_docx_paragraphs(docx_path)
+    extracted_modules = _modules_from_heading_styles(paragraphs)
     matches = [
         (index, module)
         for index, module in enumerate(extracted_modules, start=1)

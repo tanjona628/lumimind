@@ -234,6 +234,24 @@
   background: #f8fbf9;
 }
 
+.crop-list article.cdk-drag-preview {
+  box-sizing: border-box;
+  border-radius: 6px;
+  box-shadow: 0 8px 20px rgb(30 45 35 / 18%);
+}
+
+.crop-list article.cdk-drag-placeholder {
+  opacity: .35;
+}
+
+.crop-list article.cdk-drag-animating {
+  transition: transform 180ms ease;
+}
+
+.crop-list.cdk-drop-list-dragging article:not(.cdk-drag-placeholder) {
+  transition: transform 180ms ease;
+}
+
 .crop-list img {
   display: block;
   max-height: 150px;
@@ -267,6 +285,26 @@
   color: #b91c1c;
   font-size: .64rem;
   font-weight: 600;
+}
+
+.crop-item-footer .crop-item-drag-handle {
+  flex: none;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  padding: 2px 6px;
+  color: #53615c;
+  cursor: grab;
+  touch-action: none;
+}
+
+.crop-item-drag-handle:active {
+  cursor: grabbing;
+}
+
+.crop-item-drag-handle:focus-visible {
+  outline: 2px solid #1d6d3f;
+  outline-offset: 1px;
 }
 
 .crop-list > p {

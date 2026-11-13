@@ -110,8 +110,12 @@ backend/
 │   ├── config.py           # Configuration pydantic-settings
 │   ├── models/             # Modèles SQLAlchemy (français)
 │   ├── schemas/            # Schémas Pydantic (français)
-│   ├── services/           # Logique métier (français)
-│   ├── routers/            # Endpoints API (technique anglais)
+│   ├── services/           # Logique métier organisée par domaine
+│   │   ├── assessments/    # Quiz, sondages et évaluations
+│   │   ├── courses/        # Cours, PDF, DOCX et validations
+│   │   ├── identity/       # Identité et utilisateurs
+│   │   └── integrations/   # GPAO, GED et services externes
+│   ├── routers/            # Endpoints API, organisés par domaine
 │   └── core/               # Sécurité, base de données
 └── tests/
 ```
@@ -123,7 +127,7 @@ backend/
 | Administration | `app/routers/manager.py` (`/api/admin`) | Données de l’espace manager |
 | Utilisateur | `app/routers/user.py` (`/api/user`) | Données de l’espace apprenant |
 | Paramétrage | `app/routers/parametrage.py` (`/api/parametrage`) | Référentiels de processus, lignes, plans et fonctions depuis GPAO |
-| Cours | `app/routers/courses.py` (`/api/courses`) | Endpoints des cours et leçons ; règles métier dans `app/services/course_service.py` |
+| Cours | `app/routers/courses/` (`/api/courses`) | Endpoints des cours et leçons ; règles métier dans `app/services/courses/` |
 | Quiz | `app/routers/quizzes.py` (`/api/quizzes`) | Brouillons, modification, publication et lecture apprenant sans corrigé |
 | Sondages | `app/routers/surveys.py` (`/api/surveys`) | Création, modification, publication et suppression des brouillons |
 | GED | `app/routers/ged.py` (`/api/ged`) | Documents, versions et téléchargements |
@@ -133,8 +137,10 @@ backend/
 
 1. `app/main.py` enregistre les routeurs et les événements de démarrage.
 2. Le routeur valide les entrées, applique les dépendances d’accès et appelle le traitement requis.
-3. Les règles réutilisables des cours sont dans `app/services/`; les autres traitements sont actuellement proches de leurs routeurs.
+3. Les règles métier sont regroupées dans `app/services/` par domaine. L’extraction PDF est notamment séparée entre `app/services/courses/course_pdf_crop.py` et `app/services/courses/course_pdf_extraction/`.
 4. Les contrats HTTP sont dans `app/schemas/`, les entités SQLAlchemy dans `app/models/`, et les connexions dans `app/core/`.
+
+L’extraction visuelle des PDF combine les tableaux PyMuPDF, les images intégrées, les dessins vectoriels et les contours OpenCV; PyMuPDF-Layout complète la détection lorsqu’il est disponible. Les légendes sont associées aux visuels et les éléments répétés entre pages sont filtrés. Les tableaux reconnus restent éditables en HTML, tandis que les figures sont ajoutées comme images.
 
 ## Quiz et sondages
 

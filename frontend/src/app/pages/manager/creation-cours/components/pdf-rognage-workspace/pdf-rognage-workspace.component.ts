@@ -281,7 +281,7 @@ export class PdfRognageWorkspaceComponent implements AfterViewInit, OnChanges, O
         ALLOWED_ATTR: ['colspan', 'rowspan'],
       })
       : DOMPurify.sanitize(
-        `<figure><img src="${image}" alt="${echapperHtml(candidat.texte || candidat.legende || `Figure de la page ${candidat.page}`)}" />` +
+        `<figure><img src="${image}" alt="${echapperHtml(candidat.legende || `Illustration de la page ${candidat.page}`)}" />` +
         `${candidat.legende ? `<figcaption>${echapperHtml(candidat.legende)}</figcaption>` : ''}` +
         `${candidat.texte ? `<p>${echapperHtml(candidat.texte)}</p>` : ''}</figure>`,
         {
@@ -353,8 +353,9 @@ export class PdfRognageWorkspaceComponent implements AfterViewInit, OnChanges, O
       const contenuHtml = DOMPurify.sanitize(html, {
         ALLOWED_TAGS: [
           'h2', 'h3', 'h4', 'p', 'br', 'strong', 'em', 'table', 'thead', 'tbody', 'tr', 'th', 'td', 'pre', 'code',
+          'figure', 'img', 'figcaption',
         ],
-        ALLOWED_ATTR: [],
+        ALLOWED_ATTR: ['src', 'alt'],
       });
       if (!contenuHtml.trim() || !DOMPurify.sanitize(html, { ALLOWED_TAGS: [], ALLOWED_ATTR: [] }).trim()) {
         throw new Error('Aucun texte sélectionnable dans cette zone. Une zone numérisée nécessite une étape OCR.');

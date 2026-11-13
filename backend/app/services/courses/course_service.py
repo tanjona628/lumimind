@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 
 from app.models.entities import (
     Course,
+    CourseAccess,
     CourseAssignment,
     CourseModule,
     CourseValidation,
@@ -17,7 +18,7 @@ from app.models.entities import (
     Quiz,
     User,
 )
-from app.services.plpf_references import ADMINISTRATION_LINES, sync_reference
+from app.services.integrations.plpf_references import ADMINISTRATION_LINES, sync_reference
 from app.schemas.cours import CourseLessonCreate, CourseModuleCreate, CourseUpdate, LessonUpdate
 from app.schemas.entities import CourseCreate, LessonCreate
 
@@ -344,7 +345,11 @@ class CourseService:
 
     @staticmethod
     def get_assigned_courses_by_matricule(
-        db: Session, matricule: str, skip: int = 0, limit: int = 100
+        db: Session,
+        matricule: str,
+        skip: int = 0,
+        limit: int = 100,
+        user_id: str | None = None,
     ) -> list[Course]:
         """Récupérer les cours publiés attribués à une matricule."""
         statement = (
@@ -354,6 +359,12 @@ class CourseService:
                 or_(
                     Course.assignation_matricule == matricule,
                     Course.assignations.any(CourseAssignment.matricule == matricule),
+                    Course.autorisations.any(CourseAccess.utilisateur_id == user_id)
+                    if user_id
+                    else False,
+                    ~Course.assignations.any()
+                    & Course.assignation_matricule.is_(None)
+                    & ~Course.autorisations.any(),
                 ),
             )
             .order_by(Course.cree_le.desc())
@@ -466,6 +477,9 @@ class CourseService:
         course = db.get(Course, course_id)
         if not course:
             return False
+
+        if db.scalar(select(Quiz.id).where(Quiz.cours_id == course_id).limit(1)) is not None:
+            raise ValueError("Ce cours est associé à un quiz et ne peut pas être supprimé.")
 
         db.execute(
             delete(Quiz).where(

@@ -17,8 +17,8 @@ from app.routers.courses.dependencies import (
     current_user,
 )
 from app.schemas.cours import LessonCreate, LessonRead, LessonUpdate
-from app.services.lecon_service import LessonService
-from app.services.course_publication_service import learner_has_course_access, module_is_open
+from app.services.courses.lecon_service import LessonService
+from app.services.courses.course_publication_service import learner_has_course_access, module_is_open
 
 router = APIRouter(dependencies=[Depends(allow_user)])
 

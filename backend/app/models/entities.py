@@ -141,6 +141,10 @@ class Course(Base):
         cascade="all, delete-orphan",
         order_by="CourseValidation.date_action",
     )
+    autorisations: Mapped[list[CourseAccess]] = relationship(
+        back_populates="course",
+        cascade="all, delete-orphan",
+    )
 
     @property
     def assignation_ids(self) -> list[str]:
@@ -268,8 +272,22 @@ class CourseValidation(Base):
     statut: Mapped[str] = mapped_column(String(30), nullable=False)
     commentaire: Mapped[str | None] = mapped_column(Text)
     valide_par: Mapped[str | None] = mapped_column(ForeignKey("utilisateurs.id", ondelete="RESTRICT"))
+    matricule_validateur: Mapped[str | None] = mapped_column(String(100))
+    documents_associes: Mapped[list[dict[str, Any]] | None] = mapped_column(JSON)
+    contenu_snapshot: Mapped[dict[str, Any] | None] = mapped_column(JSON)
     date_action: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     course: Mapped[Course] = relationship(back_populates="validations")
+
+
+class CourseAccess(Base):
+    __tablename__ = "cours_utilisateurs_autorises"
+    __table_args__ = (UniqueConstraint("cours_id", "utilisateur_id"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uuid_value)
+    cours_id: Mapped[str] = mapped_column(ForeignKey("cours.id", ondelete="CASCADE"), nullable=False)
+    utilisateur_id: Mapped[str] = mapped_column(ForeignKey("utilisateurs.id", ondelete="CASCADE"), nullable=False)
+    course: Mapped[Course] = relationship(back_populates="autorisations")
+    user: Mapped[User] = relationship()
 
 
 class CourseVersion(Base):

@@ -17,7 +17,7 @@ from app.schemas.entities import (
     PublicationScheduleUpdate,
     SurveyCorrectionRequest,
 )
-from app.services.assessment_publication_service import (
+from app.services.assessments.assessment_publication_service import (
     publish_survey_now,
     update_survey_schedule,
 )

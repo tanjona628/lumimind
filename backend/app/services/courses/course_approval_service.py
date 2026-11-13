@@ -15,9 +15,9 @@ from app.models.entities import (
     User,
     UserRole,
 )
-from app.schemas.entities import CourseSubmissionCreate
-from app.services.course_service import CourseService
-from app.services.ged_catalog import snapshot_course_documents
+from app.schemas.entities import CourseCreate, CourseSubmissionCreate
+from app.services.courses.course_service import CourseService
+from app.services.integrations.ged_catalog import snapshot_course_documents
 
 VALIDATOR_ROLE_CODES = {"chef", "chef_hierarchique", "validateur"}
 EDITABLE_COURSE_STATUSES = {"BROUILLON", "REJETE_N1", "MODIFICATION_DEMANDEE"}
@@ -200,7 +200,17 @@ def create_and_submit_course(
     db: Session, submission: CourseSubmissionCreate, manager: User
 ) -> Course:
     submission.cree_par = manager.id
-    CourseService._validate_course_references(db, submission)
+    _, processus_id, ligne_id, plan_id, fonction_id = CourseService._validate_course_references(
+        db,
+        CourseCreate(
+            processus_id=submission.processus_id,
+            ligne_id=submission.ligne_id,
+            plan_id=submission.plan_id,
+            fonction_id=submission.fonction_id,
+            titre=submission.titre,
+            cree_par=manager.id,
+        ),
+    )
     validator = validator_by_matricule(db, submission.matricule_validateur, manager)
     documents = snapshot_course_documents(submission.document_ids)
     authorized_users: list[User] = []
@@ -223,10 +233,10 @@ def create_and_submit_course(
         public_cible=submission.public_cible,
         niveau=submission.niveau,
         ton=submission.ton,
-        processus_id=submission.processus_id,
-        ligne_id=submission.ligne_id,
-        plan_id=submission.plan_id,
-        fonction_id=submission.fonction_id,
+        processus_id=processus_id,
+        ligne_id=ligne_id,
+        plan_id=plan_id,
+        fonction_id=fonction_id,
         statut="SOUMIS_N1",
         cree_par=manager.id,
     )

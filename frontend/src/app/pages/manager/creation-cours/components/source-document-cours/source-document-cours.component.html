@@ -44,7 +44,7 @@
           <p class="m-0 text-[0.72rem] text-[#53615c]" role="status">{{ documentSelectionEstDocx ? 'Récupération de la source DOCX...' : 'Récupération de la source PDF...' }}</p>
         } @else if (planPdfExtrait?.length) {
           <div>
-            <p class="m-0 text-[0.72rem] text-[#53615c]">{{ planPdfExtrait.length }} module(s), {{ nombreElementsPlanPdf }} leçon(s){{ documentSelectionEstDocx ? (sourceNumerosPagesDocx === 'table_of_contents' ? ' · pagination de la table des matières' : sourceNumerosPagesDocx === 'mixed' ? ' · pagination mixte' : ' · ' + nombrePagesDocx + ' page(s) estimée(s)') : '' }}</p>
+            <p class="m-0 text-[0.72rem] text-[#53615c]">{{ planPdfExtrait.length }} module(s), {{ nombreElementsPlanPdf }} leçon(s){{ documentSelectionEstDocx ? (sourceNumerosPagesDocx === 'table_of_contents' ? ' · pagination de la table des matières' : sourceNumerosPagesDocx === 'mixed' ? ' · pagination mixte' : sourceNumerosPagesDocx === 'document_properties' ? ' · ' + nombrePagesDocx + ' page(s) indiquée(s) dans le DOCX' : ' · ' + nombrePagesDocx + ' page(s) estimée(s)') : '' }}</p>
             @if (modeExtractionDocx === 'pages') {
               <p class="m-0 mt-[3px] text-[0.66rem] text-[#68756e]">Aucun titre hiérarchisé détecté : les pages deviennent des leçons.</p>
             }
@@ -52,6 +52,10 @@
               <p class="m-0 mt-[3px] text-[0.66rem] text-[#68756e]">Numéros repris depuis la table des matières enregistrée dans le DOCX ; vérifiez-les si le document a été modifié sans actualiser sa table des matières.</p>
             } @else if (documentSelectionEstDocx && sourceNumerosPagesDocx === 'mixed') {
               <p class="m-0 mt-[3px] text-[0.66rem] text-[#68756e]">Les numéros disponibles proviennent de la table des matières ; les autres sont estimés depuis les sauts de page explicites et peuvent différer de Word.</p>
+            } @else if (documentSelectionEstDocx && sourceNumerosPagesDocx === 'document_properties') {
+              <p class="m-0 mt-[3px] text-[0.66rem] text-[#68756e]">Le nombre de pages est repris des propriétés du DOCX ; faute de pagination complète, le contenu est réparti en pages selon son volume et peut différer de Word.</p>
+            } @else if (documentSelectionEstDocx && sourceNumerosPagesDocx === 'content_estimate') {
+              <p class="m-0 mt-[3px] text-[0.66rem] text-[#68756e]">La pagination est estimée selon le volume de texte et peut différer de Word.</p>
             } @else if (documentSelectionEstDocx) {
               <p class="m-0 mt-[3px] text-[0.66rem] text-[#68756e]">La pagination est estimée à partir des sauts de page explicites présents dans le DOCX et peut différer de Word.</p>
             }

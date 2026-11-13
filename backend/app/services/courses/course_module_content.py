@@ -7,8 +7,8 @@ import pymupdf
 from fastapi import HTTPException
 
 from app.models.entities import Course, CourseModule, Lesson
-from app.services import course_docx, course_pdf_storage
-from app.services.course_module_page_storage import course_module_page_path
+from app.services.courses import course_docx, course_pdf_storage
+from app.services.courses.course_module_page_storage import course_module_page_path
 
 MAX_GENERATION_VISUALS = 8
 

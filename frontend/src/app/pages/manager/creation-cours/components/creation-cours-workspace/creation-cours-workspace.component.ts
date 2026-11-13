@@ -7,6 +7,7 @@ import { EditeurComponent } from '../editeur/editeur.component';
 import { EditeurModulesPdfComponent } from '../editeur-modules-pdf/editeur-modules-pdf.component';
 import { GestionModulesComponent } from '../gestion-modules/gestion-modules.component';
 import { ParcoursDocumentCoursComponent, VueParcoursDocument } from '../parcours-document-cours/parcours-document-cours.component';
+import { ConfirmationDialogComponent } from '../../../../../shared/confirmation-dialog.component';
 import {
   LeconCours,
   ModuleCours,
@@ -30,6 +31,7 @@ export type VueWorkspaceCours = 'source' | 'pdf' | 'rognage' | 'editeur' | 'ia';
     GestionModulesComponent,
     ClassificationCoursComponent,
     ParcoursDocumentCoursComponent,
+    ConfirmationDialogComponent,
   ],
   templateUrl: './creation-cours-workspace.component.html',
   styleUrl: './creation-cours-workspace.component.css',
@@ -74,6 +76,7 @@ export class CreationCoursWorkspaceComponent implements OnChanges {
   @Input() ciblesRognage: { code: string; titre: string; idSource?: string }[] = [];
   @Input() plagesSourceFigees = false;
   @Input() modeInitial: VueWorkspaceCours = 'source';
+  confirmationMigrationTableOuverte = false;
 
   get structureSuffisante(): boolean {
     return structureContientModuleEtChapitre(this.modulesGestion);
@@ -112,6 +115,7 @@ export class CreationCoursWorkspaceComponent implements OnChanges {
   }>();
   @Output() plagesSourceCalculees = new EventEmitter<ModuleCours[]>();
   @Output() rognageSupprime = new EventEmitter<string>();
+  @Output() ordreRognagesChange = new EventEmitter<string[]>();
   @Output() finaliserRognages = new EventEmitter<void>();
   @Output() sauvegardeDemandee = new EventEmitter<void>();
   @Output() structureValidee = new EventEmitter<void>();
@@ -294,6 +298,34 @@ export class CreationCoursWorkspaceComponent implements OnChanges {
   selectionnerPlan(modules: ModuleCours[]): void {
     this.planImporte.emit(modules);
     this.vue = 'source';
+    this.changeDetectorRef.markForCheck();
+  }
+
+  demanderMigrationTableDesMatieres(): void {
+    if (!this.modulesTableDesMatieres.length) return;
+    if (this.modulesGestion.length) {
+      this.confirmationMigrationTableOuverte = true;
+      return;
+    }
+    this.migrerTableDesMatieres();
+  }
+
+  confirmerMigrationTableDesMatieres(): void {
+    this.confirmationMigrationTableOuverte = false;
+    this.migrerTableDesMatieres();
+  }
+
+  annulerMigrationTableDesMatieres(): void {
+    this.confirmationMigrationTableOuverte = false;
+  }
+
+  private migrerTableDesMatieres(): void {
+    const modules = this.modulesTableDesMatieres.map((module) => ({
+      ...module,
+      lecons: module.lecons.map((lecon) => this.helpers.copierLecon(lecon)),
+    }));
+    this.modulesGestionChange.emit(modules);
+    this.selectionCodeChange.emit(this.arborescence.premiereLecon(modules));
     this.changeDetectorRef.markForCheck();
   }
 

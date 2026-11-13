@@ -24,7 +24,12 @@ export interface DocxPreviewModule {
 export interface DocxPreview {
   modules: DocxPreviewModule[];
   estimated_page_count: number;
-  page_number_source: 'table_of_contents' | 'page_breaks' | 'mixed';
+  page_number_source:
+    | 'table_of_contents'
+    | 'page_breaks'
+    | 'mixed'
+    | 'document_properties'
+    | 'content_estimate';
   mode: 'headings' | 'pages';
 }
 

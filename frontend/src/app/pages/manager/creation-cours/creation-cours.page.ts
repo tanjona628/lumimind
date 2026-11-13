@@ -789,6 +789,62 @@ export class CreationCoursPage implements OnInit, OnDestroy {
       .sort((premier, second) => (premier.ordre ?? 0) - (second.ordre ?? 0));
   }
 
+  reordonnerRognagesPdf(ids: string[]): void {
+    const cibleCode = this.rognagesPdf.find((rognage) => rognage.id === ids[0])?.cibleCode;
+    if (!cibleCode || ids.length === 0 || new Set(ids).size !== ids.length) return;
+
+    const rognagesCible = this.rognagesPdf.filter((rognage) => rognage.cibleCode === cibleCode);
+    if (
+      ids.length !== rognagesCible.length ||
+      ids.some((id) => !rognagesCible.some((rognage) => rognage.id === id))
+    ) {
+      return;
+    }
+
+    const ordreParId = new Map(ids.map((id, index) => [id, index + 1]));
+    this.rognagesPdf = this.rognagesPdf.map((rognage) => {
+      const ordre = ordreParId.get(rognage.id);
+      return ordre === undefined ? rognage : { ...rognage, ordre };
+    }).sort((premier, second) => (premier.ordre ?? 0) - (second.ordre ?? 0));
+
+    const rognagesIntegres = this.rognagesPdf.filter((rognage) => rognage.integre);
+    if (!rognagesIntegres.length) return;
+
+    const reconstruireContenu = (modules: ModuleCours[]): ModuleCours[] => {
+      const completeParCode = new Map<string, boolean>();
+      const memoriserCompletes = (lecons: LeconCours[]): void => {
+        for (const lecon of lecons) {
+          completeParCode.set(lecon.code, lecon.complete);
+          memoriserCompletes(lecon.sousChapitres ?? []);
+        }
+      };
+      for (const module of modules) memoriserCompletes(module.lecons);
+
+      const modulesSansRognages = rognagesIntegres.reduce(
+        (structure, rognage) =>
+          this.creationCoursPdfWorkflowService.retirerRognage(structure, rognage),
+        modules,
+      );
+      const modulesAvecRognages = this.creationCoursPdfWorkflowService
+        .finaliserRognages(modulesSansRognages, rognagesIntegres).modules;
+      const restaurerCompletes = (lecons: LeconCours[]): LeconCours[] =>
+        lecons.map((lecon) => {
+          const complete = completeParCode.get(lecon.code);
+          return {
+            ...lecon,
+            ...(complete === undefined ? {} : { complete }),
+            sousChapitres: restaurerCompletes(lecon.sousChapitres ?? []),
+          };
+        });
+      return modulesAvecRognages.map((module) => ({
+        ...module,
+        lecons: restaurerCompletes(module.lecons),
+      }));
+    };
+    this.modules = reconstruireContenu(this.modules);
+    this.modulesGestion = reconstruireContenu(this.modulesGestion);
+  }
+
   ajouterPagePdfCommeContenu(selection: { page: number; cibleCode: string }): void {
     const cible = this.ciblesRognage.find((element) => element.code === selection.cibleCode);
     if (!cible || selection.page < 1) return;
@@ -801,7 +857,7 @@ export class CreationCoursPage implements OnInit, OnDestroy {
       cibleTitre: cible.titre,
       page: selection.page,
     });
-    this.messageExtractionPdf = `Page ${selection.page} ajoutée à « ${cible.titre} ». Son texte et ses tableaux seront extraits à l’enregistrement.`;
+    this.messageExtractionPdf = `Page ${selection.page} ajoutée à « ${cible.titre} ». Son texte, ses tableaux et ses figures seront extraits à l’enregistrement.`;
     this.erreurSauvegarde = '';
   }
 
@@ -818,8 +874,9 @@ export class CreationCoursPage implements OnInit, OnDestroy {
         ALLOWED_TAGS: [
           'h2', 'h3', 'h4', 'p', 'br', 'strong', 'em', 'ul', 'ol', 'li',
           'pre', 'code', 'table', 'thead', 'tbody', 'tr', 'th', 'td',
+          'figure', 'img', 'figcaption',
         ],
-        ALLOWED_ATTR: [],
+        ALLOWED_ATTR: ['src', 'alt'],
       });
       if (!contenuHtml.trim() || !DOMPurify.sanitize(html, { ALLOWED_TAGS: [], ALLOWED_ATTR: [] }).trim()) {
         throw new Error(`La page ${contenu.page} ne contient aucun texte sélectionnable.`);

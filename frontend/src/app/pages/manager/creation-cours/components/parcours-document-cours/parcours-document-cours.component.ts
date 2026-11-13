@@ -8,6 +8,13 @@ import {
   Output,
   SimpleChanges,
 } from '@angular/core';
+import {
+  CdkDrag,
+  CdkDragDrop,
+  CdkDragHandle,
+  CdkDropList,
+  moveItemInArray,
+} from '@angular/cdk/drag-drop';
 import { SafeResourceUrl } from '@angular/platform-browser';
 import { ConfirmationDialogComponent } from '../../../../../shared/confirmation-dialog.component';
 import {
@@ -29,6 +36,9 @@ const TYPE_TRANSFERT_PAGE_PDF = 'application/x-lumimind-page';
   standalone: true,
   imports: [
     CommonModule,
+    CdkDrag,
+    CdkDragHandle,
+    CdkDropList,
     ConfirmationDialogComponent,
     SourceDocumentCoursComponent,
     PdfRognageWorkspaceComponent,
@@ -80,6 +90,7 @@ export class ParcoursDocumentCoursComponent implements OnChanges, OnDestroy {
   }>();
   @Output() plagesSourceCalculees = new EventEmitter<ModuleCours[]>();
   @Output() rognageSupprime = new EventEmitter<string>();
+  @Output() ordreRognagesChange = new EventEmitter<string[]>();
   @Output() finaliserRognages = new EventEmitter<void>();
   @Output() cibleRedirectionChange = new EventEmitter<string>();
   @Output() pageEntiereDeposee = new EventEmitter<{ cibleCode: string; page: number }>();
@@ -89,7 +100,12 @@ export class ParcoursDocumentCoursComponent implements OnChanges, OnDestroy {
   planPdfExtrait: ModuleCours[] | null = null;
   modeExtractionDocx: 'headings' | 'pages' | null = null;
   nombrePagesDocx = 0;
-  sourceNumerosPagesDocx: 'table_of_contents' | 'page_breaks' | 'mixed' = 'page_breaks';
+  sourceNumerosPagesDocx:
+    | 'table_of_contents'
+    | 'page_breaks'
+    | 'mixed'
+    | 'document_properties'
+    | 'content_estimate' = 'page_breaks';
   chargementPlanPdf = false;
   erreurPlanPdf = '';
   confirmationRemplacementOuverte = false;
@@ -109,6 +125,13 @@ export class ParcoursDocumentCoursComponent implements OnChanges, OnDestroy {
     return this.toutesLesRognages.filter(
       (rognage) => rognage.cibleCode === this.cibleNavigationPdfCode,
     ).sort((premier, second) => (premier.ordre ?? 0) - (second.ordre ?? 0));
+  }
+
+  reordonnerRognages(event: CdkDragDrop<RognagePdfValide[]>): void {
+    if (event.previousIndex === event.currentIndex) return;
+    const rognages = [...this.rognagesRediriges];
+    moveItemInArray(rognages, event.previousIndex, event.currentIndex);
+    this.ordreRognagesChange.emit(rognages.map((rognage) => rognage.id));
   }
 
   get idSourceNavigationPdf(): string {

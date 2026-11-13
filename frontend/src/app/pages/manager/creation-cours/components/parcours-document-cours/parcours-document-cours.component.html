@@ -120,6 +120,9 @@
           </section>
           <div
             class="crop-list"
+            cdkDropList
+            [cdkDropListData]="rognagesRediriges"
+            (cdkDropListDropped)="reordonnerRognages($event)"
             [class.page-drop-active]="pageDropActif"
             (dragenter)="autoriserDepotPage($event)"
             (dragover)="autoriserDepotPage($event)"
@@ -130,7 +133,7 @@
               {{ pageDropActif ? 'Relâchez pour ajouter la page à l’élément sélectionné.' : 'Glissez une page ici pour l’ajouter à l’élément sélectionné.' }}
             </div>
             @for (rognage of rognagesRediriges; track rognage.id) {
-              <article>
+              <article cdkDrag [cdkDragData]="rognage">
                 @if (rognage.type === 'page') {
                   <div class="full-page-preview" aria-label="Page entière ajoutée comme contenu">
                     <span>Page entière</span>
@@ -139,6 +142,12 @@
                   <img [src]="rognage.apercu" [alt]="'Rognage de la page ' + rognage.page" />
                 }
                 <div class="crop-item-footer">
+                  <button
+                    type="button"
+                    class="crop-item-drag-handle"
+                    cdkDragHandle
+                    [attr.aria-label]="'Déplacer le contenu de la page ' + rognage.page"
+                  >↕</button>
                   <span>{{ rognage.type === 'page' ? 'Page entière' : rognage.type === 'tableau' ? 'Tableau éditable' : rognage.type === 'image' ? 'Image détectée' : 'Zone' }} · Page {{ rognage.page }}</span>
                   <button type="button" [attr.aria-label]="'Retirer le contenu de la page ' + rognage.page" (click)="rognageSupprime.emit(rognage.id)">Retirer</button>
                 </div>

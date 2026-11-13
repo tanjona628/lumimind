@@ -20,7 +20,12 @@ export class SourceDocumentCoursComponent {
   @Input() planPdfExtrait: ModuleCours[] | null = null;
   @Input() nombreElementsPlanPdf = 0;
   @Input() nombrePagesDocx = 0;
-  @Input() sourceNumerosPagesDocx: 'table_of_contents' | 'page_breaks' | 'mixed' = 'page_breaks';
+  @Input() sourceNumerosPagesDocx:
+    | 'table_of_contents'
+    | 'page_breaks'
+    | 'mixed'
+    | 'document_properties'
+    | 'content_estimate' = 'page_breaks';
   @Input() modeExtractionDocx: 'headings' | 'pages' | null = null;
   @Input() erreurPlanPdf = '';
   @Input() modules: ModuleCours[] = [];

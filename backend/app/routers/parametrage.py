@@ -11,7 +11,7 @@ from app.core.base import obtenir_session
 from app.core.gpao import SessionGpao, obtenir_session_gpao, obtenir_session_gpao_optionnelle
 from app.dependencies import RoleChecker
 from app.models.plpf import Processus
-from app.services.plpf_references import ensure_administration_lines, sync_reference
+from app.services.integrations.plpf_references import ensure_administration_lines, sync_reference
 
 router = APIRouter(prefix="/api/parametrage", tags=["Paramétrage"])
 logger = logging.getLogger(__name__)

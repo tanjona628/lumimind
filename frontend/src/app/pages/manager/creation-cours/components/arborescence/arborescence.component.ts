@@ -23,6 +23,7 @@ export class ArborescenceComponent {
   @Input() selectionCode = '';
   @Input() titre = 'Arborescence';
   @Input() afficherPages = false;
+  @Input() afficherActionMigrationTable = false;
   @Input() pageNavigationDemandee: { code: string; page: number; version: number } | null = null;
   private modeLectureSeule = false;
   @Input()
@@ -36,6 +37,7 @@ export class ArborescenceComponent {
   @Output() leconSelectionnee = new EventEmitter<string>();
   @Output() pageSelectionnee = new EventEmitter<{ code: string; page: number }>();
   @Output() pageEntiereDeposee = new EventEmitter<{ cibleCode: string; page: number }>();
+  @Output() migrationTableDemandee = new EventEmitter<void>();
   @Output() modulesChange = new EventEmitter<ChangementArborescence>();
   modulesOuverts = new Set<string>();
   pagesOuvertes = new Set<string>();

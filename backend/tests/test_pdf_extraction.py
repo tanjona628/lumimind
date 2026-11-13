@@ -3,7 +3,12 @@ from types import SimpleNamespace
 
 import pymupdf
 
-from app.services import course_pdf_crop
+from app.services.courses import course_pdf_crop
+from app.services.courses.course_pdf_extraction.figures import (
+    _associer_legendes,
+    _detecter_contours_cv,
+)
+from app.services.courses.course_pdf_extraction.tables import _html_contenu_page
 
 
 def _pdf_tableau_borde() -> bytes:
@@ -118,6 +123,129 @@ def test_rognage_partiel_retourne_le_tableau_entier():
     assert "Revenus nets des commissions" in html
 
 
+def test_import_page_inclut_les_figures_comme_images():
+    document = pymupdf.open()
+    page = document.new_page(width=500, height=300)
+    pixmap = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 100, 70), False)
+    pixmap.clear_with(220)
+    page.insert_image(pymupdf.Rect(300, 80, 440, 180), stream=pixmap.tobytes("png"))
+    page.insert_text((40, 60), "Texte de la page", fontsize=12)
+    contenu = document.tobytes()
+    document.close()
+
+    html = course_pdf_crop.extract_course_pdf_page_html(contenu, 1)
+    html_rognage_complet = course_pdf_crop.extract_course_pdf_crop_html(
+        contenu, 1, 0, 0, 1, 1
+    )
+
+    assert "Texte de la page" in html
+    assert '<figure><img src="data:image/png;base64,' in html
+    assert 'alt="Illustration de la page 1"' in html
+    assert '<figure><img src="data:image/png;base64,' in html_rognage_complet
+
+
+def test_import_page_preserve_le_texte_autour_dune_figure_sans_le_dupliquer():
+    document = pymupdf.open()
+    page = document.new_page(width=500, height=300)
+    page.draw_rect(pymupdf.Rect(110, 105, 190, 165), color=(0, 0, 0))
+    page.insert_text(
+        (35, 140),
+        "Avant figure contenu interne puis texte final",
+        fontsize=11,
+    )
+    contenu = document.tobytes()
+    document.close()
+
+    html = course_pdf_crop.extract_course_pdf_page_html(contenu, 1)
+
+    assert "<figure>" in html
+    assert html.index("Avant") < html.index("<figure>") < html.rindex("final")
+    contenu_texte = html.split("<figure>", 1)[0] + html.rsplit("</figure>", 1)[-1]
+    assert "Avant" in contenu_texte
+    assert "final" in contenu_texte
+    assert "interne" not in contenu_texte
+
+
+def test_texte_chevauchant_un_tableau_est_decoupe_sans_supprimer_le_reste():
+    document = pymupdf.open()
+    page = document.new_page(width=500, height=300)
+    page.insert_text(
+        (35, 140),
+        "Avant figure contenu interne puis texte final",
+        fontsize=11,
+    )
+    zone = pymupdf.Rect(110, 105, 190, 165)
+    tableau = SimpleNamespace(bbox=tuple(zone), rows=[], extract=lambda: [])
+    blocs = page.get_text("dict", sort=True)["blocks"]
+
+    html = _html_contenu_page(blocs, [tableau], page)
+    document.close()
+
+    assert "Avant" in html
+    assert "final" in html
+    assert "interne" not in html
+    assert html.index("Avant") < html.rindex("final")
+
+
+def test_import_page_prefere_le_tableau_a_une_image_superposee():
+    document = pymupdf.open()
+    page = document.new_page(width=400, height=300)
+    pixmap = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 200, 90), False)
+    pixmap.clear_with(220)
+    page.insert_image(pymupdf.Rect(30, 80, 230, 170), stream=pixmap.tobytes("png"))
+    for x in (30, 130, 230):
+        page.draw_line((x, 80), (x, 170))
+    for y in (80, 125, 170):
+        page.draw_line((30, y), (230, y))
+    page.insert_text((38, 110), "Nom", fontsize=10)
+    page.insert_text((138, 110), "Valeur", fontsize=10)
+    page.insert_text((38, 155), "Alpha", fontsize=10)
+    page.insert_text((138, 155), "42", fontsize=10)
+    contenu = document.tobytes()
+    document.close()
+
+    html = course_pdf_crop.extract_course_pdf_crop_html(contenu, 1, 0, 0, 1, 1)
+
+    assert "<table>" in html
+    assert "Alpha" in html
+    assert "<img" not in html
+
+
+def test_import_pages_supprime_entetes_repetes_et_numeros_de_page():
+    document = pymupdf.open()
+    for numero in (1, 2):
+        page = document.new_page(width=400, height=800)
+        page.insert_text((40, 30), "LumiMind - Document interne", fontsize=9)
+        page.insert_text((40, 120), f"Reference year 202{numero}", fontsize=12)
+        page.insert_text((195, 780), str(numero), fontsize=9)
+    contenu = document.tobytes()
+    document.close()
+
+    pages = course_pdf_crop.extract_course_pdf_pages_html(contenu, 1, 2)
+
+    for numero, page in enumerate(pages, start=1):
+        assert "LumiMind - Document interne" not in page["html"]
+        assert f"Reference year 202{numero}" in page["html"]
+        assert f">{numero}<" not in page["html"]
+
+
+def test_figures_proches_distinctes_ne_sont_pas_fusionnees():
+    document = pymupdf.open()
+    page = document.new_page(width=400, height=300)
+    pixmap = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 50, 40), False)
+    pixmap.clear_with(220)
+    contenu_image = pixmap.tobytes("png")
+    page.insert_image(pymupdf.Rect(100, 100, 150, 140), stream=contenu_image)
+    page.insert_image(pymupdf.Rect(160, 100, 210, 140), stream=contenu_image)
+    contenu = document.tobytes()
+    document.close()
+
+    candidats = course_pdf_crop.detect_course_pdf_visual_candidates(contenu, 1, 1)
+
+    figures = [candidat for candidat in candidats if candidat["origine"] == "image"]
+    assert len(figures) == 2
+
+
 def test_titre_numerote_et_paragraphe_gardent_une_hierarchie_semantique():
     document = pymupdf.open()
     page = document.new_page(width=400, height=240)
@@ -153,3 +281,50 @@ def test_seuil_plus_eleve_ne_promouvoit_pas_un_candidat_en_tableau():
 
     assert bas == "tableau"
     assert haut == "figure"
+
+
+def test_opencv_detecte_un_schema_vectoriel():
+    document = pymupdf.open()
+    page = document.new_page(width=600, height=500)
+    page.draw_rect(pymupdf.Rect(140, 100, 320, 165))
+    page.draw_rect(pymupdf.Rect(140, 260, 320, 325))
+    page.draw_line((230, 165), (230, 260))
+
+    regions = _detecter_contours_cv(page, pymupdf.Rect(page.rect))
+
+    assert regions
+    assert any(region["origine"] == "cv_region" for region in regions)
+    document.close()
+
+
+def test_une_legende_ne_peut_etre_attribuee_qua_une_figure():
+    document = pymupdf.open()
+    page = document.new_page(width=500, height=600)
+    page.insert_text((100, 185), "Figure 1. Première figure", fontsize=9)
+    page.insert_text((100, 385), "Figure 2. Deuxième figure", fontsize=9)
+    regions = [
+        {"bbox": pymupdf.Rect(100, 200, 400, 300), "legende": ""},
+        {"bbox": pymupdf.Rect(100, 400, 400, 500), "legende": ""},
+    ]
+
+    associees = _associer_legendes(page, regions, pymupdf.Rect(page.rect), course_pdf_crop.CONFIG)
+
+    assert associees[0]["legende"].startswith("Figure 1.")
+    assert associees[1]["legende"].startswith("Figure 2.")
+    document.close()
+
+
+def test_image_repetee_sur_plusieurs_pages_est_ecartee():
+    document = pymupdf.open()
+    pixmap = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 100, 60), False)
+    pixmap.clear_with(220)
+    image = pixmap.tobytes("png")
+    for _ in range(3):
+        page = document.new_page(width=400, height=300)
+        page.insert_image(pymupdf.Rect(120, 100, 220, 160), stream=image)
+    contenu = document.tobytes()
+    document.close()
+
+    candidats = course_pdf_crop.detect_course_pdf_visual_candidates(contenu, 1, 3)
+
+    assert not any(candidat["origine"] == "image" for candidat in candidats)

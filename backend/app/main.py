@@ -9,8 +9,8 @@ from sqlalchemy.exc import OperationalError, ProgrammingError
 from app.config import settings
 from app.core.base import sessionLocale
 from app.routers import courses, manager, parametrage, quizzes, surveys, tests_evaluation, user
-from app.services.assessment_publication_service import publish_due_assessments
-from app.services.course_publication_service import publish_due_courses
+from app.services.assessments.assessment_publication_service import publish_due_assessments
+from app.services.courses.course_publication_service import publish_due_courses
 
 logger = logging.getLogger(__name__)
 

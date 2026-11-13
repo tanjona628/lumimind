@@ -8,7 +8,7 @@ import pymupdf
 
 def main() -> None:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-    from app.services import course_pdf_crop
+    from app.services.courses import course_pdf_crop
 
     parser = argparse.ArgumentParser(
         description="Affiche le diagnostic des tableaux et figures d'un PDF."

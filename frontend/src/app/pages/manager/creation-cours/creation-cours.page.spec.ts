@@ -315,6 +315,49 @@ describe('CreationCoursPage', () => {
     }));
   });
 
+  it('applique le nouvel ordre des rognages au contenu déjà intégré', () => {
+    const rognagePage = {
+      id: 'page-1',
+      type: 'page' as const,
+      ordre: 1,
+      cibleCode: '01.1',
+      cibleTitre: 'Chapitre',
+      page: 1,
+      contenuHtml: '<p>Page</p>',
+      integre: true,
+    };
+    const rognageZone = {
+      id: 'zone-2',
+      type: 'rognage' as const,
+      ordre: 2,
+      cibleCode: '01.1',
+      cibleTitre: 'Chapitre',
+      page: 2,
+      contenuHtml: '<p>Zone</p>',
+      integre: true,
+    };
+    const modules: any = [{
+      code: '01',
+      titre: 'Module',
+      lecons: [{
+        code: '01.1',
+        titre: 'Chapitre',
+        complete: true,
+        contenu: '<div data-rognage-id="page-1"><p>Page</p></div><div data-rognage-id="zone-2"><p>Zone</p></div>',
+      }],
+    }];
+    page.rognagesPdf = [rognagePage, rognageZone];
+    page.modules = structuredClone(modules);
+    page.modulesGestion = structuredClone(modules);
+
+    page.reordonnerRognagesPdf(['zone-2', 'page-1']);
+
+    expect(page.rognagesPdf.map((rognage) => rognage.id)).toEqual(['zone-2', 'page-1']);
+    expect(page.modulesGestion[0].lecons[0].contenu.indexOf('data-rognage-id="zone-2"'))
+      .toBeLessThan(page.modulesGestion[0].lecons[0].contenu.indexOf('data-rognage-id="page-1"'));
+    expect(page.modulesGestion[0].lecons[0].complete).toBe(true);
+  });
+
   it('prépare le PDF de rognage sans sauvegarder le cours', async () => {
     const sauvegarder = vi.fn(() => of({ cours: { id: 'course-123' }, lecons: [] }));
     page = createPage({ sauvegarder });
@@ -394,7 +437,19 @@ describe('CreationCoursPage', () => {
         apercu: 'data:image/png;base64,aW1hZ2U=',
         contenuHtml: '<table><tr><td>Tableau source</td></tr></table>',
       },
+      {
+        id: 'page-figure',
+        type: 'page',
+        ordre: 2,
+        cibleCode: '01.1',
+        cibleTitre: 'Chapitre <A>',
+        page: 4,
+      },
     ];
+    vi.spyOn((page as any).creationCoursCoordinator, 'extrairePagePdfCommeContenu')
+      .mockReturnValue(of({
+        html: '<figure><img src="data:image/png;base64,figure" alt="Figure"><figcaption>Légende</figcaption></figure>',
+      }));
 
     await page.finaliserRognagesPdf();
 
@@ -410,6 +465,13 @@ describe('CreationCoursPage', () => {
         lecons: [expect.objectContaining({ titre: 'Chapitre <A>' })],
       })],
     }));
+    expect(sauvegarder.mock.calls[0][0]).toMatchObject({
+      modules: [expect.objectContaining({
+        lecons: [expect.objectContaining({
+          contenu_texte: expect.stringContaining('<img src="data:image/png;base64,figure"'),
+        })],
+      })],
+    });
     expect(sauvegarderPdf).toHaveBeenCalledWith('course-123', fichier);
     expect(page.documentSelection).toBe(fichier);
     expect(page.versionOuvertureEditeur).toBe(1);

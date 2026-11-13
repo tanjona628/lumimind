@@ -12,17 +12,22 @@ def _utc(value: datetime) -> datetime:
 
 
 def learner_has_course_access(course: Course, user: User) -> bool:
-    return bool(
-        user.matricule
-        and course.statut == "PUBLIE"
-        and (
-            course.assignation_matricule == user.matricule
-            or any(
-                assignment.matricule == user.matricule
-                for assignment in course.assignations
+    if course.statut != "PUBLIE":
+        return False
+    if course.autorisations:
+        return any(access.utilisateur_id == user.id for access in course.autorisations)
+    if course.assignation_matricule or course.assignations:
+        return bool(
+            user.matricule
+            and (
+                course.assignation_matricule == user.matricule
+                or any(
+                    assignment.matricule == user.matricule
+                    for assignment in course.assignations
+                )
             )
         )
-    )
+    return True
 
 
 def module_is_open(module: CourseModule, now: datetime | None = None) -> bool:

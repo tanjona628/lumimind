@@ -299,11 +299,11 @@
 
 .reader-content {
   box-sizing: border-box;
-  width: min(100%, 980px);
-  max-width: 980px;
+  width: min(100%, 1100px);
+  max-width: 1100px;
   min-height: 100%;
   margin: 0 auto;
-  padding: 32px 48px;
+  padding: 24px 32px;
   background: #fff;
 }
 
@@ -336,16 +336,17 @@
   min-height: 180px;
   overflow-x: auto;
   overscroll-behavior-inline: contain;
-  color: #302b2c;
+  color: #252a27;
   font-size: 12pt;
-  line-height: 1.5;
+  font-family: Helvetica, Arial, sans-serif;
+  line-height: 1.7;
   overflow-wrap: anywhere;
   tab-size: 4;
 }
 
 :host ::ng-deep .reader-lesson-body :is(h2, h3, h4) {
-  color: #242222;
-  font-family: 'Space Grotesk', sans-serif;
+  color: #202622;
+  font-family: inherit;
   font-weight: 700;
   line-height: 1.25;
 }
@@ -367,8 +368,16 @@
   font-size: 1.1em;
 }
 
-:host ::ng-deep .reader-lesson-body :is(p, ul, ol, blockquote) {
+:host ::ng-deep .reader-lesson-body :is(p, ul, ol) {
   margin: 0 0 1em;
+}
+
+:host ::ng-deep .reader-lesson-body :is(ul, ol) {
+  padding-left: 1.6em;
+}
+
+:host ::ng-deep .reader-lesson-body li {
+  margin-bottom: 0.3em;
 }
 
 :host ::ng-deep .reader-lesson-body pre {
@@ -385,6 +394,39 @@
   overflow-wrap: anywhere;
 }
 
+:host ::ng-deep :is(.reader-lesson-body, .text-preview) .hljs-comment,
+:host ::ng-deep :is(.reader-lesson-body, .text-preview) .hljs-quote {
+  color: #8b949e;
+}
+
+:host ::ng-deep :is(.reader-lesson-body, .text-preview) .hljs-keyword,
+:host ::ng-deep :is(.reader-lesson-body, .text-preview) .hljs-selector-tag,
+:host ::ng-deep :is(.reader-lesson-body, .text-preview) .hljs-literal {
+  color: #ff7b72;
+}
+
+:host ::ng-deep :is(.reader-lesson-body, .text-preview) .hljs-string,
+:host ::ng-deep :is(.reader-lesson-body, .text-preview) .hljs-attr {
+  color: #a5d6ff;
+}
+
+:host ::ng-deep :is(.reader-lesson-body, .text-preview) .hljs-number,
+:host ::ng-deep :is(.reader-lesson-body, .text-preview) .hljs-variable,
+:host ::ng-deep :is(.reader-lesson-body, .text-preview) .hljs-template-variable {
+  color: #79c0ff;
+}
+
+:host ::ng-deep :is(.reader-lesson-body, .text-preview) .hljs-title,
+:host ::ng-deep :is(.reader-lesson-body, .text-preview) .hljs-function {
+  color: #d2a8ff;
+}
+
+:host ::ng-deep :is(.reader-lesson-body, .text-preview) .hljs-tag,
+:host ::ng-deep :is(.reader-lesson-body, .text-preview) .hljs-name,
+:host ::ng-deep :is(.reader-lesson-body, .text-preview) .hljs-attribute {
+  color: #79c0ff;
+}
+
 :host ::ng-deep .reader-lesson-body code {
   padding: 0.1em 0.35em;
   border-radius: 3px;
@@ -393,19 +435,69 @@
   font-size: 0.9em;
 }
 
+:host ::ng-deep .text-preview pre {
+  overflow-x: auto;
+  margin: 1em 0;
+  border-radius: 6px;
+  background: #202622;
+  padding: 12px 16px;
+  color: #f4f7f4;
+  font-family: Consolas, ui-monospace, monospace;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+:host ::ng-deep .text-preview pre code {
+  background: none;
+  padding: 0;
+}
+
 :host ::ng-deep .reader-lesson-body pre code {
   padding: 0;
   background: none;
 }
 
-.reader-lesson-body :is(img, video, iframe) {
+:host ::ng-deep .reader-lesson-body :is(img, video, iframe) {
   max-width: 100%;
 }
 
-:host ::ng-deep .reader-lesson-body table {
-  width: max-content;
-  min-width: 100%;
+:host ::ng-deep .reader-lesson-body figure {
+  max-width: 100%;
+  margin: 1em 0;
+}
+
+:host ::ng-deep .reader-lesson-body figcaption {
+  margin-top: 0.4em;
+  color: #59645e;
+  font-size: 0.9em;
+}
+
+:host ::ng-deep .reader-lesson-body [data-rognage-image="true"] {
+  display: inline-block;
+  box-sizing: border-box;
+  overflow: hidden;
+  line-height: 0;
   max-width: none;
+}
+
+:host ::ng-deep .reader-lesson-body [data-rognage-image="true"] img {
+  max-width: none;
+  height: auto;
+}
+
+@media (max-width: 900px) {
+  :host ::ng-deep .reader-lesson-body [style*='float'] {
+    float: none !important;
+    display: block !important;
+    margin: 1em auto !important;
+    max-width: 100%;
+  }
+}
+
+:host ::ng-deep .reader-lesson-body table {
+  width: 100%;
+  max-width: 100%;
   margin: 1.25em 0;
   border: 1px solid #cbd5ce;
   border-collapse: separate;

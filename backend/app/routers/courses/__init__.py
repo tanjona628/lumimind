@@ -9,6 +9,7 @@ TAGS = ["Cours"]
 
 router = APIRouter()
 router.include_router(cours.router, prefix=PREFIX, tags=TAGS)
+router.include_router(cours.validation_router, prefix=PREFIX, tags=TAGS)
 router.include_router(lecons.router, prefix=PREFIX, tags=TAGS)
 
 __all__ = ["router"]

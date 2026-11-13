@@ -16,7 +16,12 @@ export class CreationCoursDocxPreviewService {
       planPdfExtrait: ModuleCours[];
       modeExtractionDocx: 'headings' | 'pages';
       nombrePagesDocx: number;
-      sourceNumerosPagesDocx: 'table_of_contents' | 'page_breaks' | 'mixed';
+      sourceNumerosPagesDocx:
+        | 'table_of_contents'
+        | 'page_breaks'
+        | 'mixed'
+        | 'document_properties'
+        | 'content_estimate';
       documentApercu: File;
     }) => void,
     onError: (message: string) => void,

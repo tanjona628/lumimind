@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from collections import Counter
+from math import ceil
 from html import escape, unescape
 from statistics import median
 from typing import Any
@@ -21,6 +22,84 @@ _DEBUT_CODE = re.compile(
 _POLICES_CODE = ("mono", "courier", "consolas", "code", "source code")
 
 _POLICES_ICONE = ("icon", "symbol", "awesome", "wingding", "webding", "dingbat")
+
+_NUMERO_PAGE = re.compile(r"^(?:\d{1,4}|[ivxlcdm]{1,8})$", re.IGNORECASE)
+
+
+def _cle_bloc_de_marge(
+    bloc: dict[str, Any],
+    limites: tuple[float, float, float, float],
+) -> tuple[str, str] | None:
+    if bloc.get("type") != 0 or not bloc.get("bbox"):
+        return None
+    texte = re.sub(r"\s+", " ", _texte_bloc(bloc)).strip()
+    if not texte:
+        return None
+    _, y0, _, y1 = map(float, limites)
+    hauteur_page = y1 - y0
+    bbox = bloc["bbox"]
+    zone = (
+        "haut" if float(bbox[1]) <= y0 + hauteur_page * 0.08
+        else "bas" if float(bbox[3]) >= y1 - hauteur_page * 0.08
+        else None
+    )
+    if zone is None:
+        return None
+    return zone, texte.casefold()
+
+
+def _textes_repetes_de_marge(pages: list[Any]) -> set[tuple[str, str]]:
+    occurrences: Counter[tuple[str, str]] = Counter()
+    for page in pages:
+        limites = tuple(page.rect)
+        blocs = page.get_text("dict", sort=True).get("blocks", [])
+        cles_page = {
+            cle
+            for bloc in blocs
+            if (cle := _cle_bloc_de_marge(bloc, limites)) is not None
+            and not _NUMERO_PAGE.fullmatch(cle[1])
+        }
+        occurrences.update(cles_page)
+    seuil = max(2, ceil(len(pages) * 0.6))
+    return {cle for cle, total in occurrences.items() if total >= seuil}
+
+
+def _nettoyer_blocs_de_marge(
+    blocs: list[dict[str, Any]],
+    limites: tuple[float, float, float, float],
+    textes_repetes: set[tuple[str, str]],
+    zones_protegees: list[Any],
+) -> list[dict[str, Any]]:
+    x0, y0, x1, y1 = map(float, limites)
+    hauteur_page = y1 - y0
+    resultat = []
+    for bloc in blocs:
+        cle = _cle_bloc_de_marge(bloc, limites)
+        if cle is None:
+            resultat.append(bloc)
+            continue
+        bbox = bloc["bbox"]
+        centre_x = (float(bbox[0]) + float(bbox[2])) / 2
+        centre_y = (float(bbox[1]) + float(bbox[3])) / 2
+        if any(
+            zone.x0 <= centre_x <= zone.x1 and zone.y0 <= centre_y <= zone.y1
+            for zone in zones_protegees
+        ):
+            resultat.append(bloc)
+            continue
+        est_numero_isole = (
+            _NUMERO_PAGE.fullmatch(cle[1])
+            and len(bloc.get("lines", [])) == 1
+            and (
+                float(bbox[1]) <= y0 + hauteur_page * 0.08
+                or float(bbox[3]) >= y1 - hauteur_page * 0.08
+            )
+        )
+        if est_numero_isole or cle in textes_repetes:
+            continue
+        resultat.append(bloc)
+    return resultat
+
 
 def _taille_reference(blocs: list[dict[str, Any]]) -> float:
     tailles: Counter[float] = Counter()
