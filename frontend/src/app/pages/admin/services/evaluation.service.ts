@@ -232,7 +232,7 @@ export class EvaluationService {
 
   private questionCorrecte(question: QuizQuestion, reponsesUtilisateur: string[]): boolean {
     const type = this.typeQuestion(question);
-    if (type === 'SHORT_TEXT' || type === 'REPONSE_COURTE') {
+    if (type === 'SHORT_TEXT' || type === 'REPONSE_COURTE' || type === 'FILL_IN_THE_BLANK') {
       const reponseUtilisateur = this.normaliserReponseTexte(reponsesUtilisateur[0] ?? '');
       return Boolean(
         reponseUtilisateur &&
@@ -253,7 +253,11 @@ export class EvaluationService {
   }
 
   private reponsesCorrectes(question: QuizQuestion): string[] {
-    if (this.typeQuestion(question) === 'SHORT_TEXT' || this.typeQuestion(question) === 'REPONSE_COURTE') {
+    if (
+      this.typeQuestion(question) === 'SHORT_TEXT' ||
+      this.typeQuestion(question) === 'REPONSE_COURTE' ||
+      this.typeQuestion(question) === 'FILL_IN_THE_BLANK'
+    ) {
       const answer = question.correctAnswer ?? question.reponse_correcte;
       if (Array.isArray(answer)) return answer.map(String);
       return typeof answer === 'string' ? [answer] : [];

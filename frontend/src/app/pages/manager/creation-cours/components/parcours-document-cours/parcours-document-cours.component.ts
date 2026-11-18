@@ -7,6 +7,7 @@ import {
   OnDestroy,
   Output,
   SimpleChanges,
+  ViewChild,
 } from '@angular/core';
 import {
   CdkDrag,
@@ -16,19 +17,27 @@ import {
   moveItemInArray,
 } from '@angular/cdk/drag-drop';
 import { SafeResourceUrl } from '@angular/platform-browser';
+import { TranslateService } from '@ngx-translate/core';
+import { PowerPointViewerComponent, translationsEn } from 'pptx-angular-viewer';
+import { translationsFr } from 'pptx-angular-viewer/i18n/fr';
+import { NgxExtendedPdfViewerModule } from 'ngx-extended-pdf-viewer';
 import { ConfirmationDialogComponent } from '../../../../../shared/confirmation-dialog.component';
-import {
-  ModuleCours,
-  RognagePdfValide,
-} from '../../creation-cours.models';
+import { ModuleCours, RognagePdfValide } from '../../creation-cours.models';
 import { PdfRognageWorkspaceComponent } from '../pdf-rognage-workspace/pdf-rognage-workspace.component';
 import { SourceDocumentCoursComponent } from '../source-document-cours/source-document-cours.component';
+import { DocxViewerComponent } from '../docx-viewer/docx-viewer.component';
+import { XlsxViewerComponent } from '../xlsx-viewer/xlsx-viewer.component';
 import { CreationCoursDocxPreviewService } from '../../services/documents/docx/creation-cours-docx-preview.service';
 import { CreationCoursHelpersService } from '../../services/structure/creation-cours-helpers.service';
 import { CreationCoursPdfOutlineService } from '../../services/documents/pdf/creation-cours-pdf-outline.service';
 import { CreationCoursSelectionService } from '../../services/structure/creation-cours-selection.service';
+import {
+  CreationCoursLienGedService,
+  DocumentGedCharge,
+  FormatDocumentGed,
+} from '../../services/documents/creation-cours-lien-ged.service';
 
-export type VueParcoursDocument = 'source' | 'pdf' | 'rognage';
+export type VueParcoursDocument = 'source' | 'pdf' | 'pptx' | 'xlsx' | 'rognage' | 'docx';
 const TYPE_TRANSFERT_PAGE_PDF = 'application/x-lumimind-page';
 
 @Component({
@@ -40,6 +49,10 @@ const TYPE_TRANSFERT_PAGE_PDF = 'application/x-lumimind-page';
     CdkDragHandle,
     CdkDropList,
     ConfirmationDialogComponent,
+    DocxViewerComponent,
+    XlsxViewerComponent,
+    NgxExtendedPdfViewerModule,
+    PowerPointViewerComponent,
     SourceDocumentCoursComponent,
     PdfRognageWorkspaceComponent,
   ],
@@ -54,6 +67,8 @@ export class ParcoursDocumentCoursComponent implements OnChanges, OnDestroy {
   @Input() titreLecon = '';
   @Input() erreurSauvegarde = '';
   @Input() documentSelection: File | null = null;
+  @Input() documentApercu: File | null = null;
+  @Input() modeLienGed = false;
   @Input() peutRemplacerArborescence = true;
   @Input() modules: ModuleCours[] = [];
   @Input() modulesTableDesMatieres: ModuleCours[] = [];
@@ -71,6 +86,8 @@ export class ParcoursDocumentCoursComponent implements OnChanges, OnDestroy {
   @Input() sauvegardeEnCours = false;
   @Input() messageExtractionPdf = '';
   @Input() pdfUrlSecurisee: SafeResourceUrl | null = null;
+  @Input() pdfApercuGed: File | null = null;
+  @Input() contenuPptxGed: ArrayBuffer | null = null;
   @Input() pdfNavigationVersion = 0;
   @Input() plagesSourceFigees = false;
 
@@ -80,6 +97,10 @@ export class ParcoursDocumentCoursComponent implements OnChanges, OnDestroy {
   @Output() pdfUrlChange = new EventEmitter<string>();
   @Output() afficherPdf = new EventEmitter<void>();
   @Output() afficherPdfSource = new EventEmitter<void>();
+  @Output() pdfApercuGedDemande = new EventEmitter<File>();
+  @Output() pptxApercuGedDemande = new EventEmitter<ArrayBuffer>();
+  @Output() docxApercuGedDemande = new EventEmitter<void>();
+  @Output() xlsxApercuGedDemande = new EventEmitter<File>();
   @Output() modifierDocument = new EventEmitter<void>();
   @Output() rognageValide = new EventEmitter<RognagePdfValide>();
   @Output() plagePagesChange = new EventEmitter<{
@@ -93,27 +114,41 @@ export class ParcoursDocumentCoursComponent implements OnChanges, OnDestroy {
   @Output() ordreRognagesChange = new EventEmitter<string[]>();
   @Output() finaliserRognages = new EventEmitter<void>();
   @Output() cibleRedirectionChange = new EventEmitter<string>();
-  @Output() pageEntiereDeposee = new EventEmitter<{ cibleCode: string; page: number }>();
+  @Output() pageEntiereDeposee = new EventEmitter<{
+    cibleCode: string;
+    page: number;
+    contenuHtml?: string;
+  }>();
   @Output() retourStructure = new EventEmitter<void>();
   @Output() retourImportDocument = new EventEmitter<void>();
+  @Output() enregistrerCours = new EventEmitter<void>();
+  @ViewChild(DocxViewerComponent) private docxViewer?: DocxViewerComponent;
 
   planPdfExtrait: ModuleCours[] | null = null;
+  formatDocumentGed: FormatDocumentGed | null = null;
   modeExtractionDocx: 'headings' | 'pages' | null = null;
   nombrePagesDocx = 0;
   sourceNumerosPagesDocx:
-    | 'table_of_contents'
-    | 'page_breaks'
-    | 'mixed'
-    | 'document_properties'
-    | 'content_estimate' = 'page_breaks';
+    'table_of_contents' | 'page_breaks' | 'mixed' | 'document_properties' | 'content_estimate' =
+    'page_breaks';
   chargementPlanPdf = false;
   erreurPlanPdf = '';
+  chargementApercuDocument = false;
+  erreurApercuDocument = '';
+  erreurPdfApercuGed = '';
   confirmationRemplacementOuverte = false;
   pageDropActif = false;
   notificationFlottante = '';
   notificationFlottanteEstErreur = false;
-
   private fichierEnCours: File | null = null;
+  private documentGedAnalyse: DocumentGedCharge | null = null;
+  private planEnAttente: ModuleCours[] | null = null;
+
+  get peutEnregistrerLienPdf(): boolean {
+    return this.modeLienGed && this.formatDocumentGed === 'pdf' && !!this.pdfUrl.trim();
+  }
+  private versionAnalyseLienGed = 0;
+  private versionApercuGed = 0;
   private notificationTimer: ReturnType<typeof setTimeout> | null = null;
 
   get elementRedirectionSelectionne(): { code: string; titre: string } | null {
@@ -122,9 +157,9 @@ export class ParcoursDocumentCoursComponent implements OnChanges, OnDestroy {
   }
 
   get rognagesRediriges(): RognagePdfValide[] {
-    return this.toutesLesRognages.filter(
-      (rognage) => rognage.cibleCode === this.cibleNavigationPdfCode,
-    ).sort((premier, second) => (premier.ordre ?? 0) - (second.ordre ?? 0));
+    return this.toutesLesRognages
+      .filter((rognage) => rognage.cibleCode === this.cibleNavigationPdfCode)
+      .sort((premier, second) => (premier.ordre ?? 0) - (second.ordre ?? 0));
   }
 
   reordonnerRognages(event: CdkDragDrop<RognagePdfValide[]>): void {
@@ -164,10 +199,26 @@ export class ParcoursDocumentCoursComponent implements OnChanges, OnDestroy {
     event.preventDefault();
     const page = Number(transfert.getData(TYPE_TRANSFERT_PAGE_PDF));
     if (
-      Number.isInteger(page) && page > 0 &&
+      Number.isInteger(page) &&
+      page > 0 &&
       this.ciblesRognage.some((cible) => cible.code === this.cibleNavigationPdfCode)
     ) {
-      this.pageEntiereDeposee.emit({ cibleCode: this.cibleNavigationPdfCode, page });
+      if (this.vue === 'docx') {
+        const contenuHtml = this.docxViewer?.exporterContenuPage(page);
+        if (!contenuHtml) {
+          this.afficherNotification(`La page ${page} ne contient aucun contenu importable.`, true);
+          this.pageDropActif = false;
+          return;
+        }
+        this.pageEntiereDeposee.emit({
+          cibleCode: this.cibleNavigationPdfCode,
+          page,
+          contenuHtml,
+        });
+        this.afficherNotification(`Page ${page} ajoutée au contenu sélectionné.`, false);
+      } else {
+        this.pageEntiereDeposee.emit({ cibleCode: this.cibleNavigationPdfCode, page });
+      }
     }
     this.pageDropActif = false;
   }
@@ -177,7 +228,13 @@ export class ParcoursDocumentCoursComponent implements OnChanges, OnDestroy {
     private readonly pdfOutline: CreationCoursPdfOutlineService,
     private readonly helpers: CreationCoursHelpersService,
     private readonly selectionService: CreationCoursSelectionService,
-  ) {}
+    private readonly lienGed: CreationCoursLienGedService,
+    private readonly traduction: TranslateService,
+  ) {
+    this.traduction.setTranslation('en', translationsEn);
+    this.traduction.setTranslation('fr', translationsFr);
+    this.traduction.use('fr');
+  }
 
   ngOnChanges(changes: SimpleChanges): void {
     const erreur = changes['erreurSauvegarde']?.currentValue as string | undefined;
@@ -191,6 +248,18 @@ export class ParcoursDocumentCoursComponent implements OnChanges, OnDestroy {
 
     if (changes['documentSelection'] && this.documentSelection !== this.fichierEnCours) {
       this.preparerDocumentSelectionne(this.documentSelection);
+    }
+    if (changes['pdfUrl'] && !changes['pdfUrl'].firstChange) {
+      this.versionAnalyseLienGed++;
+      this.versionApercuGed++;
+      this.planPdfExtrait = null;
+      this.formatDocumentGed = null;
+      this.documentGedAnalyse = null;
+      this.erreurPlanPdf = '';
+      this.erreurApercuDocument = '';
+      this.erreurPdfApercuGed = '';
+      this.chargementApercuDocument = false;
+      this.documentApercuChange.emit(null);
     }
   }
 
@@ -226,6 +295,7 @@ export class ParcoursDocumentCoursComponent implements OnChanges, OnDestroy {
 
   importerPlan(): void {
     if (!this.planPdfExtrait?.length) return;
+    this.planEnAttente = this.planPdfExtrait;
     if (this.modules.length > 0) {
       this.confirmationRemplacementOuverte = true;
       return;
@@ -235,28 +305,50 @@ export class ParcoursDocumentCoursComponent implements OnChanges, OnDestroy {
 
   annulerRemplacement(): void {
     this.confirmationRemplacementOuverte = false;
+    this.planEnAttente = null;
   }
 
   confirmerRemplacement(): void {
     this.confirmationRemplacementOuverte = false;
-    this.appliquerPlanExtrait();
+    this.appliquerPlanExtrait(this.planEnAttente ?? undefined);
   }
 
-  private appliquerPlanExtrait(): void {
-    if (!this.planPdfExtrait?.length) return;
-    this.planImporte.emit(this.planPdfExtrait.map((module) => ({
-      ...module,
-      lecons: module.lecons.map((lecon) => this.helpers.copierLecon(lecon)),
-    })));
+  private appliquerPlanExtrait(plan = this.planPdfExtrait): void {
+    if (!plan?.length) return;
+    this.planImporte.emit(
+      plan.map((module) => ({
+        ...module,
+        lecons: module.lecons.map((lecon) => this.helpers.copierLecon(lecon)),
+      })),
+    );
+    this.planEnAttente = null;
   }
 
   get documentSelectionEstPdf(): boolean {
-    return this.documentSelection?.type.toLowerCase() === 'application/pdf' ||
-      this.documentSelection?.name.toLowerCase().endsWith('.pdf') === true;
+    return (
+      this.documentSelection?.type.toLowerCase() === 'application/pdf' ||
+      this.documentSelection?.name.toLowerCase().endsWith('.pdf') === true
+    );
   }
 
   get documentSelectionEstDocx(): boolean {
     return this.documentSelection?.name.toLowerCase().endsWith('.docx') === true;
+  }
+
+  get documentSelectionEstPowerPoint(): boolean {
+    return (
+      this.documentSelection?.name.toLowerCase().endsWith('.pptx') === true ||
+      this.documentSelection?.type.toLowerCase() ===
+        'application/vnd.openxmlformats-officedocument.presentationml.presentation'
+    );
+  }
+
+  get documentSelectionEstExcel(): boolean {
+    return (
+      this.documentSelection?.name.toLowerCase().endsWith('.xlsx') === true ||
+      this.documentSelection?.type.toLowerCase() ===
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    );
   }
 
   get documentSelectionPeutExtraire(): boolean {
@@ -264,28 +356,224 @@ export class ParcoursDocumentCoursComponent implements OnChanges, OnDestroy {
   }
 
   get nombreElementsPlanPdf(): number {
-    return this.planPdfExtrait?.reduce(
-      (total, module) => total + this.selectionService.compterLecons(module.lecons),
-      0,
-    ) ?? 0;
+    return (
+      this.planPdfExtrait?.reduce(
+        (total, module) => total + this.selectionService.compterLecons(module.lecons),
+        0,
+      ) ?? 0
+    );
   }
 
   private preparerDocumentSelectionne(file: File | null): void {
     if (!file || file === this.fichierEnCours) return;
     this.fichierEnCours = file;
+    this.formatDocumentGed = null;
     this.planPdfExtrait = null;
     this.modeExtractionDocx = null;
     this.nombrePagesDocx = 0;
     this.sourceNumerosPagesDocx = 'page_breaks';
     this.chargementPlanPdf = false;
     this.erreurPlanPdf = '';
+    this.confirmationRemplacementOuverte = false;
+    this.planEnAttente = null;
     this.documentApercuChange.emit(null);
 
     if (this.documentSelectionEstPdf) {
       void this.extrairePlanPdf(file);
     } else if (this.documentSelectionEstDocx) {
       this.extraireDocx(file);
+    } else if (this.documentSelectionEstPowerPoint || this.documentSelectionEstExcel) {
+      void this.extrairePlanDiapositivesOuFeuilles(file);
     }
+  }
+
+  private async extrairePlanDiapositivesOuFeuilles(file: File): Promise<void> {
+    this.chargementPlanPdf = true;
+    this.erreurPlanPdf = '';
+    try {
+      const modules = this.documentSelectionEstPowerPoint
+        ? await this.lienGed.extrairePlanPowerPoint(file)
+        : await this.lienGed.extrairePlanExcel(file);
+      if (this.fichierEnCours !== file) return;
+      this.planPdfExtrait = modules;
+      if (!this.modules.length || this.peutRemplacerArborescence) this.importerPlan();
+    } catch (error) {
+      if (this.fichierEnCours !== file) return;
+      this.planPdfExtrait = null;
+      this.erreurPlanPdf =
+        error instanceof Error
+          ? error.message
+          : 'Impossible d’extraire les diapositives ou les feuilles du document.';
+    } finally {
+      if (this.fichierEnCours === file) this.chargementPlanPdf = false;
+    }
+  }
+
+  async analyserLienGed(): Promise<void> {
+    if (!this.modeLienGed || !this.pdfUrl.trim() || this.chargementPlanPdf) return;
+
+    const version = ++this.versionAnalyseLienGed;
+    this.chargementPlanPdf = true;
+    this.planPdfExtrait = null;
+    this.erreurPlanPdf = '';
+    this.modeExtractionDocx = null;
+    this.nombrePagesDocx = 0;
+
+    try {
+      const { file, format } = await this.lienGed.chargerDocument(this.pdfUrl);
+      if (version !== this.versionAnalyseLienGed) return;
+      this.documentGedAnalyse = { file, format };
+      this.formatDocumentGed = format;
+      this.documentApercuChange.emit(format === 'docx' ? file : null);
+      let modules: ModuleCours[] | null;
+      if (format === 'pdf') {
+        const resultat = await this.pdfOutline.extrairePlanPdf(file);
+        modules = resultat.modules;
+        this.erreurPlanPdf = resultat.erreur ?? '';
+      } else if (format === 'docx') {
+        const preview = await new Promise<{
+          planPdfExtrait: ModuleCours[];
+          modeExtractionDocx: 'headings' | 'pages';
+          nombrePagesDocx: number;
+          sourceNumerosPagesDocx:
+            | 'table_of_contents'
+            | 'page_breaks'
+            | 'mixed'
+            | 'document_properties'
+            | 'content_estimate';
+        }>((resolve, reject) => {
+          this.docxPreview.preparerApercu(
+            file,
+            (resultat) => resolve(resultat),
+            (message) => reject(new Error(message)),
+          );
+        });
+        modules = preview.planPdfExtrait;
+        this.modeExtractionDocx = preview.modeExtractionDocx;
+        this.nombrePagesDocx = preview.nombrePagesDocx;
+        this.sourceNumerosPagesDocx = preview.sourceNumerosPagesDocx;
+      } else if (format === 'pptx') {
+        modules = await this.lienGed.extrairePlanPowerPoint(file);
+      } else {
+        modules = await this.lienGed.extrairePlanExcel(file);
+      }
+
+      if (version !== this.versionAnalyseLienGed) return;
+      this.planPdfExtrait = modules;
+      if (!modules?.length && !this.erreurPlanPdf) {
+        this.erreurPlanPdf = 'Aucune structure exploitable n’a été trouvée dans le document.';
+      }
+      if (
+        modules?.length &&
+        (format === 'pptx' || format === 'xlsx') &&
+        (!this.modules.length || this.peutRemplacerArborescence)
+      ) {
+        this.importerPlan();
+      }
+    } catch (error) {
+      if (version !== this.versionAnalyseLienGed) return;
+      this.planPdfExtrait = null;
+      this.erreurPlanPdf =
+        error instanceof Error ? error.message : 'Impossible d’analyser le document GED.';
+    } finally {
+      if (version === this.versionAnalyseLienGed) this.chargementPlanPdf = false;
+    }
+  }
+
+  async afficherApercuDocumentGed(): Promise<void> {
+    if (!this.modeLienGed || !this.pdfUrl.trim() || this.chargementApercuDocument) return;
+
+    const version = ++this.versionApercuGed;
+    this.chargementApercuDocument = true;
+    this.erreurApercuDocument = '';
+    this.erreurPdfApercuGed = '';
+    try {
+      const document = this.documentGedAnalyse ?? (await this.lienGed.chargerDocument(this.pdfUrl));
+      if (version !== this.versionApercuGed) return;
+      this.documentGedAnalyse = document;
+      this.formatDocumentGed = document.format;
+      if (document.format === 'pptx') {
+        const contenu = await document.file.arrayBuffer();
+        if (version !== this.versionApercuGed) return;
+        this.pptxApercuGedDemande.emit(contenu);
+      } else if (document.format === 'pdf') {
+        this.pdfApercuGedDemande.emit(document.file);
+      } else if (document.format === 'docx') {
+        this.documentApercuChange.emit(document.file);
+        this.docxApercuGedDemande.emit();
+      } else if (document.format === 'xlsx') {
+        this.xlsxApercuGedDemande.emit(document.file);
+      } else {
+        const pdf = await this.lienGed.obtenirApercuPdf(this.pdfUrl);
+        if (version !== this.versionApercuGed) return;
+        this.pdfApercuGedDemande.emit(pdf);
+      }
+    } catch (error) {
+      if (version !== this.versionApercuGed) return;
+      this.erreurApercuDocument =
+        error instanceof Error ? error.message : 'Impossible de préparer l’aperçu du document GED.';
+    } finally {
+      if (version === this.versionApercuGed) this.chargementApercuDocument = false;
+    }
+  }
+
+  signalerErreurPdfApercuGed(error: Error): void {
+    this.erreurPdfApercuGed = error.message || 'Impossible d’afficher le PDF GED.';
+  }
+
+  async ouvrirFichierLocal(): Promise<void> {
+    const file = this.documentSelection;
+    if (!file || this.chargementApercuDocument) return;
+
+    const nom = file.name.toLocaleLowerCase('fr');
+    const type = file.type.toLocaleLowerCase('fr');
+    this.erreurApercuDocument = '';
+
+    if (
+      nom.endsWith('.pptx') ||
+      type === 'application/vnd.openxmlformats-officedocument.presentationml.presentation'
+    ) {
+      const version = ++this.versionApercuGed;
+      this.chargementApercuDocument = true;
+      try {
+        const contenu = await file.arrayBuffer();
+        if (version !== this.versionApercuGed || this.documentSelection !== file) return;
+        this.pptxApercuGedDemande.emit(contenu);
+      } catch (error) {
+        if (version !== this.versionApercuGed) return;
+        this.erreurApercuDocument =
+          error instanceof Error
+            ? error.message
+            : 'Impossible de lire le fichier PowerPoint local.';
+      } finally {
+        if (version === this.versionApercuGed) this.chargementApercuDocument = false;
+      }
+      return;
+    }
+
+    if (nom.endsWith('.pdf') || type === 'application/pdf') {
+      this.pdfApercuGedDemande.emit(file);
+      return;
+    }
+
+    if (
+      nom.endsWith('.docx') ||
+      type === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+    ) {
+      this.docxApercuGedDemande.emit();
+      return;
+    }
+
+    if (
+      nom.endsWith('.xlsx') ||
+      type === 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    ) {
+      this.xlsxApercuGedDemande.emit(file);
+      return;
+    }
+
+    this.erreurApercuDocument =
+      'Format local non pris en charge. Choisissez un fichier PDF, DOCX, PPTX ou XLSX.';
   }
 
   private extraireDocx(file: File): void {
@@ -300,6 +588,10 @@ export class ParcoursDocumentCoursComponent implements OnChanges, OnDestroy {
         this.sourceNumerosPagesDocx = preview.sourceNumerosPagesDocx;
         this.chargementPlanPdf = false;
         this.documentApercuChange.emit(preview.documentApercu);
+        if (!preview.planPdfExtrait.length) {
+          this.erreurPlanPdf =
+            'Aucune table des matières hiérarchisée n’a été détectée dans le DOCX. Ajoutez des styles de titre au document, puis relancez l’extraction.';
+        }
       },
       (message) => {
         if (this.fichierEnCours !== file) return;
@@ -320,9 +612,10 @@ export class ParcoursDocumentCoursComponent implements OnChanges, OnDestroy {
     } catch (error) {
       if (this.fichierEnCours !== file) return;
       this.planPdfExtrait = null;
-      this.erreurPlanPdf = error instanceof Error
-        ? error.message
-        : 'Impossible de lire la table des matières de ce PDF.';
+      this.erreurPlanPdf =
+        error instanceof Error
+          ? error.message
+          : 'Impossible de lire la table des matières de ce PDF.';
     } finally {
       if (this.fichierEnCours === file) this.chargementPlanPdf = false;
     }

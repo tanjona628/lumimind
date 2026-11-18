@@ -123,6 +123,9 @@ class Course(Base):
     assignation_id: Mapped[str | None] = mapped_column(String(255))
     assignation_matricule: Mapped[str | None] = mapped_column(String(100))
     assignation_nom: Mapped[str | None] = mapped_column(String(255))
+    administrateur_delegue_id: Mapped[str | None] = mapped_column(
+        ForeignKey("utilisateurs.id", ondelete="SET NULL")
+    )
     numero_version: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     statut: Mapped[str] = mapped_column(String(40), default="BROUILLON", nullable=False)
     date_publication_prevue: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -162,6 +165,23 @@ class Course(Base):
             ),
             None,
         )
+
+
+class CourseConsultation(Base):
+    __tablename__ = "cours_consultations"
+    __table_args__ = (
+        UniqueConstraint("cours_id", "utilisateur_id"),
+        Index("ix_cours_consultations_cours_id", "cours_id"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uuid_value)
+    cours_id: Mapped[str] = mapped_column(ForeignKey("cours.id", ondelete="CASCADE"), nullable=False)
+    utilisateur_id: Mapped[str] = mapped_column(
+        ForeignKey("utilisateurs.id", ondelete="CASCADE"), nullable=False
+    )
+    consulte_le: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
 
 
 class CourseAssignment(Base):
@@ -415,7 +435,12 @@ class Question(Base):
 
 class Quiz(Base):
     __tablename__ = "quiz"
-    __table_args__ = (CheckConstraint("statut IN ('BROUILLON','SOUMIS_N1','PUBLIE','ARCHIVE')", name="ck_quiz_statut"),)
+    __table_args__ = (
+        CheckConstraint(
+            "statut IN ('BROUILLON','SOUMIS_N1','VALIDE_N1','PLANIFIE','PUBLIE','ARCHIVE')",
+            name="ck_quiz_statut",
+        ),
+    )
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uuid_value)
     titre: Mapped[str] = mapped_column(String(255), nullable=False)
     description: Mapped[str | None] = mapped_column(Text)
@@ -429,9 +454,48 @@ class Quiz(Base):
     langue: Mapped[str] = mapped_column(String(10), default="fr", nullable=False)
     duree_minutes: Mapped[int | None] = mapped_column(Integer)
     statut: Mapped[str] = mapped_column(String(20), default="BROUILLON", nullable=False)
+    date_publication_prevue: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    publie_le: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     cree_par: Mapped[str] = mapped_column(ForeignKey("utilisateurs.id", ondelete="RESTRICT"), nullable=False)
     cree_le: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     module: Mapped[CourseModule | None] = relationship(back_populates="quizs")
+    assignations: Mapped[list[QuizAssignment]] = relationship(
+        back_populates="quiz", cascade="all, delete-orphan"
+    )
+    tentatives: Mapped[list[QuizAttempt]] = relationship(
+        back_populates="quiz", cascade="all, delete-orphan"
+    )
+
+
+class QuizAssignment(Base):
+    __tablename__ = "quiz_assignations"
+    __table_args__ = (UniqueConstraint("quiz_id", "utilisateur_id"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uuid_value)
+    quiz_id: Mapped[str] = mapped_column(ForeignKey("quiz.id", ondelete="CASCADE"), nullable=False)
+    utilisateur_id: Mapped[str] = mapped_column(String(255), nullable=False)
+    matricule: Mapped[str | None] = mapped_column(String(100))
+    nom: Mapped[str] = mapped_column(String(255), nullable=False)
+    quiz: Mapped[Quiz] = relationship(back_populates="assignations")
+
+
+class QuizAttempt(Base):
+    __tablename__ = "quiz_tentatives"
+    __table_args__ = (
+        Index("ix_quiz_tentatives_quiz_utilisateur", "quiz_id", "utilisateur_id"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uuid_value)
+    quiz_id: Mapped[str] = mapped_column(ForeignKey("quiz.id", ondelete="CASCADE"), nullable=False)
+    utilisateur_id: Mapped[str] = mapped_column(
+        ForeignKey("utilisateurs.id", ondelete="CASCADE"), nullable=False
+    )
+    reponses: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    note_sur_20: Mapped[float] = mapped_column(Numeric(5, 2), nullable=False)
+    soumise_le: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    quiz: Mapped[Quiz] = relationship(back_populates="tentatives")
 
 
 class Survey(Base):

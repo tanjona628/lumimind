@@ -23,7 +23,9 @@
   }
 
   .course-layout.module-pdf-editor,
-  .course-layout.pdf-crop-workspace {
+  .course-layout.pdf-crop-workspace,
+  .course-layout.docx-page-selection,
+  .course-layout.document-preview-without-sidebar {
     grid-template-columns: minmax(220px, var(--arborescence-width, 300px)) 8px minmax(0, 1fr);
   }
 

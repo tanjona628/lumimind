@@ -78,6 +78,12 @@
         } @placeholder {
           <p class="m-0 p-[18px] text-[0.78rem] text-muted" role="status">Chargement des sondages…</p>
         }
+      } @else if (menuActif === 'Suivi & Rapports') {
+        @defer {
+          <app-manager-learning-activity />
+        } @placeholder {
+          <p class="m-0 p-[18px] text-[0.78rem] text-muted" role="status">Chargement du suivi…</p>
+        }
       } @else if (menuActif === 'Validation' && authService.hasRole('admin')) {
         @defer {
           <app-admin />

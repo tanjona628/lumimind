@@ -28,6 +28,95 @@ describe('CreationCoursWorkspaceComponent', () => {
     expect(pdfDemandee).not.toHaveBeenCalled();
   });
 
+  it('ouvre le lecteur PDF pour un aperçu GED et transmet le fichier à la page', () => {
+    const fichierPdf = new File(['%PDF'], 'ged.pdf', { type: 'application/pdf' });
+    const apercuDemande = vi.fn();
+    workspace.pdfApercuGedDemande.subscribe(apercuDemande);
+
+    workspace.afficherApercuPdfGed(fichierPdf);
+
+    expect(workspace.vue).toBe('pdf');
+    expect(apercuDemande).toHaveBeenCalledWith(fichierPdf);
+  });
+
+  it('ouvre le lecteur PowerPoint pour un aperçu PPTX GED', () => {
+    const contenu = new ArrayBuffer(8);
+    const apercuDemande = vi.fn();
+    workspace.pptxApercuGedDemande.subscribe(apercuDemande);
+
+    workspace.afficherApercuPptxGed(contenu);
+
+    expect(workspace.vue).toBe('pptx');
+    expect(workspace.vueParcoursDocument).toBe('pptx');
+    expect(apercuDemande).toHaveBeenCalledWith(contenu);
+  });
+
+  it('masque la gestion des sources pendant l’aperçu XLSX ou PPTX', () => {
+    workspace.vue = 'pptx';
+    expect(workspace.afficherGestionModules).toBe(false);
+
+    workspace.vue = 'xlsx';
+    expect(workspace.afficherGestionModules).toBe(false);
+
+    workspace.vue = 'source';
+    expect(workspace.afficherGestionModules).toBe(true);
+  });
+
+  it('masque aussi la gestion des sources d’un document Office tout en validant son plan', () => {
+    workspace.vue = 'source';
+    workspace.documentSelection = new File(['xlsx'], 'support.xlsx');
+    workspace.modules = [
+      {
+        code: '01',
+        titre: 'Feuille',
+        lecons: [{ code: '01.1', titre: 'Leçon', contenu: '', complete: false }],
+      },
+    ];
+
+    expect(workspace.afficherGestionModules).toBe(false);
+    expect(workspace.structureSuffisante).toBe(true);
+  });
+
+  it('masque le panneau des sources récupérées pour un document GED sans modules', () => {
+    workspace.vue = 'source';
+    workspace.modeLienGed = true;
+    workspace.pdfUrl = 'http://ged.example/ged/open-files/uploads%2Fcours.pdf';
+
+    expect(workspace.afficherGestionModules).toBe(false);
+    expect(workspace.structureSuffisante).toBe(false);
+  });
+
+  it('enregistre un document GED vérifié même sans module importé', () => {
+    workspace.vue = 'source';
+    workspace.modeLienGed = true;
+    workspace.pdfUrl = 'http://ged.example/ged/open-files/uploads%2Fcours.pdf';
+    const sauvegarde = vi.fn();
+    workspace.sauvegardeDemandee.subscribe(sauvegarde);
+
+    workspace.enregistrerDepuisStructure();
+
+    expect(sauvegarde).toHaveBeenCalledOnce();
+  });
+
+  it('ouvre l’aperçu DOCX local dans le parcours du document', () => {
+    workspace.afficherApercuDocxGed();
+
+    expect(workspace.vue).toBe('docx');
+    expect(workspace.vueParcoursDocument).toBe('docx');
+  });
+
+  it('ouvre l’aperçu XLSX et transmet son fichier au parcours', () => {
+    const fichier = new File(['xlsx-bytes'], 'tableur.xlsx');
+    const documentApercuChange = vi.fn();
+    workspace.documentApercuChange.subscribe(documentApercuChange);
+
+    workspace.afficherApercuXlsxGed(fichier);
+
+    expect(workspace.vue).toBe('xlsx');
+    expect(workspace.vueParcoursDocument).toBe('xlsx');
+    expect(documentApercuChange).toHaveBeenCalledWith(fichier);
+  });
+
   it('emet le contenu de l’éditeur avant de demander la sauvegarde', () => {
     const ordre: string[] = [];
     (workspace as any).editeurCours = {
@@ -57,16 +146,34 @@ describe('CreationCoursWorkspaceComponent', () => {
     const planImporte = vi.fn();
     workspace.planImporte.subscribe(planImporte);
     workspace.vue = 'editeur';
-    const modules = [{
-      code: '01',
-      titre: 'Module importé',
-      lecons: [{ code: '01.1', titre: 'Chapitre importé', complete: false, contenu: '' }],
-    }];
+    const modules = [
+      {
+        code: '01',
+        titre: 'Module importé',
+        lecons: [{ code: '01.1', titre: 'Chapitre importé', complete: false, contenu: '' }],
+      },
+    ];
 
     workspace.selectionnerPlan(modules);
 
     expect(planImporte).toHaveBeenCalledWith(modules);
     expect(workspace.vue).toBe('source');
+  });
+
+  it('ouvre l’import du contenu DOCX après la validation de la structure retenue', () => {
+    workspace.peutImporterContenusDocx = true;
+    workspace.modulesGestion = [
+      {
+        code: '01',
+        titre: 'Module retenu',
+        lecons: [{ code: '01.1', titre: 'Chapitre retenu', complete: false, contenu: '' }],
+      },
+    ];
+
+    workspace.enregistrerDepuisStructure();
+
+    expect(workspace.vue).toBe('docx');
+    expect(workspace.vueParcoursDocument).toBe('docx');
   });
 
   it('migre toute la table vers les sources récupérées sans quitter la sélection', () => {
@@ -75,12 +182,15 @@ describe('CreationCoursWorkspaceComponent', () => {
       titre: 'Page 1',
       complete: true,
       contenu: '<p>Contenu de la page</p>',
-      sousChapitres: [{
-        code: '01.1.1',
-        titre: 'Section',
-        complete: true,
-        contenu: '<p>Contenu de la section</p>',
-      }],
+      sousChapitres: [
+        {
+          code: '01.1.1',
+          titre: 'Section',
+          complete: true,
+          contenu: '<p>Contenu de la section</p>',
+          sousChapitres: [],
+        },
+      ],
     };
     const modules = [{ code: '01', titre: 'Cours', lecons: [lecon] }];
     const migration = vi.fn();
@@ -103,11 +213,13 @@ describe('CreationCoursWorkspaceComponent', () => {
   });
 
   it('demande confirmation avant de remplacer les sources déjà récupérées', () => {
-    workspace.modulesTableDesMatieres = [{
-      code: '01',
-      titre: 'Cours',
-      lecons: [{ code: '01.1', titre: 'Page 1', complete: true, contenu: 'Contenu' }],
-    }];
+    workspace.modulesTableDesMatieres = [
+      {
+        code: '01',
+        titre: 'Cours',
+        lecons: [{ code: '01.1', titre: 'Page 1', complete: true, contenu: 'Contenu' }],
+      },
+    ];
     workspace.modulesGestion = [{ code: '02', titre: 'Source existante', lecons: [] }];
     const migration = vi.fn();
     workspace.modulesGestionChange.subscribe(migration);
@@ -129,17 +241,21 @@ describe('CreationCoursWorkspaceComponent', () => {
     workspace.pdfDemandee.subscribe(pdfDemandee);
     workspace.selectionCodeChange.subscribe(selectionChange);
     workspace.pdfUrl = 'https://example.com/cours.pdf';
-    workspace.modules = [{
-      code: '01',
-      titre: 'Module',
-      lecons: [{
-        code: '01.1',
-        titre: 'Chapitre',
-        complete: false,
-        contenu: '',
-        pagePdf: 18,
-      }],
-    }];
+    workspace.modules = [
+      {
+        code: '01',
+        titre: 'Module',
+        lecons: [
+          {
+            code: '01.1',
+            titre: 'Chapitre',
+            complete: false,
+            contenu: '',
+            pagePdf: 18,
+          },
+        ],
+      },
+    ];
 
     workspace.selectionnerLecon('01.1');
 
@@ -246,23 +362,29 @@ describe('CreationCoursWorkspaceComponent', () => {
     workspace.selectionCodeChange.subscribe(selectionChange);
     workspace.pdfDemandee.subscribe(pdfDemandee);
     workspace.pdfUrl = 'https://example.com/cours.pdf';
-    workspace.modules = [{
-      code: '01',
-      titre: 'Module',
-      lecons: [{
-        code: '01.1',
-        titre: 'Chapitre parent',
-        complete: true,
-        contenu: 'Texte parent à ignorer',
-        sousChapitres: [{
-          code: '01.1.1',
-          titre: 'Sous-chapitre avec contenu',
-          complete: true,
-          contenu: '<p>Texte extrait</p>',
-          pagePdf: 18,
-        }],
-      }],
-    }];
+    workspace.modules = [
+      {
+        code: '01',
+        titre: 'Module',
+        lecons: [
+          {
+            code: '01.1',
+            titre: 'Chapitre parent',
+            complete: true,
+            contenu: 'Texte parent à ignorer',
+            sousChapitres: [
+              {
+                code: '01.1.1',
+                titre: 'Sous-chapitre avec contenu',
+                complete: true,
+                contenu: '<p>Texte extrait</p>',
+                pagePdf: 18,
+              },
+            ],
+          },
+        ],
+      },
+    ];
 
     workspace.selectionnerLecon('01.1');
 
@@ -275,16 +397,20 @@ describe('CreationCoursWorkspaceComponent', () => {
     const selectionChange = vi.fn();
     workspace.selectionCodeChange.subscribe(selectionChange);
     workspace.modeEditionModulesPdf = true;
-    workspace.modulesGestion = [{
-      code: '01',
-      titre: 'Module',
-      lecons: [{
-        code: '01.1',
-        titre: 'Chapitre rogné',
-        complete: false,
-        contenu: '<figure data-rognage="true"></figure>',
-      }],
-    }];
+    workspace.modulesGestion = [
+      {
+        code: '01',
+        titre: 'Module',
+        lecons: [
+          {
+            code: '01.1',
+            titre: 'Chapitre rogné',
+            complete: false,
+            contenu: '<figure data-rognage="true"></figure>',
+          },
+        ],
+      },
+    ];
 
     workspace.selectionnerLecon('01.1');
 
@@ -295,16 +421,20 @@ describe('CreationCoursWorkspaceComponent', () => {
     const selectionChange = vi.fn();
     workspace.selectionCodeChange.subscribe(selectionChange);
     workspace.modeEditionModulesPdf = true;
-    workspace.modulesGestion = [{
-      code: '01',
-      titre: 'Module',
-      lecons: [{
-        code: '01.1',
-        titre: 'Chapitre extrait',
-        complete: true,
-        contenu: '<p>Texte extrait du PDF</p>',
-      }],
-    }];
+    workspace.modulesGestion = [
+      {
+        code: '01',
+        titre: 'Module',
+        lecons: [
+          {
+            code: '01.1',
+            titre: 'Chapitre extrait',
+            complete: true,
+            contenu: '<p>Texte extrait du PDF</p>',
+          },
+        ],
+      },
+    ];
 
     workspace.selectionnerLecon('01.1');
 
@@ -343,21 +473,27 @@ describe('CreationCoursWorkspaceComponent', () => {
   });
 
   it('ouvre l’éditeur DOCX sur les feuilles de la structure validée', () => {
-    workspace.modules = [{
-      code: 'TOC',
-      titre: 'Table des matières',
-      lecons: [{ code: 'TOC.1', titre: 'Titre source', complete: false, contenu: '' }],
-    }];
-    workspace.modulesGestion = [{
-      code: '01',
-      titre: 'Module validé',
-      lecons: [{
-        code: '01.1',
-        titre: 'Chapitre validé',
-        complete: true,
-        contenu: '<p>Texte extrait du DOCX</p>',
-      }],
-    }];
+    workspace.modules = [
+      {
+        code: 'TOC',
+        titre: 'Table des matières',
+        lecons: [{ code: 'TOC.1', titre: 'Titre source', complete: false, contenu: '' }],
+      },
+    ];
+    workspace.modulesGestion = [
+      {
+        code: '01',
+        titre: 'Module validé',
+        lecons: [
+          {
+            code: '01.1',
+            titre: 'Chapitre validé',
+            complete: true,
+            contenu: '<p>Texte extrait du DOCX</p>',
+          },
+        ],
+      },
+    ];
     workspace.selectionCode = '01.1';
     workspace.modeEditionDocx = true;
     workspace.ngOnChanges({
@@ -438,11 +574,13 @@ describe('CreationCoursWorkspaceComponent', () => {
     workspace.structureValidee.subscribe(structureValidee);
     workspace.documentSelection = new File(['pdf'], 'cours.pdf', { type: 'application/pdf' });
     workspace.peutRognerPdf = true;
-    workspace.modulesGestion = [{
-      code: '01',
-      titre: 'Module',
-      lecons: [{ code: '01.1', titre: 'Chapitre', contenu: '', complete: false }],
-    }];
+    workspace.modulesGestion = [
+      {
+        code: '01',
+        titre: 'Module',
+        lecons: [{ code: '01.1', titre: 'Chapitre', contenu: '', complete: false }],
+      },
+    ];
 
     workspace.enregistrerDepuisStructure();
 
@@ -456,11 +594,13 @@ describe('CreationCoursWorkspaceComponent', () => {
     const fichier = new File(['pdf'], 'cours.pdf', { type: 'application/pdf' });
     workspace.documentSelection = fichier;
     workspace.peutRognerPdf = true;
-    workspace.modulesGestion = [{
-      code: '01',
-      titre: 'Module',
-      lecons: [{ code: '01.1', titre: 'Chapitre', contenu: '', complete: false }],
-    }];
+    workspace.modulesGestion = [
+      {
+        code: '01',
+        titre: 'Module',
+        lecons: [{ code: '01.1', titre: 'Chapitre', contenu: '', complete: false }],
+      },
+    ];
     workspace.enregistrerDepuisStructure();
     workspace.fichierSourceExtrait = fichier;
     workspace.ngOnChanges({
@@ -475,11 +615,13 @@ describe('CreationCoursWorkspaceComponent', () => {
     const sauvegardeDemandee = vi.fn();
     workspace.courseId = 'course-existing';
     workspace.peutRognerPdf = true;
-    workspace.modulesGestion = [{
-      code: '01',
-      titre: 'Module',
-      lecons: [{ code: '01.1', titre: 'Chapitre', contenu: '', complete: false }],
-    }];
+    workspace.modulesGestion = [
+      {
+        code: '01',
+        titre: 'Module',
+        lecons: [{ code: '01.1', titre: 'Chapitre', contenu: '', complete: false }],
+      },
+    ];
     workspace.preparerRognage.subscribe(preparerRognage);
     workspace.sauvegardeDemandee.subscribe(sauvegardeDemandee);
 
@@ -511,11 +653,13 @@ describe('CreationCoursWorkspaceComponent', () => {
   });
 
   it('n’active pas la sauvegarde avec un plan importé mais aucune structure déposée', () => {
-    workspace.modules = [{
-      code: '01',
-      titre: 'Module importé',
-      lecons: [{ code: '01.1', titre: 'Chapitre importé', contenu: '', complete: false }],
-    }];
+    workspace.modules = [
+      {
+        code: '01',
+        titre: 'Module importé',
+        lecons: [{ code: '01.1', titre: 'Chapitre importé', contenu: '', complete: false }],
+      },
+    ];
     workspace.modulesGestion = [];
 
     expect(workspace.structureSuffisante).toBe(false);

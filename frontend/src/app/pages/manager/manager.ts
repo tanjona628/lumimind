@@ -34,6 +34,7 @@ import { SondagePage } from './sondage/sondage.page';
 import { TestsPage } from './tests/tests.page';
 import { AdminComponent } from '../admin/admin.component';
 import { ConfirmationDialogComponent } from '../../shared/confirmation-dialog.component';
+import { LearningActivityComponent } from './learning-activity/learning-activity.component';
 
 @Component({
   selector: 'app-manager',
@@ -53,6 +54,7 @@ import { ConfirmationDialogComponent } from '../../shared/confirmation-dialog.co
     TestsPage,
     AdminComponent,
     ConfirmationDialogComponent,
+    LearningActivityComponent,
   ],
   templateUrl: './manager.html',
   styleUrl: './manager.scss',
@@ -114,6 +116,7 @@ export class ManagerComponent {
     { label: 'Publication & planification', icon: 'calendar-days' },
     { label: 'Sondages', icon: 'clipboard-list' },
     { label: 'Tests', icon: 'list-checks' },
+    { label: 'Suivi & Rapports', icon: 'layers' },
   ];
 
   get menus(): Array<{ label: string; icon: string; children?: string[] }> {

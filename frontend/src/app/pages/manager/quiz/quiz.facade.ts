@@ -89,6 +89,7 @@ export class QuizFacade {
         options,
         matrixRows: question.matrixRows?.map((item) => ({ ...item })) ?? [],
         matrixColumns: question.matrixColumns?.map((item) => ({ ...item })) ?? [],
+        correctMatrix: { ...question.correctMatrix },
         correctOptionIds:
           question.correctOptionIds ??
           options

@@ -4,7 +4,10 @@ import { firstValueFrom } from 'rxjs';
 import DOMPurify from 'dompurify';
 import { CourseMetadata } from '../../../core/models/cours.model';
 import { ChangementArborescence } from './components/arborescence/arborescence.component';
-import { CreationCoursWorkspaceComponent, VueWorkspaceCours } from './components/creation-cours-workspace/creation-cours-workspace.component';
+import {
+  CreationCoursWorkspaceComponent,
+  VueWorkspaceCours,
+} from './components/creation-cours-workspace/creation-cours-workspace.component';
 import {
   LeconCours,
   ModuleCours,
@@ -26,9 +29,7 @@ import { CreationCoursSauvegardeContext } from './services/persistence/creation-
 @Component({
   selector: 'app-creation-cours',
   standalone: true,
-  imports: [
-    CreationCoursWorkspaceComponent,
-  ],
+  imports: [CreationCoursWorkspaceComponent],
   providers: [CreationCoursPdfPreviewService, CreationCoursPdfViewerService],
   templateUrl: './creation-cours.page.html',
   styleUrl: './creation-cours.page.css',
@@ -49,14 +50,19 @@ export class CreationCoursPage implements OnInit, OnDestroy {
   modeCreation: CourseMetadata['modeCreation'] = 'manuelle';
   niveau = 'Intermédiaire';
   ton = 'Pédagogique';
-  demandeIa = 'Construis une progression pratique avec des exemples terrain, une vérification des acquis à la fin de chaque module et un niveau adapté aux opérateurs débutants.';
+  demandeIa =
+    'Construis une progression pratique avec des exemples terrain, une vérification des acquis à la fin de chaque module et un niveau adapté aux opérateurs débutants.';
   selectionCode = '';
   arborescenceGeneree = false;
   documentSelection: File | null = null;
   private pdfLocalEnregistre = false;
   private docxLocalEnregistre = false;
+  private pptxLocalEnregistre = false;
+  private xlsxLocalEnregistre = false;
   peutRemplacerArborescence = true;
   documentApercu: File | null = null;
+  pdfApercuGed: File | null = null;
+  contenuPptxGed: ArrayBuffer | null = null;
   pdfUrl = '';
   pdfUrlSecurisee: SafeResourceUrl | null = null;
   pdfNavigationVersion = 0;
@@ -99,9 +105,7 @@ export class CreationCoursPage implements OnInit, OnDestroy {
     const copierLecon = (lecon: LeconCours): LeconCours => ({
       ...lecon,
       idSource: lecon.idSource ?? identifiant(lecon.id, lecon.code),
-      ...(lecon.sousChapitres
-        ? { sousChapitres: lecon.sousChapitres.map(copierLecon) }
-        : {}),
+      ...(lecon.sousChapitres ? { sousChapitres: lecon.sousChapitres.map(copierLecon) } : {}),
     });
     return modules.map((module) => ({
       ...module,
@@ -110,31 +114,25 @@ export class CreationCoursPage implements OnInit, OnDestroy {
     }));
   }
 
-  private lierIdentitesSource(
-    modules: ModuleCours[],
-    modulesSource: ModuleCours[],
-  ): ModuleCours[] {
+  private lierIdentitesSource(modules: ModuleCours[], modulesSource: ModuleCours[]): ModuleCours[] {
     const lierLecons = (lecons: LeconCours[], sources: LeconCours[]): LeconCours[] =>
       lecons.map((lecon) => {
-        const source = sources.find((element) =>
-          (lecon.id && element.id === lecon.id) || element.code === lecon.code,
+        const source = sources.find(
+          (element) => (lecon.id && element.id === lecon.id) || element.code === lecon.code,
         );
         return {
           ...lecon,
           ...(lecon.idSource || !source?.idSource ? {} : { idSource: source.idSource }),
           ...(lecon.sousChapitres
             ? {
-              sousChapitres: lierLecons(
-                lecon.sousChapitres,
-                source?.sousChapitres ?? [],
-              ),
-            }
+                sousChapitres: lierLecons(lecon.sousChapitres, source?.sousChapitres ?? []),
+              }
             : {}),
         };
       });
     return modules.map((module) => {
-      const source = modulesSource.find((element) =>
-        (module.id && element.id === module.id) || element.code === module.code,
+      const source = modulesSource.find(
+        (element) => (module.id && element.id === module.id) || element.code === module.code,
       );
       return {
         ...module,
@@ -179,7 +177,6 @@ export class CreationCoursPage implements OnInit, OnDestroy {
     this.ligneProduction = this.classificationIds.ligne;
     this.plan = this.classificationIds.plan;
     this.fonction = this.classificationIds.fonction;
-
   }
 
   private chargerCoursExistant(courseId: string): void {
@@ -204,8 +201,11 @@ export class CreationCoursPage implements OnInit, OnDestroy {
         this.documentSelection = documentSource;
         this.documentApercu = documentSource;
         this.peutRemplacerArborescence = modules.length === 0;
-        this.docxLocalEnregistre = documentSource !== null;
-        this.assignationIds = course.assignation_ids ??
+        this.docxLocalEnregistre = documentSource?.name.toLowerCase().endsWith('.docx') === true;
+        this.pptxLocalEnregistre = documentSource?.name.toLowerCase().endsWith('.pptx') === true;
+        this.xlsxLocalEnregistre = documentSource?.name.toLowerCase().endsWith('.xlsx') === true;
+        this.assignationIds =
+          course.assignation_ids ??
           course.assignations?.map((assignee) => assignee.id) ??
           (course.assignation_id ? [course.assignation_id] : []);
         this.assignationGroupIds = course.assignation_groupe_ids ?? [];
@@ -227,8 +227,17 @@ export class CreationCoursPage implements OnInit, OnDestroy {
           const leconAvecContenu = modulesGestion
             .flatMap((module) => leconsTerminales(module.lecons))
             .find((lecon) => !!lecon.contenu.trim());
-          this.selectionCode = leconAvecContenu?.code
-            ?? this.arborescenceService.premiereLecon(modulesGestion);
+          this.selectionCode =
+            leconAvecContenu?.code ?? this.arborescenceService.premiereLecon(modulesGestion);
+        } else if (course.pptx_url) {
+          this.modeEditionModulesPdf = false;
+          this.modeEditionDocx = false;
+          this.modeWorkspaceInitial = 'pptx';
+          if (documentSource) void this.chargerContenuPptx(documentSource);
+        } else if (course.xlsx_url) {
+          this.modeEditionModulesPdf = false;
+          this.modeEditionDocx = false;
+          this.modeWorkspaceInitial = 'xlsx';
         } else if (/^\/api\/courses\/[0-9a-f-]{36}\/pdf$/i.test(this.pdfUrl)) {
           this.modeEditionModulesPdf = true;
           this.modeEditionDocx = false;
@@ -238,6 +247,10 @@ export class CreationCoursPage implements OnInit, OnDestroy {
             .flatMap((module) => leconsTerminales(module.lecons))
             .find((lecon) => !!lecon.contenu.trim());
           this.selectionCode = leconAvecContenu?.code ?? premierModule?.code ?? '';
+        } else if (/\.(pptx|xlsx)(?:$|[?#])/i.test(this.pdfUrl)) {
+          this.modeCreation = 'ged';
+          this.modeEditionDocx = false;
+          this.modeWorkspaceInitial = 'source';
         } else if (this.pdfUrl) {
           this.modeEditionDocx = false;
           this.modeWorkspaceInitial = 'pdf';
@@ -249,7 +262,10 @@ export class CreationCoursPage implements OnInit, OnDestroy {
       },
       error: (error) => {
         console.error('Erreur lors du chargement du cours existant:', error);
-        this.erreurSauvegarde = this.messageErreur(error, 'Impossible de charger le cours sélectionné.');
+        this.erreurSauvegarde = this.messageErreur(
+          error,
+          'Impossible de charger le cours sélectionné.',
+        );
       },
     });
   }
@@ -266,7 +282,6 @@ export class CreationCoursPage implements OnInit, OnDestroy {
   modulesGestion: ModuleCours[] = [];
   modulesTableDesMatieres: ModuleCours[] = [];
   plagesSourceFigees = false;
-
 
   recevoirChangementArborescence(changement: ChangementArborescence): void {
     this.modules = this.lierIdentitesSource(changement.modules, this.modules);
@@ -286,9 +301,19 @@ export class CreationCoursPage implements OnInit, OnDestroy {
     this.creationCoursPdfPreviewService.invaliderApercus();
   }
 
+  recevoirApercuPdfGed(fichier: File): void {
+    this.pdfApercuGed = fichier;
+  }
+
+  recevoirApercuPptxGed(contenu: ArrayBuffer): void {
+    this.contenuPptxGed = contenu;
+  }
+
   recevoirPdfUrl(pdfUrl: string): void {
     if (this.pdfUrl !== pdfUrl) {
       this.pdfUrl = pdfUrl;
+      this.pdfApercuGed = null;
+      this.contenuPptxGed = null;
       this.creationCoursPdfPreviewService.invaliderApercus();
     }
   }
@@ -306,6 +331,8 @@ export class CreationCoursPage implements OnInit, OnDestroy {
   }
 
   ouvrirPdfCours(page?: number, mode: 'pages' | 'document' = 'document'): void {
+    this.pdfApercuGed = null;
+    this.contenuPptxGed = null;
     const url = this.pdfUrl.trim();
     if (!this.peutOuvrirPdf) {
       this.erreurPdf = 'Saisissez un lien PDF commençant par http:// ou https://.';
@@ -348,7 +375,11 @@ export class CreationCoursPage implements OnInit, OnDestroy {
     this.creationCoursPdfPreviewService.invaliderApercus();
     this.pdfLocalEnregistre = false;
     this.docxLocalEnregistre = false;
+    this.pptxLocalEnregistre = false;
+    this.xlsxLocalEnregistre = false;
     this.documentApercu = null;
+    this.pdfApercuGed = null;
+    this.contenuPptxGed = null;
     this.erreurSauvegarde = '';
     this.changeDetectorRef.markForCheck();
   }
@@ -380,10 +411,10 @@ export class CreationCoursPage implements OnInit, OnDestroy {
       ...lecon,
       ...(lecon.sousChapitres
         ? {
-          sousChapitres: lecon.sousChapitres.map((sousChapitre) =>
-            this.copierLeconPourTableDesMatieres(sousChapitre),
-          ),
-        }
+            sousChapitres: lecon.sousChapitres.map((sousChapitre) =>
+              this.copierLeconPourTableDesMatieres(sousChapitre),
+            ),
+          }
         : {}),
     };
   }
@@ -396,7 +427,7 @@ export class CreationCoursPage implements OnInit, OnDestroy {
   }
 
   get documentSelectionEstDocx(): boolean {
-    return this.documentSelection?.name.toLowerCase().endsWith('.docx') === true;
+    return this.documentPourApercu?.name.toLowerCase().endsWith('.docx') === true;
   }
 
   get documentSelectionPeutExtraire(): boolean {
@@ -404,7 +435,13 @@ export class CreationCoursPage implements OnInit, OnDestroy {
   }
 
   get peutRognerPdf(): boolean {
-    return this.documentSelectionEstPdf || /^\/api\/courses\/[0-9a-f-]{36}\/pdf$/i.test(this.pdfUrl);
+    return (
+      this.documentSelectionEstPdf || /^\/api\/courses\/[0-9a-f-]{36}\/pdf$/i.test(this.pdfUrl)
+    );
+  }
+
+  get peutImporterContenusDocx(): boolean {
+    return this.documentSelectionEstDocx;
   }
 
   get documentPourApercu(): File | null {
@@ -425,9 +462,9 @@ export class CreationCoursPage implements OnInit, OnDestroy {
     this.modulesGestion = this.lierIdentitesSource(modules, this.modulesGestion);
     const codesDisponibles = new Set([
       ...modules.map((module) => module.code),
-      ...this.arborescenceService.aplatirLecons(
-        modules.flatMap((module) => module.lecons),
-      ).map((lecon) => lecon.code),
+      ...this.arborescenceService
+        .aplatirLecons(modules.flatMap((module) => module.lecons))
+        .map((lecon) => lecon.code),
     ]);
     this.rognagesPdf = this.rognagesPdf.filter((rognage) =>
       codesDisponibles.has(rognage.cibleCode),
@@ -445,9 +482,10 @@ export class CreationCoursPage implements OnInit, OnDestroy {
     } else {
       const feuilles = leconsTerminales([leconSelectionnee]);
       if (feuilles[0]?.code !== leconSelectionnee.code) {
-        this.selectionCode = feuilles.find((lecon) => !!lecon.contenu.trim())?.code
-          ?? feuilles[0]?.code
-          ?? this.selectionCode;
+        this.selectionCode =
+          feuilles.find((lecon) => !!lecon.contenu.trim())?.code ??
+          feuilles[0]?.code ??
+          this.selectionCode;
       }
     }
     this.arborescenceValidee = false;
@@ -469,10 +507,9 @@ export class CreationCoursPage implements OnInit, OnDestroy {
     this.chargementExtrait = true;
     try {
       const fichierLocal = this.documentSelectionEstPdf ? this.documentPourApercu : null;
-      const fichier = this.fichierSourceExtrait ?? await this.creationCoursPdfPreviewService.obtenirFichierPdf(
-        fichierLocal,
-        this.pdfUrl,
-      );
+      const fichier =
+        this.fichierSourceExtrait ??
+        (await this.creationCoursPdfPreviewService.obtenirFichierPdf(fichierLocal, this.pdfUrl));
       if (!fichier) {
         throw new Error('Importez le PDF avant de lancer le rognage.');
       }
@@ -482,9 +519,8 @@ export class CreationCoursPage implements OnInit, OnDestroy {
       }
       this.fichierSourceExtrait = fichier;
     } catch (error) {
-      this.erreurSauvegarde = error instanceof Error
-        ? error.message
-        : 'Impossible de charger le PDF pour le rognage.';
+      this.erreurSauvegarde =
+        error instanceof Error ? error.message : 'Impossible de charger le PDF pour le rognage.';
     } finally {
       this.chargementExtrait = false;
       this.changeDetectorRef.markForCheck();
@@ -505,7 +541,8 @@ export class CreationCoursPage implements OnInit, OnDestroy {
   genererLecon(): void {
     const lecon = this.leconSelectionnee;
     if (lecon) {
-      lecon.contenu = '<p>Contenu généré à partir des sources sélectionnées.</p><p>Relisez et ajustez cette leçon avant validation N1.</p>';
+      lecon.contenu =
+        '<p>Contenu généré à partir des sources sélectionnées.</p><p>Relisez et ajustez cette leçon avant validation N1.</p>';
       lecon.complete = true;
     }
   }
@@ -530,6 +567,8 @@ export class CreationCoursPage implements OnInit, OnDestroy {
       modules: this.modules,
       modulesGestion: this.modulesGestion,
       documentSelectionPeutExtraire: this.documentSelectionPeutExtraire,
+      documentSourceOffice: this.documentSourceOffice,
+      modeLienGed: this.modeCreation === 'ged',
       processusEstProduction: this.processusEstProduction,
       processusEstAdministration: this.processusEstAdministration,
     };
@@ -542,7 +581,9 @@ export class CreationCoursPage implements OnInit, OnDestroy {
     }
 
     const structure = contexte.modulesGestion.length ? contexte.modulesGestion : contexte.modules;
-    const elementsVides = this.creationCoursCoordinator.analyserStructure(structure).elementsSupprimes;
+    const elementsVides = this.documentSourceOffice
+      ? []
+      : this.creationCoursCoordinator.analyserStructure(structure).elementsSupprimes;
     if (elementsVides.length && !confirmerSuppression) {
       this.elementsSansContenu = elementsVides;
       this.afficherConfirmationSuppression = true;
@@ -553,49 +594,84 @@ export class CreationCoursPage implements OnInit, OnDestroy {
     this.sauvegardeEnCours = true;
     this.erreurSauvegarde = '';
 
-    this.creationCoursCoordinator.sauvegarderCours(
-      contexte,
-      this.creationCoursHelpers,
-      this.coursEnregistreId,
-      this.documentSelection,
-      this.pdfLocalEnregistre,
-      this.docxLocalEnregistre,
-    ).subscribe({
-      next: (resultat) => {
-        this.coursEnregistreId = resultat.cours.id;
-        if (resultat.documentTeleverse === 'docx') {
-          this.pdfUrl = resultat.cours.pdf_url ?? '';
-          this.docxLocalEnregistre = true;
-          this.modeEditionModulesPdf = false;
-          this.modeEditionDocx = true;
-          this.modeWorkspaceInitial = 'editeur';
-        } else if (resultat.documentTeleverse === 'pdf') {
-          this.pdfUrl = resultat.cours.pdf_url ?? '';
-          this.pdfLocalEnregistre = true;
-          this.modeEditionModulesPdf = true;
-          this.modeEditionDocx = false;
-        }
-        this.terminerSauvegardeCours(resultat);
-        if (resultat.documentTeleverse) {
-          this.ouvrirPremierModuleDansEditeur();
-        }
-        const action = this.actionApresSauvegarde;
-        this.actionApresSauvegarde = undefined;
-        action?.();
-      },
-      error: (error: unknown) => {
-        console.error('Erreur lors de la sauvegarde du cours:', error);
-        this.actionApresSauvegarde = undefined;
-        if (error instanceof CreationCoursCoordinatorError && error.courseId) {
-          this.coursEnregistreId = error.courseId;
-        }
-        this.sauvegardeEnCours = false;
-        this.erreurSauvegarde = this.messageErreur(
-          error,
-          'Erreur lors de la sauvegarde du cours. Veuillez réessayer.',
-        );
-      },
-    });
+    this.creationCoursCoordinator
+      .sauvegarderCours(
+        contexte,
+        this.creationCoursHelpers,
+        this.coursEnregistreId,
+        this.documentSelection,
+        this.pdfLocalEnregistre,
+        this.docxLocalEnregistre,
+        this.pptxLocalEnregistre,
+        this.xlsxLocalEnregistre,
+      )
+      .subscribe({
+        next: (resultat) => {
+          this.coursEnregistreId = resultat.cours.id;
+          if (resultat.documentTeleverse === 'docx') {
+            this.pdfUrl = resultat.cours.pdf_url ?? '';
+            this.docxLocalEnregistre = true;
+            this.modeEditionModulesPdf = false;
+            this.modeEditionDocx = true;
+            this.modeWorkspaceInitial = 'editeur';
+          } else if (resultat.documentTeleverse === 'pdf') {
+            this.pdfUrl = resultat.cours.pdf_url ?? '';
+            this.pdfLocalEnregistre = true;
+            this.modeEditionModulesPdf = true;
+            this.modeEditionDocx = false;
+          } else if (resultat.documentTeleverse === 'pptx' && this.documentSelection) {
+            this.pptxLocalEnregistre = true;
+            this.modeEditionModulesPdf = false;
+            this.modeEditionDocx = false;
+            this.modeWorkspaceInitial = 'pptx';
+            void this.chargerContenuPptx(this.documentSelection);
+          } else if (resultat.documentTeleverse === 'xlsx') {
+            this.xlsxLocalEnregistre = true;
+            this.modeEditionModulesPdf = false;
+            this.modeEditionDocx = false;
+            this.documentApercu = this.documentSelection;
+            this.modeWorkspaceInitial = 'xlsx';
+          }
+          this.terminerSauvegardeCours(resultat);
+          if (resultat.documentTeleverse === 'pdf' || resultat.documentTeleverse === 'docx') {
+            this.ouvrirPremierModuleDansEditeur();
+          }
+
+          const action = this.actionApresSauvegarde;
+          this.actionApresSauvegarde = undefined;
+          action?.();
+        },
+        error: (error: unknown) => {
+          console.error('Erreur lors de la sauvegarde du cours:', error);
+          this.actionApresSauvegarde = undefined;
+          if (error instanceof CreationCoursCoordinatorError && error.courseId) {
+            this.coursEnregistreId = error.courseId;
+          }
+          this.sauvegardeEnCours = false;
+          this.erreurSauvegarde = this.messageErreur(
+            error,
+            'Erreur lors de la sauvegarde du cours. Veuillez réessayer.',
+          );
+        },
+      });
+  }
+
+  get documentSourceOffice(): boolean {
+    const source = this.documentSelection?.name ?? this.pdfUrl;
+    return /\.(pptx|xlsx)(?:$|[?#])/i.test(source);
+  }
+
+  private async chargerContenuPptx(document: File): Promise<void> {
+    try {
+      const contenu = await document.arrayBuffer();
+      if (this.documentSelection !== document) return;
+      this.contenuPptxGed = contenu;
+      this.changeDetectorRef.markForCheck();
+    } catch (error) {
+      console.error('Erreur lors du chargement de l’aperçu PowerPoint :', error);
+      this.erreurSauvegarde = 'Impossible de préparer l’aperçu PowerPoint.';
+      this.changeDetectorRef.markForCheck();
+    }
   }
 
   confirmerSuppressionEtSauvegarder(): void {
@@ -657,9 +733,8 @@ export class CreationCoursPage implements OnInit, OnDestroy {
       const lecons = this.modulesGestion.flatMap((module) => leconsTerminales(module.lecons));
       const selection = lecons.find((lecon) => lecon.code === this.selectionCode);
       if (selection?.contenu.trim()) return;
-      this.selectionCode = lecons.find((lecon) => !!lecon.contenu.trim())?.code
-        ?? lecons[0]?.code
-        ?? '';
+      this.selectionCode =
+        lecons.find((lecon) => !!lecon.contenu.trim())?.code ?? lecons[0]?.code ?? '';
       return;
     }
 
@@ -669,7 +744,8 @@ export class CreationCoursPage implements OnInit, OnDestroy {
       .some((lecon) => lecon.code === this.selectionCode && lecon.contenu.trim());
     if (leconSelectionneeAvecContenu) return;
 
-    const premierModule = modules.find((module) => module.code === this.selectionCode) ?? modules[0];
+    const premierModule =
+      modules.find((module) => module.code === this.selectionCode) ?? modules[0];
     if (premierModule) {
       this.selectionCode = premierModule.code;
     }
@@ -692,7 +768,8 @@ export class CreationCoursPage implements OnInit, OnDestroy {
   get ciblesRognage(): { code: string; titre: string; idSource?: string }[] {
     return this.modulesGestion.flatMap((module) => [
       { code: module.code, titre: module.titre, idSource: module.idSource },
-      ...this.arborescenceService.aplatirLecons(module.lecons)
+      ...this.arborescenceService
+        .aplatirLecons(module.lecons)
         .map((lecon) => ({ code: lecon.code, titre: lecon.titre, idSource: lecon.idSource })),
     ]);
   }
@@ -710,7 +787,9 @@ export class CreationCoursPage implements OnInit, OnDestroy {
     modules: ModuleCours[],
     modulesSource: ModuleCours[],
   ): ModuleCours[] {
-    const indexer = (noeuds: ModuleCours[]): Map<string, { pagePdf?: number; pagePdfFin?: number }> => {
+    const indexer = (
+      noeuds: ModuleCours[],
+    ): Map<string, { pagePdf?: number; pagePdfFin?: number }> => {
       const index = new Map<string, { pagePdf?: number; pagePdfFin?: number }>();
       const ajouterLecons = (lecons: LeconCours[]): void => {
         for (const lecon of lecons) {
@@ -776,17 +855,14 @@ export class CreationCoursPage implements OnInit, OnDestroy {
       ...(correspond(lecon)
         ? { pagePdf: plage.pageDebut || undefined, pagePdfFin: plage.pageFin || undefined }
         : {}),
-      sousChapitres: this.mettreAJourPlageLecons(
-        lecon.sousChapitres ?? [],
-        plage,
-        correspond,
-      ),
+      sousChapitres: this.mettreAJourPlageLecons(lecon.sousChapitres ?? [], plage, correspond),
     }));
   }
 
   ajouterRognagePdf(rognage: RognagePdfValide): void {
-    this.rognagesPdf = [...this.rognagesPdf, rognage]
-      .sort((premier, second) => (premier.ordre ?? 0) - (second.ordre ?? 0));
+    this.rognagesPdf = [...this.rognagesPdf, rognage].sort(
+      (premier, second) => (premier.ordre ?? 0) - (second.ordre ?? 0),
+    );
   }
 
   reordonnerRognagesPdf(ids: string[]): void {
@@ -802,10 +878,12 @@ export class CreationCoursPage implements OnInit, OnDestroy {
     }
 
     const ordreParId = new Map(ids.map((id, index) => [id, index + 1]));
-    this.rognagesPdf = this.rognagesPdf.map((rognage) => {
-      const ordre = ordreParId.get(rognage.id);
-      return ordre === undefined ? rognage : { ...rognage, ordre };
-    }).sort((premier, second) => (premier.ordre ?? 0) - (second.ordre ?? 0));
+    this.rognagesPdf = this.rognagesPdf
+      .map((rognage) => {
+        const ordre = ordreParId.get(rognage.id);
+        return ordre === undefined ? rognage : { ...rognage, ordre };
+      })
+      .sort((premier, second) => (premier.ordre ?? 0) - (second.ordre ?? 0));
 
     const rognagesIntegres = this.rognagesPdf.filter((rognage) => rognage.integre);
     if (!rognagesIntegres.length) return;
@@ -825,8 +903,10 @@ export class CreationCoursPage implements OnInit, OnDestroy {
           this.creationCoursPdfWorkflowService.retirerRognage(structure, rognage),
         modules,
       );
-      const modulesAvecRognages = this.creationCoursPdfWorkflowService
-        .finaliserRognages(modulesSansRognages, rognagesIntegres).modules;
+      const modulesAvecRognages = this.creationCoursPdfWorkflowService.finaliserRognages(
+        modulesSansRognages,
+        rognagesIntegres,
+      ).modules;
       const restaurerCompletes = (lecons: LeconCours[]): LeconCours[] =>
         lecons.map((lecon) => {
           const complete = completeParCode.get(lecon.code);
@@ -845,9 +925,89 @@ export class CreationCoursPage implements OnInit, OnDestroy {
     this.modulesGestion = reconstruireContenu(this.modulesGestion);
   }
 
-  ajouterPagePdfCommeContenu(selection: { page: number; cibleCode: string }): void {
+  ajouterPagePdfCommeContenu(selection: {
+    page: number;
+    cibleCode: string;
+    contenuHtml?: string;
+  }): void {
     const cible = this.ciblesRognage.find((element) => element.code === selection.cibleCode);
     if (!cible || selection.page < 1) return;
+
+    if (this.documentSelectionEstDocx) {
+      const html = DOMPurify.sanitize(selection.contenuHtml ?? '', {
+        ALLOWED_TAGS: [
+          'a',
+          'br',
+          'caption',
+          'div',
+          'em',
+          'figcaption',
+          'figure',
+          'h1',
+          'h2',
+          'h3',
+          'h4',
+          'h5',
+          'h6',
+          'img',
+          'li',
+          'ol',
+          'p',
+          'span',
+          'strong',
+          'sub',
+          'sup',
+          'table',
+          'tbody',
+          'td',
+          'th',
+          'thead',
+          'tr',
+          'u',
+          'ul',
+        ],
+        ALLOWED_ATTR: [
+          'alt',
+          'colspan',
+          'height',
+          'href',
+          'rowspan',
+          'src',
+          'style',
+          'title',
+          'width',
+        ],
+      });
+      if (
+        !html.trim() ||
+        (!DOMPurify.sanitize(html, { ALLOWED_TAGS: [], ALLOWED_ATTR: [] }).trim() &&
+          !/<(img|table|figure)\b/i.test(html))
+      ) {
+        this.erreurSauvegarde = `Impossible d’importer la page ${selection.page} : aucun contenu exploitable n’a été trouvé.`;
+        return;
+      }
+      if (
+        this.rognagesPdf.some(
+          (page) =>
+            page.type === 'page' && page.cibleCode === cible.code && page.page === selection.page,
+        )
+      ) {
+        this.messageExtractionPdf = `La page ${selection.page} est déjà associée à « ${cible.titre} ».`;
+        return;
+      }
+      this.ajouterRognagePdf({
+        id: globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`,
+        type: 'page',
+        ordre: this.creationCoursPdfWorkflowService.prochainOrdreContenu(),
+        cibleCode: cible.code,
+        cibleTitre: cible.titre,
+        page: selection.page,
+        contenuHtml: html,
+      });
+      this.messageExtractionPdf = `Page ${selection.page} ajoutée au contenu de « ${cible.titre} ».`;
+      this.erreurSauvegarde = '';
+      return;
+    }
 
     this.ajouterRognagePdf({
       id: globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`,
@@ -865,24 +1025,59 @@ export class CreationCoursPage implements OnInit, OnDestroy {
     fichier: File,
     contenus: RognagePdfValide[],
   ): Promise<RognagePdfValide[]> {
-    return Promise.all(contenus.map(async (contenu) => {
+    const pagesAExtraire = contenus.filter(
+      (contenu) => contenu.type === 'page' && !contenu.contenuHtml?.trim(),
+    );
+    if (!pagesAExtraire.length) return contenus;
+
+    const { pages } = await firstValueFrom(
+      this.creationCoursCoordinator.extrairePagesPdfCommeContenu(
+        fichier,
+        pagesAExtraire.map((contenu) => contenu.page),
+      ),
+    );
+    const htmlParPage = new Map(pages.map((page) => [page.numero, page.html]));
+
+    return contenus.map((contenu) => {
       if (contenu.type !== 'page' || contenu.contenuHtml?.trim()) return contenu;
-      const { html } = await firstValueFrom(
-        this.creationCoursCoordinator.extrairePagePdfCommeContenu(fichier, contenu.page),
-      );
+      const html = htmlParPage.get(contenu.page);
+      if (html === undefined) {
+        throw new Error(`L’extraction de la page ${contenu.page} est introuvable.`);
+      }
       const contenuHtml = DOMPurify.sanitize(html, {
         ALLOWED_TAGS: [
-          'h2', 'h3', 'h4', 'p', 'br', 'strong', 'em', 'ul', 'ol', 'li',
-          'pre', 'code', 'table', 'thead', 'tbody', 'tr', 'th', 'td',
-          'figure', 'img', 'figcaption',
+          'h2',
+          'h3',
+          'h4',
+          'p',
+          'br',
+          'strong',
+          'em',
+          'ul',
+          'ol',
+          'li',
+          'pre',
+          'code',
+          'table',
+          'thead',
+          'tbody',
+          'tr',
+          'th',
+          'td',
+          'figure',
+          'img',
+          'figcaption',
         ],
         ALLOWED_ATTR: ['src', 'alt'],
       });
-      if (!contenuHtml.trim() || !DOMPurify.sanitize(html, { ALLOWED_TAGS: [], ALLOWED_ATTR: [] }).trim()) {
+      if (
+        !contenuHtml.trim() ||
+        !DOMPurify.sanitize(html, { ALLOWED_TAGS: [], ALLOWED_ATTR: [] }).trim()
+      ) {
         throw new Error(`La page ${contenu.page} ne contient aucun texte sélectionnable.`);
       }
       return { ...contenu, contenuHtml };
-    }));
+    });
   }
 
   supprimerRognagePdf(id: string): void {
@@ -899,23 +1094,30 @@ export class CreationCoursPage implements OnInit, OnDestroy {
 
   async finaliserRognagesPdf(): Promise<void> {
     const fichierSource = this.fichierSourceExtrait;
-    if (!fichierSource || this.chargementExtrait || this.sauvegardeEnCours) return;
+    const documentDocx = this.documentSelectionEstDocx;
+    if ((!documentDocx && !fichierSource) || this.chargementExtrait || this.sauvegardeEnCours)
+      return;
 
     this.chargementExtrait = true;
     this.erreurSauvegarde = '';
     try {
       const contenusEnAttente = this.rognagesPdf.filter((rognage) => !rognage.integre);
-      const contenusAvecPagesExtraites = await this.extrairePagesAvantEnregistrement(
-        fichierSource,
-        contenusEnAttente,
-      );
+      if (
+        documentDocx &&
+        contenusEnAttente.some((contenu) => contenu.type === 'page' && !contenu.contenuHtml?.trim())
+      ) {
+        throw new Error('Une page DOCX importée ne contient pas de contenu exploitable.');
+      }
+      const contenusAvecPagesExtraites = documentDocx
+        ? contenusEnAttente
+        : await this.extrairePagesAvantEnregistrement(fichierSource!, contenusEnAttente);
       const pagesExtraitesParId = new Map(
         contenusAvecPagesExtraites
           .filter((contenu) => contenu.type === 'page')
           .map((contenu) => [contenu.id, contenu]),
       );
-      this.rognagesPdf = this.rognagesPdf.map((contenu) =>
-        pagesExtraitesParId.get(contenu.id) ?? contenu,
+      this.rognagesPdf = this.rognagesPdf.map(
+        (contenu) => pagesExtraitesParId.get(contenu.id) ?? contenu,
       );
       const resultat = this.creationCoursPdfWorkflowService.finaliserRognages(
         this.modulesGestion.length ? this.modulesGestion : this.modules,
@@ -929,13 +1131,13 @@ export class CreationCoursPage implements OnInit, OnDestroy {
 
       this.sauvegarderCours(false, () => this.versionOuvertureEditeur++);
     } catch (error) {
-      this.erreurSauvegarde = error instanceof Error
-        ? error.message
-        : 'Impossible d’insérer les rognages dans le contenu du cours.';
+      this.erreurSauvegarde =
+        error instanceof Error
+          ? error.message
+          : 'Impossible d’insérer les pages dans le contenu du cours.';
     } finally {
       this.chargementExtrait = false;
       this.changeDetectorRef.markForCheck();
     }
   }
-
 }

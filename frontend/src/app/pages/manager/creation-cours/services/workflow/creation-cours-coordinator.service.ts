@@ -12,7 +12,7 @@ import {
 } from '../persistence/creation-cours-persistence.service';
 import { CoursSavingService } from '../persistence/cours-saving.service';
 
-export type DocumentCoursTeleverse = 'pdf' | 'docx' | null;
+export type DocumentCoursTeleverse = 'pdf' | 'docx' | 'pptx' | 'xlsx' | null;
 
 export interface CoursCoordonne {
   cours: Course;
@@ -47,19 +47,31 @@ export class CreationCoursCoordinatorService {
   chargerCours(courseId: string, helpers: CreationCoursHelpersService): Observable<CoursCoordonne> {
     return this.api.getCourse(courseId).pipe(
       switchMap((cours) => {
-        if (!cours.docx_url) {
-          return of(this.assemblerCours(cours, helpers));
+        if (cours.docx_url) {
+          return this.coursSaving.chargerDocx(courseId).pipe(
+            map((document) => ({
+              ...this.assemblerCours(cours, helpers),
+              documentSource: this.creerFichierSource(cours.titre, 'docx', document),
+            })),
+          );
         }
-        return this.coursSaving.chargerDocx(courseId).pipe(
-          map((document) => ({
-            ...this.assemblerCours(cours, helpers),
-            documentSource: new File(
-              [document],
-              `${cours.titre}.docx`,
-              { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' },
-            ),
-          })),
-        );
+        if (cours.pptx_url) {
+          return this.coursSaving.chargerPptx(courseId).pipe(
+            map((document) => ({
+              ...this.assemblerCours(cours, helpers),
+              documentSource: this.creerFichierSource(cours.titre, 'pptx', document),
+            })),
+          );
+        }
+        if (cours.xlsx_url) {
+          return this.coursSaving.chargerXlsx(courseId).pipe(
+            map((document) => ({
+              ...this.assemblerCours(cours, helpers),
+              documentSource: this.creerFichierSource(cours.titre, 'xlsx', document),
+            })),
+          );
+        }
+        return of(this.assemblerCours(cours, helpers));
       }),
     );
   }
@@ -68,13 +80,8 @@ export class CreationCoursCoordinatorService {
     return this.persistence.verifierAvantSauvegarde(ctx);
   }
 
-  extrairePagePdfCommeContenu(file: File, pageNumber: number) {
-    return this.api.extractCoursePdfCropHtml(file, pageNumber, {
-      x: 0,
-      y: 0,
-      largeur: 1,
-      hauteur: 1,
-    });
+  extrairePagesPdfCommeContenu(file: File, pageNumbers: number[]) {
+    return this.api.extractCoursePdfPagesHtml(file, pageNumbers);
   }
 
   analyserStructure(modules: ModuleCours[]): AnalyseStructureCours {
@@ -88,6 +95,8 @@ export class CreationCoursCoordinatorService {
     documentSelection: File | null,
     pdfLocalEnregistre: boolean,
     docxLocalEnregistre: boolean,
+    pptxLocalEnregistre = false,
+    xlsxLocalEnregistre = false,
   ): Observable<ResultatSauvegardeCours> {
     const payload = this.persistence.construireCoursePayload(ctx, helpers);
     const sauvegarde = courseId
@@ -100,12 +109,26 @@ export class CreationCoursCoordinatorService {
           ctx.documentSelectionPeutExtraire,
           pdfLocalEnregistre,
           docxLocalEnregistre,
+          pptxLocalEnregistre,
+          xlsxLocalEnregistre,
         );
-        const televersement = documentTeleverse === 'docx' && documentSelection
-          ? this.coursSaving.sauvegarderDocx(cours.id, documentSelection)
-          : documentTeleverse === 'pdf' && documentSelection
-            ? this.coursSaving.sauvegarderPdf(cours.id, documentSelection)
-            : of(cours);
+        let televersement: Observable<Course> = of(cours);
+        if (documentSelection) {
+          switch (documentTeleverse) {
+            case 'pdf':
+              televersement = this.coursSaving.sauvegarderPdf(cours.id, documentSelection);
+              break;
+            case 'docx':
+              televersement = this.coursSaving.sauvegarderDocx(cours.id, documentSelection);
+              break;
+            case 'pptx':
+              televersement = this.coursSaving.sauvegarderPptx(cours.id, documentSelection);
+              break;
+            case 'xlsx':
+              televersement = this.coursSaving.sauvegarderXlsx(cours.id, documentSelection);
+              break;
+          }
+        }
 
         return televersement.pipe(
           catchError((error: unknown) => throwError(() => new CreationCoursCoordinatorError(
@@ -130,16 +153,34 @@ export class CreationCoursCoordinatorService {
     };
   }
 
+  private creerFichierSource(
+    titre: string,
+    extension: 'docx' | 'pptx' | 'xlsx',
+    contenu: Blob,
+  ): File {
+    const types = {
+      docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+      xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    };
+    return new File([contenu], `${titre}.${extension}`, { type: types[extension] });
+  }
+
   private documentAteleverser(
     document: File | null,
     documentSelectionPeutExtraire: boolean,
     pdfLocalEnregistre: boolean,
     docxLocalEnregistre: boolean,
+    pptxLocalEnregistre: boolean,
+    xlsxLocalEnregistre: boolean,
   ): DocumentCoursTeleverse {
     if (!document) return null;
-    if (document.name.toLowerCase().endsWith('.docx') && !docxLocalEnregistre) {
+    const extension = document.name.toLowerCase();
+    if (extension.endsWith('.docx') && !docxLocalEnregistre) {
       return 'docx';
     }
+    if (extension.endsWith('.pptx') && !pptxLocalEnregistre) return 'pptx';
+    if (extension.endsWith('.xlsx') && !xlsxLocalEnregistre) return 'xlsx';
     const estPdf = document.type.toLowerCase() === 'application/pdf' ||
       document.name.toLowerCase().endsWith('.pdf');
     return estPdf && documentSelectionPeutExtraire && !pdfLocalEnregistre ? 'pdf' : null;

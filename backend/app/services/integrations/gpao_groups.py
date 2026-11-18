@@ -147,6 +147,23 @@ def list_all_assignable_users(session: Session) -> list[dict[str, str | None]]:
     return [dict(row) for row in session.execute(_operator_statement(columns)).mappings()]
 
 
+def is_active_gpao_operator(session: Session, matricule: str) -> bool:
+    value = matricule.strip()
+    if not value:
+        return False
+
+    columns = _operator_columns(session)
+    statement = (
+        select(columns.matricule)
+        .where(
+            cast(columns.matricule, String) == value,
+            cast(columns.actifs, String) == "1",
+        )
+        .limit(1)
+    )
+    return session.scalar(statement) is not None
+
+
 def list_groups(session: Session, search: str, skip: int, limit: int) -> list[dict[str, str]]:
     columns = _group_columns(session)
     statement = select(columns.group_id.label("id"), columns.group_label.label("label"))

@@ -1,7 +1,13 @@
 import { Injectable } from '@angular/core';
 import { Observable, map } from 'rxjs';
 
-import { ApiService, Course, CourseModule, Quiz } from '../../../services/api/api.services';
+import {
+  ApiService,
+  AssignableCourseAdministrator,
+  Course,
+  CourseModule,
+  Quiz,
+} from '../../../services/api/api.services';
 import { CoursApercu, ModuleApercu } from './data/cours-apercu';
 
 export type CoursCatalogue = Omit<CoursApercu, 'statut'> & {
@@ -17,6 +23,7 @@ export type CoursCatalogue = Omit<CoursApercu, 'statut'> & {
   fonctionLabel: string;
   assignationMatricule?: string;
   assignationNom?: string;
+  administrateurDelegueId?: string | null;
   courseModules: CourseModule[];
 };
 
@@ -25,6 +32,12 @@ export interface ProcessusTable {
   processusLabel: string;
   cours: CoursCatalogue[];
   isOpen: boolean;
+}
+
+export interface QuizStatistics {
+  quizCountByCourse: Map<string, number>;
+  questionCountByCourse: Map<string, number>;
+  associatedQuizCountByCourse: Map<string, number>;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -37,8 +50,47 @@ export class CoursCatalogueFacade {
       .pipe(map((courses) => courses.map((course) => this.toCatalogueItem(course))));
   }
 
+  getAssignableCourseAdministrators(): Observable<AssignableCourseAdministrator[]> {
+    return this.api.getAssignableCourseAdministrators();
+  }
+
+  updateCourseAdministrator(courseId: string, administratorId: string | null): Observable<Course> {
+    return this.api.updateCourse(courseId, {
+      administrateur_delegue_id: administratorId,
+    });
+  }
+
   getQuizCounts(): Observable<Map<string, number>> {
-    return this.api.getQuizzes().pipe(map((quizzes) => this.countQuizzesByCourse(quizzes)));
+    return this.getQuizStatistics().pipe(map((statistics) => statistics.quizCountByCourse));
+  }
+
+  getQuizStatistics(): Observable<QuizStatistics> {
+    return this.api.getQuizzes().pipe(
+      map((quizzes) => {
+        const quizCountByCourse = new Map<string, number>();
+        const questionCountByCourse = new Map<string, number>();
+        const associatedQuizCountByCourse = new Map<string, number>();
+        for (const quiz of quizzes) {
+          if (!quiz.cours_id) continue;
+          associatedQuizCountByCourse.set(
+            quiz.cours_id,
+            (associatedQuizCountByCourse.get(quiz.cours_id) ?? 0) + 1,
+          );
+          if (quiz.module_id) {
+            questionCountByCourse.set(
+              quiz.cours_id,
+              (questionCountByCourse.get(quiz.cours_id) ?? 0) + (quiz.questions?.length ?? 0),
+            );
+          } else {
+            quizCountByCourse.set(
+              quiz.cours_id,
+              (quizCountByCourse.get(quiz.cours_id) ?? 0) + 1,
+            );
+          }
+        }
+        return { quizCountByCourse, questionCountByCourse, associatedQuizCountByCourse };
+      }),
+    );
   }
 
   submitForValidation(courseId: string): Observable<Course> {
@@ -66,15 +118,6 @@ export class CoursCatalogueFacade {
         isOpen: true,
       }))
       .sort((a, b) => a.processusLabel.localeCompare(b.processusLabel, 'fr'));
-  }
-
-  private countQuizzesByCourse(quizzes: Quiz[]): Map<string, number> {
-    const counts = new Map<string, number>();
-    for (const quiz of quizzes) {
-      if (!quiz.cours_id) continue;
-      counts.set(quiz.cours_id, (counts.get(quiz.cours_id) ?? 0) + 1);
-    }
-    return counts;
   }
 
   private toCatalogueItem(course: Course): CoursCatalogue {
@@ -111,6 +154,7 @@ export class CoursCatalogueFacade {
         course.assignations?.map((assignee) => assignee.nom).join(', ') ??
         course.assignation_nom ??
         '',
+      administrateurDelegueId: course.administrateur_delegue_id ?? null,
       duree: `${modules.length} module${modules.length === 1 ? '' : 's'} · ${nombreLecons} leçon${nombreLecons === 1 ? '' : 's'}`,
       objectifs: course.objectifs ? [course.objectifs] : [],
       modules,

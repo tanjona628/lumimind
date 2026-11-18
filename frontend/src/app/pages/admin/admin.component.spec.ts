@@ -1,14 +1,19 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { of } from 'rxjs';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiService, Quiz } from '../../services/api/api.services';
+import { CoursApiService } from '../../core/api/cours-api.service';
 import { ValidationItem } from './models/admin.models';
 import { AdminComponent } from './admin.component';
 
 describe('AdminComponent', () => {
   let component: AdminComponent;
   let fixture: ComponentFixture<AdminComponent>;
+  let coursApi: {
+    getCoursePptx: ReturnType<typeof vi.fn>;
+    getCourseXlsx: ReturnType<typeof vi.fn>;
+  };
 
   const quiz: Quiz = {
     id: 'quiz-1',
@@ -68,9 +73,14 @@ describe('AdminComponent', () => {
   };
 
   beforeEach(async () => {
+    coursApi = {
+      getCoursePptx: vi.fn(() => of(new Blob(['pptx']))),
+      getCourseXlsx: vi.fn(() => of(new Blob(['xlsx']))),
+    };
     await TestBed.configureTestingModule({
       imports: [AdminComponent],
       providers: [
+        { provide: CoursApiService, useValue: coursApi },
         {
           provide: ApiService,
           useValue: {
@@ -198,9 +208,7 @@ describe('AdminComponent', () => {
     expect(component.resultatQuiz?.questions[0].reponsesUtilisateur).toEqual([
       '  CADENAS   personnel  ',
     ]);
-    expect(component.resultatQuiz?.questions[0].reponseCorrecte).toEqual([
-      'Cadenas personnel',
-    ]);
+    expect(component.resultatQuiz?.questions[0].reponseCorrecte).toEqual(['Cadenas personnel']);
     expect(component.resultatQuiz?.noteObtenue).toBe(2);
   });
 
@@ -236,6 +244,69 @@ describe('AdminComponent', () => {
     expect(fixture.nativeElement.textContent).toContain('Document PDF');
   });
 
+  it('loads the Excel source in the learner preview during course validation', () => {
+    const course = {
+      id: 'course-xlsx',
+      titre: 'Formation Excel',
+      processus_id: 'processus-1',
+      ligne_id: null,
+      plan_id: null,
+      fonction_id: null,
+      statut: 'SOUMIS_N1',
+      cree_par: 'manager-1',
+      cree_le: '2026-10-14T00:00:00Z',
+      xlsx_url: '/api/courses/course-xlsx/xlsx',
+      modules: [],
+    } as NonNullable<ValidationItem['cours']>;
+
+    component.ouvrirApercuCours({
+      id: course.id,
+      type: 'cours',
+      titre: course.titre,
+      description: '',
+      statut: course.statut,
+      creeLe: course.cree_le,
+      cours: course,
+    });
+
+    expect(coursApi.getCourseXlsx).toHaveBeenCalledWith(course.id);
+    expect(component.vueDocumentSource).toBe(true);
+    expect(component.documentXlsxApercu?.name).toBe('Formation Excel.xlsx');
+    expect(component.formatDocumentSource).toBe('xlsx');
+  });
+
+  it('loads the PowerPoint source in the learner preview during course validation', async () => {
+    const course = {
+      id: 'course-pptx',
+      titre: 'Formation PowerPoint',
+      processus_id: 'processus-1',
+      ligne_id: null,
+      plan_id: null,
+      fonction_id: null,
+      statut: 'SOUMIS_N1',
+      cree_par: 'manager-1',
+      cree_le: '2026-10-14T00:00:00Z',
+      pptx_url: '/api/courses/course-pptx/pptx',
+      modules: [],
+    } as NonNullable<ValidationItem['cours']>;
+
+    component.ouvrirApercuCours({
+      id: course.id,
+      type: 'cours',
+      titre: course.titre,
+      description: '',
+      statut: course.statut,
+      creeLe: course.cree_le,
+      cours: course,
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(coursApi.getCoursePptx).toHaveBeenCalledWith(course.id);
+    expect(component.vueDocumentSource).toBe(true);
+    expect(component.documentPptxApercu).toBeInstanceOf(ArrayBuffer);
+    expect(component.formatDocumentSource).toBe('pptx');
+  });
+
   it('shows only terminal subchapters in the course validation preview', () => {
     const course = {
       id: 'course-hierarchy',
@@ -247,33 +318,39 @@ describe('AdminComponent', () => {
       statut: 'SOUMIS_N1',
       cree_par: 'manager-1',
       cree_le: '2026-10-14T00:00:00Z',
-      modules: [{
-        id: 'module-1',
-        cours_id: 'course-hierarchy',
-        titre: 'Module',
-        ordre: 1,
-        lecons: [{
-          id: 'parent-1',
+      modules: [
+        {
+          id: 'module-1',
           cours_id: 'course-hierarchy',
-          module_id: 'module-1',
-          parent_id: null,
-          titre: 'Chapitre parent',
+          titre: 'Module',
           ordre: 1,
-          statut: 'BROUILLON',
-          contenu_texte: 'Texte parent à ignorer',
-          sous_chapitres: [{
-            id: 'child-1',
-            cours_id: 'course-hierarchy',
-            module_id: 'module-1',
-            parent_id: 'parent-1',
-            titre: 'Sous-chapitre affichable',
-            ordre: 1,
-            statut: 'BROUILLON',
-            contenu_texte: '<p>Contenu enfant</p>',
-            sous_chapitres: [],
-          }],
-        }],
-      }],
+          lecons: [
+            {
+              id: 'parent-1',
+              cours_id: 'course-hierarchy',
+              module_id: 'module-1',
+              parent_id: null,
+              titre: 'Chapitre parent',
+              ordre: 1,
+              statut: 'BROUILLON',
+              contenu_texte: 'Texte parent à ignorer',
+              sous_chapitres: [
+                {
+                  id: 'child-1',
+                  cours_id: 'course-hierarchy',
+                  module_id: 'module-1',
+                  parent_id: 'parent-1',
+                  titre: 'Sous-chapitre affichable',
+                  ordre: 1,
+                  statut: 'BROUILLON',
+                  contenu_texte: '<p>Contenu enfant</p>',
+                  sous_chapitres: [],
+                },
+              ],
+            },
+          ],
+        },
+      ],
     } as unknown as NonNullable<ValidationItem['cours']>;
 
     component.ouvrirApercuCours({
@@ -302,23 +379,28 @@ describe('AdminComponent', () => {
       statut: 'SOUMIS_N1',
       cree_par: 'manager-1',
       cree_le: '2026-10-14T00:00:00Z',
-      modules: [{
-        id: 'module-table',
-        cours_id: 'course-table',
-        titre: 'Module',
-        ordre: 1,
-        lecons: [{
-          id: 'lesson-table',
+      modules: [
+        {
+          id: 'module-table',
           cours_id: 'course-table',
-          module_id: 'module-table',
-          parent_id: null,
-          titre: 'Leçon avec tableau',
+          titre: 'Module',
           ordre: 1,
-          statut: 'BROUILLON',
-          contenu_texte: '<table><thead><tr><th>Rang</th><th>Exportateur</th></tr></thead><tbody><tr><td>1</td><td>France</td></tr></tbody></table>',
-          sous_chapitres: [],
-        }],
-      }],
+          lecons: [
+            {
+              id: 'lesson-table',
+              cours_id: 'course-table',
+              module_id: 'module-table',
+              parent_id: null,
+              titre: 'Leçon avec tableau',
+              ordre: 1,
+              statut: 'BROUILLON',
+              contenu_texte:
+                '<table><thead><tr><th>Rang</th><th>Exportateur</th></tr></thead><tbody><tr><td>1</td><td>France</td></tr></tbody></table>',
+              sous_chapitres: [],
+            },
+          ],
+        },
+      ],
     } as unknown as NonNullable<ValidationItem['cours']>;
 
     component.ouvrirApercuCours({

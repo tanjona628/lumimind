@@ -30,6 +30,8 @@ const contexte: CreationCoursSauvegardeContext = {
   modules: [],
   modulesGestion: [],
   documentSelectionPeutExtraire: false,
+  documentSourceOffice: false,
+  modeLienGed: false,
   processusEstProduction: false,
   processusEstAdministration: false,
 };
@@ -44,20 +46,54 @@ const creerCoordinateur = (api: unknown, saving: unknown) =>
 describe('CreationCoursCoordinatorService', () => {
   it('charge le cours et prépare ses structures pour la page', async () => {
     const cours = { id: 'course-1', modules: [], source_modules: [] } as Course;
-    const coordinateur = creerCoordinateur(
-      { getCourse: vi.fn(() => of(cours)) },
-      {},
-    );
+    const coordinateur = creerCoordinateur({ getCourse: vi.fn(() => of(cours)) }, {});
 
-    await expect(firstValueFrom(coordinateur.chargerCours(
-      'course-1',
-      new CreationCoursHelpersService(),
-    ))).resolves.toEqual({
+    await expect(
+      firstValueFrom(coordinateur.chargerCours('course-1', new CreationCoursHelpersService())),
+    ).resolves.toEqual({
       cours,
       modules: [],
       modulesGestion: [],
       documentSource: null,
     });
+  });
+
+  it('recharge le fichier PowerPoint conservé sur le cours', async () => {
+    const cours = {
+      id: 'course-1',
+      titre: 'Support',
+      pptx_url: '/api/courses/course-1/pptx',
+      modules: [],
+      source_modules: [],
+    } as Course;
+    const chargerPptx = vi.fn(() => of(new Blob(['pptx'])));
+    const coordinateur = creerCoordinateur({ getCourse: vi.fn(() => of(cours)) }, { chargerPptx });
+
+    const resultat = await firstValueFrom(
+      coordinateur.chargerCours('course-1', new CreationCoursHelpersService()),
+    );
+
+    expect(chargerPptx).toHaveBeenCalledWith('course-1');
+    expect(resultat.documentSource?.name).toBe('Support.pptx');
+  });
+
+  it('recharge le fichier Excel conservé sur le cours', async () => {
+    const cours = {
+      id: 'course-1',
+      titre: 'Support',
+      xlsx_url: '/api/courses/course-1/xlsx',
+      modules: [],
+      source_modules: [],
+    } as Course;
+    const chargerXlsx = vi.fn(() => of(new Blob(['xlsx'])));
+    const coordinateur = creerCoordinateur({ getCourse: vi.fn(() => of(cours)) }, { chargerXlsx });
+
+    const resultat = await firstValueFrom(
+      coordinateur.chargerCours('course-1', new CreationCoursHelpersService()),
+    );
+
+    expect(chargerXlsx).toHaveBeenCalledWith('course-1');
+    expect(resultat.documentSource?.name).toBe('Support.xlsx');
   });
 
   it('sauvegarde les métadonnées et téléverse le PDF local après la création', async () => {
@@ -66,14 +102,16 @@ describe('CreationCoursCoordinatorService', () => {
     const sauvegarder = vi.fn(() => of({ cours, lecons: [] }));
     const sauvegarderPdf = vi.fn(() => of({ ...cours, pdf_url: '/api/course-1/pdf' }));
     const coordinateur = creerCoordinateur({}, { sauvegarder, sauvegarderPdf });
-    const resultat = await firstValueFrom(coordinateur.sauvegarderCours(
-      { ...contexte, documentSelectionPeutExtraire: true },
-      new CreationCoursHelpersService(),
-      null,
-      fichierPdf,
-      false,
-      false,
-    ));
+    const resultat = await firstValueFrom(
+      coordinateur.sauvegarderCours(
+        { ...contexte, documentSelectionPeutExtraire: true },
+        new CreationCoursHelpersService(),
+        null,
+        fichierPdf,
+        false,
+        false,
+      ),
+    );
 
     expect(sauvegarder).toHaveBeenCalledOnce();
     expect(sauvegarder).toHaveBeenCalledWith(expect.objectContaining({ titre: 'Cours test' }));
@@ -93,14 +131,18 @@ describe('CreationCoursCoordinatorService', () => {
     const coordinateur = creerCoordinateur({}, { sauvegarder, sauvegarderDocx });
     const fichierDocx = new File(['docx'], 'cours.docx');
 
-    await expect(firstValueFrom(coordinateur.sauvegarderCours(
-      { ...contexte, documentSelectionPeutExtraire: true },
-      new CreationCoursHelpersService(),
-      null,
-      fichierDocx,
-      false,
-      false,
-    ))).rejects.toMatchObject({
+    await expect(
+      firstValueFrom(
+        coordinateur.sauvegarderCours(
+          { ...contexte, documentSelectionPeutExtraire: true },
+          new CreationCoursHelpersService(),
+          null,
+          fichierDocx,
+          false,
+          false,
+        ),
+      ),
+    ).rejects.toMatchObject({
       name: 'CreationCoursCoordinatorError',
       courseId: 'course-1',
       documentType: 'docx',
@@ -114,17 +156,44 @@ describe('CreationCoursCoordinatorService', () => {
     const coordinateur = creerCoordinateur({}, { sauvegarder, sauvegarderPdf });
     const fichierPdf = new File(['pdf'], 'cours.pdf', { type: 'application/pdf' });
 
-    const resultat = await firstValueFrom(coordinateur.sauvegarderCours(
-      { ...contexte, documentSelectionPeutExtraire: true },
-      new CreationCoursHelpersService(),
-      'course-1',
-      fichierPdf,
-      true,
-      false,
-    ));
+    const resultat = await firstValueFrom(
+      coordinateur.sauvegarderCours(
+        { ...contexte, documentSelectionPeutExtraire: true },
+        new CreationCoursHelpersService(),
+        'course-1',
+        fichierPdf,
+        true,
+        false,
+      ),
+    );
 
     expect(sauvegarder).toHaveBeenCalledWith(expect.any(Object), 'course-1');
     expect(sauvegarderPdf).not.toHaveBeenCalled();
     expect(resultat.documentTeleverse).toBeNull();
+  });
+
+  it('téléverse un fichier XLSX local après la création du cours', async () => {
+    const cours: Course = { id: 'course-1', modules: [] } as Course;
+    const fichier = new File(['xlsx'], 'cours.xlsx', {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    });
+    const sauvegarder = vi.fn(() => of({ cours, lecons: [] }));
+    const sauvegarderXlsx = vi.fn(() => of({ ...cours, xlsx_url: '/api/courses/course-1/xlsx' }));
+    const coordinateur = creerCoordinateur({}, { sauvegarder, sauvegarderXlsx });
+
+    const resultat = await firstValueFrom(
+      coordinateur.sauvegarderCours(
+        { ...contexte, documentSourceOffice: true },
+        new CreationCoursHelpersService(),
+        null,
+        fichier,
+        false,
+        false,
+      ),
+    );
+
+    expect(sauvegarderXlsx).toHaveBeenCalledWith('course-1', fichier);
+    expect(resultat.documentTeleverse).toBe('xlsx');
+    expect(resultat.cours.xlsx_url).toBe('/api/courses/course-1/xlsx');
   });
 });

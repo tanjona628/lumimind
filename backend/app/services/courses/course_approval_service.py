@@ -151,10 +151,17 @@ def submit_course(
     manager: User,
     matricule_validateur: str,
     document_ids: list[str] | None = None,
+    *,
+    allow_override: bool = False,
 ) -> Course:
     course = db.get(Course, course_id)
-    if course is None or course.cree_par != manager.id:
-        raise ValueError("Cours introuvable ou vous n'en êtes pas le créateur.")
+    if course is None or (
+        not allow_override
+        and
+        course.cree_par != manager.id
+        and course.administrateur_delegue_id != manager.id
+    ):
+        raise ValueError("Cours introuvable ou vous n’êtes pas autorisé à le soumettre.")
     if course.statut not in EDITABLE_COURSE_STATUSES:
         raise ValueError("Ce cours ne peut pas être soumis dans son état actuel.")
 
@@ -384,11 +391,20 @@ def publish_course(db: Session, course_id: str, manager: User) -> Course:
     return course
 
 
-def course_history(db: Session, course_id: str, manager: User | None = None) -> dict:
+def course_history(
+    db: Session,
+    course_id: str,
+    manager: User | None = None,
+    *,
+    allow_override: bool = False,
+) -> dict:
     course = db.get(Course, course_id)
     if course is None:
         raise ValueError("Cours introuvable.")
-    if manager and course.cree_par != manager.id:
+    if manager and not allow_override and (
+        course.cree_par != manager.id
+        and course.administrateur_delegue_id != manager.id
+    ):
         raise ValueError("Vous ne pouvez pas consulter l'historique de ce cours.")
     creator = db.get(User, course.cree_par)
     events = db.scalars(

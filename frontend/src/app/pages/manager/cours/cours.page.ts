@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { finalize, take, timeout } from 'rxjs';
 
 import { QuizPage } from '../quiz/quiz.page';
+import { AssignableCourseAdministrator } from '../../../services/api/api.services';
 import { CoursCatalogue, CoursCatalogueFacade, ProcessusTable } from './cours-catalogue.facade';
 import { LIBELLES_STATUT } from './data/cours-apercu';
 
@@ -23,15 +24,24 @@ export class CoursPage implements OnInit {
 
   selectedCourse: CoursCatalogue | null = null;
   quizsDuCoursOuverts = false;
+  modeQuestionsCours: 'banque' | 'quiz' = 'banque';
+  demarrerCreationQuizInitiale = false;
   popupCreationQuizOuvert = false;
   titreQuizInitial = '';
   titreIntroductionQuizInitial = '';
   quizsCoursEnChargement = false;
   erreurChargementQuizsCours = '';
   private quizCountByCourse = new Map<string, number>();
+  private questionCountByCourse = new Map<string, number>();
+  private associatedQuizCountByCourse = new Map<string, number>();
   coursASupprimer: CoursCatalogue | null = null;
   suppressionEnCours = false;
   erreurAction = '';
+  administrateursAssignables: AssignableCourseAdministrator[] = [];
+  administrateurDelegueId = '';
+  delegationEnCours = false;
+  erreurDelegation = '';
+  messageDelegation = '';
 
   processusTables = signal<ProcessusTable[]>([]);
 
@@ -43,20 +53,31 @@ export class CoursPage implements OnInit {
   ngOnInit(): void {
     this.chargerCours();
     this.chargerQuizsCours();
+    this.catalogue.getAssignableCourseAdministrators().pipe(take(1)).subscribe({
+      next: (admins) => (this.administrateursAssignables = admins),
+      error: (error) => {
+        this.erreurDelegation =
+          error.error?.detail ?? 'Impossible de charger la liste des administrateurs.';
+      },
+    });
   }
 
   chargerQuizsCours(): void {
     this.quizsCoursEnChargement = true;
     this.erreurChargementQuizsCours = '';
     this.catalogue
-      .getQuizCounts()
+      .getQuizStatistics()
       .pipe(
         timeout({ first: 20_000 }),
         take(1),
         finalize(() => (this.quizsCoursEnChargement = false)),
       )
       .subscribe({
-        next: (counts) => (this.quizCountByCourse = counts),
+        next: (statistics) => {
+          this.quizCountByCourse = statistics.quizCountByCourse;
+          this.questionCountByCourse = statistics.questionCountByCourse;
+          this.associatedQuizCountByCourse = statistics.associatedQuizCountByCourse;
+        },
         error: (error) => {
           this.erreurChargementQuizsCours =
             (error.name === 'TimeoutError' && 'Le chargement des quiz prend trop de temps.') ||
@@ -68,6 +89,32 @@ export class CoursPage implements OnInit {
 
   nombreQuiz(coursId: string): number {
     return this.quizCountByCourse.get(coursId) ?? 0;
+  }
+
+  nombreElementsAssocies(coursId: string): number {
+    return this.associatedQuizCountByCourse.get(coursId) ?? 0;
+  }
+
+  nombreQuestionsCours(coursId: string): number {
+    return this.questionCountByCourse.get(coursId) ?? 0;
+  }
+
+  ouvrirBanqueQuestionsCours(): void {
+    this.ouvrirGestionQuestionsCours('banque');
+  }
+
+  ouvrirCreationQuizCours(): void {
+    this.ouvrirGestionQuestionsCours('quiz');
+  }
+
+  private ouvrirGestionQuestionsCours(mode: 'banque' | 'quiz'): void {
+    if (!this.selectedCourse) return;
+    this.titreQuizInitial = this.nomQuizPourCours(this.selectedCourse.titre);
+    this.titreIntroductionQuizInitial = '';
+    this.popupCreationQuizOuvert = false;
+    this.quizsDuCoursOuverts = true;
+    this.modeQuestionsCours = mode;
+    this.demarrerCreationQuizInitiale = false;
   }
 
   ouvrirQuizsCours(cours?: CoursCatalogue): void {
@@ -100,11 +147,14 @@ export class CoursPage implements OnInit {
     if (!titre) return;
     this.popupCreationQuizOuvert = false;
     this.quizsDuCoursOuverts = true;
+    this.demarrerCreationQuizInitiale = false;
   }
 
   fermerQuizsCours(): void {
     this.quizsDuCoursOuverts = false;
     this.popupCreationQuizOuvert = false;
+    this.demarrerCreationQuizInitiale = false;
+    this.modeQuestionsCours = 'banque';
     this.chargerQuizsCours();
   }
 
@@ -149,7 +199,47 @@ export class CoursPage implements OnInit {
 
   ouvrirCours(cours: CoursCatalogue): void {
     this.selectedCourse = cours;
+    this.administrateurDelegueId = cours.administrateurDelegueId ?? '';
     this.erreurAction = '';
+    this.erreurDelegation = '';
+    this.messageDelegation = '';
+  }
+
+  enregistrerAdministrateurDelegue(): void {
+    if (!this.selectedCourse || this.delegationEnCours) return;
+    this.delegationEnCours = true;
+    this.erreurDelegation = '';
+    this.messageDelegation = '';
+    this.catalogue
+      .updateCourseAdministrator(this.selectedCourse.id, this.administrateurDelegueId || null)
+      .pipe(
+        take(1),
+        finalize(() => {
+          this.delegationEnCours = false;
+          this.changeDetectorRef.markForCheck();
+        }),
+      )
+      .subscribe({
+        next: (course) => {
+          const delegatedId = course.administrateur_delegue_id ?? null;
+          this.selectedCourse = { ...this.selectedCourse!, administrateurDelegueId: delegatedId };
+          this.cours.update((items) =>
+            items.map((item) =>
+              item.id === course.id
+                ? { ...item, administrateurDelegueId: delegatedId }
+                : item,
+            ),
+          );
+          this.buildProcessusTables(this.cours());
+          this.messageDelegation = delegatedId
+            ? 'L’administrateur délégué a été enregistré pour ce cours.'
+            : 'La délégation a été retirée.';
+        },
+        error: (error) => {
+          this.erreurDelegation =
+            error.error?.detail ?? 'Impossible d’enregistrer l’administrateur délégué.';
+        },
+      });
   }
 
   soumettrePourValidation(cours: CoursCatalogue): void {

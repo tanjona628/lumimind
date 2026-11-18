@@ -1,7 +1,9 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { of } from 'rxjs';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiService } from '../../../services/api/api.services';
+import { CoursCatalogue } from './cours-catalogue.facade';
 import { CoursPage } from './cours.page';
 
 describe('CoursPage', () => {
@@ -50,6 +52,99 @@ describe('CoursPage', () => {
 
     expect(api.deleteCourse).toHaveBeenCalledWith('c1');
     expect(component.coursASupprimer).toBeNull();
+  });
+
+  it('opens the course quiz list before starting a new quiz', () => {
+    vi.spyOn(api, 'getQuizzes').mockReturnValue(
+      of([
+        {
+          id: 'quiz-1',
+          titre: 'Quiz du cours',
+          description: '',
+          cours_id: 'c1',
+          module_id: 'module-1',
+          questions: [
+            {
+              enonce: 'Question 1',
+              type_question: 'QCM',
+              propositions: ['A', 'B'],
+              reponse_correcte: 'A',
+              points: 1,
+            },
+            {
+              enonce: 'Question 2',
+              type_question: 'QCM',
+              propositions: ['C', 'D'],
+              reponse_correcte: 'C',
+              points: 1,
+            },
+          ],
+          niveau: 'INTERMEDIAIRE',
+          langue: 'fr',
+          statut: 'BROUILLON',
+          cree_par: 'manager-1',
+          cree_le: '2026-11-13T00:00:00Z',
+        },
+        {
+          id: 'course-quiz-1',
+          titre: 'Quiz complet',
+          description: '',
+          cours_id: 'c1',
+          module_id: null,
+          questions: [
+            {
+              enonce: 'Question générale',
+              type_question: 'QCM',
+              propositions: ['A', 'B'],
+              reponse_correcte: 'A',
+              points: 1,
+            },
+          ],
+          niveau: 'INTERMEDIAIRE',
+          langue: 'fr',
+          statut: 'BROUILLON',
+          cree_par: 'manager-1',
+          cree_le: '2026-11-13T00:00:00Z',
+        },
+      ]),
+    );
+    const course = {
+      id: 'c1',
+      titre: 'Cours test',
+      description: '',
+      statut: 'BROUILLON',
+      categorie: '',
+      ligneId: '',
+      planId: '',
+      fonctionId: '',
+      processusLabel: '',
+      ligneLabel: '',
+      planLabel: '',
+      fonctionLabel: '',
+      duree: '',
+      objectifs: [],
+      modules: [],
+      image: '',
+      courseModules: [],
+    } satisfies CoursCatalogue;
+    component.selectedCourse = course;
+
+    component.chargerQuizsCours();
+
+    expect(component.nombreQuestionsCours('c1')).toBe(2);
+    expect(component.nombreQuiz('c1')).toBe(1);
+    expect(component.nombreElementsAssocies('c1')).toBe(2);
+    component.ouvrirBanqueQuestionsCours();
+    expect(component.quizsDuCoursOuverts).toBe(true);
+    expect(component.demarrerCreationQuizInitiale).toBe(false);
+
+    component.fermerQuizsCours();
+    component.selectedCourse = course;
+    vi.mocked(api.getQuizzes).mockReturnValue(of([]));
+    component.ouvrirCreationQuizCours();
+
+    expect(component.demarrerCreationQuizInitiale).toBe(false);
+    expect(component.modeQuestionsCours).toBe('quiz');
   });
 
   it('filters courses by selected PLPF process', () => {

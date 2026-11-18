@@ -26,6 +26,8 @@ const creerContexte = (
   modules: [],
   modulesGestion: [],
   documentSelectionPeutExtraire: false,
+  documentSourceOffice: false,
+  modeLienGed: false,
   processusEstProduction: false,
   processusEstAdministration: false,
   ...modifications,
@@ -38,59 +40,95 @@ describe('CreationCoursPersistenceService', () => {
     expect(service.verifierAvantSauvegarde(creerContexte({ pdfUrl: '/cours.pdf' }))).toBe(
       'Ajoutez au moins un module et un chapitre avant de sauvegarder.',
     );
-    expect(service.verifierAvantSauvegarde(creerContexte({
-      documentSelectionPeutExtraire: true,
-      modulesGestion: [{ code: '01', titre: 'Module', lecons: [] }],
-    }))).toBe('Ajoutez au moins un module et un chapitre avant de sauvegarder.');
+    expect(
+      service.verifierAvantSauvegarde(
+        creerContexte({
+          documentSelectionPeutExtraire: true,
+          modulesGestion: [{ code: '01', titre: 'Module', lecons: [] }],
+        }),
+      ),
+    ).toBe('Ajoutez au moins un module et un chapitre avant de sauvegarder.');
+  });
+
+  it('autorise un cours sans modules lorsque son document GED a été récupéré', () => {
+    const contexte = creerContexte({
+      modeLienGed: true,
+      pdfUrl: 'http://ged.example/ged/open-files/uploads%2Fcours.pdf',
+    });
+
+    expect(service.verifierAvantSauvegarde(contexte)).toBeNull();
+    expect(
+      service.construireCoursePayload(contexte, new CreationCoursHelpersService()),
+    ).toMatchObject({
+      pdf_url: contexte.pdfUrl,
+      modules: [],
+      source_modules: [],
+    });
   });
 
   it('ne considère pas les modules sources importés comme une structure déposée', () => {
-    expect(service.verifierAvantSauvegarde(creerContexte({
-      documentSelectionPeutExtraire: true,
-      modules: [{
-        code: '01',
-        titre: 'Module importé',
-        lecons: [{ code: '01.1', titre: 'Chapitre importé', contenu: 'Texte', complete: true }],
-      }],
-    }))).toBe('Ajoutez au moins un module et un chapitre avant de sauvegarder.');
+    expect(
+      service.verifierAvantSauvegarde(
+        creerContexte({
+          documentSelectionPeutExtraire: true,
+          modules: [
+            {
+              code: '01',
+              titre: 'Module importé',
+              lecons: [
+                { code: '01.1', titre: 'Chapitre importé', contenu: 'Texte', complete: true },
+              ],
+            },
+          ],
+        }),
+      ),
+    ).toBe('Ajoutez au moins un module et un chapitre avant de sauvegarder.');
   });
 
   it('exige du contenu pour une création manuelle sans PDF', () => {
     const ctx = creerContexte({
-      modulesGestion: [{
-        code: '01',
-        titre: 'Module',
-        lecons: [{ code: '01.1', titre: 'Chapitre', contenu: '', complete: false }],
-      }],
+      modulesGestion: [
+        {
+          code: '01',
+          titre: 'Module',
+          lecons: [{ code: '01.1', titre: 'Chapitre', contenu: '', complete: false }],
+        },
+      ],
     });
 
     expect(service.verifierAvantSauvegarde(ctx)).toBe(
-      'Ajoutez un PDF ou complétez les leçons avant l’enregistrement.',
+      'Ajoutez un document associé ou complétez les leçons avant l’enregistrement.',
     );
   });
 
   it('valide le contenu des sous-chapitres et ignore le contenu du parent', () => {
     const contexte = creerContexte({
-      modulesGestion: [{
-        code: '01',
-        titre: 'Module',
-        lecons: [{
-          code: '01.1',
-          titre: 'Chapitre parent',
-          contenu: 'Contenu à ignorer',
-          complete: true,
-          sousChapitres: [{
-            code: '01.1.1',
-            titre: 'Sous-chapitre',
-            contenu: '',
-            complete: false,
-          }],
-        }],
-      }],
+      modulesGestion: [
+        {
+          code: '01',
+          titre: 'Module',
+          lecons: [
+            {
+              code: '01.1',
+              titre: 'Chapitre parent',
+              contenu: 'Contenu à ignorer',
+              complete: true,
+              sousChapitres: [
+                {
+                  code: '01.1.1',
+                  titre: 'Sous-chapitre',
+                  contenu: '',
+                  complete: false,
+                },
+              ],
+            },
+          ],
+        },
+      ],
     });
 
     expect(service.verifierAvantSauvegarde(contexte)).toBe(
-      'Ajoutez un PDF ou complétez les leçons avant l’enregistrement.',
+      'Ajoutez un document associé ou complétez les leçons avant l’enregistrement.',
     );
     contexte.modulesGestion[0].lecons[0].sousChapitres![0].contenu = '<p>Texte</p>';
     expect(service.verifierAvantSauvegarde(contexte)).toBeNull();
@@ -102,12 +140,14 @@ describe('CreationCoursPersistenceService', () => {
       titre: 'Chapitre parent',
       contenu: '<p>Contenu parent à ignorer</p>',
       complete: true,
-      sousChapitres: [{
-        code: '01.1.1',
-        titre: 'Sous-chapitre',
-        contenu: '<p>Contenu enfant</p>',
-        complete: true,
-      }],
+      sousChapitres: [
+        {
+          code: '01.1.1',
+          titre: 'Sous-chapitre',
+          contenu: '<p>Contenu enfant</p>',
+          complete: true,
+        },
+      ],
     });
 
     expect(payload.contenu_texte).toBe('');
@@ -117,14 +157,34 @@ describe('CreationCoursPersistenceService', () => {
   it('autorise une structure PDF validée dont les leçons n’ont pas encore de texte', () => {
     const ctx = creerContexte({
       documentSelectionPeutExtraire: true,
-      modulesGestion: [{
-        code: '01',
-        titre: 'Module PDF',
-        lecons: [{ code: '01.1', titre: 'Chapitre PDF', contenu: '', complete: false }],
-      }],
+      modulesGestion: [
+        {
+          code: '01',
+          titre: 'Module PDF',
+          lecons: [{ code: '01.1', titre: 'Chapitre PDF', contenu: '', complete: false }],
+        },
+      ],
     });
 
     expect(service.verifierAvantSauvegarde(ctx)).toBeNull();
+  });
+
+  it('conserve les chapitres vides associés à un document XLSX ou PPTX', () => {
+    const modules = [
+      {
+        code: '01',
+        titre: 'Feuille 1',
+        lecons: [{ code: '01.1', titre: 'Diapositive 1', contenu: '', complete: false }],
+      },
+    ];
+    const ctx = creerContexte({ modules, documentSourceOffice: true });
+
+    expect(service.verifierAvantSauvegarde(ctx)).toBeNull();
+    expect(
+      service.construireCoursePayload(ctx, new CreationCoursHelpersService()).modules,
+    ).toMatchObject([
+      { titre: 'Feuille 1', lecons: [{ titre: 'Diapositive 1', contenu_texte: '' }] },
+    ]);
   });
 
   it('exige une ligne pour Administration sans exiger de plan ni de fonction', () => {
@@ -139,23 +199,27 @@ describe('CreationCoursPersistenceService', () => {
       service.verifierAvantSauvegarde({
         ...contexteAdministration,
         ligneProduction: 'ligne-administration',
-        modulesGestion: [{
-          code: '01',
-          titre: 'Module',
-          lecons: [{ code: '01.1', titre: 'Chapitre', contenu: '', complete: false }],
-        }],
+        modulesGestion: [
+          {
+            code: '01',
+            titre: 'Module',
+            lecons: [{ code: '01.1', titre: 'Chapitre', contenu: '', complete: false }],
+          },
+        ],
       }),
-    ).toBe('Ajoutez un PDF ou complétez les leçons avant l’enregistrement.');
+    ).toBe('Ajoutez un document associé ou complétez les leçons avant l’enregistrement.');
   });
 
   it('préserve le HTML du crop dans le module éditable et garde les modules source séparés', () => {
     const modules = [{ code: '01', titre: 'Structure source', pagePdf: 2, lecons: [] }];
-    const modulesGestion = [{
-      code: '01',
-      titre: 'Module édité',
-      contenu: '<figure><img src="/api/image.png"></figure>',
-      lecons: [{ code: '01.1', titre: 'Chapitre', contenu: 'Texte', complete: true }],
-    }];
+    const modulesGestion = [
+      {
+        code: '01',
+        titre: 'Module édité',
+        contenu: '<figure><img src="/api/image.png"></figure>',
+        lecons: [{ code: '01.1', titre: 'Chapitre', contenu: 'Texte', complete: true }],
+      },
+    ];
     const payload = service.construireCoursePayload(
       creerContexte({ modules, modulesGestion }),
       new CreationCoursHelpersService(),
@@ -170,28 +234,34 @@ describe('CreationCoursPersistenceService', () => {
   it('sauvegarde les bornes de pages des modules et sous-chapitres', () => {
     const payload = service.construireCoursePayload(
       creerContexte({
-        modulesGestion: [{
-          code: '01',
-          titre: 'Module',
-          pagePdf: 3,
-          pagePdfFin: 9,
-          lecons: [{
-            code: '01.1',
-            titre: 'Chapitre',
-            contenu: 'Texte',
-            complete: true,
-            pagePdf: 4,
-            pagePdfFin: 6,
-            sousChapitres: [{
-              code: '01.1.1',
-              titre: 'Sous-chapitre',
-              contenu: 'Texte enfant',
-              complete: true,
-              pagePdf: 5,
-              pagePdfFin: 5,
-            }],
-          }],
-        }],
+        modulesGestion: [
+          {
+            code: '01',
+            titre: 'Module',
+            pagePdf: 3,
+            pagePdfFin: 9,
+            lecons: [
+              {
+                code: '01.1',
+                titre: 'Chapitre',
+                contenu: 'Texte',
+                complete: true,
+                pagePdf: 4,
+                pagePdfFin: 6,
+                sousChapitres: [
+                  {
+                    code: '01.1.1',
+                    titre: 'Sous-chapitre',
+                    contenu: 'Texte enfant',
+                    complete: true,
+                    pagePdf: 5,
+                    pagePdfFin: 5,
+                  },
+                ],
+              },
+            ],
+          },
+        ],
       }),
       new CreationCoursHelpersService(),
     );
@@ -202,40 +272,45 @@ describe('CreationCoursPersistenceService', () => {
   });
 
   it('retire les éléments vides tout en conservant les parents qui ont du contenu enfant', () => {
-    const analyse = service.analyserStructure([{
-      code: '01',
-      titre: 'Module principal',
-      lecons: [
-        {
-          code: '01.1',
-          titre: 'Chapitre à garder',
-          contenu: '',
-          complete: false,
-          sousChapitres: [{
-            code: '01.1.1',
-            titre: 'Sous-chapitre avec tableau',
-            contenu: '<figure><img src="/tableau.png"></figure>',
-            complete: true,
-          }],
-        },
-        {
-          code: '01.2',
-          titre: 'Chapitre vide',
-          contenu: '',
-          complete: false,
-        },
-        {
-          code: '01.3',
-          titre: 'Chapitre avec balises vides',
-          contenu: '<p><br></p>',
-          complete: false,
-        },
-      ],
-    }, {
-      code: '02',
-      titre: 'Module importé vide',
-      lecons: [],
-    }]);
+    const analyse = service.analyserStructure([
+      {
+        code: '01',
+        titre: 'Module principal',
+        lecons: [
+          {
+            code: '01.1',
+            titre: 'Chapitre à garder',
+            contenu: '',
+            complete: false,
+            sousChapitres: [
+              {
+                code: '01.1.1',
+                titre: 'Sous-chapitre avec tableau',
+                contenu: '<figure><img src="/tableau.png"></figure>',
+                complete: true,
+              },
+            ],
+          },
+          {
+            code: '01.2',
+            titre: 'Chapitre vide',
+            contenu: '',
+            complete: false,
+          },
+          {
+            code: '01.3',
+            titre: 'Chapitre avec balises vides',
+            contenu: '<p><br></p>',
+            complete: false,
+          },
+        ],
+      },
+      {
+        code: '02',
+        titre: 'Module importé vide',
+        lecons: [],
+      },
+    ]);
 
     expect(analyse.modules.map((module) => module.titre)).toEqual(['Module principal']);
     expect(analyse.modules[0].lecons.map((lecon) => lecon.titre)).toEqual(['Chapitre à garder']);
@@ -247,16 +322,20 @@ describe('CreationCoursPersistenceService', () => {
   });
 
   it('conserve un élément qui contient une image même sans texte associé', () => {
-    const analyse = service.analyserStructure([{
-      code: '01',
-      titre: 'Module avec figure',
-      lecons: [{
-        code: '01.1',
-        titre: 'Chapitre avec figure',
-        contenu: '<figure><img src="/tableau.png"></figure>',
-        complete: true,
-      }],
-    }]);
+    const analyse = service.analyserStructure([
+      {
+        code: '01',
+        titre: 'Module avec figure',
+        lecons: [
+          {
+            code: '01.1',
+            titre: 'Chapitre avec figure',
+            contenu: '<figure><img src="/tableau.png"></figure>',
+            complete: true,
+          },
+        ],
+      },
+    ]);
 
     expect(analyse.modules).toHaveLength(1);
     expect(analyse.modules[0].lecons).toHaveLength(1);
@@ -266,14 +345,16 @@ describe('CreationCoursPersistenceService', () => {
   it('construit le payload sans les éléments vides de la structure finale', () => {
     const payload = service.construireCoursePayload(
       creerContexte({
-        modulesGestion: [{
-          code: '01',
-          titre: 'Module',
-          lecons: [
-            { code: '01.1', titre: 'Chapitre rempli', contenu: '<p>Texte</p>', complete: true },
-            { code: '01.2', titre: 'Chapitre vide', contenu: '', complete: false },
-          ],
-        }],
+        modulesGestion: [
+          {
+            code: '01',
+            titre: 'Module',
+            lecons: [
+              { code: '01.1', titre: 'Chapitre rempli', contenu: '<p>Texte</p>', complete: true },
+              { code: '01.2', titre: 'Chapitre vide', contenu: '', complete: false },
+            ],
+          },
+        ],
       }),
       new CreationCoursHelpersService(),
     );
@@ -282,14 +363,16 @@ describe('CreationCoursPersistenceService', () => {
   });
 
   it('retire aussi les éléments confirmés de la structure source sauvegardée', () => {
-    const modules = [{
-      code: '01',
-      titre: 'Module',
-      lecons: [
-        { code: '01.1', titre: 'Chapitre rempli', contenu: '<p>Texte</p>', complete: true },
-        { code: '01.2', titre: 'Chapitre vide', contenu: '', complete: false },
-      ],
-    }];
+    const modules = [
+      {
+        code: '01',
+        titre: 'Module',
+        lecons: [
+          { code: '01.1', titre: 'Chapitre rempli', contenu: '<p>Texte</p>', complete: true },
+          { code: '01.2', titre: 'Chapitre vide', contenu: '', complete: false },
+        ],
+      },
+    ];
     const payload = service.construireCoursePayload(
       creerContexte({
         modules,
@@ -305,37 +388,43 @@ describe('CreationCoursPersistenceService', () => {
   });
 
   it('conserve les pages DOCX sélectionnées et retire les pages sans contenu de la source', () => {
-    const modules = [{
-      code: '01',
-      titre: 'Document',
-      lecons: [
-        {
-          code: '01.1',
-          titre: 'Page 1',
-          pagePdf: 1,
-          contenu: '<p>Contenu sélectionné</p>',
-          complete: true,
-        },
-        {
-          code: '01.2',
-          titre: 'Page 2',
-          pagePdf: 2,
-          contenu: '',
-          complete: false,
-        },
-      ],
-    }];
-    const modulesGestion = [{
-      code: '01',
-      titre: 'Document',
-      lecons: [{
-        code: '01.1',
-        titre: 'Page 1',
-        pagePdf: 1,
-        contenu: '<p>Contenu sélectionné</p>',
-        complete: true,
-      }],
-    }];
+    const modules = [
+      {
+        code: '01',
+        titre: 'Document',
+        lecons: [
+          {
+            code: '01.1',
+            titre: 'Page 1',
+            pagePdf: 1,
+            contenu: '<p>Contenu sélectionné</p>',
+            complete: true,
+          },
+          {
+            code: '01.2',
+            titre: 'Page 2',
+            pagePdf: 2,
+            contenu: '',
+            complete: false,
+          },
+        ],
+      },
+    ];
+    const modulesGestion = [
+      {
+        code: '01',
+        titre: 'Document',
+        lecons: [
+          {
+            code: '01.1',
+            titre: 'Page 1',
+            pagePdf: 1,
+            contenu: '<p>Contenu sélectionné</p>',
+            complete: true,
+          },
+        ],
+      },
+    ];
 
     const payload = service.construireCoursePayload(
       creerContexte({

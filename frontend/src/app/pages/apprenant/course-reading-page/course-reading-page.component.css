@@ -1,0 +1,163 @@
+:host {
+  display: block;
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+  background: #f5f7f5;
+}
+
+.reading-page {
+  display: flex;
+  height: 100%;
+  min-height: 0;
+  flex-direction: column;
+}
+
+.reading-topbar {
+  display: flex;
+  min-height: 62px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-bottom: 1px solid #dfe9e1;
+  background: white;
+  padding: 10px clamp(16px, 4vw, 48px);
+}
+
+.back-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid #d5e5d9;
+  border-radius: 10px;
+  background: white;
+  padding: 9px 13px;
+  color: #245c3e;
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.back-button:hover {
+  background: #eff8f1;
+}
+
+.reading-brand {
+  color: #33463a;
+  font-size: 0.78rem;
+  font-weight: 800;
+}
+
+.reading-brand span {
+  color: #8a9890;
+  padding: 0 4px;
+}
+
+.reading-content {
+  display: flex;
+  width: calc(100% - clamp(28px, 5vw, 80px));
+  min-height: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: clamp(12px, 1.5vw, 20px);
+  margin: 0 auto;
+  padding: clamp(14px, 2vw, 26px) 0;
+}
+
+.reading-content > app-course-document-reader,
+.reading-content > .reading-state {
+  min-height: 0;
+  flex: 1 1 auto;
+}
+
+.reading-content > app-course-document-reader {
+  display: block;
+}
+
+.reading-intro,
+.reading-state {
+  flex: 0 0 auto;
+  border: 1px solid #dfe9e1;
+  border-radius: 16px;
+  background: white;
+  padding: clamp(16px, 3vw, 26px);
+}
+
+.reading-intro p {
+  margin: 0;
+  color: #53615c;
+  font-size: 0.88rem;
+  line-height: 1.7;
+  white-space: pre-line;
+}
+
+.reading-intro {
+  max-height: 22vh;
+  overflow: auto;
+}
+
+.reading-intro p + h2 {
+  margin-top: 16px;
+}
+
+.reading-intro h2 {
+  margin: 0 0 7px;
+  color: #1e1e1e;
+  font-size: 0.95rem;
+  font-weight: 800;
+}
+
+.reading-state {
+  color: #64736a;
+  font-size: 0.88rem;
+}
+
+.reading-error,
+.reading-tracking-error {
+  color: #8b2727;
+}
+
+.reading-error h1,
+.reading-error p {
+  margin-top: 0;
+}
+
+.reading-tracking-error {
+  margin: 0;
+  border: 1px solid #f4d18e;
+  border-radius: 10px;
+  background: #fff8e8;
+  padding: 10px 13px;
+  font-size: 0.78rem;
+}
+
+@media (max-width: 560px) {
+  :host {
+    height: auto;
+    min-height: 100dvh;
+    overflow: visible;
+  }
+
+  .reading-page {
+    min-height: 100dvh;
+  }
+
+  .reading-content {
+    width: calc(100% - 24px);
+  }
+
+  .reading-content > app-course-document-reader {
+    flex: 0 0 auto;
+  }
+
+  .reading-topbar {
+    align-items: flex-start;
+  }
+
+  .reading-brand {
+    padding-top: 8px;
+    text-align: right;
+  }
+
+}

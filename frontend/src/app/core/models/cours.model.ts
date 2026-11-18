@@ -25,6 +25,8 @@ export interface Course {
   ton?: string;
   pdf_url?: string | null;
   docx_url?: string | null;
+  pptx_url?: string | null;
+  xlsx_url?: string | null;
   processus_id: string;
   ligne_id: string | null;
   plan_id: string | null;
@@ -89,7 +91,7 @@ export interface CourseMetadata {
   titre: string;
   description: string;
   objectifs: string;
-  modeCreation: 'manuelle' | 'pdf';
+  modeCreation: 'manuelle' | 'pdf' | 'ged';
 }
 
 export interface Lesson {

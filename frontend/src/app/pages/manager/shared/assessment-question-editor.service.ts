@@ -132,7 +132,15 @@ export class AssessmentQuestionEditorService {
     index: number,
   ): void {
     const items = axis === 'row' ? question.matrixRows : question.matrixColumns;
-    items.splice(index, 1);
+    const [removed] = items.splice(index, 1);
+    if (!removed || !question.correctMatrix) return;
+    if (axis === 'row') {
+      delete question.correctMatrix[removed.id];
+    } else {
+      for (const [rowId, columnId] of Object.entries(question.correctMatrix)) {
+        if (columnId === removed.id) delete question.correctMatrix[rowId];
+      }
+    }
   }
 
   toggleCorrectAnswer(question: AssessmentQuestionDraft, optionId: string): void {

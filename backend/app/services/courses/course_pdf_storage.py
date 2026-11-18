@@ -51,7 +51,8 @@ async def save_course_pdf(course_id: str, upload: UploadFile) -> Path:
             raise HTTPException(status_code=400, detail="Le contenu du fichier n’est pas un PDF valide.")
 
         os.replace(temporary, destination)
-        destination.with_name("document.docx").unlink(missing_ok=True)
+        for extension in ("docx", "pptx", "xlsx"):
+            destination.with_name(f"document.{extension}").unlink(missing_ok=True)
     except Exception:
         temporary.unlink(missing_ok=True)
         raise

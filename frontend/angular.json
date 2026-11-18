@@ -43,9 +43,20 @@
                 "glob": "pdf.worker.min.mjs",
                 "input": "node_modules/pdfjs-dist/build",
                 "output": "/assets"
+              },
+              {
+                "glob": "**/*",
+                "input": "node_modules/ngx-extended-pdf-viewer/assets",
+                "output": "/assets"
+              },
+              {
+                "glob": "pptx-angular-viewer.css",
+                "input": "node_modules/pptx-angular-viewer",
+                "output": "/assets"
               }
             ],
             "styles": ["src/styles.scss"],
+            "externalDependencies": ["y-websocket", "y-webrtc"],
             "outputMode": "static",
             "security": {
               "allowedHosts": []

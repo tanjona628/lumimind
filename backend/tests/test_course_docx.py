@@ -47,7 +47,7 @@ def _set_cached_docx_page_count(path: Path, page_count: int) -> None:
     temporary_path.replace(path)
 
 
-def test_extract_docx_imports_pages_using_their_heading_titles(tmp_path: Path):
+def test_extract_docx_imports_heading_structure_without_page_lessons(tmp_path: Path):
     docx_path = tmp_path / "course.docx"
     _create_docx(
         docx_path,
@@ -64,17 +64,19 @@ def test_extract_docx_imports_pages_using_their_heading_titles(tmp_path: Path):
 
     extraction = course_docx._extract_docx(docx_path)
 
-    assert extraction["mode"] == "pages"
+    assert extraction["mode"] == "headings"
     assert extraction["page_number_source"] == "page_breaks"
     assert extraction["estimated_page_count"] == 3
-    lessons = extraction["modules"][0]["lecons"]
+    module = extraction["modules"][0]
+    lessons = module["lecons"]
+    assert module["titre"] == "Module sécurité"
     assert [lesson["titre"] for lesson in lessons] == [
-        "Module sécurité",
         "Équipement de protection",
         "Consignation",
     ]
-    assert [lesson["pagePdf"] for lesson in lessons] == [1, 2, 3]
+    assert [lesson["pagePdf"] for lesson in lessons] == [2, 3]
     assert "Introduction au module." in lessons[0]["contenu"]
+    assert all(not lesson["titre"].startswith("Page ") for lesson in lessons)
 
 
 def test_extract_docx_preserves_editable_text_formatting_lists_and_tables(tmp_path: Path):
@@ -121,18 +123,18 @@ def test_extract_docx_does_not_use_table_of_contents_for_page_titles(tmp_path: P
     document.save(docx_path)
 
     extraction = course_docx._extract_docx(docx_path)
-    lessons = extraction["modules"][0]["lecons"]
+    modules = extraction["modules"]
 
-    assert extraction["mode"] == "pages"
+    assert extraction["mode"] == "headings"
     assert extraction["page_number_source"] == "page_breaks"
-    assert [lesson["titre"] for lesson in lessons] == ["Page 1", "Module sécurité"]
-    assert [lesson["pagePdf"] for lesson in lessons] == [1, 2]
-    assert "Module sécurité" in lessons[0]["contenu"]
-    assert "Équipement de protection" in lessons[0]["contenu"]
-    assert "Consignation" in lessons[1]["contenu"]
+    assert [module["titre"] for module in modules] == ["Module sécurité"]
+    assert [lesson["titre"] for lesson in modules[0]["lecons"]] == [
+        "Équipement de protection",
+        "Consignation",
+    ]
 
 
-def test_extract_docx_imports_toc_only_documents_as_pages(tmp_path: Path):
+def test_extract_docx_does_not_create_page_lessons_without_heading_styles(tmp_path: Path):
     docx_path = tmp_path / "toc-only.docx"
     document = Document()
     toc_style = document.styles.add_style("TOC 1", WD_STYLE_TYPE.PARAGRAPH)
@@ -143,14 +145,8 @@ def test_extract_docx_imports_toc_only_documents_as_pages(tmp_path: Path):
     document.save(docx_path)
 
     extraction = course_docx._extract_docx(docx_path)
-    lesson = extraction["modules"][0]["lecons"][0]
-
-    assert extraction["mode"] == "pages"
-    assert extraction["page_number_source"] == "page_breaks"
-    assert lesson["titre"] == "Page 1"
-    assert lesson["pagePdf"] == 1
-    assert "Module sécurité" in lesson["contenu"]
-    assert "Consignation" in lesson["contenu"]
+    assert extraction["mode"] == "headings"
+    assert extraction["modules"] == []
 
 
 def test_extract_docx_uses_page_heading_without_parsing_incomplete_toc(tmp_path: Path):
@@ -166,17 +162,17 @@ def test_extract_docx_uses_page_heading_without_parsing_incomplete_toc(tmp_path:
     document.save(docx_path)
 
     extraction = course_docx._extract_docx(docx_path)
-    lessons = extraction["modules"][0]["lecons"]
+    modules = extraction["modules"]
 
-    assert extraction["mode"] == "pages"
+    assert extraction["mode"] == "headings"
     assert extraction["page_number_source"] == "page_breaks"
-    assert [lesson["titre"] for lesson in lessons] == ["Module sécurité", "Consignation"]
-    assert "Module sécurité — page inconnue" in lessons[0]["contenu"]
-    assert "Contenu de la première page." in lessons[0]["contenu"]
-    assert "Contenu de la deuxième page." in lessons[1]["contenu"]
+    assert [module["titre"] for module in modules] == ["Module sécurité", "Consignation"]
+    assert "Module sécurité — page inconnue" not in str(modules)
+    assert "Contenu de la première page." in modules[0]["lecons"][0]["contenu"]
+    assert "Contenu de la deuxième page." in modules[1]["lecons"][0]["contenu"]
 
 
-def test_extract_docx_uses_cached_word_page_count_and_creates_page_lessons(tmp_path: Path):
+def test_extract_docx_keeps_outline_and_page_count_without_creating_page_lessons(tmp_path: Path):
     docx_path = tmp_path / "course-with-word-pagination.docx"
     document = Document()
     for page in range(1, 66):
@@ -186,15 +182,12 @@ def test_extract_docx_uses_cached_word_page_count_and_creates_page_lessons(tmp_p
     _set_cached_docx_page_count(docx_path, 65)
 
     extraction = course_docx._extract_docx(docx_path)
-    lessons = extraction["modules"][0]["lecons"]
-
     assert extraction["estimated_page_count"] == 65
     assert extraction["page_number_source"] == "document_properties"
-    assert len(lessons) == 65
-    assert [lesson["pagePdf"] for lesson in lessons] == list(range(1, 66))
-    assert lessons[0]["titre"] == "Titre de la page 1"
-    assert lessons[-1]["titre"] == "Titre de la page 65"
-    assert "Contenu pédagogique de la page 65." in lessons[-1]["contenu"]
+    assert len(extraction["modules"]) == 65
+    assert extraction["modules"][0]["titre"] == "Titre de la page 1"
+    assert extraction["modules"][-1]["titre"] == "Titre de la page 65"
+    assert "Contenu pédagogique de la page 65." in extraction["modules"][-1]["lecons"][0]["contenu"]
 
 
 def test_extract_docx_estimates_multiple_pages_when_word_page_count_is_missing(tmp_path: Path):
@@ -208,7 +201,7 @@ def test_extract_docx_estimates_multiple_pages_when_word_page_count_is_missing(t
 
     assert extraction["estimated_page_count"] == 2
     assert extraction["page_number_source"] == "content_estimate"
-    assert len(extraction["modules"][0]["lecons"]) == 2
+    assert extraction["modules"] == []
 
 
 def test_extract_plain_docx_uses_estimated_pages_from_page_breaks(tmp_path: Path):
@@ -220,14 +213,10 @@ def test_extract_plain_docx_uses_estimated_pages_from_page_breaks(tmp_path: Path
     )
 
     extraction = course_docx._extract_docx(docx_path)
-    lessons = extraction["modules"][0]["lecons"]
-
-    assert extraction["mode"] == "pages"
+    assert extraction["mode"] == "headings"
     assert extraction["page_number_source"] == "page_breaks"
     assert extraction["estimated_page_count"] == 2
-    assert [lesson["titre"] for lesson in lessons] == ["Page 1", "Page 2"]
-    assert lessons[0]["contenu"] == "<p>Première page</p>"
-    assert lessons[1]["contenu"] == "<p>Deuxième page</p>"
+    assert extraction["modules"] == []
 
 
 def test_extract_course_module_content_matches_heading_and_includes_tables(tmp_path: Path):
@@ -324,9 +313,9 @@ def test_create_docx_preview_extracts_without_generating_a_pdf():
 
     result = asyncio.run(course_docx.create_docx_preview(upload))
 
-    assert result["mode"] == "pages"
+    assert result["mode"] == "headings"
     assert result["estimated_page_count"] == 1
-    assert result["modules"][0]["lecons"][0]["contenu"] == "<p>Flat text</p>"
+    assert result["modules"] == []
     assert "preview_id" not in result
 
 

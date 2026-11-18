@@ -24,6 +24,12 @@ export class ApiService {
     return `${this.API_URL}${normalizedPath}`;
   }
 
+  getAssignableCourseAdministrators(): Observable<AssignableCourseAdministrator[]> {
+    return this.http.get<AssignableCourseAdministrator[]>(
+      this.endpoint('/courses/administrateurs-assignables'),
+    );
+  }
+
   // Administration et utilisateur
   getAdminData(): Observable<any> {
     return this.adminApi.getAdminData();
@@ -106,6 +112,16 @@ export class ApiService {
     return this.http.get<Course>(this.endpoint(`/courses/${courseId}`));
   }
 
+  recordCourseConsultation(courseId: string): Observable<void> {
+    return this.http.post<void>(this.endpoint(`/courses/${courseId}/consultations`), {});
+  }
+
+  getLearningActivityDashboard(): Observable<LearningActivityDashboard> {
+    return this.http.get<LearningActivityDashboard>(
+      this.endpoint('/admin/dashboard/apprentissage'),
+    );
+  }
+
   getModuleContentPreview(
     courseId: string,
     moduleId: string,
@@ -117,6 +133,29 @@ export class ApiService {
 
   getCoursePdf(courseId: string): Observable<Blob> {
     return this.http.get(this.endpoint(`/courses/${courseId}/pdf`), {
+      responseType: 'blob',
+    });
+  }
+
+  getCourseDocument(
+    courseId: string,
+    format: 'docx' | 'pptx' | 'xlsx',
+  ): Observable<Blob> {
+    return this.http.get(this.endpoint(`/courses/${courseId}/${format}`), {
+      responseType: 'blob',
+    });
+  }
+
+  getGedDocument(url: string): Observable<Blob> {
+    return this.http.get(this.endpoint('/courses/ged/document'), {
+      params: { url },
+      responseType: 'blob',
+    });
+  }
+
+  getGedDocumentPdf(url: string): Observable<Blob> {
+    return this.http.get(this.endpoint('/courses/ged/document/pdf'), {
+      params: { url },
       responseType: 'blob',
     });
   }
@@ -185,6 +224,18 @@ export class ApiService {
     return this.http.get<Quiz[]>(this.endpoint('/quizzes'));
   }
 
+  getMyQuizzes(): Observable<Quiz[]> {
+    return this.http.get<Quiz[]>(this.endpoint('/quizzes/mes'));
+  }
+
+  getPublishedQuizzes(): Observable<Quiz[]> {
+    return this.http.get<Quiz[]>(this.endpoint('/quizzes/publies'));
+  }
+
+  submitQuizAttempt(quizId: string, answers: Record<string, unknown>): Observable<QuizAttempt> {
+    return this.http.post<QuizAttempt>(this.endpoint(`/quizzes/${quizId}/tentatives`), { answers });
+  }
+
   createQuiz(quiz: QuizCreate): Observable<Quiz> {
     return this.http.post<Quiz>(this.endpoint('/quizzes'), quiz);
   }
@@ -235,6 +286,17 @@ export class ApiService {
 
   publishQuiz(id: string): Observable<Quiz> {
     return this.http.post<Quiz>(this.endpoint(`/quizzes/${id}/publier`), {});
+  }
+
+  updateQuizSchedule(
+    id: string,
+    datePublicationPrevue: string | null,
+    audience: QuizAudienceSettings,
+  ): Observable<Quiz> {
+    return this.http.put<Quiz>(this.endpoint(`/quizzes/${id}/planification`), {
+      date_publication_prevue: datePublicationPrevue,
+      ...audience,
+    });
   }
 
   submitQuizForValidation(id: string): Observable<Quiz> {
@@ -320,6 +382,9 @@ export interface Course {
   niveau?: string;
   ton?: string;
   pdf_url?: string | null;
+  docx_url?: string | null;
+  pptx_url?: string | null;
+  xlsx_url?: string | null;
   processus_id: string;
   ligne_id: string | null;
   plan_id: string | null;
@@ -328,6 +393,7 @@ export interface Course {
   assignation_matricule?: string | null;
   assignation_nom?: string | null;
   assignation_ids?: string[];
+  administrateur_delegue_id?: string | null;
   assignations?: Array<{ id: string; matricule: string | null; nom: string }>;
   processus_label?: string;
   ligne_label?: string;
@@ -364,6 +430,7 @@ export interface CourseCreate {
   cree_par?: string;
   assignation_id?: string | null;
   assignation_ids?: string[];
+  administrateur_delegue_id?: string | null;
   assignation_groupe_ids?: string[];
   assigner_tous_utilisateurs?: boolean;
   assignation_exclue_ids?: string[];
@@ -386,6 +453,33 @@ export interface CourseModuleCreate {
 export interface CourseScheduleUpdate {
   date_publication_prevue: string | null;
   modules: { id: string; date_ouverture: string | null }[];
+}
+
+export interface LearningActivityDashboard {
+  cours_publies: number;
+  consultations_apprenants: number;
+  quiz_publies: number;
+  participants_quiz: number;
+  cours: LearningActivityCourse[];
+  quiz: LearningActivityQuiz[];
+}
+
+export interface LearningActivityCourse {
+  id: string;
+  titre: string;
+  publie_le: string | null;
+  apprenants_ayant_consulte: number;
+  quiz_publies: number;
+  apprenants_ayant_soumis_un_quiz: number;
+}
+
+export interface LearningActivityQuiz {
+  id: string;
+  titre: string;
+  cours_id: string | null;
+  cours_titre: string | null;
+  apprenants_ayant_soumis: number;
+  tentatives_soumises: number;
 }
 
 export interface CourseLessonCreate {
@@ -472,6 +566,7 @@ export interface QuizQuestion {
   options?: AssessmentAnswerOption[];
   matrixRows?: AssessmentAnswerOption[];
   matrixColumns?: AssessmentAnswerOption[];
+  correctMatrix?: Record<string, string>;
   correctOptionIds?: string[];
   correctAnswer?: string;
   feedbackCorrect?: string;
@@ -498,7 +593,7 @@ export interface SurveyRecord extends AssessmentDraftPayload<SurveyEditorSetting
 export interface QuizCreate {
   titre: string;
   description?: string;
-  cours_id?: string;
+  cours_id?: string | null;
   module_id?: string | null;
   lecon_id?: string;
   questions: QuizQuestion[];
@@ -513,6 +608,22 @@ export interface Quiz extends QuizCreate {
   cree_par: string;
   cree_le: string;
   settings?: Partial<QuizEditorSettings>;
+  date_publication_prevue?: string | null;
+  publie_le?: string | null;
+}
+
+export interface QuizAttempt {
+  id: string;
+  quiz_id: string;
+  note_sur_20: number;
+  soumise_le: string;
+}
+
+export interface AssignableCourseAdministrator {
+  id: string;
+  nom: string;
+  prenom: string | null;
+  email: string;
 }
 
 export interface QuizGenerationRequest {
@@ -544,6 +655,7 @@ export type AssessmentQuestionType =
   | 'SINGLE_CHOICE'
   | 'MULTIPLE_CHOICE'
   | 'TRUE_FALSE'
+  | 'FILL_IN_THE_BLANK'
   | 'SHORT_TEXT'
   | 'LONG_TEXT'
   | 'NUMERIC'
@@ -570,6 +682,7 @@ export interface AssessmentQuestionDraft {
   options: AssessmentAnswerOption[];
   matrixRows: AssessmentAnswerOption[];
   matrixColumns: AssessmentAnswerOption[];
+  correctMatrix?: Record<string, string>;
   correctOptionIds: string[];
   correctAnswer: string;
   feedbackCorrect: string;
@@ -581,7 +694,14 @@ export interface AssessmentQuestionDraft {
   source?: AssessmentQuestionSource | null;
 }
 
-export interface QuizEditorSettings {
+export interface QuizAudienceSettings {
+  assignedUserIds: string[];
+  assignedGroupIds: string[];
+  allUsers: boolean;
+  excludedUserIds: string[];
+}
+
+export interface QuizEditorSettings extends QuizAudienceSettings {
   title: string;
   description: string;
   courseId: string;
@@ -598,6 +718,10 @@ export interface QuizEditorSettings {
   showFeedback: boolean;
   availableFrom: string;
   availableUntil: string;
+  scoreMode: 'CUSTOM' | 'RANDOM';
+  questionPoints?: Record<string, number>;
+  attemptsUsed?: number;
+  lastAttempt?: QuizAttempt;
 }
 
 export interface SurveyEditorSettings {

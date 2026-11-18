@@ -4,7 +4,12 @@
       <p class="eyebrow">Validation administrateur</p>
       <h1>Contenus en attente de validation</h1>
     </div>
-    <button type="button" class="refresh-button" (click)="validationService.chargerItems()" [disabled]="chargement()">
+    <button
+      type="button"
+      class="refresh-button"
+      (click)="validationService.chargerItems()"
+      [disabled]="chargement()"
+    >
       {{ chargement() ? 'Chargement...' : 'Actualiser' }}
     </button>
   </header>
@@ -52,10 +57,10 @@
                 <button type="button" class="preview-button" (click)="ouvrirApercuCours(item)">
                   Aperçu apprenant
                 </button>
-} @else if (item.type === 'quiz') {
-                  <button type="button" class="preview-button" (click)="ouvrirApercuQuiz(item)">
-                    Aperçu apprenant
-                  </button>
+              } @else if (item.type === 'quiz') {
+                <button type="button" class="preview-button" (click)="ouvrirApercuQuiz(item)">
+                  Aperçu apprenant
+                </button>
               } @else if (item.type === 'sondage') {
                 <button type="button" class="preview-button" (click)="ouvrirApercuSondage(item)">
                   Aperçu apprenant
@@ -78,9 +83,19 @@
 </div>
 
 @if (coursApercu; as item) {
-  <section class="course-reader" role="dialog" aria-modal="true" [attr.aria-label]="'Aperçu apprenant : ' + item.titre">
+  <section
+    class="course-reader"
+    role="dialog"
+    aria-modal="true"
+    [attr.aria-label]="'Aperçu apprenant : ' + item.titre"
+  >
     <header class="reader-header">
-      <button type="button" class="reader-back" (click)="fermerApercuCours()" aria-label="Retour à la validation">
+      <button
+        type="button"
+        class="reader-back"
+        (click)="fermerApercuCours()"
+        aria-label="Retour à la validation"
+      >
         ← <span>Validation</span>
       </button>
       <div class="reader-heading">
@@ -89,15 +104,16 @@
       </div>
       <div class="reader-actions">
         @if (correctionItemId !== item.id) {
-          <button
-            type="button"
-            class="correction-button"
-            (click)="ouvrirDemandeCorrection(item)"
-          >
+          <button type="button" class="correction-button" (click)="ouvrirDemandeCorrection(item)">
             Demander une correction
           </button>
         }
-        <button type="button" class="validate-button reader-validate" [disabled]="actionEnCours()" (click)="validerItem(item)">
+        <button
+          type="button"
+          class="validate-button reader-validate"
+          [disabled]="actionEnCours()"
+          (click)="validerItem(item)"
+        >
           {{ actionEnCours() ? 'Validation...' : 'Valider le cours' }}
         </button>
       </div>
@@ -107,11 +123,23 @@
       <aside class="reader-outline" aria-label="Arborescence du cours">
         <div class="outline-heading">
           <span>Parcours</span>
-          <span>{{ nombreLeconsApercue || (item.cours?.pdf_url ? 'Document PDF' : '0 leçon') }}</span>
+          <span>{{
+            nombreLeconsApercue ||
+              (item.cours?.xlsx_url
+                ? 'Classeur Excel'
+                : item.cours?.pptx_url
+                  ? 'Document PowerPoint'
+                  : item.cours?.pdf_url
+                    ? 'Document PDF'
+                    : '0 leçon')
+          }}</span>
         </div>
         @for (module of modulesApercu; track module.id; let moduleIndex = $index) {
           <section class="outline-module">
-            <h2><span>{{ (moduleIndex + 1).toString().padStart(2, '0') }}</span>{{ module.titre }}</h2>
+            <h2>
+              <span>{{ (moduleIndex + 1).toString().padStart(2, '0') }}</span
+              >{{ module.titre }}
+            </h2>
             @for (lecon of module.lecons; track lecon.id; let leconIndex = $index) {
               <button
                 type="button"
@@ -126,11 +154,13 @@
             }
           </section>
         } @empty {
-          @if (item.cours?.pdf_url) {
+          @if (item.cours?.pdf_url || item.cours?.xlsx_url || item.cours?.pptx_url) {
             <section class="outline-module">
               <h2><span>01</span>Document</h2>
               <div class="outline-lesson active" aria-current="page">
-                <span>PDF</span>
+                <span>{{
+                  item.cours?.xlsx_url ? 'XLSX' : item.cours?.pptx_url ? 'PPTX' : 'PDF'
+                }}</span>
                 <span>Document du cours</span>
               </div>
             </section>
@@ -143,7 +173,28 @@
       <main
         class="reader-main"
         [class.reader-main-pdf]="!nombreLeconsApercue && !!item.cours?.pdf_url && !!pdfUrlApercu"
+        [class.reader-main-office]="vueDocumentSource && !!formatDocumentSource"
       >
+        @if (formatDocumentSource; as format) {
+          <nav class="reader-document-tabs" aria-label="Vues du cours">
+            <button
+              type="button"
+              [class.active]="vueDocumentSource"
+              (click)="afficherDocumentSource()"
+            >
+              Document {{ format === 'xlsx' ? 'Excel' : 'PowerPoint' }}
+            </button>
+            @if (nombreLeconsApercue) {
+              <button
+                type="button"
+                [class.active]="!vueDocumentSource"
+                (click)="afficherParcoursCours()"
+              >
+                Parcours du cours
+              </button>
+            }
+          </nav>
+        }
         @if (correctionItemId === item.id) {
           <form class="correction-form" (ngSubmit)="envoyerDemandeCorrection(item)">
             <label>
@@ -169,20 +220,88 @@
               </button>
             </div>
           </form>
+        } @else if (vueDocumentSource && formatDocumentSource === 'xlsx') {
+          <section class="reader-office-preview" aria-label="Aperçu du classeur Excel">
+            <div class="reader-pdf-heading">
+              <span>Document Excel</span>
+              <span>Aperçu du cours</span>
+            </div>
+            @if (documentSourceEnChargement) {
+              <p class="reader-office-state" role="status">Chargement du classeur Excel…</p>
+            } @else if (erreurDocumentSource) {
+              <p class="reader-office-error" role="alert">
+                {{ erreurDocumentSource }}
+                <button type="button" (click)="chargerDocumentSource()">Réessayer</button>
+              </p>
+            } @else if (documentXlsxApercu) {
+              <app-xlsx-viewer [document]="documentXlsxApercu" />
+            }
+          </section>
+        } @else if (vueDocumentSource && formatDocumentSource === 'pptx') {
+          <section class="reader-office-preview" aria-label="Aperçu du PowerPoint">
+            <div class="reader-pdf-heading">
+              <span>Document PowerPoint</span>
+              <span>Aperçu du cours</span>
+            </div>
+            @if (documentSourceEnChargement) {
+              <p class="reader-office-state" role="status">Chargement du PowerPoint…</p>
+            } @else if (erreurDocumentSource) {
+              <p class="reader-office-error" role="alert">
+                {{ erreurDocumentSource }}
+                <button type="button" (click)="chargerDocumentSource()">Réessayer</button>
+              </p>
+            } @else if (documentPptxApercu) {
+              <div class="reader-pptx-frame">
+                <pptx-viewer
+                  [content]="documentPptxApercu"
+                  [canEdit]="false"
+                  [readOnly]="true"
+                  [showToolbar]="false"
+                  [showThumbnails]="true"
+                  [defaultLocale]="'fr'"
+                  [allowExternalContent]="false"
+                  [googleFonts]="false"
+                />
+              </div>
+            }
+          </section>
         } @else if (leconApercue; as lecon) {
           <div class="reader-position">
             <span>{{ lecon.titre }}</span>
             <span>Leçon {{ positionLeconApercue + 1 }} / {{ nombreLeconsApercue }}</span>
           </div>
-          <div class="reader-progress" role="progressbar" [attr.aria-valuenow]="((positionLeconApercue + 1) / nombreLeconsApercue) * 100" aria-valuemin="0" aria-valuemax="100">
+          <div
+            class="reader-progress"
+            role="progressbar"
+            [attr.aria-valuenow]="((positionLeconApercue + 1) / nombreLeconsApercue) * 100"
+            aria-valuemin="0"
+            aria-valuemax="100"
+          >
             <span [style.width.%]="((positionLeconApercue + 1) / nombreLeconsApercue) * 100"></span>
           </div>
           <article class="reader-paper">
             <h2>{{ lecon.titre }}</h2>
-            <div class="reader-body" [innerHTML]="lecon.contenu_texte || '<p>Cette leçon ne contient pas encore de contenu.</p>'"></div>
+            <div
+              class="reader-body"
+              [innerHTML]="
+                lecon.contenu_texte || '<p>Cette leçon ne contient pas encore de contenu.</p>'
+              "
+            ></div>
             <footer class="reader-navigation">
-              <button type="button" [disabled]="positionLeconApercue <= 0" (click)="naviguerLecon(-1)">← Leçon précédente</button>
-              <button type="button" [disabled]="positionLeconApercue >= nombreLeconsApercue - 1" (click)="naviguerLecon(1)">Leçon suivante →</button>
+              <button
+                type="button"
+                [disabled]="positionLeconApercue <= 0"
+                (click)="naviguerLecon(-1)"
+              >
+                ← Leçon précédente
+              </button>
+              <button
+                type="button"
+                [disabled]="positionLeconApercue >= nombreLeconsApercue - 1"
+                (click)="naviguerLecon(1)"
+              >
+                Leçon suivante →
+              </button>
             </footer>
           </article>
         } @else if (item.cours?.pdf_url && pdfUrlApercu) {
@@ -217,28 +336,59 @@
 }
 
 @if (questionsEvaluation.length > 0) {
-  <section class="course-reader" role="dialog" aria-modal="true" [attr.aria-label]="'Simulation apprenant : ' + (questionActive?.title ?? '')">
+  <section
+    class="course-reader"
+    role="dialog"
+    aria-modal="true"
+    [attr.aria-label]="'Simulation apprenant : ' + (questionActive?.title ?? '')"
+  >
     <header class="reader-header">
-      <button type="button" class="reader-back" (click)="fermerApercuEvaluation()" aria-label="Retour à la validation">
+      <button
+        type="button"
+        class="reader-back"
+        (click)="fermerApercuEvaluation()"
+        aria-label="Retour à la validation"
+      >
         ← <span>Validation</span>
       </button>
       <div class="reader-heading">
         <span class="reader-kicker">
-          {{ itemType === 'quiz' ? 'Simulation apprenant · Quiz en attente' : 'Simulation apprenant · Sondage en attente' }}
+          {{
+            itemType === 'quiz'
+              ? 'Simulation apprenant · Quiz en attente'
+              : 'Simulation apprenant · Sondage en attente'
+          }}
         </span>
         <h1>{{ questionActive?.title ?? '' }}</h1>
       </div>
       <div class="reader-actions">
         @if (itemType === 'sondage' && correctionItemId !== apercuItem?.id) {
-          <button type="button" class="correction-button" (click)="ouvrirDemandeCorrection(apercuItem!)">
+          <button
+            type="button"
+            class="correction-button"
+            (click)="ouvrirDemandeCorrection(apercuItem!)"
+          >
             Demander une correction
           </button>
         }
         @if (itemType === 'quiz') {
-          <button type="button" class="preview-button" (click)="corrigerQuiz()">Corriger le quiz</button>
+          <button type="button" class="preview-button" (click)="corrigerQuiz()">
+            Corriger le quiz
+          </button>
         }
-        <button type="button" class="validate-button reader-validate" [disabled]="actionEnCours()" (click)="validerItem(apercuItem!)">
-          {{ actionEnCours() ? 'Validation...' : (itemType === 'quiz' ? 'Valider le quiz' : 'Valider le sondage') }}
+        <button
+          type="button"
+          class="validate-button reader-validate"
+          [disabled]="actionEnCours()"
+          (click)="validerItem(apercuItem!)"
+        >
+          {{
+            actionEnCours()
+              ? 'Validation...'
+              : itemType === 'quiz'
+                ? 'Valider le quiz'
+                : 'Valider le sondage'
+          }}
         </button>
       </div>
     </header>
@@ -292,38 +442,102 @@
             </div>
           </form>
         } @else if (questionActive; as question) {
+          @let questionType = typeQuestion(question);
+          @let title = titreQuestion(question);
+          @let titleParts = title.split('____');
+          @let description = question.description ?? '';
+          @let descriptionParts = description.split('____');
           <div class="reader-position">
-            <span>{{ typeQuestion(question) }}</span>
-            <span>Question {{ positionQuestionActive + 1 }} / {{ questionsEvaluation.length }}</span>
+            <span>{{ questionType }}</span>
+            <span
+              >Question {{ positionQuestionActive + 1 }} / {{ questionsEvaluation.length }}</span
+            >
           </div>
-          <div class="reader-progress" role="progressbar" [attr.aria-valuenow]="((positionQuestionActive + 1) / questionsEvaluation.length) * 100" aria-valuemin="0" aria-valuemax="100">
-            <span [style.width.%]="((positionQuestionActive + 1) / questionsEvaluation.length) * 100"></span>
+          <div
+            class="reader-progress"
+            role="progressbar"
+            [attr.aria-valuenow]="((positionQuestionActive + 1) / questionsEvaluation.length) * 100"
+            aria-valuemin="0"
+            aria-valuemax="100"
+          >
+            <span
+              [style.width.%]="((positionQuestionActive + 1) / questionsEvaluation.length) * 100"
+            ></span>
           </div>
           <article class="reader-paper quiz-paper">
             <div class="quiz-question-meta">
               <span>Question {{ positionQuestionActive + 1 }}</span>
               <span>{{ question.points }} point(s)</span>
             </div>
-            <h2>{{ titreQuestion(question) }}</h2>
-            @if (question.description) {
-              <p class="quiz-question-description">{{ question.description }}</p>
+            <h2>
+              @if (questionType === 'FILL_IN_THE_BLANK' && titleParts.length > 1) {
+                {{ titleParts[0]
+                }}<input
+                  class="quiz-cloze-answer"
+                  type="text"
+                  [value]="reponseTexte(question)"
+                  (input)="repondre(question, $any($event.target).value)"
+                  placeholder="Votre réponse"
+                  [attr.aria-label]="'Réponse à la question ' + (positionQuestionActive + 1)"
+                />{{ titleParts.slice(1).join('____') }}
+              } @else {
+                {{ title }}
+              }
+            </h2>
+            @if (description) {
+              <p class="quiz-question-description">
+                @if (
+                  questionType === 'FILL_IN_THE_BLANK' &&
+                  titleParts.length === 1 &&
+                  descriptionParts.length > 1
+                ) {
+                  {{ descriptionParts[0]
+                  }}<input
+                    class="quiz-cloze-answer"
+                    type="text"
+                    [value]="reponseTexte(question)"
+                    (input)="repondre(question, $any($event.target).value)"
+                    placeholder="Votre réponse"
+                    [attr.aria-label]="'Réponse à la question ' + (positionQuestionActive + 1)"
+                  />{{ descriptionParts.slice(1).join('____') }}
+                } @else {
+                  {{ description }}
+                }
+              </p>
             }
             @if (itemType === 'sondage' && evaluationService.questionsEvaluation[0]) {
-              <p class="quiz-question-description">{{ evaluationService.questionsEvaluation[0].type }}</p>
+              <p class="quiz-question-description">
+                {{ evaluationService.questionsEvaluation[0].type }}
+              </p>
             }
 
             @if (resultatQuiz) {
               @let resultatQuestion = resultatQuiz.questions[positionQuestionActive];
-              <div class="quiz-result-card" [class.quiz-result-card--success]="resultatQuestion.estCorrect" [class.quiz-result-card--error]="!resultatQuestion.estCorrect">
+              <div
+                class="quiz-result-card"
+                [class.quiz-result-card--success]="resultatQuestion.estCorrect"
+                [class.quiz-result-card--error]="!resultatQuestion.estCorrect"
+              >
                 <div>
                   <span class="quiz-result-label">Résultat</span>
-                  <strong>{{ resultatQuestion.estCorrect ? 'Bonne réponse' : 'Réponse incorrecte' }}</strong>
+                  <strong>{{
+                    resultatQuestion.estCorrect ? 'Bonne réponse' : 'Réponse incorrecte'
+                  }}</strong>
                 </div>
-                <span class="quiz-result-score">{{ resultatQuestion.pointsObtenus }}/{{ resultatQuestion.pointsMaximaux }} pts</span>
+                <span class="quiz-result-score"
+                  >{{ resultatQuestion.pointsObtenus }}/{{
+                    resultatQuestion.pointsMaximaux
+                  }}
+                  pts</span
+                >
               </div>
             }
 
-            @if (typeQuestion(question) === 'MATRIX' && question.matrixRows?.length && question.matrixColumns?.length) {
+            @if (
+              typeQuestion(question) === 'MATRIX' &&
+              question.matrixRows?.length &&
+              question.matrixColumns?.length
+            ) {
               <div class="quiz-matrix-wrap">
                 <table class="quiz-matrix">
                   <thead>
@@ -366,39 +580,110 @@
                 />
                 <output>{{ reponseEchelle(question) }}</output>
               </div>
-            } @else if (['SHORT_TEXT', 'LONG_TEXT'].includes(typeQuestion(question))) {
-              @if (typeQuestion(question) === 'LONG_TEXT') {
-                <textarea class="quiz-text-answer" rows="5" [value]="reponseTexte(question)" (input)="repondre(question, $any($event.target).value)" placeholder="Saisissez votre réponse"></textarea>
-              } @else {
-                <input class="quiz-text-answer" type="text" [value]="reponseTexte(question)" (input)="repondre(question, $any($event.target).value)" placeholder="Saisissez votre réponse" />
+            } @else if (questionType === 'FILL_IN_THE_BLANK') {
+              @if (titleParts.length === 1 && descriptionParts.length === 1) {
+                <input
+                  class="quiz-text-answer"
+                  type="text"
+                  [value]="reponseTexte(question)"
+                  (input)="repondre(question, $any($event.target).value)"
+                  placeholder="Saisissez le mot manquant"
+                  [attr.aria-label]="'Réponse à la question ' + (positionQuestionActive + 1)"
+                />
               }
-            } @else if (typeQuestion(question) === 'NUMERIC') {
-              <input class="quiz-text-answer" type="number" [value]="reponseTexte(question)" (input)="repondre(question, $any($event.target).value)" placeholder="Saisissez une valeur" />
-            } @else if (typeQuestion(question) === 'DATE') {
-              <input class="quiz-text-answer" type="date" [value]="reponseTexte(question)" (input)="repondre(question, $any($event.target).value)" />
-            } @else if (typeQuestion(question) === 'RANKING') {
+            } @else if (['SHORT_TEXT', 'LONG_TEXT'].includes(questionType)) {
+              @if (questionType === 'LONG_TEXT') {
+                <textarea
+                  class="quiz-text-answer"
+                  rows="5"
+                  [value]="reponseTexte(question)"
+                  (input)="repondre(question, $any($event.target).value)"
+                  placeholder="Saisissez votre réponse"
+                ></textarea>
+              } @else {
+                <input
+                  class="quiz-text-answer"
+                  type="text"
+                  [value]="reponseTexte(question)"
+                  (input)="repondre(question, $any($event.target).value)"
+                  placeholder="Saisissez votre réponse"
+                />
+              }
+            } @else if (questionType === 'NUMERIC') {
+              <input
+                class="quiz-text-answer"
+                type="number"
+                [value]="reponseTexte(question)"
+                (input)="repondre(question, $any($event.target).value)"
+                placeholder="Saisissez une valeur"
+              />
+            } @else if (questionType === 'DATE') {
+              <input
+                class="quiz-text-answer"
+                type="date"
+                [value]="reponseTexte(question)"
+                (input)="repondre(question, $any($event.target).value)"
+              />
+            } @else if (questionType === 'RANKING') {
               <ol class="quiz-ranking-list">
-                @for (optionId of reponseClassement(question); track optionId; let optionIndex = $index) {
+                @for (
+                  optionId of reponseClassement(question);
+                  track optionId;
+                  let optionIndex = $index
+                ) {
                   <li>
-                    <span>{{ optionsQuestion(question).find(option => option.id === optionId)?.label }}</span>
+                    <span>{{
+                      optionsQuestion(question).find((option) => option.id === optionId)?.label
+                    }}</span>
                     <div>
-                      <button type="button" [disabled]="optionIndex === 0" (click)="deplacerOptionClassement(question, optionIndex, -1)" [attr.aria-label]="'Monter ' + optionsQuestion(question).find(option => option.id === optionId)?.label">↑</button>
-                      <button type="button" [disabled]="optionIndex === reponseClassement(question).length - 1" (click)="deplacerOptionClassement(question, optionIndex, 1)" [attr.aria-label]="'Descendre ' + optionsQuestion(question).find(option => option.id === optionId)?.label">↓</button>
+                      <button
+                        type="button"
+                        [disabled]="optionIndex === 0"
+                        (click)="deplacerOptionClassement(question, optionIndex, -1)"
+                        [attr.aria-label]="
+                          'Monter ' +
+                          optionsQuestion(question).find((option) => option.id === optionId)?.label
+                        "
+                      >
+                        ↑
+                      </button>
+                      <button
+                        type="button"
+                        [disabled]="optionIndex === reponseClassement(question).length - 1"
+                        (click)="deplacerOptionClassement(question, optionIndex, 1)"
+                        [attr.aria-label]="
+                          'Descendre ' +
+                          optionsQuestion(question).find((option) => option.id === optionId)?.label
+                        "
+                      >
+                        ↓
+                      </button>
                     </div>
                   </li>
                 }
               </ol>
-            } @else if (typeQuestion(question) === 'DROPDOWN') {
-              <select class="quiz-text-answer" [value]="reponseTexte(question)" (change)="repondre(question, $any($event.target).value)">
+            } @else if (questionType === 'DROPDOWN') {
+              <select
+                class="quiz-text-answer"
+                [value]="reponseTexte(question)"
+                (change)="repondre(question, $any($event.target).value)"
+              >
                 <option value="">Choisissez une réponse</option>
                 @for (option of optionsQuestion(question); track option.id) {
                   <option [value]="option.id">{{ option.label }}</option>
                 }
               </select>
             } @else {
-              <div class="quiz-options" role="group" [attr.aria-label]="'Réponses à ' + titreQuestion(question)">
+              <div
+                class="quiz-options"
+                role="group"
+                [attr.aria-label]="'Réponses à ' + titreQuestion(question)"
+              >
                 @for (option of optionsQuestion(question); track option.id) {
-                  <label class="quiz-option" [class.selected]="optionSelectionnee(question, option.id)">
+                  <label
+                    class="quiz-option"
+                    [class.selected]="optionSelectionnee(question, option.id)"
+                  >
                     <input
                       [type]="typeQuestion(question) === 'MULTIPLE_CHOICE' ? 'checkbox' : 'radio'"
                       [name]="idQuestion(question)"
@@ -414,8 +699,20 @@
             }
 
             <footer class="reader-navigation">
-              <button type="button" [disabled]="positionQuestionActive <= 0" (click)="naviguerQuestion(-1)">← Question précédente</button>
-              <button type="button" [disabled]="positionQuestionActive >= questionsEvaluation.length - 1" (click)="naviguerQuestion(1)">Question suivante →</button>
+              <button
+                type="button"
+                [disabled]="positionQuestionActive <= 0"
+                (click)="naviguerQuestion(-1)"
+              >
+                ← Question précédente
+              </button>
+              <button
+                type="button"
+                [disabled]="positionQuestionActive >= questionsEvaluation.length - 1"
+                (click)="naviguerQuestion(1)"
+              >
+                Question suivante →
+              </button>
             </footer>
           </article>
         } @else {

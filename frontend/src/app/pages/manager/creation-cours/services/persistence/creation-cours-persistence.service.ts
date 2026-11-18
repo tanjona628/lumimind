@@ -28,6 +28,8 @@ export interface CreationCoursSauvegardeContext {
   modules: ModuleCours[];
   modulesGestion: ModuleCours[];
   documentSelectionPeutExtraire: boolean;
+  documentSourceOffice: boolean;
+  modeLienGed: boolean;
   processusEstProduction: boolean;
   processusEstAdministration: boolean;
 }
@@ -52,25 +54,33 @@ export class CreationCoursPersistenceService {
       return 'Le titre du cours est obligatoire.';
     }
 
-    const structureModules = ctx.modulesGestion.length
-      ? ctx.modulesGestion
-      : ctx.documentSelectionPeutExtraire || ctx.pdfUrl.trim()
-        ? []
-        : ctx.modules;
+    const structureModules = ctx.documentSourceOffice
+      ? ctx.modules
+      : ctx.modulesGestion.length
+        ? ctx.modulesGestion
+        : ctx.documentSelectionPeutExtraire || ctx.pdfUrl.trim()
+          ? []
+          : ctx.modules;
     const toutesLesLecons = structureModules.flatMap((module) => this.aplatir(module.lecons));
-    const leconsAvecContenuRequis = structureModules.flatMap((module) => leconsTerminales(module.lecons));
-    const pdfAssocie = ctx.documentSelectionPeutExtraire || !!ctx.pdfUrl.trim();
+    const leconsAvecContenuRequis = structureModules.flatMap((module) =>
+      leconsTerminales(module.lecons),
+    );
+    const documentAssocie =
+      ctx.documentSelectionPeutExtraire || !!ctx.pdfUrl.trim() || ctx.documentSourceOffice;
 
-    if (!structureContientModuleEtChapitre(structureModules)) {
+    if (
+      !structureContientModuleEtChapitre(structureModules) &&
+      !(ctx.modeLienGed && !!ctx.pdfUrl.trim())
+    ) {
       return 'Ajoutez au moins un module et un chapitre avant de sauvegarder.';
     }
 
     if (
       structureModules.some((module) => !module.titre.trim()) ||
       toutesLesLecons.some((lecon) => !lecon.titre.trim()) ||
-      (!pdfAssocie && leconsAvecContenuRequis.some((lecon) => !lecon.contenu.trim()))
+      (!documentAssocie && leconsAvecContenuRequis.some((lecon) => !lecon.contenu.trim()))
     ) {
-      return 'Ajoutez un PDF ou complétez les leçons avant l’enregistrement.';
+      return 'Ajoutez un document associé ou complétez les leçons avant l’enregistrement.';
     }
 
     return null;
@@ -80,8 +90,14 @@ export class CreationCoursPersistenceService {
     ctx: CreationCoursSauvegardeContext,
     helpers: CreationCoursHelpersService,
   ): CourseCreate {
-    const structureInitiale = ctx.modulesGestion.length ? ctx.modulesGestion : ctx.modules;
-    const structureAnalysee = this.analyserStructure(structureInitiale);
+    const structureInitiale = ctx.documentSourceOffice
+      ? ctx.modules
+      : ctx.modulesGestion.length
+        ? ctx.modulesGestion
+        : ctx.modules;
+    const structureAnalysee = ctx.documentSourceOffice
+      ? { modules: structureInitiale, elementsSupprimes: [] }
+      : this.analyserStructure(structureInitiale);
     const codesConserves = this.codesDeStructure(structureAnalysee.modules);
     const codesSupprimes = new Set(
       [...this.codesDeStructure(structureInitiale)].filter((code) => !codesConserves.has(code)),
@@ -207,10 +223,12 @@ export class CreationCoursPersistenceService {
     const filtrerLecons = (lecons: LeconCours[]): LeconCours[] =>
       lecons.flatMap((lecon) => {
         if (codesSupprimes.has(lecon.code)) return [];
-        return [{
-          ...lecon,
-          sousChapitres: filtrerLecons(lecon.sousChapitres ?? []),
-        }];
+        return [
+          {
+            ...lecon,
+            sousChapitres: filtrerLecons(lecon.sousChapitres ?? []),
+          },
+        ];
       });
 
     return modules.flatMap((module) => {
@@ -218,5 +236,4 @@ export class CreationCoursPersistenceService {
       return [{ ...module, lecons: filtrerLecons(module.lecons) }];
     });
   }
-
 }

@@ -47,10 +47,17 @@ def update_course_schedule(
     course_id: str,
     manager_id: str,
     schedule: CourseScheduleUpdate,
+    *,
+    allow_override: bool = False,
 ) -> Course:
     course = db.get(Course, course_id)
-    if course is None or course.cree_par != manager_id:
-        raise ValueError("Cours introuvable ou vous n'en êtes pas le créateur.")
+    if course is None or (
+        not allow_override
+        and
+        course.cree_par != manager_id
+        and course.administrateur_delegue_id != manager_id
+    ):
+        raise ValueError("Cours introuvable ou vous n’êtes pas autorisé à le planifier.")
 
     opening_dates: dict[str, datetime | None] = {}
     for module_schedule in schedule.modules:
@@ -97,10 +104,21 @@ def update_course_schedule(
     return course
 
 
-def publish_course_now(db: Session, course_id: str, manager_id: str) -> Course:
+def publish_course_now(
+    db: Session,
+    course_id: str,
+    manager_id: str,
+    *,
+    allow_override: bool = False,
+) -> Course:
     course = db.get(Course, course_id)
-    if course is None or course.cree_par != manager_id:
-        raise ValueError("Cours introuvable ou vous n'en êtes pas le créateur.")
+    if course is None or (
+        not allow_override
+        and
+        course.cree_par != manager_id
+        and course.administrateur_delegue_id != manager_id
+    ):
+        raise ValueError("Cours introuvable ou vous n’êtes pas autorisé à le publier.")
     if course.statut not in {"VALIDE_N1", "PLANIFIE"}:
         raise ValueError("Le cours doit être validé avant sa publication.")
 

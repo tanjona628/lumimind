@@ -122,6 +122,7 @@ QuizGenerationQuestionType = Literal[
     "SINGLE_CHOICE",
     "MULTIPLE_CHOICE",
     "TRUE_FALSE",
+    "FILL_IN_THE_BLANK",
     "SHORT_TEXT",
     "LONG_TEXT",
     "NUMERIC",
@@ -138,9 +139,9 @@ class QuizGenerationRequest(ApiModel):
     cours_id: str = Field(min_length=1)
     module_id: str = Field(min_length=1)
     titre: str = Field(min_length=1, max_length=255)
-    nombre_questions: int = Field(default=5, ge=1, le=30)
+    nombre_questions: int = Field(default=5, ge=1, le=10)
     difficulte: Literal["FACILE", "INTERMEDIAIRE", "DIFFICILE"] = "INTERMEDIAIRE"
-    types_question: list[QuizGenerationQuestionType] = Field(min_length=1, max_length=12)
+    types_question: list[QuizGenerationQuestionType] = Field(min_length=1, max_length=13)
     langue: Literal["fr", "en", "es"] = "fr"
 
 
@@ -161,7 +162,7 @@ class QuizGenerationQuestion(ApiModel):
     maximum: float | None = None
     feedback_correct: str = ""
     feedback_incorrect: str = ""
-    source_id: str = Field(min_length=1, max_length=200)
+    source_id: str = ""
     extrait_source: str = Field(default="", max_length=1000)
 
 
@@ -174,10 +175,20 @@ class QuizGenerationDraft(ApiModel):
     questions: list[AssessmentQuestion]
 
 class QuizRead(QuizCreate):
+    questions: list[dict[str, Any]]
     id: str
     statut: str
+    date_publication_prevue: datetime | None = None
+    publie_le: datetime | None = None
     cree_par: str
     cree_le: datetime
+
+
+class QuizAttemptRead(ApiModel):
+    id: str
+    quiz_id: str
+    note_sur_20: float
+    soumise_le: datetime
 
 
 class AssessmentOption(ApiModel):
@@ -190,6 +201,7 @@ AssessmentQuestionType = Literal[
     "SINGLE_CHOICE",
     "MULTIPLE_CHOICE",
     "TRUE_FALSE",
+    "FILL_IN_THE_BLANK",
     "SHORT_TEXT",
     "LONG_TEXT",
     "NUMERIC",
@@ -212,6 +224,7 @@ class AssessmentQuestion(ApiModel):
     options: list[AssessmentOption] = Field(default_factory=list, max_length=100)
     matrixRows: list[AssessmentOption] = Field(default_factory=list, max_length=100)
     matrixColumns: list[AssessmentOption] = Field(default_factory=list, max_length=50)
+    correctMatrix: dict[str, str] = Field(default_factory=dict)
     correctOptionIds: list[str] = Field(default_factory=list)
     correctAnswer: str = ""
     feedbackCorrect: str = ""
@@ -239,6 +252,10 @@ class AssessmentDraftCreate(ApiModel):
     kind: Literal["QUIZ", "SURVEY"]
     settings: dict[str, Any]
     questions: list[AssessmentQuestion] = Field(min_length=1, max_length=200)
+
+
+class AssessmentDraftUpdate(AssessmentDraftCreate):
+    questions: list[AssessmentQuestion] = Field(max_length=200)
 
 
 class AssessmentRead(ApiModel):
@@ -271,6 +288,13 @@ class SurveyCorrectionRequest(ApiModel):
 
 class PublicationScheduleUpdate(ApiModel):
     date_publication_prevue: datetime | None = None
+
+
+class QuizPublicationScheduleUpdate(PublicationScheduleUpdate):
+    assignedUserIds: list[str] = Field(default_factory=list)
+    assignedGroupIds: list[str] = Field(default_factory=list)
+    allUsers: bool = False
+    excludedUserIds: list[str] = Field(default_factory=list)
 
 
 class EvaluationTestCreate(ApiModel):

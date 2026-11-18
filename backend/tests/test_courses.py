@@ -3,6 +3,7 @@ import base64
 from collections.abc import Iterator
 from io import BytesIO
 from types import SimpleNamespace
+import zipfile
 
 import pytest
 import pymupdf
@@ -16,10 +17,24 @@ from app.core.gpao import obtenir_session_gpao_optionnelle
 from app.core.reference import obtenir_session_reference_optionnelle
 from app.dependencies import decode_access_token, get_roles
 from app.main import app
-from app.models.entities import CourseValidation, CourseVersion, Quiz, Survey, TrainingSession
+from app.models.entities import (
+    CourseValidation,
+    CourseVersion,
+    Quiz,
+    Role,
+    Survey,
+    TrainingSession,
+    User,
+    UserRole,
+)
 from app.models.plpf import Fonction, LigneProduction, Plan, Processus
 from app.routers.courses import cours as courses_router
-from app.services.courses import course_docx, course_pdf_crop, course_pdf_storage
+from app.services.courses import (
+    course_docx,
+    course_office_storage,
+    course_pdf_crop,
+    course_pdf_storage,
+)
 from app.services.courses.course_pdf_crop import _tableau_textuel_coherent
 from app.services.identity import keycloak as keycloak_service
 
@@ -77,6 +92,27 @@ def cours_client(tmp_path) -> Iterator[TestClient]:
         session.add(Plan(id="plan-local", ligne_id="ligne-locale", source_gpao_id="pl", code="PL1", libelle="Plan"))
         session.flush()
         session.add(Fonction(id="fonction-locale", plan_id="plan-local", source_gpao_id="f", code="F1", libelle="Fonction"))
+        admin_role = Role(code="admin")
+        session.add(admin_role)
+        session.flush()
+        session.add_all(
+            [
+                User(
+                    id="delegated-admin",
+                    keycloak_subject="delegated-admin-subject",
+                    nom="Administrateur délégué",
+                    email="delegated.admin@example.test",
+                    roles=[UserRole(role=admin_role)],
+                ),
+                User(
+                    id="other-admin",
+                    keycloak_subject="other-admin-subject",
+                    nom="Autre administrateur",
+                    email="other.admin@example.test",
+                    roles=[UserRole(role=admin_role)],
+                ),
+            ]
+        )
         session.commit()
 
     try:
@@ -108,6 +144,52 @@ def test_creation_cours_sans_cree_par_est_attribuee_au_jeton(cours_client: TestC
     mine = cours_client.get("/api/courses/my-courses")
     assert mine.status_code == 200, mine.text
     assert [item["id"] for item in mine.json()] == [course["id"]]
+
+
+def test_administrateur_delegue_peut_gerer_son_cours_uniquement(
+    cours_client: TestClient,
+):
+    created = cours_client.post(
+        "/api/courses",
+        json={"titre": "Cours délégué", "description": "Test", **PLPF_LOCAL},
+    )
+    assert created.status_code == 201, created.text
+    course_id = created.json()["id"]
+
+    delegated = cours_client.put(
+        f"/api/courses/{course_id}",
+        json={"administrateur_delegue_id": "delegated-admin"},
+    )
+    assert delegated.status_code == 200, delegated.text
+
+    app.dependency_overrides[decode_access_token] = lambda: {
+        **JETON,
+        "sub": "delegated-admin-subject",
+    }
+    app.dependency_overrides[get_roles] = lambda: ["admin"]
+    assert cours_client.get(f"/api/courses/{course_id}").status_code == 200
+    updated = cours_client.put(
+        f"/api/courses/{course_id}",
+        json={"titre": "Modifié par l'administrateur"},
+    )
+    assert updated.status_code == 200, updated.text
+    submitted = cours_client.post(f"/api/courses/{course_id}/soumettre-validation")
+    assert submitted.status_code == 200, submitted.text
+    validated = cours_client.post(f"/api/courses/{course_id}/valider")
+    assert validated.status_code == 200, validated.text
+
+    app.dependency_overrides[decode_access_token] = lambda: {
+        **JETON,
+        "sub": "other-admin-subject",
+    }
+    assert cours_client.get(f"/api/courses/{course_id}").status_code == 404
+    denied = cours_client.put(
+        f"/api/courses/{course_id}",
+        json={"titre": "Modification interdite"},
+    )
+    assert denied.status_code == 403
+    denied_delete = cours_client.delete(f"/api/courses/{course_id}")
+    assert denied_delete.status_code == 403
 
 
 def test_extraction_html_rognage_pdf_retourne_du_contenu_semantique_editable(cours_client: TestClient):
@@ -276,6 +358,52 @@ def test_analyse_pdf_preserve_les_cellules_fusionnees_pour_editeur(cours_client:
     assert "<td>4 000</td>" in html
 
 
+def test_admin_createur_peut_enregistrer_et_relire_son_xlsx_sans_delegation(
+    cours_client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path,
+):
+    monkeypatch.setattr(course_office_storage, "COURSE_OFFICE_ROOT", tmp_path / "office")
+    app.dependency_overrides[decode_access_token] = lambda: {
+        **JETON,
+        "sub": "delegated-admin-subject",
+        "preferred_username": "delegated.admin",
+        "email": "delegated.admin@example.test",
+    }
+    app.dependency_overrides[get_roles] = lambda: ["admin"]
+    created = cours_client.post(
+        "/api/courses",
+        json={"titre": "Cours Excel créé par un admin", **PLPF_LOCAL},
+    )
+    assert created.status_code == 201, created.text
+    course_id = created.json()["id"]
+
+    workbook = BytesIO()
+    with zipfile.ZipFile(workbook, "w") as archive:
+        archive.writestr("[Content_Types].xml", "<Types/>")
+        archive.writestr("xl/workbook.xml", "<workbook/>")
+    uploaded = cours_client.post(
+        f"/api/courses/{course_id}/xlsx",
+        files={
+            "file": (
+                "support.xlsx",
+                workbook.getvalue(),
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            )
+        },
+    )
+
+    assert uploaded.status_code == 200, uploaded.text
+    assert cours_client.get(f"/api/courses/{course_id}/xlsx").status_code == 200
+    updated = cours_client.put(
+        f"/api/courses/{course_id}",
+        json={"titre": "Cours Excel modifié"},
+    )
+    assert updated.status_code == 200, updated.text
+    deleted = cours_client.delete(f"/api/courses/{course_id}")
+    assert deleted.status_code == 200, deleted.text
+
+
 def test_extraction_html_rognage_pdf_reconnait_un_tableau_sans_bordures(cours_client: TestClient):
     document = pymupdf.open()
     page = document.new_page(width=400, height=240)
@@ -442,6 +570,36 @@ def test_extraction_html_plage_pdf_retourne_chaque_page_une_seule_fois(cours_cli
     assert "Texte page deux" in response.json()["pages"][0]["html"]
     assert "Texte page trois" in response.json()["pages"][1]["html"]
     assert "Texte page un" not in response.text
+
+
+def test_extraction_pages_pdf_selectionnees_ne_scane_les_marges_quune_fois(
+    cours_client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    document = pymupdf.open()
+    document.new_page().insert_text((40, 50), "Texte page un")
+    document.new_page().insert_text((40, 50), "Texte page deux")
+    document.new_page().insert_text((40, 50), "Texte page trois")
+    pdf_bytes = document.tobytes()
+    document.close()
+    pages_scanees = []
+
+    def compter_scan_marges(pages):
+        pages_scanees.append(len(pages))
+        return set()
+
+    monkeypatch.setattr(course_pdf_crop, "_textes_repetes_de_marge", compter_scan_marges)
+    response = cours_client.post(
+        "/api/courses/pdf/selected-pages-text-html",
+        params=[("page_numbers", "3"), ("page_numbers", "1")],
+        files={"file": ("source.pdf", pdf_bytes, "application/pdf")},
+    )
+
+    assert response.status_code == 200, response.text
+    assert [page["numero"] for page in response.json()["pages"]] == [3, 1]
+    assert "Texte page trois" in response.json()["pages"][0]["html"]
+    assert "Texte page un" in response.json()["pages"][1]["html"]
+    assert pages_scanees == [3]
 
 
 def test_extraction_html_intervalle_pdf_preserve_les_puces_suivies_de_continuations(
@@ -777,6 +935,36 @@ def test_cours_pdf_sans_lecons_est_persistant(cours_client: TestClient):
     fetched = cours_client.get(f"/api/courses/{created.json()['id']}")
     assert fetched.status_code == 200
     assert fetched.json()["pdf_url"] == pdf_url
+
+
+def test_cours_sert_le_pdf_depuis_la_ged(
+    cours_client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    pdf_url = (
+        "http://192.168.12.172:3000/ged/open-files/uploads%2FDOCUMENTS%2Fformation.pdf"
+    )
+    pdf_bytes = b"%PDF-1.7\nGED PDF content"
+    urls_recues: list[str] = []
+
+    async def telecharger_pdf(url: str) -> tuple[bytes, str]:
+        urls_recues.append(url)
+        return pdf_bytes, "application/pdf"
+
+    monkeypatch.setattr(courses_router, "telecharger_document_ged", telecharger_pdf)
+    created = cours_client.post(
+        "/api/courses",
+        json={"titre": "Support GED", **PLPF_LOCAL, "pdf_url": pdf_url},
+    )
+    assert created.status_code == 201, created.text
+
+    downloaded = cours_client.get(f"/api/courses/{created.json()['id']}/pdf")
+
+    assert downloaded.status_code == 200, downloaded.text
+    assert downloaded.content == pdf_bytes
+    assert downloaded.headers["content-type"] == "application/pdf"
+    assert downloaded.headers["content-disposition"] == "inline"
+    assert urls_recues == [pdf_url]
 
 
 def test_cours_stocke_et_sert_le_pdf_televerse(
@@ -1657,10 +1845,19 @@ def test_admin_peut_demander_une_correction_pour_un_cours_soumis(
     )
     assert created.status_code == 201, created.text
     course_id = created.json()["id"]
+    delegated = cours_client.put(
+        f"/api/courses/{course_id}",
+        json={"administrateur_delegue_id": "delegated-admin"},
+    )
+    assert delegated.status_code == 200, delegated.text
     submitted = cours_client.post(f"/api/courses/{course_id}/soumettre-validation")
     assert submitted.status_code == 200, submitted.text
 
     app.dependency_overrides[get_roles] = lambda: ["admin"]
+    app.dependency_overrides[decode_access_token] = lambda: {
+        **JETON,
+        "sub": "delegated-admin-subject",
+    }
     correction = cours_client.post(
         f"/api/courses/{course_id}/demander-correction",
         json={"commentaire": "Préciser les consignes de sécurité."},

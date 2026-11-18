@@ -159,16 +159,46 @@ def extract_course_pdf_pages_html(
     try:
         if page_start < 1 or page_end < page_start or page_end > document.page_count:
             raise ValueError("La plage sélectionnée ne correspond pas au PDF.")
-        textes_repetes = _textes_repetes_de_marge(list(document))
-        return [
-            {
-                "numero": page_number,
-                "html": _html_page(document, page_number, textes_repetes),
-            }
-            for page_number in range(page_start, page_end + 1)
-        ]
+        return _extract_selected_pages_html(
+            document,
+            list(range(page_start, page_end + 1)),
+        )
     finally:
         document.close()
+
+
+def extract_course_pdf_selected_pages_html(
+    pdf_bytes: bytes,
+    page_numbers: list[int],
+) -> list[dict[str, int | str]]:
+    try:
+        document = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    except (pymupdf.FileDataError, pymupdf.EmptyFileError) as error:
+        raise ValueError("Le fichier transmis n’est pas un PDF valide.") from error
+
+    try:
+        return _extract_selected_pages_html(document, page_numbers)
+    finally:
+        document.close()
+
+
+def _extract_selected_pages_html(
+    document: Any,
+    page_numbers: list[int],
+) -> list[dict[str, int | str]]:
+    if not page_numbers:
+        raise ValueError("Sélectionnez au moins une page du PDF.")
+    if any(page < 1 or page > document.page_count for page in page_numbers):
+        raise ValueError("La page sélectionnée ne correspond pas au PDF.")
+
+    textes_repetes = _textes_repetes_de_marge(list(document))
+    return [
+        {
+            "numero": page_number,
+            "html": _html_page(document, page_number, textes_repetes),
+        }
+        for page_number in dict.fromkeys(page_numbers)
+    ]
 
 
 def detect_course_pdf_visual_candidates(

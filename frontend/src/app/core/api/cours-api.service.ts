@@ -1,5 +1,5 @@
 import { Injectable } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
 
 import { environment } from '../../../environments/env.dev';
@@ -121,6 +121,22 @@ export class CoursApiService {
     });
   }
 
+  extractCoursePdfPagesHtml(
+    file: File,
+    pageNumbers: number[],
+  ): Observable<{ pages: Array<{ numero: number; html: string }> }> {
+    const formData = new FormData();
+    formData.append('file', file, file.name);
+    const params = new HttpParams({
+      fromObject: { page_numbers: pageNumbers.map(String) },
+    });
+    return this.http.post<{ pages: Array<{ numero: number; html: string }> }>(
+      `${this.base}/pdf/selected-pages-text-html`,
+      formData,
+      { params },
+    );
+  }
+
   previewCourseDocx(file: File): Observable<DocxPreview> {
     const formData = new FormData();
     formData.append('file', file, file.name);
@@ -133,8 +149,28 @@ export class CoursApiService {
     return this.http.post<Course>(`${this.base}/${courseId}/docx`, formData);
   }
 
+  uploadCoursePptx(courseId: string, file: File): Observable<Course> {
+    const formData = new FormData();
+    formData.append('file', file, file.name);
+    return this.http.post<Course>(`${this.base}/${courseId}/pptx`, formData);
+  }
+
+  uploadCourseXlsx(courseId: string, file: File): Observable<Course> {
+    const formData = new FormData();
+    formData.append('file', file, file.name);
+    return this.http.post<Course>(`${this.base}/${courseId}/xlsx`, formData);
+  }
+
   getCourseDocx(courseId: string): Observable<Blob> {
     return this.http.get(`${this.base}/${courseId}/docx`, { responseType: 'blob' });
+  }
+
+  getCoursePptx(courseId: string): Observable<Blob> {
+    return this.http.get(`${this.base}/${courseId}/pptx`, { responseType: 'blob' });
+  }
+
+  getCourseXlsx(courseId: string): Observable<Blob> {
+    return this.http.get(`${this.base}/${courseId}/xlsx`, { responseType: 'blob' });
   }
 
   deleteCourse(courseId: string): Observable<{ message: string }> {

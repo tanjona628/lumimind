@@ -151,6 +151,7 @@ class CourseCreate(ApiModel):
     fonction_id: str | None = None
     assignation_id: str | None = Field(default=None, min_length=1, max_length=255)
     assignation_ids: list[str] = Field(default_factory=list)
+    administrateur_delegue_id: str | None = None
     titre: str = Field(min_length=1, max_length=255)
     description: str | None = None
     objectifs: str | None = None
@@ -177,7 +178,7 @@ def _validate_pdf_url(value: str | None) -> str | None:
         return normalized
     parsed = urlsplit(normalized)
     if parsed.scheme not in {"http", "https"} or not parsed.netloc:
-        raise ValueError("Le lien PDF doit être une URL HTTP ou HTTPS valide.")
+        raise ValueError("Le lien du document doit être une URL HTTP ou HTTPS valide.")
     return normalized
 
 
@@ -191,6 +192,8 @@ class CourseRead(CourseCreate):
     id: str
     processus_label: str = ''
     docx_url: str | None = None
+    pptx_url: str | None = None
+    xlsx_url: str | None = None
     statut: str
     date_publication_prevue: datetime | None = None
     publie_le: datetime | None = None
@@ -239,6 +242,7 @@ class CourseUpdate(ApiModel):
     fonction_id: str | None = None
     assignation_id: str | None = Field(default=None, min_length=1, max_length=255)
     assignation_ids: list[str] | None = None
+    administrateur_delegue_id: str | None = None
     modules: list[CourseModuleCreate] | None = Field(default=None, max_length=100)
     source_modules: list[CourseModuleCreate] | None = Field(default=None, max_length=100)
     statut: str | None = None

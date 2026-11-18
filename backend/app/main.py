@@ -10,6 +10,7 @@ from app.config import settings
 from app.core.base import sessionLocale
 from app.routers import courses, manager, parametrage, quizzes, surveys, tests_evaluation, user
 from app.services.assessments.assessment_publication_service import publish_due_assessments
+from app.services.assessments.quiz_publication_service import publish_due_quizzes
 from app.services.courses.course_publication_service import publish_due_courses
 
 logger = logging.getLogger(__name__)
@@ -32,13 +33,14 @@ async def _publier_cours_programmes() -> None:
             with sessionLocale() as db:
                 publish_due_courses(db)
                 publish_due_assessments(db)
+                publish_due_quizzes(db)
             avertissement_migration_emis = False
         except (OperationalError, ProgrammingError) as error:
             if _migration_schema_missing(error):
                 if not avertissement_migration_emis:
                     logger.error(
                         "La planification des publications est indisponible : la migration "
-                        "y16e7890fa12 n'est pas appliquée sur DATABASE_URL. "
+                        "la dernière migration n'est pas appliquée sur DATABASE_URL. "
                         "Depuis backend/, exécutez « python -m alembic upgrade head » "
                         "avec la même configuration DATABASE_URL."
                     )

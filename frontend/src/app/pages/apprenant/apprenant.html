@@ -123,7 +123,7 @@
                       </ol>
                     } @else {
                       <p class="mb-0 mt-[14px] rounded-[14px] bg-[#f7f9f7] p-[16px] text-[0.88rem] leading-6 text-[#53615c]">
-                        Le programme détaillé n’est pas encore renseigné. Consultez le document de formation si un PDF est disponible.
+                        Le programme détaillé n’est pas encore renseigné. Consultez le document de formation si un support est disponible.
                       </p>
                     }
                   </section>
@@ -157,16 +157,6 @@
                       </div>
                     }
                   </dl>
-                  @if (coursDetail.pdf_url) {
-                    <a
-                      class="mt-[20px] inline-flex w-full items-center justify-center gap-[9px] rounded-[12px] bg-[#245c3e] px-[15px] py-[12px] text-center text-[0.84rem] font-bold text-white transition hover:bg-[#19472f] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#245c3e]"
-                      [href]="lienPdf(coursDetail)"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >
-                      Ouvrir le support PDF <span aria-hidden="true">↗</span>
-                    </a>
-                  }
                 </aside>
               </div>
             </article>
@@ -246,7 +236,7 @@
                       <div class="mt-auto flex flex-wrap items-center justify-between gap-[10px] border-t border-[#edf1ef] pt-[15px]">
                         <span class="text-[0.76rem] font-medium text-[#718078]">
                           {{ cours.modules?.length ?? 0 }} module{{ (cours.modules?.length ?? 0) === 1 ? '' : 's' }}
-                          @if (cours.pdf_url) { <span>· PDF disponible</span> }
+                          @if (possedeDocument(cours)) { <span>· Document disponible</span> }
                         </span>
                         <button
                           type="button"
@@ -262,6 +252,144 @@
                 }
               </div>
             }
+          }
+        } @else if (menuActif === 'Quiz') {
+          @if (quizSelectionne; as quiz) {
+            <div class="mb-[18px]">
+              <button
+                type="button"
+                class="rounded-[12px] border border-[#d5e5d9] bg-white px-[14px] py-[9px] text-[0.8rem] font-bold text-[#245c3e]"
+                (click)="fermerQuiz()"
+              >← Retour aux quiz</button>
+            </div>
+            <article class="mx-auto max-w-[900px] rounded-[22px] border border-[#dfe9e1] bg-white p-[20px] shadow-[0_16px_34px_-28px_rgba(30,30,30,0.35)] sm:p-[28px]">
+              <header class="border-b border-[#e8efea] pb-[16px]">
+                <p class="m-0 text-[0.68rem] font-bold uppercase tracking-[0.12em] text-[#2e6d4d]">Quiz attribué</p>
+                <h2 class="mb-0 mt-[6px] text-[1.65rem] font-black text-[#1E1E1E]">{{ quiz.titre }}</h2>
+                @if (quiz.description) {
+                  <p class="mb-0 mt-[8px] whitespace-pre-line text-[0.88rem] leading-6 text-[#53615c]">{{ quiz.description }}</p>
+                }
+                <p class="mb-0 mt-[10px] text-[0.76rem] font-semibold text-[#607269]">
+                  {{ questions(quiz).length }} question(s) · Note sur 20 · {{ quiz.settings?.attemptsUsed ?? 0 }} tentative(s) effectuée(s) · tentatives illimitées
+                </p>
+              </header>
+
+              @if (erreurQuiz) {
+                <p class="mt-[14px] rounded-[10px] border border-red-200 bg-red-50 px-[12px] py-[10px] text-[0.78rem] text-red-700" role="alert">{{ erreurQuiz }}</p>
+              }
+              @if (tentative; as resultat) {
+                <section class="mt-[18px] rounded-[16px] border border-[#c8e6d0] bg-[#eff9f1] p-[18px]" role="status">
+                  <p class="m-0 text-[0.68rem] font-bold uppercase tracking-[0.1em] text-[#267342]">Tentative enregistrée</p>
+                  <p class="mb-0 mt-[6px] text-[1.6rem] font-black text-[#1E1E1E]">{{ resultat.note_sur_20 | number:'1.0-2' }} / 20</p>
+                  <p class="mb-0 mt-[4px] text-[0.78rem] text-[#53615c]">Votre résultat a été enregistré.</p>
+                </section>
+              } @else if (!quizDisponible(quiz)) {
+                <p class="mt-[18px] rounded-[12px] bg-[#f7f9f7] p-[14px] text-[0.82rem] text-[#53615c]">Ce quiz n’est pas encore disponible ou sa période est terminée.</p>
+              } @else {
+                <form class="mt-[18px]" (ngSubmit)="soumettreQuiz()">
+                  <div class="space-y-[14px]">
+                    @for (question of questions(quiz); track $index; let index = $index) {
+                      <fieldset class="rounded-[14px] border border-[#e2ebe4] bg-[#fbfdfb] p-[15px] sm:p-[18px]">
+                        <legend class="px-[5px] text-[0.84rem] font-bold text-[#1E1E1E]">Question {{ index + 1 }}{{ question.required ? ' · obligatoire' : '' }}</legend>
+                        <p class="mb-0 mt-[4px] text-[0.88rem] font-semibold leading-6 text-[#34443b]">{{ question.title || question.enonce }}</p>
+                        @if (question.description) {
+                          <p class="mb-0 mt-[5px] text-[0.76rem] leading-5 text-[#718078]">{{ question.description }}</p>
+                        }
+                        @if (['SINGLE_CHOICE', 'TRUE_FALSE', 'DROPDOWN'].includes(libelleTypeQuestion(question))) {
+                          <div class="mt-[10px] space-y-[7px]">
+                            @for (option of question.options || []; track option.id) {
+                              <label class="flex cursor-pointer items-center gap-[8px] rounded-[9px] border border-[#e6ece7] bg-white px-[10px] py-[8px] text-[0.8rem] hover:border-[#9fd9b4]">
+                                <input type="radio" [name]="questionId(question, index)" [checked]="reponses[questionId(question, index)] === option.id" (change)="repondreChoix(questionId(question, index), option.id)" />
+                                {{ option.label }}
+                              </label>
+                            }
+                          </div>
+                        } @else if (question.type === 'MULTIPLE_CHOICE') {
+                          <div class="mt-[10px] space-y-[7px]">
+                            @for (option of question.options || []; track option.id) {
+                              <label class="flex cursor-pointer items-center gap-[8px] rounded-[9px] border border-[#e6ece7] bg-white px-[10px] py-[8px] text-[0.8rem] hover:border-[#9fd9b4]">
+                                <input type="checkbox" [checked]="choixMultipleSelectionne(questionId(question, index), option.id)" (change)="repondreChoixMultiples(questionId(question, index), option.id, $any($event.target).checked)" />
+                                {{ option.label }}
+                              </label>
+                            }
+                          </div>
+                        } @else if (question.type === 'MATRIX') {
+                          <div class="mt-[10px] space-y-[8px]">
+                            @for (row of question.matrixRows || []; track row.id) {
+                              <label class="grid gap-[8px] text-[0.78rem] sm:grid-cols-[minmax(120px,0.8fr)_minmax(180px,1.2fr)] sm:items-center">
+                                <span>{{ row.label }}</span>
+                                <select
+                                  [name]="questionId(question, index) + '-' + row.id"
+                                  [ngModel]="reponseMatrice(questionId(question, index), row.id)"
+                                  (ngModelChange)="repondreMatrice(questionId(question, index), row.id, $event)"
+                                  class="w-full rounded-[9px] border border-[#dfe9e1] bg-white px-[10px] py-[9px]">
+                                  <option value="">Choisir une réponse</option>
+                                  @for (column of question.matrixColumns || []; track column.id) {
+                                    <option [value]="column.id">{{ column.label }}</option>
+                                  }
+                                </select>
+                              </label>
+                            }
+                          </div>
+                        } @else if (question.type === 'LONG_TEXT') {
+                          <textarea [(ngModel)]="reponses[questionId(question, index)]" [name]="questionId(question, index)" rows="4" class="mt-[10px] w-full rounded-[9px] border border-[#dfe9e1] bg-white px-[10px] py-[9px] text-[0.82rem]" placeholder="Votre réponse"></textarea>
+                        } @else {
+                          <input
+                            [type]="question.type === 'NUMERIC' || question.type === 'RATING' || question.type === 'NPS' ? 'number' : question.type === 'DATE' ? 'date' : 'text'"
+                            [(ngModel)]="reponses[questionId(question, index)]"
+                            [name]="questionId(question, index)"
+                            [min]="question.minimum ?? null"
+                            [max]="question.maximum ?? null"
+                            class="mt-[10px] w-full rounded-[9px] border border-[#dfe9e1] bg-white px-[10px] py-[9px] text-[0.82rem]"
+                            [placeholder]="question.type === 'RANKING' ? 'Saisissez les réponses dans l’ordre, séparées par des virgules' : 'Votre réponse'"
+                          />
+                        }
+                      </fieldset>
+                    }
+                  </div>
+                  <div class="mt-[18px] flex justify-end border-t border-[#e8efea] pt-[16px]">
+                    <button type="submit" class="rounded-[11px] bg-[#245c3e] px-[17px] py-[11px] text-[0.82rem] font-bold text-white disabled:cursor-wait disabled:opacity-60" [disabled]="tentativeEnCours">
+                      {{ tentativeEnCours ? 'Enregistrement…' : 'Soumettre le quiz' }}
+                    </button>
+                  </div>
+                </form>
+              }
+            </article>
+          } @else if (quizEnChargement) {
+            <p class="rounded-[16px] border border-[#e2ebe4] bg-white p-[22px] text-center text-[0.84rem] text-[#607269]" role="status">Chargement de vos quiz…</p>
+          } @else if (erreurQuiz) {
+            <section class="rounded-[16px] border border-red-200 bg-red-50 p-[18px] text-[0.82rem] text-red-700" role="alert">
+              <p>{{ erreurQuiz }}</p>
+              <button type="button" class="mt-[8px] underline" (click)="chargerQuizs()">Réessayer</button>
+            </section>
+          } @else if (!quizs.length) {
+            <p class="rounded-[16px] border border-dashed border-[#cddbd0] bg-white p-[28px] text-center text-[0.84rem] text-[#607269]">Aucun quiz publié ne vous est actuellement attribué.</p>
+          } @else {
+            <div class="grid gap-[14px] sm:grid-cols-2 2xl:grid-cols-3">
+              @for (quiz of quizs; track quiz.id) {
+                <article class="flex min-h-[205px] flex-col rounded-[18px] border border-[#dfe9e1] bg-white p-[18px] shadow-[0_12px_28px_-24px_rgba(30,30,30,0.35)]">
+                  <p class="m-0 text-[0.64rem] font-bold uppercase tracking-[0.1em] text-[#2e6d4d]">Quiz publié</p>
+                  <h2 class="mb-0 mt-[8px] text-[1.05rem] font-extrabold text-[#1E1E1E]">{{ quiz.titre }}</h2>
+                  <p class="mt-[6px] line-clamp-3 text-[0.78rem] leading-5 text-[#64736a]">{{ quiz.description || 'Répondez aux questions et obtenez votre note sur 20.' }}</p>
+                  @if (quiz.settings?.lastAttempt; as lastAttempt) {
+                    <p class="mb-[10px] mt-[8px] text-[0.72rem] font-semibold text-[#267342]">
+                      Dernier résultat : {{ lastAttempt.note_sur_20 | number:'1.0-2' }} / 20
+                    </p>
+                  }
+                  <div class="mt-auto flex items-center justify-between gap-[10px] border-t border-[#edf1ef] pt-[12px]">
+                    <span class="text-[0.7rem] text-[#718078]">{{ questions(quiz).length }} question(s) · {{ quiz.settings?.attemptsUsed ?? 0 }} tentative(s) · illimitées</span>
+                    <button
+                      type="button"
+                      class="rounded-[9px] bg-[#245c3e] px-[12px] py-[8px] text-[0.72rem] font-bold text-white disabled:opacity-50"
+                      [disabled]="!peutOuvrirQuiz(quiz)"
+                      (click)="ouvrirQuiz(quiz)"
+                    >
+                      {{ libelleActionQuiz(quiz) }}
+                    </button>
+                  </div>
+                </article>
+              }
+            </div>
           }
         } @else {
           <section class="rounded-[22px] border border-dashed border-[#cddbd0] bg-white px-[20px] py-[48px] text-center">

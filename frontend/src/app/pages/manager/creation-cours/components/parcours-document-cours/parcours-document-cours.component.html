@@ -12,11 +12,17 @@
     <app-source-document-cours
       [courseId]="courseId"
       [erreurSauvegarde]="erreurSauvegarde"
+      [structureSuffisante]="structureSuffisante"
+      [sauvegardeEnCours]="sauvegardeEnCours"
       [documentSelection]="documentSelection"
+      [modeLienGed]="modeLienGed"
+      [formatDocumentGed]="formatDocumentGed"
       [peutRemplacerArborescence]="peutRemplacerArborescence"
       [documentSelectionPeutExtraire]="documentSelectionPeutExtraire"
       [documentSelectionEstDocx]="documentSelectionEstDocx"
       [documentSelectionEstPdf]="documentSelectionEstPdf"
+      [documentSelectionEstPowerPoint]="documentSelectionEstPowerPoint"
+      [documentSelectionEstExcel]="documentSelectionEstExcel"
       [chargementPlanPdf]="chargementPlanPdf"
       [planPdfExtrait]="planPdfExtrait"
       [nombreElementsPlanPdf]="nombreElementsPlanPdf"
@@ -28,11 +34,17 @@
       [pdfUrl]="pdfUrl"
       [peutOuvrirPdf]="peutOuvrirPdf"
       [erreurPdf]="erreurPdf"
+      [chargementApercuDocument]="chargementApercuDocument"
+      [erreurApercuDocument]="erreurApercuDocument"
       (documentSelectionne)="selectionnerDocument($event)"
+      (lienGedAnalyseDemandee)="analyserLienGed()"
+      (ouvrirFichierLocal)="ouvrirFichierLocal()"
       (importerPlan)="importerPlan()"
       (pdfUrlChange)="pdfUrlChange.emit($event)"
       (afficherPdf)="afficherPdf.emit()"
+      (afficherDocument)="afficherApercuDocumentGed()"
       (modifierDocument)="modifierDocument.emit()"
+      (enregistrerCours)="enregistrerCours.emit()"
     >
       <ng-content select="app-classification-cours" />
     </app-source-document-cours>
@@ -40,9 +52,32 @@
     <header class="workflow-header">
       <div class="min-w-0">
         <p class="eyebrow">
-          {{ vue === 'rognage' ? 'Conception des contenus' : 'Document PDF du cours' }}
+          {{
+            vue === 'rognage'
+              ? 'Conception des contenus'
+              : vue === 'docx'
+                ? modeLienGed
+                  ? 'Aperçu du document DOCX'
+                  : 'Import du contenu DOCX'
+                : vue === 'pptx'
+                  ? modeLienGed
+                    ? 'Document PowerPoint GED'
+                    : 'Aperçu PowerPoint'
+                  : vue === 'xlsx'
+                    ? 'Aperçu du classeur Excel'
+                    : 'Document PDF du cours'
+          }}
         </p>
-        <h2>{{ titreCours || 'Nouveau cours' }}</h2>
+        <h2>
+          {{
+            vue === 'docx' || vue === 'xlsx'
+              ? documentApercu?.name ||
+                documentSelection?.name ||
+                titreCours ||
+                (vue === 'xlsx' ? 'Classeur Excel' : 'Document DOCX')
+              : titreCours || 'Nouveau cours'
+          }}
+        </h2>
         @if (vue === 'pdf' && titreLecon) {
           <p class="subtitle">{{ titreLecon }}</p>
         }
@@ -57,13 +92,69 @@
           </button>
         </div>
       }
+      @if (vue === 'docx') {
+        <div class="actions">
+          <button
+            type="button"
+            class="secondary-button"
+            (click)="modeLienGed ? retourImportDocument.emit() : retourStructure.emit()"
+          >
+            {{ modeLienGed ? 'Retour au document GED' : 'Retour à la structure' }}
+          </button>
+        </div>
+      }
+      @if (vue === 'xlsx') {
+        <div class="actions">
+          <button
+            type="button"
+            class="secondary-button"
+            [disabled]="!structureSuffisante || sauvegardeEnCours"
+            (click)="enregistrerCours.emit()"
+          >
+            {{ sauvegardeEnCours ? 'Enregistrement…' : 'Enregistrer le cours' }}
+          </button>
+          <button type="button" class="secondary-button" (click)="retourImportDocument.emit()">
+            Retour au document
+          </button>
+        </div>
+      }
       @if (vue === 'pdf') {
         <div class="actions">
+          @if (modeLienGed) {
+            @if (peutEnregistrerLienPdf) {
+              <button
+                type="button"
+                class="secondary-button"
+                [disabled]="sauvegardeEnCours"
+                (click)="enregistrerCours.emit()"
+              >
+                {{ sauvegardeEnCours ? 'Enregistrement…' : 'Enregistrer le cours' }}
+              </button>
+            }
+            <button type="button" class="secondary-button" (click)="retourImportDocument.emit()">
+              Retour au document GED
+            </button>
+          }
           @if (documentSelectionPeutExtraire && planPdfExtrait?.length) {
             <button type="button" class="secondary-button" (click)="importerPlan()">
               Importer la structure
             </button>
           }
+        </div>
+      }
+      @if (vue === 'pptx') {
+        <div class="actions">
+          <button
+            type="button"
+            class="secondary-button"
+            [disabled]="!structureSuffisante || sauvegardeEnCours"
+            (click)="enregistrerCours.emit()"
+          >
+            {{ sauvegardeEnCours ? 'Enregistrement…' : 'Enregistrer le cours' }}
+          </button>
+          <button type="button" class="secondary-button" (click)="retourImportDocument.emit()">
+            {{ modeLienGed ? 'Retour au document GED' : 'Retour à la structure' }}
+          </button>
         </div>
       }
     </header>
@@ -74,10 +165,114 @@
         [class.error]="notificationFlottanteEstErreur"
         [class.success]="!notificationFlottanteEstErreur"
         [attr.role]="notificationFlottanteEstErreur ? 'alert' : 'status'"
-      >{{ notificationFlottante }}</p>
+      >
+        {{ notificationFlottante }}
+      </p>
     }
 
-    @if (vue === 'rognage' && fichierSourceExtrait) {
+    @if (vue === 'docx') {
+      @if (modeLienGed) {
+        @if (documentApercu || documentSelection) {
+          <section class="docx-preview-frame" aria-label="Aperçu du document DOCX">
+            <app-docx-viewer
+              [document]="documentApercu ?? documentSelection"
+              [importerPages]="false"
+            />
+          </section>
+        } @else {
+          <p class="loading" role="status">Chargement du document DOCX…</p>
+        }
+      } @else {
+        <div class="crop-layout docx-page-content-layout">
+          @if (documentApercu || documentSelection) {
+            <div class="docx-page-content-viewer">
+              <app-docx-viewer
+                [document]="documentApercu ?? documentSelection"
+                [importerPages]="true"
+              />
+            </div>
+          } @else {
+            <p class="docx-page-selection-empty" role="alert">
+              Le document DOCX n’est pas disponible pour l’aperçu.
+            </p>
+          }
+          <aside class="crop-sidebar" aria-label="Contenus DOCX importés">
+            <section class="crop-current-element" aria-label="Module de destination">
+              <label class="crop-target-label" for="docx-element-select"
+                >Importer les pages dans</label
+              >
+              <select
+                id="docx-element-select"
+                class="crop-target-select"
+                aria-label="Choisir le module ou le chapitre destinataire"
+                [value]="cibleNavigationPdfCode"
+                [disabled]="!ciblesRognage.length"
+                (change)="selectionnerCibleRedirection($event)"
+              >
+                @for (cible of ciblesRognage; track cible.code) {
+                  <option [value]="cible.code">{{ cible.code }} · {{ cible.titre }}</option>
+                }
+              </select>
+              <p class="target-help">
+                Glissez une page entière de l’aperçu vers la zone ci-dessous. Le rognage n’est pas
+                disponible pour le DOCX.
+              </p>
+            </section>
+            <div
+              class="crop-list"
+              [class.page-drop-active]="pageDropActif"
+              (dragenter)="autoriserDepotPage($event)"
+              (dragover)="autoriserDepotPage($event)"
+              (dragleave)="terminerSurvolDepotPage($event)"
+              (drop)="deposerPageDansPanneau($event)"
+            >
+              <div class="page-drop-zone" [class.active]="pageDropActif">
+                {{
+                  pageDropActif
+                    ? 'Relâchez pour importer la page au module sélectionné.'
+                    : 'Glissez une page DOCX ici pour l’ajouter au module sélectionné.'
+                }}
+              </div>
+              @for (page of rognagesRediriges; track page.id) {
+                <article>
+                  <div class="full-page-preview" aria-label="Page entière du DOCX importée">
+                    <span>Page entière</span>
+                  </div>
+                  <div class="crop-item-footer">
+                    <span>Page {{ page.page }}</span>
+                    <button
+                      type="button"
+                      [attr.aria-label]="'Retirer la page ' + page.page"
+                      (click)="rognageSupprime.emit(page.id)"
+                    >
+                      Retirer
+                    </button>
+                  </div>
+                </article>
+              } @empty {
+                <p>Aucune page importée pour ce module.</p>
+              }
+            </div>
+            <footer>
+              <button
+                type="button"
+                class="docx-page-selection-save"
+                [disabled]="!structureSuffisante || chargementExtrait || sauvegardeEnCours"
+                (click)="finaliserRognages.emit()"
+              >
+                {{
+                  chargementExtrait
+                    ? 'Préparation…'
+                    : sauvegardeEnCours
+                      ? 'Enregistrement…'
+                      : 'Enregistrer le cours'
+                }}
+              </button>
+            </footer>
+          </aside>
+        </div>
+      }
+    } @else if (vue === 'rognage' && fichierSourceExtrait) {
       <div class="crop-layout">
         <app-pdf-rognage-workspace
           [fichier]="fichierSourceExtrait"
@@ -97,7 +292,9 @@
         />
         <aside class="crop-sidebar" aria-label="Extraits associés">
           <section class="crop-current-element" aria-label="Élément actif">
-            <label class="crop-target-label" for="crop-element-select">Rediriger les nouveaux extraits vers</label>
+            <label class="crop-target-label" for="crop-element-select"
+              >Rediriger les nouveaux extraits vers</label
+            >
             <select
               id="crop-element-select"
               class="crop-target-select"
@@ -130,7 +327,11 @@
             (drop)="deposerPageDansPanneau($event)"
           >
             <div class="page-drop-zone" [class.active]="pageDropActif">
-              {{ pageDropActif ? 'Relâchez pour ajouter la page à l’élément sélectionné.' : 'Glissez une page ici pour l’ajouter à l’élément sélectionné.' }}
+              {{
+                pageDropActif
+                  ? 'Relâchez pour ajouter la page à l’élément sélectionné.'
+                  : 'Glissez une page ici pour l’ajouter à l’élément sélectionné.'
+              }}
             </div>
             @for (rognage of rognagesRediriges; track rognage.id) {
               <article cdkDrag [cdkDragData]="rognage">
@@ -147,9 +348,28 @@
                     class="crop-item-drag-handle"
                     cdkDragHandle
                     [attr.aria-label]="'Déplacer le contenu de la page ' + rognage.page"
-                  >↕</button>
-                  <span>{{ rognage.type === 'page' ? 'Page entière' : rognage.type === 'tableau' ? 'Tableau éditable' : rognage.type === 'image' ? 'Image détectée' : 'Zone' }} · Page {{ rognage.page }}</span>
-                  <button type="button" [attr.aria-label]="'Retirer le contenu de la page ' + rognage.page" (click)="rognageSupprime.emit(rognage.id)">Retirer</button>
+                  >
+                    ↕
+                  </button>
+                  <span
+                    >{{
+                      rognage.type === 'page'
+                        ? 'Page entière'
+                        : rognage.type === 'tableau'
+                          ? 'Tableau éditable'
+                          : rognage.type === 'image'
+                            ? 'Image détectée'
+                            : 'Zone'
+                    }}
+                    · Page {{ rognage.page }}</span
+                  >
+                  <button
+                    type="button"
+                    [attr.aria-label]="'Retirer le contenu de la page ' + rognage.page"
+                    (click)="rognageSupprime.emit(rognage.id)"
+                  >
+                    Retirer
+                  </button>
                 </div>
               </article>
             } @empty {
@@ -161,16 +381,69 @@
               type="button"
               class="save-button"
               [disabled]="!structureSuffisante || chargementExtrait || sauvegardeEnCours"
-              [attr.title]="structureSuffisante ? null : 'Ajoutez au moins un module et un chapitre pour enregistrer.'"
+              [attr.title]="
+                structureSuffisante
+                  ? null
+                  : 'Ajoutez au moins un module et un chapitre pour enregistrer.'
+              "
               (click)="finaliserRognages.emit()"
             >
-              {{ chargementExtrait || sauvegardeEnCours ? 'Enregistrement…' : 'Enregistrer le cours' }}
+              {{
+                chargementExtrait
+                  ? 'Extraction du PDF…'
+                  : sauvegardeEnCours
+                    ? 'Enregistrement…'
+                    : 'Enregistrer le cours'
+              }}
             </button>
           </footer>
         </aside>
       </div>
+    } @else if (vue === 'pptx') {
+      @if (contenuPptxGed) {
+        <section class="pptx-frame" aria-label="Aperçu PowerPoint GED">
+          <pptx-viewer
+            [content]="contenuPptxGed"
+            [canEdit]="false"
+            [readOnly]="true"
+            [showToolbar]="false"
+            [showThumbnails]="true"
+            [defaultLocale]="'fr'"
+            [allowExternalContent]="false"
+            [googleFonts]="false"
+          />
+        </section>
+      } @else {
+        <p class="loading" role="status">Chargement du document PowerPoint…</p>
+      }
+    } @else if (vue === 'xlsx') {
+      <section class="xlsx-preview-frame" aria-label="Aperçu du classeur Excel">
+        <app-xlsx-viewer [document]="documentApercu ?? documentSelection" />
+      </section>
     } @else if (vue === 'pdf') {
-      @if (pdfUrlSecurisee) {
+      @if (modeLienGed && pdfApercuGed) {
+        <section class="pdf-frame ged-pdf-viewer" aria-label="Aperçu du document GED">
+          <ngx-extended-pdf-viewer
+            [src]="pdfApercuGed"
+            [height]="'100%'"
+            [language]="'fr'"
+            [textLayer]="true"
+            [showToolbar]="true"
+            [showEditorButtons]="false"
+            [showOpenFileButton]="false"
+            [showPrintButton]="false"
+            [showDownloadButton]="false"
+            [showLoadingErrorMessage]="true"
+            [loadingErrorMessage]="'Impossible de charger le document PDF GED.'"
+            (pdfLoadingFailed)="signalerErreurPdfApercuGed($event)"
+          />
+          @if (erreurPdfApercuGed) {
+            <p class="ged-pdf-error" role="alert">
+              Le lecteur PDF n’a pas pu afficher ce document : {{ erreurPdfApercuGed }}
+            </p>
+          }
+        </section>
+      } @else if (pdfUrlSecurisee) {
         <section class="pdf-frame" aria-label="PDF source du cours">
           @for (version of [pdfNavigationVersion]; track version) {
             <iframe [src]="pdfUrlSecurisee" [title]="'PDF du cours ' + titreCours"></iframe>

@@ -7,7 +7,9 @@ export const routes: Routes = [
   {
     path: 'unauthorized',
     loadComponent: () =>
-      import('./pages/unauthorized/unauthorized.component').then((module) => module.UnauthorizedComponent),
+      import('./pages/unauthorized/unauthorized.component').then(
+        (module) => module.UnauthorizedComponent,
+      ),
   },
   {
     path: 'redirect',
@@ -16,17 +18,28 @@ export const routes: Routes = [
   },
   {
     path: 'admin',
-    loadComponent: () => import('./pages/manager/manager').then((module) => module.ManagerComponent),
+    loadComponent: () =>
+      import('./pages/manager/manager').then((module) => module.ManagerComponent),
     canActivate: [roleGuard(['admin'])],
   },
   {
     path: 'manager',
-    loadComponent: () => import('./pages/manager/manager').then((module) => module.ManagerComponent),
+    loadComponent: () =>
+      import('./pages/manager/manager').then((module) => module.ManagerComponent),
     canActivate: [roleGuard(['manager'])],
   },
   {
+    path: 'apprenant/cours/:courseId',
+    loadComponent: () =>
+      import('./pages/apprenant/course-reading-page/course-reading-page.component').then(
+        (module) => module.CourseReadingPageComponent,
+      ),
+    canActivate: [roleGuard(['apprenant'])],
+  },
+  {
     path: 'apprenant',
-    loadComponent: () => import('./pages/apprenant/apprenant').then((module) => module.UserComponent),
+    loadComponent: () =>
+      import('./pages/apprenant/apprenant').then((module) => module.UserComponent),
     canActivate: [roleGuard(['apprenant'])],
   },
 ];

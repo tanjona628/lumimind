@@ -1,0 +1,28 @@
+<section class="xlsx-preview" [attr.aria-busy]="chargement">
+  @if (sheetNames.length > 1) {
+    <nav class="xlsx-tabs" role="tablist" aria-label="Feuilles du classeur">
+      @for (name of sheetNames; track $index) {
+        <button
+          type="button"
+          [class.active]="$index === currentSheet"
+          [attr.aria-selected]="$index === currentSheet"
+          role="tab"
+          (click)="afficherFeuille($index)"
+        >{{ name }}</button>
+      }
+    </nav>
+  }
+  <div class="xlsx-sheet" role="tabpanel" [innerHTML]="contenuHtml"></div>
+  @if (apercuTronque) {
+    <p class="xlsx-preview-state" role="status">
+      Aperçu limité aux {{ maxLignesApercu }} premières lignes et
+      {{ maxColonnesApercu }} premières colonnes de cette feuille.
+    </p>
+  }
+  @if (chargement) {
+    <p class="xlsx-preview-state" role="status">Lecture du classeur Excel…</p>
+  }
+  @if (erreur) {
+    <p class="xlsx-preview-error" role="alert">{{ erreur }}</p>
+  }
+</section>

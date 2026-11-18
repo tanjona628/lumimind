@@ -11,6 +11,7 @@ class Parametres(BaseSettings):
     gpao_database_url: str = ""
     reference_database_url: str = ""
     origines_cors: list[str] = ["http://localhost:4200"]
+    ged_base_url: str = "http://192.168.12.172:3000"
     keycloak_url: str = "http://192.168.12.170/keycloak"
     keycloak_realm: str = "luminess"
     keycloak_client_id: str = "lumimind"
@@ -21,7 +22,7 @@ class Parametres(BaseSettings):
     keycloak_group_admin: str = "/admin"
     keycloak_group_superadmin: str = "/superadmin"
     groq_api_key: str = ""
-    groq_model: str = "openai/gpt-oss-20b"
+    groq_model: str = "openai/gpt-oss-120b"
     groq_timeout_seconds: float = 60
 
     @property

@@ -14,6 +14,10 @@ import { CreationCoursPdfWorkflowService } from './services/documents/pdf/creati
 import { CreationCoursPdfViewerService } from './services/documents/pdf/creation-cours-pdf-viewer.service';
 import { CreationCoursPdfPageRangeService } from './services/documents/pdf/creation-cours-pdf-page-range.service';
 
+vi.mock('dompurify', () => ({
+  default: { sanitize: (value: string) => value },
+}));
+
 const createPage = (coursSavingService: unknown = {}) => {
   const api = {
     getProcessus: vi.fn(() => of([])),
@@ -445,14 +449,33 @@ describe('CreationCoursPage', () => {
         cibleTitre: 'Chapitre <A>',
         page: 4,
       },
+      {
+        id: 'page-text',
+        type: 'page',
+        ordre: 3,
+        cibleCode: '01.1',
+        cibleTitre: 'Chapitre <A>',
+        page: 5,
+      },
     ];
-    vi.spyOn((page as any).creationCoursCoordinator, 'extrairePagePdfCommeContenu')
-      .mockReturnValue(of({
-        html: '<figure><img src="data:image/png;base64,figure" alt="Figure"><figcaption>Légende</figcaption></figure>',
-      }));
+    const extrairePages = vi.spyOn(
+      (page as any).creationCoursCoordinator,
+      'extrairePagesPdfCommeContenu',
+    ).mockReturnValue(of({
+      pages: [
+        {
+          numero: 4,
+          html: '<figure><img src="data:image/png;base64,figure" alt="Figure"><figcaption>Légende</figcaption></figure>',
+        },
+        { numero: 5, html: '<p>Texte de la page cinq</p>' },
+      ],
+    }));
 
     await page.finaliserRognagesPdf();
 
+    expect(extrairePages).toHaveBeenCalledOnce();
+    expect(extrairePages).toHaveBeenCalledWith(fichier, [4, 5]);
+    expect(page.erreurSauvegarde).toBe('');
     expect(sauvegarder).toHaveBeenCalledWith(expect.objectContaining({
       modules: [expect.objectContaining({
         contenu_texte: '',
@@ -472,11 +495,44 @@ describe('CreationCoursPage', () => {
         })],
       })],
     });
+
+    expect(sauvegarder.mock.calls[0][0].modules[0].lecons[0].contenu_texte)
+      .toContain('Texte de la page cinq');
     expect(sauvegarderPdf).toHaveBeenCalledWith('course-123', fichier);
     expect(page.documentSelection).toBe(fichier);
     expect(page.versionOuvertureEditeur).toBe(1);
     expect(page.modulesTableDesMatieres).toBe(tableDesMatieresConservee);
     expect(page.modulesTableDesMatieres).toMatchObject(tableDesMatieresSource);
+  });
+
+  it('associe le contenu d’une page DOCX au chapitre existant sans créer de leçon page', () => {
+    page.documentSelection = new File(['docx'], 'formation.docx');
+    page.modulesGestion = [{
+      code: '01',
+      titre: 'Module retenu',
+      lecons: [{
+        code: '01.1',
+        titre: 'Chapitre retenu',
+        complete: false,
+        contenu: '',
+      }],
+    }];
+
+    page.ajouterPagePdfCommeContenu({
+      cibleCode: '01.1',
+      page: 2,
+      contenuHtml: '<p>Contenu de la page entière</p>',
+    });
+
+    expect(page.rognagesPdf).toHaveLength(1);
+    expect(page.rognagesPdf[0]).toMatchObject({
+      type: 'page',
+      page: 2,
+      cibleCode: '01.1',
+      contenuHtml: '<p>Contenu de la page entière</p>',
+    });
+    expect(page.modulesGestion[0].lecons).toHaveLength(1);
+    expect(page.modulesGestion[0].lecons[0].titre).toBe('Chapitre retenu');
   });
 
   it('fige les plages de la table des matières et les met à jour dans les trois arbres par identité source', () => {

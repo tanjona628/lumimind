@@ -1,0 +1,48 @@
+<main class="reading-page">
+  <header class="reading-topbar">
+    <button type="button" class="back-button" (click)="retourAuxCours()">
+      <span aria-hidden="true">←</span> Retour à mes cours
+    </button>
+    <span class="reading-brand">Lumimind <span>·</span> Espace apprenant</span>
+  </header>
+
+  @if (chargement) {
+    <section class="reading-state" role="status">Chargement du cours…</section>
+  } @else if (erreur) {
+    <section class="reading-state reading-error" role="alert">
+      <h1>Le cours n’est pas accessible</h1>
+      <p>{{ erreur }}</p>
+      <button type="button" class="back-button" (click)="retourAuxCours()">
+        Retour à mes cours
+      </button>
+    </section>
+  } @else if (course; as currentCourse) {
+    <div class="reading-content">
+      @if (erreurSuivi) {
+        <p class="reading-tracking-error" role="alert">{{ erreurSuivi }}</p>
+      }
+
+      @if (currentCourse.description || currentCourse.objectifs) {
+        <section class="reading-intro">
+          @if (currentCourse.description) {
+            <p>{{ currentCourse.description }}</p>
+          }
+          @if (currentCourse.objectifs) {
+            <h2>Objectifs de la formation</h2>
+            <p>{{ currentCourse.objectifs }}</p>
+          }
+        </section>
+      }
+
+      @defer {
+        <app-course-document-reader [course]="currentCourse" />
+      } @placeholder {
+        <section class="reading-state" role="status">Préparation du lecteur sécurisé…</section>
+      } @error {
+        <section class="reading-state reading-error" role="alert">
+          Le lecteur de cours n’a pas pu être chargé. Actualisez la page puis réessayez.
+        </section>
+      }
+    </div>
+  }
+</main>

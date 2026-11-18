@@ -1,0 +1,300 @@
+:host {
+  display: block;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+}
+
+.course-reader {
+  display: flex;
+  height: 100%;
+  min-height: 0;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid #dfe9e1;
+  border-radius: 18px;
+  background: white;
+}
+
+.course-reader-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-bottom: 1px solid #e8efea;
+  padding: 14px 18px;
+}
+
+.course-reader-eyebrow {
+  margin: 0;
+  color: #2e6d4d;
+  font-size: 0.66rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.course-reader-header h3 {
+  margin: 5px 0 0;
+  color: #1e1e1e;
+  font-size: 1rem;
+  font-weight: 800;
+}
+
+.course-reader-layout {
+  display: grid;
+  min-width: 0;
+  min-height: 0;
+  flex: 1 1 auto;
+  grid-template-columns: minmax(220px, 270px) minmax(0, 1fr);
+}
+
+.course-outline {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+  border-right: 1px solid #e8efea;
+  background: #fbfdfb;
+}
+
+.course-outline-heading {
+  flex: 0 0 auto;
+  border-bottom: 1px solid #e8efea;
+  padding: 14px 15px 12px;
+}
+
+.course-outline-heading p {
+  margin: 0;
+  color: #2e6d4d;
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.course-outline-heading h4 {
+  margin: 4px 0 0;
+  color: #1e1e1e;
+  font-size: 0.9rem;
+  font-weight: 800;
+}
+
+.course-outline-list {
+  min-height: 0;
+  flex: 1;
+  overflow: auto;
+  padding: 8px;
+}
+
+.course-outline-module + .course-outline-module {
+  margin-top: 6px;
+  border-top: 1px solid #e8efea;
+  padding-top: 6px;
+}
+
+.course-outline-item {
+  display: flex;
+  width: 100%;
+  min-height: 36px;
+  align-items: center;
+  gap: 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  padding: 7px 8px;
+  color: #53615c;
+  cursor: pointer;
+  text-align: left;
+  font: inherit;
+  font-size: 0.73rem;
+  line-height: 1.35;
+  transition:
+    background 120ms ease,
+    color 120ms ease;
+}
+
+.course-outline-item:hover {
+  background: #eff8f1;
+  color: #245c3e;
+}
+
+.course-outline-item.selected {
+  background: #e6f4e9;
+  color: #19472f;
+  font-weight: 750;
+}
+
+.course-outline-item > span:nth-child(2) {
+  min-width: 0;
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+
+.module-item {
+  color: #33463a;
+  font-size: 0.77rem;
+  font-weight: 750;
+}
+
+.outline-number {
+  display: grid;
+  width: 20px;
+  height: 20px;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 6px;
+  background: white;
+  color: #2e6d4d;
+  font-size: 0.65rem;
+  font-weight: 800;
+}
+
+.outline-dot {
+  width: 5px;
+  height: 5px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: #91b99a;
+}
+
+.outline-page {
+  flex: 0 0 auto;
+  color: #89968e;
+  font-size: 0.62rem;
+  font-weight: 600;
+}
+
+.course-outline-empty {
+  margin: 0;
+  padding: 14px;
+  color: #718078;
+  font-size: 0.74rem;
+  line-height: 1.5;
+}
+
+.course-reader-content {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+  background: #edf1ee;
+}
+
+.course-section-summary {
+  flex: 0 0 auto;
+  border-bottom: 1px solid #e0e8e1;
+  background: white;
+  padding: 12px 16px;
+}
+
+.course-section-summary > p {
+  margin: 0;
+  color: #2e6d4d;
+  font-size: 0.6rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.course-section-summary h4 {
+  margin: 4px 0 0;
+  color: #1e1e1e;
+  font-size: 0.84rem;
+  font-weight: 800;
+}
+
+.course-section-summary > div {
+  margin-top: 6px;
+  color: #64736a;
+  font-size: 0.75rem;
+  line-height: 1.55;
+  white-space: pre-line;
+}
+
+.course-reader-format {
+  flex: 0 0 auto;
+  border-radius: 999px;
+  background: #eff8f1;
+  padding: 6px 9px;
+  color: #245c3e;
+  font-size: 0.65rem;
+  font-weight: 800;
+}
+
+.course-reader-viewer {
+  display: flex;
+  width: 100%;
+  min-height: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  background: #edf1ee;
+}
+
+.course-reader-viewer > app-docx-viewer,
+.course-reader-viewer > app-xlsx-viewer,
+.course-reader-viewer > ngx-extended-pdf-viewer,
+.course-reader-viewer > pptx-viewer {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+
+.course-reader-message,
+.course-reader-error {
+  width: 100%;
+  margin: 0;
+  padding: 24px;
+  color: #64736a;
+  font-size: 0.85rem;
+}
+
+.course-reader-error {
+  color: #8b2727;
+}
+
+.course-reader-error p {
+  margin: 0;
+}
+
+.course-reader-error button {
+  margin-top: 12px;
+  border: 0;
+  border-radius: 9px;
+  padding: 8px 12px;
+  background: #fff1f0;
+  color: #7b2525;
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+@media (max-width: 640px) {
+  :host {
+    height: auto;
+  }
+
+  .course-reader {
+    height: auto;
+  }
+
+  .course-reader-layout {
+    min-height: 0;
+    flex: none;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .course-outline {
+    max-height: 250px;
+    border-right: 0;
+    border-bottom: 1px solid #e8efea;
+  }
+
+  .course-reader-viewer {
+    height: 70vh;
+    min-height: 380px;
+    flex: none;
+  }
+}

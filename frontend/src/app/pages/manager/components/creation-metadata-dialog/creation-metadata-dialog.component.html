@@ -86,7 +86,7 @@
       @if (typeCreation === 'cours') {
       <fieldset class="champ border-0 p-0">
         <legend class="champ-label">Création du contenu <em>*</em></legend>
-        <div class="mt-[8px] grid gap-[10px] sm:grid-cols-2">
+        <div class="mt-[8px] grid gap-[10px] sm:grid-cols-3">
           <label class="flex cursor-pointer items-start gap-[10px] rounded-[12px] border border-[#dfe9e1] bg-white px-[12px] py-[11px] transition has-[:checked]:border-[#5d8f6d] has-[:checked]:bg-[#f1faf3]">
             <input
               name="modeCreation"
@@ -111,6 +111,19 @@
             <span>
               <strong class="block text-[0.76rem] text-[#1E1E1E]">Documents</strong>
               <small class="mt-[3px] block text-[0.68rem] font-normal normal-case tracking-normal text-[#68756e]">Importer vos Documents pour créer le cours.</small>
+            </span>
+          </label>
+          <label class="flex cursor-pointer items-start gap-[10px] rounded-[12px] border border-[#dfe9e1] bg-white px-[12px] py-[11px] transition has-[:checked]:border-[#5d8f6d] has-[:checked]:bg-[#f1faf3]">
+            <input
+              name="modeCreation"
+              type="radio"
+              value="ged"
+              class="mt-[2px] accent-[#2e6d4d]"
+              [(ngModel)]="metadata.modeCreation"
+            />
+            <span>
+              <strong class="block text-[0.76rem] text-[#1E1E1E]">Lien GED</strong>
+              <small class="mt-[3px] block text-[0.68rem] font-normal normal-case tracking-normal text-[#68756e]">Créer le cours depuis un lien direct vers PDF, DOCX, PPTX ou XLSX.</small>
             </span>
           </label>
         </div>

@@ -1,174 +1,305 @@
 <section
-  class="mb-[22px] rounded-[20px] border border-[#dfe9e1] bg-white p-[18px] shadow-[0_16px_32px_-24px_rgba(45,122,82,0.25)] sm:p-[24px]"
->
+  class="mb-[22px] rounded-[20px] border border-[#dfe9e1] bg-white p-[18px] shadow-[0_16px_32px_-24px_rgba(45,122,82,0.25)] sm:p-[24px]">
   <div class="flex flex-wrap items-start justify-between gap-[16px] border-b border-[#edf1ef] pb-[16px]">
     <div>
       <p class="m-0 text-[0.62rem] font-bold uppercase tracking-[0.14em] text-[#2e6d4d]">
-        Créateur de quiz · évaluation des connaissances
+        Créer vos questions ici :)
       </p>
       <h2 class="mt-[6px] text-[1.3rem] font-bold text-[#1E1E1E]">
         {{ quizIdEnCours ? 'Modifier le brouillon' : 'Nouveau quiz' }}
       </h2>
     </div>
     <div class="flex items-center gap-[8px]">
-      <button
-        type="button"
-        class="rounded-[9px] bg-[#2e6d4d] px-[11px] py-[8px] text-[0.7rem] font-bold text-white disabled:cursor-not-allowed disabled:opacity-50"
-        [disabled]="!!coursContextuelId && !quizSettings.moduleId"
-        (click)="nouvelleQuestionCourante()"
-      >
-        Nouvelle question
-      </button>
-      <button type="button" class="rounded-[9px] border border-[#dfe9e1] px-[11px] py-[8px] text-[0.7rem] font-bold" (click)="demander({ type: 'close' })">Fermer</button>
+      <button type="button" class="rounded-[9px] border border-[#dfe9e1] px-[11px] py-[8px] text-[0.7rem] font-bold"
+        (click)="demander({ type: 'close' })">Fermer</button>
     </div>
   </div>
-  <button type="button" class="mt-[12px] rounded-[9px] border border-[#dfe9e1] bg-[#f7faf8] px-[11px] py-[8px] text-[0.66rem] font-bold text-[#2e6d4d]" (click)="demander({ type: 'example' })">Charger l’exemple : sécurité machine</button>
+  <button type="button"
+    class="mt-[12px] rounded-[9px] border border-[#dfe9e1] bg-[#f7faf8] px-[11px] py-[8px] text-[0.66rem] font-bold text-[#2e6d4d]"
+    (click)="demander({ type: 'example' })">Charger l’exemple : sécurité machine</button>
   <div class="mt-[20px] flex flex-wrap gap-[8px] border-b border-[#edf1ef]">
-    <button type="button" class="border-b-2 px-[12px] py-[10px] text-[0.7rem] font-bold" [class.border-[#2e6d4d]]="ongletEditeur === 'questions'" [class.text-[#2e6d4d]]="ongletEditeur === 'questions'" [class.border-transparent]="ongletEditeur !== 'questions'" (click)="ongletEditeurChange.emit('questions')">Questions ({{ questions.length }})</button>
-    <button type="button" class="border-b-2 px-[12px] py-[10px] text-[0.7rem] font-bold" [class.border-[#2e6d4d]]="ongletEditeur === 'parametres'" [class.text-[#2e6d4d]]="ongletEditeur === 'parametres'" [class.border-transparent]="ongletEditeur !== 'parametres'" (click)="ongletEditeurChange.emit('parametres')">Comportement et notation</button>
+    <button type="button" class="border-b-2 px-[12px] py-[10px] text-[0.7rem] font-bold"
+      [class.border-[#2e6d4d]]="ongletEditeur === 'questions'" [class.text-[#2e6d4d]]="ongletEditeur === 'questions'"
+      [class.border-transparent]="ongletEditeur !== 'questions'"
+      (click)="ongletEditeurChange.emit('questions')">Questions ({{ questions.length }})</button>
+    <button type="button" class="border-b-2 px-[12px] py-[10px] text-[0.7rem] font-bold"
+      [class.border-[#2e6d4d]]="ongletEditeur === 'parametres'" [class.text-[#2e6d4d]]="ongletEditeur === 'parametres'"
+      [class.border-transparent]="ongletEditeur !== 'parametres'"
+      (click)="ongletEditeurChange.emit('parametres')">Comportement et notation</button>
   </div>
 
-  @if (ongletEditeur === 'questions' && (!coursContextuelId || formulaireQuestionOuvert || questions.length > 0)) {
-    @for (question of questions; track question.id; let index = $index) {
-      <article class="mt-[14px] rounded-[14px] border border-[#e6ece7] bg-[#fafcfb] p-[14px] sm:p-[18px]">
-        <div class="flex flex-wrap items-center justify-between gap-[10px]">
-          <h3 class="m-0 text-[0.85rem] font-bold text-[#1E1E1E]">Question {{ index + 1 }}</h3>
-          <div class="flex items-center gap-[8px]">
-            <select [(ngModel)]="question.type" (ngModelChange)="demander({ type: 'change-question-type', question })" class="rounded-[8px] border border-[#dfe9e1] bg-white px-[10px] py-[8px] text-[0.68rem]">
-              @for (type of typesQuestion; track type.value) { <option [value]="type.value">{{ type.label }}</option> }
-            </select>
-            <button type="button" class="rounded-[8px] border border-[#dfe9e1] px-[8px] py-[7px] text-[0.65rem] disabled:opacity-40" [disabled]="index === 0" (click)="demander({ type: 'move-question', index, direction: -1 })" [attr.aria-label]="'Déplacer la question ' + (index + 1) + ' vers le haut'">↑</button>
-            <button type="button" class="rounded-[8px] border border-[#dfe9e1] px-[8px] py-[7px] text-[0.65rem] disabled:opacity-40" [disabled]="index === questions.length - 1" (click)="demander({ type: 'move-question', index, direction: 1 })" [attr.aria-label]="'Déplacer la question ' + (index + 1) + ' vers le bas'">↓</button>
-            <button type="button" class="rounded-[8px] border border-red-200 px-[9px] py-[7px] text-[0.65rem] font-bold text-red-700 disabled:opacity-40" [disabled]="questions.length < 2" (click)="demander({ type: 'delete-question', index })">Supprimer</button>
-          </div>
-        </div>
-        <label class="mt-[12px] block text-[0.66rem] font-bold text-[#44524c]">Énoncé *
-          <textarea [(ngModel)]="question.title" rows="2" class="mt-[5px] w-full rounded-[8px] border border-[#dfe9e1] bg-white px-[10px] py-[8px] font-normal" placeholder="Rédigez la question"></textarea>
-        </label>
-        <label class="mt-[10px] block text-[0.66rem] font-bold text-[#44524c]">Aide ou contexte
-          <input [(ngModel)]="question.description" class="mt-[5px] w-full rounded-[8px] border border-[#dfe9e1] bg-white px-[10px] py-[8px] font-normal" placeholder="Texte d’aide affiché avec la question" />
-        </label>
-        @if (question.source; as source) {
-          <div class="mt-[10px] rounded-[8px] border border-[#d9e8dc] bg-[#f4f9f5] px-[10px] py-[9px] text-[0.64rem] leading-[1.5] text-[#53615c]">
-            <p class="m-0 font-bold text-[#2e6d4d]">Source · {{ source.moduleTitle }}
-              @if (source.lessonTitle) { <span>· {{ source.lessonTitle }}</span> }
-              @if (source.page) { <span>· {{ source.sourceType.startsWith('docx') ? 'page indicative ' : 'page ' }}{{ source.page }}</span> }
-            </p>
-            <p class="m-0 mt-[3px]">{{ source.sourceTitle }}</p>
-            @if (source.excerpt) { <p class="m-0 mt-[5px] italic">« {{ source.excerpt }} »</p> }
-          </div>
-        }
-        @if (question.options.length > 0) {
-          <div class="mt-[12px]">
-            <p class="text-[0.65rem] font-bold text-[#44524c]">Réponses / choix</p>
-            @for (option of question.options; track option.id; let optionIndex = $index) {
-              <div class="mt-[6px] flex items-center gap-[8px]">
-                @if (question.type === 'SINGLE_CHOICE' || question.type === 'TRUE_FALSE' || question.type === 'DROPDOWN') {
-                  <input type="radio" [name]="question.id" [checked]="question.correctOptionIds.includes(option.id)" (change)="demander({ type: 'toggle-correct-answer', question, optionId: option.id })" aria-label="Réponse correcte" />
-                } @else if (question.type === 'MULTIPLE_CHOICE') {
-                  <input type="checkbox" [checked]="question.correctOptionIds.includes(option.id)" (change)="demander({ type: 'toggle-correct-answer', question, optionId: option.id })" aria-label="Réponse correcte" />
-                } @else {
-                  <span class="w-[18px] text-center text-[0.65rem] text-[#738078]">{{ optionIndex + 1 }}</span>
-                }
-                @if (question.type === 'RANKING') {
-                  <button type="button" class="rounded border border-[#dfe9e1] px-[5px] text-[0.6rem] disabled:opacity-40" [disabled]="optionIndex === 0" (click)="demander({ type: 'move-option', question, index: optionIndex, direction: -1 })" aria-label="Monter">↑</button>
-                  <button type="button" class="rounded border border-[#dfe9e1] px-[5px] text-[0.6rem] disabled:opacity-40" [disabled]="optionIndex === question.options.length - 1" (click)="demander({ type: 'move-option', question, index: optionIndex, direction: 1 })" aria-label="Descendre">↓</button>
-                }
-                <input [(ngModel)]="option.label" [readonly]="question.type === 'TRUE_FALSE'" class="min-w-0 flex-1 rounded-[8px] border border-[#dfe9e1] bg-white px-[9px] py-[7px] text-[0.7rem] readonly:bg-[#f1f3f1]" placeholder="Libellé de réponse" />
-                @if (question.type === 'MULTIPLE_CHOICE') {
-                  <input type="number" min="0" max="100" step="1" [(ngModel)]="option.score" class="w-[72px] rounded-[8px] border border-[#dfe9e1] bg-white px-[7px] py-[7px] text-[0.65rem]" aria-label="Points partiels du choix" title="Points partiels" />
-                }
-                @if (question.type !== 'TRUE_FALSE') {
-                  <button type="button" class="px-[6px] text-[0.8rem] text-red-700" [attr.aria-label]="'Supprimer le choix ' + (optionIndex + 1)" (click)="demander({ type: 'delete-option', question, index: optionIndex })">×</button>
-                }
-              </div>
-            }
-            @if (question.type === 'MATRIX') {
-              <div class="mt-[12px] grid gap-[12px] sm:grid-cols-2">
-                <div>
-                  <p class="text-[0.65rem] font-bold text-[#44524c]">Lignes</p>
-                  @for (row of question.matrixRows; track row.id; let rowIndex = $index) {
-                    <div class="mt-[6px] flex gap-[6px]">
-                      <input [(ngModel)]="row.label" class="min-w-0 flex-1 rounded-[8px] border border-[#dfe9e1] bg-white px-[9px] py-[7px] text-[0.68rem]" [placeholder]="'Élément ' + (rowIndex + 1)" />
-                      <button type="button" class="text-red-700" (click)="demander({ type: 'delete-matrix-element', question, axis: 'row', index: rowIndex })" aria-label="Supprimer la ligne">×</button>
-                    </div>
-                  }
-                  <button type="button" class="mt-[7px] text-[0.64rem] font-bold text-[#2e6d4d]" (click)="demander({ type: 'add-matrix-element', question, axis: 'row' })">+ Ajouter une ligne</button>
-                </div>
-                <div>
-                  <p class="text-[0.65rem] font-bold text-[#44524c]">Colonnes / échelle de réponse</p>
-                  @for (column of question.matrixColumns; track column.id; let columnIndex = $index) {
-                    <div class="mt-[6px] flex gap-[6px]">
-                      <input [(ngModel)]="column.label" class="min-w-0 flex-1 rounded-[8px] border border-[#dfe9e1] bg-white px-[9px] py-[7px] text-[0.68rem]" [placeholder]="'Choix ' + (columnIndex + 1)" />
-                      <button type="button" class="text-red-700" (click)="demander({ type: 'delete-matrix-element', question, axis: 'column', index: columnIndex })" aria-label="Supprimer la colonne">×</button>
-                    </div>
-                  }
-                  <button type="button" class="mt-[7px] text-[0.64rem] font-bold text-[#2e6d4d]" (click)="demander({ type: 'add-matrix-element', question, axis: 'column' })">+ Ajouter une colonne</button>
-                </div>
-              </div>
-            }
-            @if (question.type !== 'TRUE_FALSE') {
-              <button type="button" class="mt-[8px] text-[0.66rem] font-bold text-[#2e6d4d]" (click)="demander({ type: 'add-option', question })">+ Ajouter un choix</button>
-            }
-          </div>
-        }
-        @if (question.type === 'SHORT_TEXT' || question.type === 'NUMERIC') {
-          <label class="mt-[12px] block text-[0.66rem] font-bold text-[#44524c]">Réponse attendue / valeur correcte
-            <input [(ngModel)]="question.correctAnswer" class="mt-[5px] w-full rounded-[8px] border border-[#dfe9e1] bg-white px-[10px] py-[8px] font-normal" />
-          </label>
-        }
-        @if (question.type === 'RATING' || question.type === 'NPS' || question.type === 'NUMERIC') {
-          <div class="mt-[10px] grid grid-cols-2 gap-[8px]">
-            <label class="text-[0.63rem] font-bold text-[#44524c]">Minimum<input type="number" [(ngModel)]="question.minimum" class="mt-[4px] w-full rounded-[8px] border border-[#dfe9e1] bg-white px-[9px] py-[7px] font-normal" /></label>
-            <label class="text-[0.63rem] font-bold text-[#44524c]">Maximum<input type="number" [(ngModel)]="question.maximum" class="mt-[4px] w-full rounded-[8px] border border-[#dfe9e1] bg-white px-[9px] py-[7px] font-normal" /></label>
-          </div>
-        }
-        <div class="mt-[12px] grid gap-[8px] sm:grid-cols-3">
-          <label class="flex items-center gap-[7px] text-[0.65rem]"><input type="checkbox" [(ngModel)]="question.required" /> Réponse obligatoire</label>
-          <label class="text-[0.65rem] font-bold text-[#44524c]">Points<input type="number" min="0" [(ngModel)]="question.points" class="mt-[4px] w-full rounded-[8px] border border-[#dfe9e1] bg-white px-[9px] py-[7px] font-normal" /></label>
-        </div>
-        <div class="mt-[10px] grid gap-[8px] sm:grid-cols-2">
-          <label class="text-[0.63rem] font-bold text-[#44524c]">Retour si correct<textarea [(ngModel)]="question.feedbackCorrect" rows="2" class="mt-[4px] w-full rounded-[8px] border border-[#dfe9e1] bg-white px-[9px] py-[7px] font-normal"></textarea></label>
-          <label class="text-[0.63rem] font-bold text-[#44524c]">Retour si incorrect<textarea [(ngModel)]="question.feedbackIncorrect" rows="2" class="mt-[4px] w-full rounded-[8px] border border-[#dfe9e1] bg-white px-[9px] py-[7px] font-normal"></textarea></label>
-        </div>
-      </article>
+  @if (ongletEditeur === 'questions' && (!coursContextuelId || formulaireQuestionOuvert || questions.length > 0 ||
+  !!quizIdEnCours)) {
+  @for (question of questions; track question.id; let index = $index) {
+  <article class="mt-[14px] rounded-[14px] border border-[#e6ece7] bg-[#fafcfb] p-[14px] sm:p-[18px]">
+    <div class="flex flex-wrap items-center justify-between gap-[10px]">
+      <h3 class="m-0 text-[0.85rem] font-bold text-[#1E1E1E]">Question {{ index + 1 }}</h3>
+      <div class="flex items-center gap-[8px]">
+        <select [(ngModel)]="question.type" (ngModelChange)="demander({ type: 'change-question-type', question })"
+          class="rounded-[8px] border border-[#dfe9e1] bg-white px-[10px] py-[8px] text-[0.68rem]">
+          @if (!typeQuestionDisponible(question.type)) { <option [value]="question.type">{{ question.type }}</option> }
+          @for (type of typesQuestion; track type.value) { <option [value]="type.value">{{ type.label }}</option> }
+        </select>
+        <button type="button"
+          class="rounded-[8px] border border-[#dfe9e1] px-[8px] py-[7px] text-[0.65rem] disabled:opacity-40"
+          [disabled]="index === 0" (click)="demander({ type: 'move-question', index, direction: -1 })"
+          [attr.aria-label]="'Déplacer la question ' + (index + 1) + ' vers le haut'">↑</button>
+        <button type="button"
+          class="rounded-[8px] border border-[#dfe9e1] px-[8px] py-[7px] text-[0.65rem] disabled:opacity-40"
+          [disabled]="index === questions.length - 1" (click)="demander({ type: 'move-question', index, direction: 1 })"
+          [attr.aria-label]="'Déplacer la question ' + (index + 1) + ' vers le bas'">↓</button>
+        <button type="button"
+          class="rounded-[8px] border border-red-200 px-[9px] py-[7px] text-[0.65rem] font-bold text-red-700"
+          (click)="demander({ type: 'delete-question', index })">Supprimer</button>
+      </div>
+    </div>
+    <label class="mt-[12px] block text-[0.66rem] font-bold text-[#44524c]">Énoncé *
+      <textarea [(ngModel)]="question.title" rows="2"
+        class="mt-[5px] w-full rounded-[8px] border border-[#dfe9e1] bg-white px-[10px] py-[8px] font-normal"
+        placeholder="Rédigez la question"></textarea>
+    </label>
+    <label class="mt-[10px] block text-[0.66rem] font-bold text-[#44524c]">Aide ou contexte
+      <input [(ngModel)]="question.description"
+        class="mt-[5px] w-full rounded-[8px] border border-[#dfe9e1] bg-white px-[10px] py-[8px] font-normal"
+        placeholder="Texte d’aide affiché avec la question" />
+    </label>
+    @if (question.source; as source) {
+    <div
+      class="mt-[10px] rounded-[8px] border border-[#d9e8dc] bg-[#f4f9f5] px-[10px] py-[9px] text-[0.64rem] leading-[1.5] text-[#53615c]">
+      <p class="m-0 font-bold text-[#2e6d4d]">Source · {{ source.moduleTitle }}
+        @if (source.lessonTitle) { <span>· {{ source.lessonTitle }}</span> }
+        @if (source.page) { <span>· {{ source.sourceType.startsWith('docx') ? 'page indicative ' : 'page ' }}{{
+          source.page }}</span> }
+      </p>
+      <p class="m-0 mt-[3px]">{{ source.sourceTitle }}</p>
+      @if (source.excerpt) { <p class="m-0 mt-[5px] italic">« {{ source.excerpt }} »</p> }
+    </div>
     }
-    <div class="mt-[12px] flex flex-wrap gap-[8px]">
-      @for (type of typesQuestion; track type.value) {
-        <button type="button" class="rounded-[9px] border border-[#dfe9e1] bg-white px-[10px] py-[8px] text-[0.64rem] font-bold text-[#2e6d4d]" (click)="demander({ type: 'add-question', questionType: type.value })">+ {{ type.label }}</button>
+    @if (question.options.length > 0) {
+    <div class="mt-[12px]">
+      <p class="text-[0.65rem] font-bold text-[#44524c]">Réponses / choix</p>
+      @for (option of question.options; track option.id; let optionIndex = $index) {
+      <div class="mt-[6px] flex items-center gap-[8px]">
+        @if (question.type === 'SINGLE_CHOICE' || question.type === 'TRUE_FALSE' || question.type === 'DROPDOWN') {
+        <input type="radio" [name]="question.id" [checked]="question.correctOptionIds.includes(option.id)"
+          (change)="demander({ type: 'toggle-correct-answer', question, optionId: option.id })"
+          aria-label="Réponse correcte" />
+        } @else if (question.type === 'MULTIPLE_CHOICE') {
+        <input type="checkbox" [checked]="question.correctOptionIds.includes(option.id)"
+          (change)="demander({ type: 'toggle-correct-answer', question, optionId: option.id })"
+          aria-label="Réponse correcte" />
+        } @else {
+        <span class="w-[18px] text-center text-[0.65rem] text-[#738078]">{{ optionIndex + 1 }}</span>
+        }
+        @if (question.type === 'RANKING') {
+        <button type="button" class="rounded border border-[#dfe9e1] px-[5px] text-[0.6rem] disabled:opacity-40"
+          [disabled]="optionIndex === 0"
+          (click)="demander({ type: 'move-option', question, index: optionIndex, direction: -1 })"
+          aria-label="Monter">↑</button>
+        <button type="button" class="rounded border border-[#dfe9e1] px-[5px] text-[0.6rem] disabled:opacity-40"
+          [disabled]="optionIndex === question.options.length - 1"
+          (click)="demander({ type: 'move-option', question, index: optionIndex, direction: 1 })"
+          aria-label="Descendre">↓</button>
+        }
+        <input [(ngModel)]="option.label" [readonly]="question.type === 'TRUE_FALSE'"
+          class="min-w-0 flex-1 rounded-[8px] border border-[#dfe9e1] bg-white px-[9px] py-[7px] text-[0.7rem] readonly:bg-[#f1f3f1]"
+          placeholder="Libellé de réponse" />
+        @if (question.type === 'MULTIPLE_CHOICE') {
+        <input type="number" min="0" max="100" step="1" [(ngModel)]="option.score"
+          class="w-[72px] rounded-[8px] border border-[#dfe9e1] bg-white px-[7px] py-[7px] text-[0.65rem]"
+          aria-label="Points partiels du choix" title="Points partiels" />
+        }
+        @if (question.type !== 'TRUE_FALSE') {
+        <button type="button" class="px-[6px] text-[0.8rem] text-red-700"
+          [attr.aria-label]="'Supprimer le choix ' + (optionIndex + 1)"
+          (click)="demander({ type: 'delete-option', question, index: optionIndex })">×</button>
+        }
+      </div>
+      }
+      @if (question.type === 'MATRIX') {
+      <div class="mt-[12px] grid gap-[12px] sm:grid-cols-2">
+        <div>
+          <p class="text-[0.65rem] font-bold text-[#44524c]">Lignes</p>
+          @for (row of question.matrixRows; track row.id; let rowIndex = $index) {
+          <div class="mt-[6px] flex gap-[6px]">
+            <input [(ngModel)]="row.label"
+              class="min-w-0 flex-1 rounded-[8px] border border-[#dfe9e1] bg-white px-[9px] py-[7px] text-[0.68rem]"
+              [placeholder]="'Élément ' + (rowIndex + 1)" />
+            <button type="button" class="text-red-700"
+              (click)="demander({ type: 'delete-matrix-element', question, axis: 'row', index: rowIndex })"
+              aria-label="Supprimer la ligne">×</button>
+          </div>
+          }
+          <button type="button" class="mt-[7px] text-[0.64rem] font-bold text-[#2e6d4d]"
+            (click)="demander({ type: 'add-matrix-element', question, axis: 'row' })">+ Ajouter une ligne</button>
+        </div>
+        <div>
+          <p class="text-[0.65rem] font-bold text-[#44524c]">Colonnes / échelle de réponse</p>
+          @for (column of question.matrixColumns; track column.id; let columnIndex = $index) {
+          <div class="mt-[6px] flex gap-[6px]">
+            <input [(ngModel)]="column.label"
+              class="min-w-0 flex-1 rounded-[8px] border border-[#dfe9e1] bg-white px-[9px] py-[7px] text-[0.68rem]"
+              [placeholder]="'Choix ' + (columnIndex + 1)" />
+            <button type="button" class="text-red-700"
+              (click)="demander({ type: 'delete-matrix-element', question, axis: 'column', index: columnIndex })"
+              aria-label="Supprimer la colonne">×</button>
+          </div>
+          }
+          <button type="button" class="mt-[7px] text-[0.64rem] font-bold text-[#2e6d4d]"
+            (click)="demander({ type: 'add-matrix-element', question, axis: 'column' })">+ Ajouter une colonne</button>
+        </div>
+      </div>
+      <div class="mt-[12px]">
+        <p class="text-[0.65rem] font-bold text-[#44524c]">Correction attendue</p>
+        @for (row of question.matrixRows; track row.id) {
+        <label class="mt-[6px] flex flex-wrap items-center gap-[8px] text-[0.66rem]">
+          <span class="min-w-[120px] flex-1">{{ row.label }}</span>
+          <select
+            [ngModel]="colonneCorrecte(question, row.id)"
+            (ngModelChange)="definirColonneCorrecte(question, row.id, $event)"
+            class="min-w-[150px] flex-1 rounded-[8px] border border-[#dfe9e1] bg-white px-[9px] py-[7px]">
+            <option value="">Choisir la réponse correcte</option>
+            @for (column of question.matrixColumns; track column.id) {
+            <option [value]="column.id">{{ column.label }}</option>
+            }
+          </select>
+        </label>
+        }
+      </div>
+      }
+      @if (question.type !== 'TRUE_FALSE') {
+      <button type="button" class="mt-[8px] text-[0.66rem] font-bold text-[#2e6d4d]"
+        (click)="demander({ type: 'add-option', question })">+ Ajouter un choix</button>
       }
     </div>
-  } @else if (coursContextuelId) {
-    <p class="mt-[16px] rounded-[10px] border border-dashed border-[#cbded0] bg-[#f7faf8] px-[12px] py-[16px] text-center text-[0.7rem] text-[#607269]">Choisissez un module pour commencer à créer ses questions.</p>
+    }
+    @if (question.type === 'FILL_IN_THE_BLANK') {
+    <p class="mt-[8px] text-[0.64rem] text-[#607269]">Insérez un seul « ____ » dans l’énoncé : l’apprenant saisira le mot manquant directement dans la phrase, sans choix proposés.</p>
+    <label class="mt-[8px] block text-[0.66rem] font-bold text-[#44524c]">Réponse attendue pour le blanc
+      <input [(ngModel)]="question.correctAnswer"
+        class="mt-[5px] w-full rounded-[8px] border border-[#dfe9e1] bg-white px-[10px] py-[8px] font-normal"
+        placeholder="Mot ou expression attendue" />
+    </label>
+    } @else if (['SHORT_TEXT', 'LONG_TEXT', 'NUMERIC', 'RATING', 'NPS', 'DATE'].includes(question.type)) {
+    <label class="mt-[12px] block text-[0.66rem] font-bold text-[#44524c]">Réponse attendue / valeur correcte
+      <input
+        [type]="question.type === 'DATE' ? 'date' : ['NUMERIC', 'RATING', 'NPS'].includes(question.type) ? 'number' : 'text'"
+        [(ngModel)]="question.correctAnswer"
+        class="mt-[5px] w-full rounded-[8px] border border-[#dfe9e1] bg-white px-[10px] py-[8px] font-normal" />
+    </label>
+    }
+    @if (question.type === 'RATING' || question.type === 'NPS' || question.type === 'NUMERIC') {
+    <div class="mt-[10px] grid grid-cols-2 gap-[8px]">
+      <label class="text-[0.63rem] font-bold text-[#44524c]">Minimum<input type="number" [(ngModel)]="question.minimum"
+          class="mt-[4px] w-full rounded-[8px] border border-[#dfe9e1] bg-white px-[9px] py-[7px] font-normal" /></label>
+      <label class="text-[0.63rem] font-bold text-[#44524c]">Maximum<input type="number" [(ngModel)]="question.maximum"
+          class="mt-[4px] w-full rounded-[8px] border border-[#dfe9e1] bg-white px-[9px] py-[7px] font-normal" /></label>
+    </div>
+    }
+    <div class="mt-[12px] grid gap-[8px] sm:grid-cols-3">
+      <label class="flex items-center gap-[7px] text-[0.65rem]"><input type="checkbox"
+          [(ngModel)]="question.required" /> Réponse obligatoire</label>
+      <label class="text-[0.65rem] font-bold text-[#44524c]">Points<input type="number" min="0"
+          [(ngModel)]="question.points"
+          class="mt-[4px] w-full rounded-[8px] border border-[#dfe9e1] bg-white px-[9px] py-[7px] font-normal" /></label>
+    </div>
+    <div class="mt-[10px] grid gap-[8px] sm:grid-cols-2">
+      <label class="text-[0.63rem] font-bold text-[#44524c]">Retour si correct<textarea
+          [(ngModel)]="question.feedbackCorrect" rows="2"
+          class="mt-[4px] w-full rounded-[8px] border border-[#dfe9e1] bg-white px-[9px] py-[7px] font-normal"></textarea></label>
+      <label class="text-[0.63rem] font-bold text-[#44524c]">Retour si incorrect<textarea
+          [(ngModel)]="question.feedbackIncorrect" rows="2"
+          class="mt-[4px] w-full rounded-[8px] border border-[#dfe9e1] bg-white px-[9px] py-[7px] font-normal"></textarea></label>
+    </div>
+  </article>
+  }
+  <div class="mt-[12px] flex flex-wrap gap-[8px]">
+    @for (type of typesQuestion; track type.value) {
+    <button type="button"
+      class="rounded-[9px] border border-[#dfe9e1] bg-white px-[10px] py-[8px] text-[0.64rem] font-bold text-[#2e6d4d]"
+      (click)="demander({ type: 'add-question', questionType: type.value })">+ {{ type.label }}</button>
+    }
+  </div>
+  } @else if (coursContextuelId && ongletEditeur === 'questions') {
+  <p
+    class="mt-[16px] rounded-[10px] border border-dashed border-[#cbded0] bg-[#f7faf8] px-[12px] py-[16px] text-center text-[0.7rem] text-[#607269]">
+    Choisissez un module pour commencer à créer ses questions.</p>
   } @else {
-    <div class="mt-[14px] grid gap-[12px] sm:grid-cols-2">
-      <label class="text-[0.66rem] font-bold text-[#44524c]">Durée (minutes, vide = illimitée)<input type="number" min="1" [(ngModel)]="quizSettings.durationMinutes" class="mt-[5px] w-full rounded-[8px] border border-[#dfe9e1] px-[10px] py-[8px] font-normal" /></label>
-      <label class="text-[0.66rem] font-bold text-[#44524c]">Tentatives autorisées<input type="number" min="1" [(ngModel)]="quizSettings.attemptsAllowed" class="mt-[5px] w-full rounded-[8px] border border-[#dfe9e1] px-[10px] py-[8px] font-normal" /></label>
-      <label class="text-[0.66rem] font-bold text-[#44524c]">Note minimale de réussite (%)<input type="number" min="0" max="100" [(ngModel)]="quizSettings.passingGrade" class="mt-[5px] w-full rounded-[8px] border border-[#dfe9e1] px-[10px] py-[8px] font-normal" /></label>
-      <label class="text-[0.66rem] font-bold text-[#44524c]">Méthode de notation
-        <select [(ngModel)]="quizSettings.gradingMethod" class="mt-[5px] w-full rounded-[8px] border border-[#dfe9e1] bg-white px-[10px] py-[8px] font-normal">
-          <option value="HIGHEST">Meilleure tentative</option><option value="AVERAGE">Moyenne des tentatives</option><option value="FIRST">Première tentative</option><option value="LAST">Dernière tentative</option>
-        </select>
-      </label>
-      <label class="text-[0.66rem] font-bold text-[#44524c]">Niveau de difficulté
-        <select [(ngModel)]="quizSettings.difficulty" class="mt-[5px] w-full rounded-[8px] border border-[#dfe9e1] bg-white px-[10px] py-[8px] font-normal">
-          <option value="DEBUTANT">Débutant</option><option value="INTERMEDIAIRE">Intermédiaire</option><option value="AVANCE">Avancé</option>
-        </select>
-      </label>
-      <label class="text-[0.66rem] font-bold text-[#44524c]">Disponible à partir du<input type="datetime-local" [(ngModel)]="quizSettings.availableFrom" class="mt-[5px] w-full rounded-[8px] border border-[#dfe9e1] px-[10px] py-[8px] font-normal" /></label>
-      <label class="text-[0.66rem] font-bold text-[#44524c]">Disponible jusqu’au<input type="datetime-local" [(ngModel)]="quizSettings.availableUntil" class="mt-[5px] w-full rounded-[8px] border border-[#dfe9e1] px-[10px] py-[8px] font-normal" /></label>
-    </div>
-    <div class="mt-[14px] grid gap-[9px] sm:grid-cols-2">
-      <label class="flex items-center gap-[8px] text-[0.68rem]"><input type="checkbox" [(ngModel)]="quizSettings.shuffleQuestions" /> Mélanger l’ordre des questions</label>
-      <label class="flex items-center gap-[8px] text-[0.68rem]"><input type="checkbox" [(ngModel)]="quizSettings.shuffleAnswers" /> Mélanger les choix de réponse</label>
-      <label class="flex items-center gap-[8px] text-[0.68rem]"><input type="checkbox" [(ngModel)]="quizSettings.oneQuestionPerPage" /> Une question par page</label>
-      <label class="flex items-center gap-[8px] text-[0.68rem]"><input type="checkbox" [(ngModel)]="quizSettings.showFeedback" /> Afficher les retours après réponse</label>
-    </div>
+  <div class="mt-[14px] grid gap-[12px] sm:grid-cols-2">
+    <label class="text-[0.66rem] font-bold text-[#44524c]">Durée (minutes, vide = illimitée)<input type="number" min="1"
+        [(ngModel)]="quizSettings.durationMinutes"
+        class="mt-[5px] w-full rounded-[8px] border border-[#dfe9e1] px-[10px] py-[8px] font-normal" /></label>
+    <p class="text-[0.66rem] font-bold text-[#44524c]">
+      Tentatives
+      <span class="mt-[5px] block rounded-[8px] border border-[#dfe9e1] bg-[#f7faf8] px-[10px] py-[8px] font-normal">
+        Illimitées pour les apprenants
+      </span>
+    </p>
+    <label class="text-[0.66rem] font-bold text-[#44524c]">Note minimale de réussite (%)<input type="number" min="0"
+        max="100" [(ngModel)]="quizSettings.passingGrade"
+        class="mt-[5px] w-full rounded-[8px] border border-[#dfe9e1] px-[10px] py-[8px] font-normal" /></label>
+    <label class="text-[0.66rem] font-bold text-[#44524c]">Répartition des 20 points
+      <select [(ngModel)]="quizSettings.scoreMode"
+        class="mt-[5px] w-full rounded-[8px] border border-[#dfe9e1] bg-white px-[10px] py-[8px] font-normal">
+        <option value="CUSTOM">Barème fixe par question</option>
+        <option value="RANDOM">Répartition aléatoire par question</option>
+      </select>
+      <span class="mt-[4px] block text-[0.58rem] font-normal text-[#607269]">
+        @if (quizSettings.scoreMode === 'RANDOM') {
+          Les points sont tirés une fois à la publication et identiques pour tous les apprenants.
+        } @else {
+          Les points de chaque question sont ramenés à une note finale sur 20.
+        }
+      </span>
+    </label>
+    <label class="text-[0.66rem] font-bold text-[#44524c]">Méthode de notation
+      <select [(ngModel)]="quizSettings.gradingMethod"
+        class="mt-[5px] w-full rounded-[8px] border border-[#dfe9e1] bg-white px-[10px] py-[8px] font-normal">
+        <option value="HIGHEST">Meilleure tentative</option>
+        <option value="AVERAGE">Moyenne des tentatives</option>
+        <option value="FIRST">Première tentative</option>
+        <option value="LAST">Dernière tentative</option>
+      </select>
+    </label>
+    <label class="text-[0.66rem] font-bold text-[#44524c]">Niveau de difficulté
+      <select [(ngModel)]="quizSettings.difficulty"
+        class="mt-[5px] w-full rounded-[8px] border border-[#dfe9e1] bg-white px-[10px] py-[8px] font-normal">
+        <option value="DEBUTANT">Débutant</option>
+        <option value="INTERMEDIAIRE">Intermédiaire</option>
+        <option value="AVANCE">Avancé</option>
+      </select>
+    </label>
+    <label class="text-[0.66rem] font-bold text-[#44524c]">Disponible à partir du<input type="datetime-local"
+        [(ngModel)]="quizSettings.availableFrom"
+        class="mt-[5px] w-full rounded-[8px] border border-[#dfe9e1] px-[10px] py-[8px] font-normal" /></label>
+    <label class="text-[0.66rem] font-bold text-[#44524c]">Disponible jusqu’au<input type="datetime-local"
+        [(ngModel)]="quizSettings.availableUntil"
+        class="mt-[5px] w-full rounded-[8px] border border-[#dfe9e1] px-[10px] py-[8px] font-normal" /></label>
+  </div>
+  <app-quiz-audience-selector [settings]="quizSettings" />
+  <div class="mt-[14px] grid gap-[9px] sm:grid-cols-2">
+    <label class="flex items-center gap-[8px] text-[0.68rem]"><input type="checkbox"
+        [(ngModel)]="quizSettings.shuffleQuestions" /> Mélanger l’ordre des questions</label>
+    <label class="flex items-center gap-[8px] text-[0.68rem]"><input type="checkbox"
+        [(ngModel)]="quizSettings.shuffleAnswers" /> Mélanger les choix de réponse</label>
+    <label class="flex items-center gap-[8px] text-[0.68rem]"><input type="checkbox"
+        [(ngModel)]="quizSettings.oneQuestionPerPage" /> Une question par page</label>
+    <label class="flex items-center gap-[8px] text-[0.68rem]"><input type="checkbox"
+        [(ngModel)]="quizSettings.showFeedback" /> Afficher les retours après réponse</label>
+  </div>
   }
   @if (erreur) {
-    <p class="mt-[12px] rounded-[9px] bg-red-50 p-[10px] text-[0.7rem] text-red-700" role="alert">{{ erreur }}</p>
+  <p class="mt-[12px] rounded-[9px] bg-red-50 p-[10px] text-[0.7rem] text-red-700" role="alert">{{ erreur }}</p>
   }
-  <div class="mt-[16px] flex justify-end border-t border-[#edf1ef] pt-[14px]">
-    <button type="button" class="rounded-[9px] bg-[#2e6d4d] px-[14px] py-[9px] text-[0.68rem] font-bold text-white disabled:cursor-wait disabled:opacity-60" [disabled]="sauvegardeEnCours" (click)="demander({ type: 'save' })">{{ sauvegardeEnCours ? 'Enregistrement...' : quizIdEnCours ? 'Mettre à jour le brouillon' : 'Enregistrer le brouillon' }}</button>
+  <div class="mt-[16px] flex flex-wrap items-center justify-between gap-[8px] border-t border-[#edf1ef] pt-[14px]">
+    <button type="button"
+      class="rounded-[9px] border border-[#2e6d4d] bg-[#eef7f0] px-[11px] py-[8px] text-[0.7rem] font-bold text-[#2e6d4d] disabled:cursor-not-allowed disabled:opacity-50"
+      [disabled]="!!coursContextuelId && !quizSettings.moduleId" (click)="nouvelleQuestionCourante()">
+      + Nouvelle question
+    </button>
+    <button type="button"
+      class="rounded-[9px] bg-[#2e6d4d] px-[14px] py-[9px] text-[0.68rem] font-bold text-white disabled:cursor-wait disabled:opacity-60"
+      [disabled]="sauvegardeEnCours" (click)="demander({ type: 'save' })">{{ sauvegardeEnCours ? 'Enregistrement...' :
+      quizIdEnCours ? 'Mettre à jour le brouillon' : 'Enregistrer le brouillon' }}</button>
   </div>
 </section>

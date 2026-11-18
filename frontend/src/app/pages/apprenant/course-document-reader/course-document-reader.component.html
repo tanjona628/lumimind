@@ -1,0 +1,143 @@
+<section class="course-reader" [attr.aria-busy]="chargement">
+  <header class="course-reader-header">
+    <div>
+      <p class="course-reader-eyebrow">Support de formation</p>
+      <h3>{{ course.titre }}</h3>
+    </div>
+    @if (format) {
+      <span class="course-reader-format">{{ format.toUpperCase() }}</span>
+    }
+  </header>
+
+  <div class="course-reader-layout">
+    <aside class="course-outline" aria-label="Structure du cours">
+      <div class="course-outline-heading">
+        <p>Dans ce cours</p>
+        <h4>Sommaire</h4>
+      </div>
+
+      @if (course.modules?.length) {
+        <nav class="course-outline-list">
+          @for (module of course.modules; track module.id) {
+            <section class="course-outline-module">
+              <button
+                type="button"
+                class="course-outline-item module-item"
+                [class.selected]="elementSelectionneId === module.id"
+                [attr.aria-current]="elementSelectionneId === module.id ? 'location' : null"
+                (click)="selectionnerModule(module)"
+              >
+                <span class="outline-number">{{ module.ordre }}</span>
+                <span>{{ module.titre }}</span>
+              </button>
+              @for (lecon of lecons(module); track lecon.id) {
+                <button
+                  type="button"
+                  class="course-outline-item lesson-item"
+                  [class.selected]="elementSelectionneId === lecon.id"
+                  [style.padding-left.px]="14 + lecon.niveau * 14"
+                  [attr.aria-current]="elementSelectionneId === lecon.id ? 'location' : null"
+                  (click)="selectionnerLecon(lecon)"
+                >
+                  <span class="outline-dot" aria-hidden="true"></span>
+                  <span>{{ lecon.titre }}</span>
+                  @if (lecon.page) {
+                    <span class="outline-page">p. {{ lecon.page }}</span>
+                  }
+                </button>
+              }
+            </section>
+          }
+        </nav>
+      } @else if (course.lecons?.length) {
+        <nav class="course-outline-list">
+          @for (lecon of leconsSansModule(); track lecon.id) {
+            <button
+              type="button"
+              class="course-outline-item lesson-item"
+              [class.selected]="elementSelectionneId === lecon.id"
+              [style.padding-left.px]="14 + lecon.niveau * 14"
+              [attr.aria-current]="elementSelectionneId === lecon.id ? 'location' : null"
+              (click)="selectionnerLecon(lecon)"
+            >
+              <span class="outline-dot" aria-hidden="true"></span>
+              <span>{{ lecon.titre }}</span>
+              @if (lecon.page) {
+                <span class="outline-page">p. {{ lecon.page }}</span>
+              }
+            </button>
+          }
+        </nav>
+      } @else {
+        <p class="course-outline-empty">Aucune structure n’a été définie pour ce cours.</p>
+      }
+    </aside>
+
+    <div class="course-reader-content">
+      @if (sectionSelectionnee; as section) {
+        @if (section.contenu) {
+          <section class="course-section-summary">
+            <p>{{ section.type === 'module' ? 'Module' : 'Leçon' }}</p>
+            <h4>{{ section.titre }}</h4>
+            <div>{{ section.contenu }}</div>
+          </section>
+        }
+      }
+
+      @if (chargement) {
+        <p class="course-reader-message" role="status">Chargement sécurisé du document…</p>
+      } @else if (erreur) {
+        <div class="course-reader-error" role="alert">
+          <p>{{ erreur }}</p>
+          <button type="button" (click)="actualiser()">Réessayer</button>
+        </div>
+      } @else if (format === 'pdf' && contenuPdf) {
+        <div class="course-reader-viewer">
+          <ngx-extended-pdf-viewer
+            [src]="contenuPdf"
+            [page]="pagePdf"
+            [height]="'100%'"
+            [language]="'fr'"
+            [textLayer]="true"
+            [showToolbar]="true"
+            [showEditorButtons]="false"
+            [showOpenFileButton]="false"
+            [showPrintButton]="false"
+            [showDownloadButton]="false"
+            [showLoadingErrorMessage]="true"
+          />
+        </div>
+      } @else if (format === 'docx' && document) {
+        <div class="course-reader-viewer">
+          <app-docx-viewer [document]="document" />
+        </div>
+      } @else if (format === 'pptx' && contenuPptx) {
+        <div class="course-reader-viewer">
+          @if (pptxViewerVisible) {
+            <pptx-viewer
+              [content]="contenuPptx"
+              [initialSlide]="pptxInitialSlide"
+              [canEdit]="false"
+              [readOnly]="true"
+              [showToolbar]="false"
+              [showThumbnails]="false"
+              [defaultLocale]="'fr'"
+              [allowExternalContent]="false"
+              [googleFonts]="false"
+            />
+          } @else {
+            <p class="course-reader-message" role="status">
+              Navigation vers la diapositive {{ pptxInitialSlide + 1 }}…
+            </p>
+          }
+        </div>
+      } @else if (format === 'xlsx' && document) {
+        <div class="course-reader-viewer">
+          <app-xlsx-viewer [document]="document" />
+        </div>
+      } @else if (!format) {
+        <p class="course-reader-message">Aucun document de lecture n’est associé à ce cours.</p>
+      }
+    </div>
+  </div>
+</section>

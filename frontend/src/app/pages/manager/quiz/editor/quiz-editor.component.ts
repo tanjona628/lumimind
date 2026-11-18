@@ -10,6 +10,7 @@ import {
   QuizEditorSettings,
 } from '../../../../services/api/api.services';
 import { AssessmentEditorAction } from '../../shared/assessment-editor-action';
+import { QuizAudienceSelectorComponent } from './quiz-audience-selector.component';
 
 export type QuizEditorAction =
   | AssessmentEditorAction
@@ -18,7 +19,7 @@ export type QuizEditorAction =
 @Component({
   selector: 'app-quiz-editor',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, QuizAudienceSelectorComponent],
   templateUrl: './quiz-editor.component.html',
 })
 export class QuizEditorComponent {
@@ -33,7 +34,6 @@ export class QuizEditorComponent {
   @Input() erreur = '';
   @Input() sauvegardeEnCours = false;
   @Input() ongletEditeur: 'questions' | 'parametres' = 'questions';
-
   @Output() action = new EventEmitter<QuizEditorAction>();
   @Output() ongletEditeurChange = new EventEmitter<'questions' | 'parametres'>();
 
@@ -51,6 +51,27 @@ export class QuizEditorComponent {
 
   fermerFormulaireQuestion(): void {
     this.formulaireQuestionOuvert = false;
+  }
+
+  typeQuestionDisponible(type: AssessmentQuestionType): boolean {
+    return this.typesQuestion.some((questionType) => questionType.value === type);
+  }
+
+  colonneCorrecte(question: AssessmentQuestionDraft, rowId: string): string {
+    return question.correctMatrix?.[rowId] ?? '';
+  }
+
+  definirColonneCorrecte(
+    question: AssessmentQuestionDraft,
+    rowId: string,
+    columnId: string,
+  ): void {
+    question.correctMatrix ??= {};
+    if (columnId) {
+      question.correctMatrix[rowId] = columnId;
+    } else {
+      delete question.correctMatrix[rowId];
+    }
   }
 
   demander(action: QuizEditorAction): void {

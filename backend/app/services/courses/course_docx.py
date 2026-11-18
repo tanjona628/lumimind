@@ -250,66 +250,6 @@ def _estimate_docx_page_count(paragraphs: list[_DocxBlock]) -> int:
     return max(1, ceil(word_count / ESTIMATED_WORDS_PER_PAGE))
 
 
-def _redistribute_blocks_by_text(
-    paragraphs: list[_DocxBlock],
-    page_count: int,
-) -> list[_DocxBlock]:
-    total_words = sum(max(1, len(block.text.split())) for block in paragraphs)
-    if not total_words:
-        return paragraphs
-
-    redistributed: list[_DocxBlock] = []
-    words_before = 0
-    for block in paragraphs:
-        weight = max(1, len(block.text.split()))
-        page = min(page_count, int((words_before + weight / 2) * page_count / total_words) + 1)
-        redistributed.append(
-            _DocxBlock(block.text, page, block.style_name, block.html, block.list_type)
-        )
-        words_before += weight
-    return redistributed
-
-
-def _modules_from_paragraphs(
-    paragraphs: list[_DocxBlock],
-    page_count: int,
-    page_number_source: str,
-) -> tuple[list[dict], str, str]:
-    if page_count > max((block.page for block in paragraphs), default=1):
-        paragraphs = _redistribute_blocks_by_text(paragraphs, page_count)
-
-    page_texts: dict[int, list[_DocxBlock]] = {}
-    page_titles: dict[int, str] = {}
-    for block in paragraphs:
-        page_texts.setdefault(block.page, []).append(block)
-        is_heading = re.search(r"(?:heading|titre)\s*\d+", block.style_name, re.IGNORECASE)
-        is_title = _normalize(block.style_name) in {"title", "titre"}
-        if block.page not in page_titles and (is_heading or is_title):
-            page_titles[block.page] = block.text
-
-    lessons = [
-        {
-            "code": f"01.{page}",
-            "titre": page_titles.get(page, f"Page {page}"),
-            "complete": False,
-            "contenu": _blocks_html(page_texts.get(page, [])),
-            "pagePdf": page,
-            "sousChapitres": [],
-        }
-        for page in range(1, max(page_texts, default=1) + 1)
-    ]
-    if not lessons:
-        lessons = [{
-            "code": "01.1",
-            "titre": "Page 1",
-            "complete": False,
-            "contenu": "",
-            "pagePdf": 1,
-            "sousChapitres": [],
-        }]
-    return [{"code": "01", "titre": "Document", "pagePdf": 1, "lecons": lessons}], "pages", page_number_source
-
-
 def _modules_from_heading_styles(paragraphs: list[_DocxBlock]) -> list[dict]:
     sections: list[dict] = []
     current: dict | None = None
@@ -327,8 +267,7 @@ def _modules_from_heading_styles(paragraphs: list[_DocxBlock]) -> list[dict]:
             current["paragraphs"].append(block)
 
     if not sections:
-        page_count = max((block.page for block in paragraphs), default=1)
-        return _modules_from_paragraphs(paragraphs, page_count, "page_breaks")[0]
+        return []
 
     minimum_level = min(section["level"] for section in sections)
     modules: list[dict] = []
@@ -421,16 +360,12 @@ def _extract_docx(docx_path: Path) -> dict:
         else "content_estimate" if content_page_count > explicit_page_count
         else "page_breaks"
     )
-    modules, mode, page_number_source = _modules_from_paragraphs(
-        paragraphs,
-        estimated_page_count,
-        page_number_source,
-    )
+    modules = _modules_from_heading_styles(paragraphs)
     return {
         "modules": modules,
         "estimated_page_count": estimated_page_count,
         "page_number_source": page_number_source,
-        "mode": mode,
+        "mode": "headings",
     }
 
 
@@ -619,5 +554,6 @@ async def save_course_docx(course_id: str, upload: UploadFile) -> Path:
         docx_path = Path(temporary_dir) / "source.docx"
         await _save_upload(upload, docx_path)
         os.replace(docx_path, destination)
-    destination.with_name("document.pdf").unlink(missing_ok=True)
+    for extension in ("pdf", "pptx", "xlsx"):
+        destination.with_name(f"document.{extension}").unlink(missing_ok=True)
     return destination

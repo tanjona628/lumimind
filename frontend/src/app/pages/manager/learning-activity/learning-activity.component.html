@@ -1,0 +1,114 @@
+<section class="mx-auto w-full max-w-[1440px] px-[18px] pb-[42px] pt-[24px] sm:px-[30px] sm:pt-[34px] xl:px-[44px]">
+  <header class="mb-[24px] flex flex-wrap items-end justify-between gap-[16px]">
+    <div>
+      <p class="m-0 text-[0.7rem] font-extrabold uppercase tracking-[0.15em] text-[#2e6d4d]">Pilotage de l’apprentissage</p>
+      <h1 class="mb-0 mt-[8px] text-[clamp(1.8rem,4vw,2.7rem)] font-black leading-tight tracking-[-0.045em] text-[#1E1E1E]">Suivi &amp; Rapports</h1>
+      <p class="mb-0 mt-[8px] text-[0.9rem] text-[#64736a]">Consultations des cours publiés et participation aux quiz.</p>
+    </div>
+    <button
+      type="button"
+      class="rounded-[11px] border border-[#d5e5d9] bg-white px-[14px] py-[9px] text-[0.8rem] font-bold text-[#245c3e] transition hover:bg-[#eff8f1] disabled:opacity-50"
+      [disabled]="chargement"
+      (click)="charger()"
+    >
+      Actualiser
+    </button>
+  </header>
+
+  @if (chargement && !dashboard) {
+    <p class="rounded-[16px] border border-[#e2ebe4] bg-white p-[20px] text-[0.88rem] text-[#64736a]" role="status">Chargement des statistiques…</p>
+  } @else if (erreur) {
+    <section class="rounded-[16px] border border-red-200 bg-red-50 p-[20px] text-[#8b2727]" role="alert">
+      <p class="m-0 text-[0.9rem] font-bold">Le suivi n’a pas pu être chargé</p>
+      <p class="mb-0 mt-[5px] text-[0.84rem]">{{ erreur }}</p>
+      <button type="button" class="mt-[12px] rounded-[9px] bg-white px-[12px] py-[8px] text-[0.8rem] font-bold" (click)="charger()">Réessayer</button>
+    </section>
+  } @else if (dashboard; as data) {
+    <div class="grid gap-[12px] sm:grid-cols-2 xl:grid-cols-4">
+      <article class="rounded-[16px] border border-[#dfe9e1] bg-white p-[18px] shadow-[0_12px_26px_-24px_rgba(30,30,30,0.3)]">
+        <p class="m-0 text-[0.73rem] font-bold text-[#64736a]">Cours publiés</p>
+        <p class="mb-0 mt-[8px] text-[2rem] font-black leading-none text-[#245c3e]">{{ data.cours_publies }}</p>
+      </article>
+      <article class="rounded-[16px] border border-[#dfe9e1] bg-white p-[18px] shadow-[0_12px_26px_-24px_rgba(30,30,30,0.3)]">
+        <p class="m-0 text-[0.73rem] font-bold text-[#64736a]">Consultations apprenants</p>
+        <p class="mb-0 mt-[8px] text-[2rem] font-black leading-none text-[#245c3e]">{{ data.consultations_apprenants }}</p>
+        <p class="mb-0 mt-[6px] text-[0.7rem] text-[#718078]">Un apprenant compté une fois par cours</p>
+      </article>
+      <article class="rounded-[16px] border border-[#dfe9e1] bg-white p-[18px] shadow-[0_12px_26px_-24px_rgba(30,30,30,0.3)]">
+        <p class="m-0 text-[0.73rem] font-bold text-[#64736a]">Quiz publiés</p>
+        <p class="mb-0 mt-[8px] text-[2rem] font-black leading-none text-[#245c3e]">{{ data.quiz_publies }}</p>
+      </article>
+      <article class="rounded-[16px] border border-[#dfe9e1] bg-white p-[18px] shadow-[0_12px_26px_-24px_rgba(30,30,30,0.3)]">
+        <p class="m-0 text-[0.73rem] font-bold text-[#64736a]">Participations aux quiz</p>
+        <p class="mb-0 mt-[8px] text-[2rem] font-black leading-none text-[#245c3e]">{{ data.participants_quiz }}</p>
+        <p class="mb-0 mt-[6px] text-[0.7rem] text-[#718078]">Apprenants distincts comptés par quiz</p>
+      </article>
+    </div>
+
+    <section class="mt-[24px] overflow-hidden rounded-[18px] border border-[#dfe9e1] bg-white">
+      <div class="border-b border-[#e8efea] px-[18px] py-[15px] sm:px-[22px]">
+        <h2 class="m-0 text-[1rem] font-extrabold text-[#1E1E1E]">Cours publiés</h2>
+        <p class="mb-0 mt-[4px] text-[0.78rem] text-[#718078]">Un cours est comptabilisé comme consulté lorsqu’un apprenant l’ouvre.</p>
+      </div>
+      @if (data.cours.length) {
+        <div class="overflow-x-auto">
+          <table class="w-full min-w-[640px] border-collapse text-left">
+            <thead class="bg-[#f7faf7] text-[0.7rem] uppercase tracking-[0.06em] text-[#64736a]">
+              <tr>
+                <th class="px-[18px] py-[11px] font-bold">Cours</th>
+                <th class="px-[14px] py-[11px] font-bold">Publié le</th>
+                <th class="px-[14px] py-[11px] text-right font-bold">Apprenants ayant consulté</th>
+                <th class="px-[18px] py-[11px] text-right font-bold">Quiz soumis</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (cours of data.cours; track cours.id) {
+                <tr class="border-t border-[#edf1ee] text-[0.82rem] text-[#33463a]">
+                  <td class="px-[18px] py-[13px] font-semibold">{{ cours.titre }}</td>
+                  <td class="px-[14px] py-[13px]">{{ cours.publie_le ? (cours.publie_le | date:'dd/MM/yyyy') : '—' }}</td>
+                  <td class="px-[14px] py-[13px] text-right font-bold">{{ cours.apprenants_ayant_consulte }}</td>
+                  <td class="px-[18px] py-[13px] text-right">{{ cours.apprenants_ayant_soumis_un_quiz }} <span class="text-[#718078]">({{ cours.quiz_publies }} quiz)</span></td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      } @else {
+        <p class="m-0 px-[18px] py-[22px] text-[0.84rem] text-[#718078]">Aucun cours publié à suivre.</p>
+      }
+    </section>
+
+    <section class="mt-[18px] overflow-hidden rounded-[18px] border border-[#dfe9e1] bg-white">
+      <div class="border-b border-[#e8efea] px-[18px] py-[15px] sm:px-[22px]">
+        <h2 class="m-0 text-[1rem] font-extrabold text-[#1E1E1E]">Résultats par quiz</h2>
+        <p class="mb-0 mt-[4px] text-[0.78rem] text-[#718078]">Le nombre d’apprenants est distinct par quiz; les tentatives incluent les soumissions multiples.</p>
+      </div>
+      @if (data.quiz.length) {
+        <div class="overflow-x-auto">
+          <table class="w-full min-w-[640px] border-collapse text-left">
+            <thead class="bg-[#f7faf7] text-[0.7rem] uppercase tracking-[0.06em] text-[#64736a]">
+              <tr>
+                <th class="px-[18px] py-[11px] font-bold">Quiz</th>
+                <th class="px-[14px] py-[11px] font-bold">Cours lié</th>
+                <th class="px-[14px] py-[11px] text-right font-bold">Apprenants ayant soumis</th>
+                <th class="px-[18px] py-[11px] text-right font-bold">Tentatives</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (quiz of data.quiz; track quiz.id) {
+                <tr class="border-t border-[#edf1ee] text-[0.82rem] text-[#33463a]">
+                  <td class="px-[18px] py-[13px] font-semibold">{{ quiz.titre }}</td>
+                  <td class="px-[14px] py-[13px]">{{ quiz.cours_titre ?? '—' }}</td>
+                  <td class="px-[14px] py-[13px] text-right font-bold">{{ quiz.apprenants_ayant_soumis }}</td>
+                  <td class="px-[18px] py-[13px] text-right">{{ quiz.tentatives_soumises }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      } @else {
+        <p class="m-0 px-[18px] py-[22px] text-[0.84rem] text-[#718078]">Aucun quiz publié à suivre.</p>
+      }
+    </section>
+  }
+</section>

@@ -7,6 +7,7 @@ import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 import httpx
+from pydantic import ValidationError
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
@@ -17,6 +18,7 @@ from app.core.base import Base, obtenir_session
 from app.core.gpao import obtenir_session_gpao_optionnelle
 from app.main import app
 from app.models.entities import Fonction, LigneProduction, Plan, Processus, User
+from app.routers import quizzes as quizzes_router
 from app.services.assessments import quiz_generation
 from app.services.assessments.quiz_generation_context import (
     MAX_QUIZ_CONTEXT_CHARACTERS,
@@ -25,7 +27,9 @@ from app.services.assessments.quiz_generation_context import (
 
 
 @pytest.fixture
-def assessment_client() -> Generator[TestClient, None, None]:
+def assessment_client(
+    monkeypatch: pytest.MonkeyPatch,
+) -> Generator[TestClient, None, None]:
     engine = create_engine(
         "sqlite://",
         connect_args={"check_same_thread": False},
@@ -40,6 +44,15 @@ def assessment_client() -> Generator[TestClient, None, None]:
                 keycloak_subject="test-subject",
                 nom="Manager",
                 email="manager@example.test",
+            )
+        )
+        session.add(
+            User(
+                id="test-learner",
+                keycloak_subject="test-learner-subject",
+                nom="Learner",
+                email="learner@example.test",
+                matricule="test-matricule",
             )
         )
         session.add(
@@ -95,6 +108,13 @@ def assessment_client() -> Generator[TestClient, None, None]:
     app.dependency_overrides[dependencies.decode_access_token] = lambda: token
     app.dependency_overrides[obtenir_session] = test_session
     app.dependency_overrides[obtenir_session_gpao_optionnelle] = lambda: None
+    monkeypatch.setattr(
+        quizzes_router,
+        "_resolve_quiz_assignments",
+        lambda settings, gpao, reference: [
+            {"id": "test-matricule", "matricule": "test-matricule", "nom": "Learner"}
+        ],
+    )
     with TestClient(app) as client:
         yield client
     app.dependency_overrides.clear()
@@ -266,7 +286,12 @@ def test_manager_persists_full_quiz_contract_and_learner_cannot_read_answer_key(
     app.dependency_overrides[dependencies.decode_access_token] = lambda: _roles("admin")
     publish_response = assessment_client.post(f"/api/quizzes/{quiz['id']}/valider")
     assert publish_response.status_code == 200
-    app.dependency_overrides[dependencies.decode_access_token] = lambda: _roles("apprenant")
+    assert publish_response.json()["statut"] == "VALIDE_N1"
+    publish_response = assessment_client.post(f"/api/quizzes/{quiz['id']}/publier")
+    assert publish_response.status_code == 200
+    learner_token = _roles("apprenant")
+    learner_token["sub"] = "test-learner-subject"
+    app.dependency_overrides[dependencies.decode_access_token] = lambda: learner_token
     learner_response = assessment_client.get(f"/api/quizzes/{quiz['id']}")
 
     assert learner_response.status_code == 200
@@ -277,12 +302,81 @@ def test_manager_persists_full_quiz_contract_and_learner_cannot_read_answer_key(
     assert all("score" not in option for option in learner_question["options"])
 
 
+def test_manager_can_submit_quiz_without_recipients(
+    assessment_client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    monkeypatch.setattr(
+        quizzes_router,
+        "_resolve_quiz_assignments",
+        lambda settings, gpao, reference: [],
+    )
+    app.dependency_overrides[dependencies.decode_access_token] = lambda: _roles("manager")
+    created = assessment_client.post("/api/quizzes", json=_quiz_payload())
+    assert created.status_code == 201
+    assert created.json()["settings"]["assignedUserIds"] == []
+
+    submitted = assessment_client.post(
+        f"/api/quizzes/{created.json()['id']}/soumettre-validation"
+    )
+
+    assert submitted.status_code == 200
+    assert submitted.json()["statut"] == "SOUMIS_N1"
+
+
+def test_quiz_accepts_fill_in_the_blank_with_expected_answer(assessment_client: TestClient):
+    payload = _quiz_payload()
+    question = payload["questions"][0]
+    question["type"] = "FILL_IN_THE_BLANK"
+    question["title"] = "La capitale de la France est ____."
+    question["options"] = []
+    question["correctOptionIds"] = []
+    question["correctAnswer"] = ""
+
+    missing_answer = assessment_client.post("/api/quizzes", json=payload)
+
+    assert missing_answer.status_code == 422
+
+    question["correctAnswer"] = "Paris"
+    created = assessment_client.post("/api/quizzes", json=payload)
+
+    assert created.status_code == 201
+    assert created.json()["questions"][0]["type"] == "FILL_IN_THE_BLANK"
+    assert created.json()["questions"][0]["correctAnswer"] == "Paris"
+
+
+def test_last_question_can_be_removed_from_an_existing_quiz_draft(
+    assessment_client: TestClient,
+):
+    created = assessment_client.post("/api/quizzes", json=_quiz_payload())
+    assert created.status_code == 201
+
+    empty_payload = _quiz_payload()
+    empty_payload["questions"] = []
+
+    assert assessment_client.post("/api/quizzes", json=empty_payload).status_code == 422
+
+    updated = assessment_client.put(
+        f"/api/quizzes/{created.json()['id']}",
+        json=empty_payload,
+    )
+
+    assert updated.status_code == 200
+    assert updated.json()["questions"] == []
+    assert (
+        assessment_client.post(
+            f"/api/quizzes/{created.json()['id']}/soumettre-validation"
+        ).status_code
+        == 400
+    )
+
+
 def test_quiz_requires_submission_before_admin_validation(assessment_client: TestClient):
     created = assessment_client.post("/api/quizzes", json=_quiz_payload())
     quiz_id = created.json()["id"]
 
     manager_publish = assessment_client.post(f"/api/quizzes/{quiz_id}/publier")
-    assert manager_publish.status_code == 403
+    assert manager_publish.status_code == 409
 
     submitted = assessment_client.post(f"/api/quizzes/{quiz_id}/soumettre-validation")
     assert submitted.status_code == 200
@@ -291,7 +385,177 @@ def test_quiz_requires_submission_before_admin_validation(assessment_client: Tes
     app.dependency_overrides[dependencies.decode_access_token] = lambda: _roles("admin")
     validated = assessment_client.post(f"/api/quizzes/{quiz_id}/valider")
     assert validated.status_code == 200
-    assert validated.json()["statut"] == "PUBLIE"
+    assert validated.json()["statut"] == "VALIDE_N1"
+    published = assessment_client.post(f"/api/quizzes/{quiz_id}/publier")
+    assert published.status_code == 200
+    assert published.json()["statut"] == "PUBLIE"
+
+
+def test_random_quiz_points_are_shared_and_learners_receive_a_score_out_of_20(
+    assessment_client: TestClient,
+):
+    payload = _quiz_payload()
+    payload["settings"]["scoreMode"] = "RANDOM"
+    second_question = dict(payload["questions"][0])
+    second_question["id"] = "q-2"
+    payload["questions"].append(second_question)
+    created = assessment_client.post("/api/quizzes", json=payload)
+    assert created.status_code == 201
+    quiz_id = created.json()["id"]
+
+    submitted = assessment_client.post(f"/api/quizzes/{quiz_id}/soumettre-validation")
+    assert submitted.status_code == 200
+    app.dependency_overrides[dependencies.decode_access_token] = lambda: _roles("admin")
+    validated = assessment_client.post(f"/api/quizzes/{quiz_id}/valider")
+    assert validated.status_code == 200
+    published = assessment_client.post(f"/api/quizzes/{quiz_id}/publier")
+    assert published.status_code == 200
+    points = published.json()["settings"]["questionPoints"]
+    assert set(points) == {"q-1", "q-2"}
+    assert sum(points.values()) == pytest.approx(20)
+
+    learner_token = _roles("apprenant")
+    learner_token["sub"] = "test-learner-subject"
+    app.dependency_overrides[dependencies.decode_access_token] = lambda: learner_token
+    available = assessment_client.get("/api/quizzes/publies")
+    assert [quiz["id"] for quiz in available.json()] == [quiz_id]
+    assert "correctOptionIds" not in available.json()[0]["questions"][0]
+
+    attempt = assessment_client.post(
+        f"/api/quizzes/{quiz_id}/tentatives",
+        json={"answers": {"q-1": "o-1", "q-2": "o-1"}},
+    )
+    assert attempt.status_code == 200
+    assert attempt.json()["note_sur_20"] == 20
+
+    retry = assessment_client.post(
+        f"/api/quizzes/{quiz_id}/tentatives",
+        json={"answers": {"q-1": "o-1", "q-2": "o-1"}},
+    )
+    assert retry.status_code == 200
+    assert retry.json()["note_sur_20"] == 20
+
+    refreshed = assessment_client.get("/api/quizzes/publies")
+    saved_quiz = next(quiz for quiz in refreshed.json() if quiz["id"] == quiz_id)
+    assert saved_quiz["settings"]["attemptsUsed"] == 2
+    assert saved_quiz["settings"]["lastAttempt"]["note_sur_20"] == 20
+
+
+def test_quiz_schedule_requires_validation_and_is_saved(
+    assessment_client: TestClient,
+):
+    created = assessment_client.post("/api/quizzes", json=_quiz_payload())
+    quiz_id = created.json()["id"]
+    submitted = assessment_client.post(f"/api/quizzes/{quiz_id}/soumettre-validation")
+    assert submitted.status_code == 200
+    app.dependency_overrides[dependencies.decode_access_token] = lambda: _roles("admin")
+    validated = assessment_client.post(f"/api/quizzes/{quiz_id}/valider")
+    assert validated.status_code == 200
+
+    app.dependency_overrides[dependencies.decode_access_token] = lambda: _roles("manager")
+    scheduled_date = datetime.now(timezone.utc) + timedelta(days=1)
+    scheduled = assessment_client.put(
+        f"/api/quizzes/{quiz_id}/planification",
+        json={"date_publication_prevue": scheduled_date.isoformat()},
+    )
+
+    assert scheduled.status_code == 200
+    assert scheduled.json()["statut"] == "PLANIFIE"
+    assert scheduled.json()["date_publication_prevue"] is not None
+
+
+def test_quiz_audience_is_assigned_after_validation_before_publication(
+    assessment_client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    learner = {"id": "test-matricule", "matricule": "test-matricule", "nom": "Learner"}
+    monkeypatch.setattr(
+        quizzes_router,
+        "_resolve_quiz_assignments",
+        lambda settings, gpao, reference: (
+            [learner] if settings.get("assignedUserIds") == ["test-matricule"] else []
+        ),
+    )
+    created = assessment_client.post("/api/quizzes", json=_quiz_payload())
+    quiz_id = created.json()["id"]
+    submitted = assessment_client.post(f"/api/quizzes/{quiz_id}/soumettre-validation")
+    assert submitted.status_code == 200
+
+    app.dependency_overrides[dependencies.decode_access_token] = lambda: _roles("admin")
+    validated = assessment_client.post(f"/api/quizzes/{quiz_id}/valider")
+    assert validated.status_code == 200
+
+    app.dependency_overrides[dependencies.decode_access_token] = lambda: _roles("manager")
+    scheduled_date = datetime.now(timezone.utc) + timedelta(days=1)
+    without_audience = assessment_client.put(
+        f"/api/quizzes/{quiz_id}/planification",
+        json={"date_publication_prevue": scheduled_date.isoformat()},
+    )
+    assert without_audience.status_code == 422
+
+    audience_saved = assessment_client.put(
+        f"/api/quizzes/{quiz_id}/planification",
+        json={
+            "date_publication_prevue": None,
+            "assignedUserIds": ["test-matricule"],
+        },
+    )
+    assert audience_saved.status_code == 200
+    assert audience_saved.json()["settings"]["assignedUserIds"] == ["test-matricule"]
+
+    published = assessment_client.post(f"/api/quizzes/{quiz_id}/publier")
+    assert published.status_code == 200
+    assert published.json()["statut"] == "PUBLIE"
+
+
+def test_matrix_quiz_is_graded_and_its_answer_key_is_hidden_from_learners(
+    assessment_client: TestClient,
+):
+    payload = _quiz_payload()
+    payload["questions"] = [
+        {
+            "id": "q-matrix",
+            "type": "MATRIX",
+            "title": "Associez chaque équipement à sa consigne.",
+            "description": "",
+            "required": True,
+            "points": 1,
+            "options": [],
+            "matrixRows": [
+                {"id": "row-a", "label": "Pompe"},
+                {"id": "row-b", "label": "Vanne"},
+            ],
+            "matrixColumns": [
+                {"id": "column-a", "label": "Isoler"},
+                {"id": "column-b", "label": "Verrouiller"},
+            ],
+            "correctMatrix": {"row-a": "column-a", "row-b": "column-b"},
+        }
+    ]
+    created = assessment_client.post("/api/quizzes", json=payload)
+    assert created.status_code == 201
+    quiz_id = created.json()["id"]
+    assert (
+        assessment_client.post(f"/api/quizzes/{quiz_id}/soumettre-validation").status_code
+        == 200
+    )
+    app.dependency_overrides[dependencies.decode_access_token] = lambda: _roles("admin")
+    assert assessment_client.post(f"/api/quizzes/{quiz_id}/valider").status_code == 200
+    assert assessment_client.post(f"/api/quizzes/{quiz_id}/publier").status_code == 200
+
+    learner_token = _roles("apprenant")
+    learner_token["sub"] = "test-learner-subject"
+    app.dependency_overrides[dependencies.decode_access_token] = lambda: learner_token
+    learner_quiz = assessment_client.get(f"/api/quizzes/{quiz_id}")
+    assert learner_quiz.status_code == 200
+    assert "correctMatrix" not in learner_quiz.json()["questions"][0]
+
+    attempt = assessment_client.post(
+        f"/api/quizzes/{quiz_id}/tentatives",
+        json={"answers": {"q-matrix": {"row-a": "column-a", "row-b": "column-b"}}},
+    )
+    assert attempt.status_code == 200
+    assert attempt.json()["note_sur_20"] == 20
 
 
 def test_quiz_draft_can_be_deleted_but_submitted_quiz_is_read_only(
@@ -335,9 +599,10 @@ def test_quiz_can_be_linked_to_a_course_and_link_is_persisted(assessment_client:
     saved_quiz = next(quiz for quiz in listed.json() if quiz["id"] == created.json()["id"])
     assert saved_quiz["cours_id"] == course_id
     assert saved_quiz["settings"]["courseId"] == course_id
-    cannot_delete_linked_course = assessment_client.delete(f"/api/courses/{course_id}")
-    assert cannot_delete_linked_course.status_code == 409
-    assert "associé à un quiz" in cannot_delete_linked_course.json()["detail"]
+    delete_linked_course = assessment_client.delete(f"/api/courses/{course_id}")
+    assert delete_linked_course.status_code == 200
+    remaining_quizzes = assessment_client.get("/api/quizzes").json()
+    assert all(quiz["id"] != created.json()["id"] for quiz in remaining_quizzes)
 
 
 def test_quiz_rejects_correct_answer_that_is_not_one_of_its_options(
@@ -357,7 +622,7 @@ def test_quiz_generation_uses_module_sources_and_returns_an_unpersisted_draft(
     monkeypatch: pytest.MonkeyPatch,
 ):
     monkeypatch.setattr(quiz_generation.settings, "groq_api_key", "test-groq-api-key")
-    monkeypatch.setattr(quiz_generation.settings, "groq_model", "openai/gpt-oss-20b")
+    monkeypatch.setattr(quiz_generation.settings, "groq_model", "openai/gpt-oss-120b")
     token = _roles("manager")
     token["preferred_username"] = "test-manager"
     app.dependency_overrides[dependencies.decode_access_token] = lambda: token
@@ -398,32 +663,24 @@ def test_quiz_generation_uses_module_sources_and_returns_an_unpersisted_draft(
                     {"label": "Le contrôle de pression", "correcte": True},
                     {"label": "Le démontage du circuit", "correcte": False},
                 ],
-                "lignes_matrice": [],
-                "colonnes_matrice": [],
                 "reponse_correcte": "",
                 "minimum": None,
                 "maximum": None,
+                "source_id": module_id,
                 "feedback_correct": "",
                 "feedback_incorrect": "",
-                "source_id": module_id,
                 "extrait_source": "Le contrôle de pression précède la purge du circuit.",
             },
             {
                 "type": "TRUE_FALSE",
                 "titre": "La purge précède le contrôle de pression.",
                 "description": "",
-                "options": [
-                    {"label": "Vrai", "correcte": False},
-                    {"label": "Faux", "correcte": True},
-                ],
-                "lignes_matrice": [],
-                "colonnes_matrice": [],
-                "reponse_correcte": "",
+                "reponse_correcte": "Faux",
                 "minimum": None,
                 "maximum": None,
+                "source_id": module_id,
                 "feedback_correct": "",
                 "feedback_incorrect": "",
-                "source_id": module_id,
                 "extrait_source": "Le contrôle de pression précède la purge du circuit.",
             },
         ]
@@ -433,14 +690,16 @@ def test_quiz_generation_uses_module_sources_and_returns_an_unpersisted_draft(
         assert url == "https://api.groq.com/openai/v1/chat/completions"
         assert kwargs["headers"]["Authorization"].startswith("Bearer ")
         request = kwargs["json"]
-        assert request["model"] == "openai/gpt-oss-20b"
+        assert request["model"] == "openai/gpt-oss-120b"
         assert request["stream"] is False
         assert request["max_completion_tokens"] == 3072
         assert "max_tokens" not in request
         assert request["reasoning_effort"] == "low"
-        assert request["response_format"]["type"] == "json_schema"
-        assert request["response_format"]["json_schema"]["strict"] is True
+        assert request["response_format"] == {"type": "json_object"}
         assert "provider" not in request
+        assert "au moins deux options distinctes" in request["messages"][0]["content"]
+        assert "source_id doit correspondre exactement" in request["messages"][0]["content"]
+        assert "lignes_matrice, colonnes_matrice" in request["messages"][0]["content"]
         request_content = json.loads(request["messages"][1]["content"])
         assert request_content["module"]["id"] == module_id
         sources = request_content["sources"]
@@ -459,7 +718,7 @@ def test_quiz_generation_uses_module_sources_and_returns_an_unpersisted_draft(
         return httpx.Response(
             200,
             json={
-                "model": "openai/gpt-oss-20b",
+                "model": "openai/gpt-oss-120b",
                 "choices": [
                     {
                         "message": {"role": "assistant", "content": json.dumps(generated_questions)},
@@ -541,6 +800,207 @@ def test_groq_rate_limit_returns_retryable_service_unavailable():
 
     assert error.value.status_code == 503
     assert "limite de requêtes Groq" in error.value.detail
+
+
+def test_groq_tpm_rate_limit_explains_when_to_retry_without_blaming_context():
+    response = httpx.Response(
+        429,
+        json={
+            "error": {
+                "message": (
+                    "Rate limit reached on tokens per minute (TPM): Limit 8000, Used 4283, "
+                    "Requested 5178. Please try again in 10.9575s."
+                )
+            }
+        },
+        request=httpx.Request("POST", "https://api.groq.com/openai/v1/chat/completions"),
+    )
+
+    with pytest.raises(HTTPException) as error:
+        quiz_generation._parse_groq_response(response)
+
+    assert error.value.status_code == 503
+    assert "tokens par minute" in error.value.detail
+    assert "11 secondes" in error.value.detail
+    assert "pas nécessairement trop volumineux" in error.value.detail
+
+
+def test_groq_schema_failure_returns_clear_message_without_provider_payload():
+    response = httpx.Response(
+        400,
+        json={
+            "error": {
+                "message": (
+                    "Generated JSON does not match the expected schema. "
+                    "jsonschema missing properties: source_id; failed_generation=raw details"
+                )
+            }
+        },
+        request=httpx.Request("POST", "https://api.groq.com/openai/v1/chat/completions"),
+    )
+
+    with pytest.raises(HTTPException) as error:
+        quiz_generation._parse_groq_response(response)
+
+    assert error.value.status_code == 502
+    assert "quiz incomplet ou au mauvais format" in error.value.detail
+    assert "raw details" not in error.value.detail
+
+
+def test_groq_validation_error_names_invalid_question_fields():
+    response = httpx.Response(
+        200,
+        json={
+            "choices": [
+                {
+                    "message": {
+                        "content": json.dumps(
+                            {
+                                "questions": [
+                                    {"type": "UNSUPPORTED", "titre": "Question"}
+                                ]
+                            }
+                        )
+                    },
+                    "finish_reason": "stop",
+                }
+            ]
+        },
+        request=httpx.Request("POST", "https://api.groq.com/openai/v1/chat/completions"),
+    )
+
+    with pytest.raises(HTTPException) as error:
+        quiz_generation._parse_groq_response(response)
+
+    assert error.value.status_code == 502
+    assert "questions.0.type" in error.value.detail
+
+
+def test_groq_normalizes_null_optional_fields_and_title_alias():
+    response = httpx.Response(
+        200,
+        json={
+            "choices": [
+                {
+                    "message": {
+                        "content": json.dumps(
+                            {
+                                "questions": [
+                                    {
+                                        "type": "SHORT_TEXT",
+                                        "title": "Quelle valeur est attendue ?",
+                                        "description": None,
+                                        "options": None,
+                                        "lignes_matrice": None,
+                                        "colonnes_matrice": None,
+                                        "reponse_correcte": "5",
+                                        "minimum": "",
+                                        "maximum": "",
+                                    }
+                                ]
+                            }
+                        )
+                    },
+                    "finish_reason": "stop",
+                }
+            ]
+        },
+        request=httpx.Request("POST", "https://api.groq.com/openai/v1/chat/completions"),
+    )
+
+    result = quiz_generation._parse_groq_response(response)
+    question = result.questions[0]
+
+    assert question.titre == "Quelle valeur est attendue ?"
+    assert question.description == ""
+    assert question.options == []
+    assert question.lignes_matrice == []
+    assert question.colonnes_matrice == []
+    assert question.minimum is None
+    assert question.maximum is None
+
+
+def test_groq_normalizes_option_label_and_correctness_aliases():
+    response = httpx.Response(
+        200,
+        json={
+            "choices": [
+                {
+                    "message": {
+                        "content": json.dumps(
+                            {
+                                "questions": [
+                                    {
+                                        "type": "SINGLE_CHOICE",
+                                        "titre": "Quelle réponse est correcte ?",
+                                        "options": [
+                                            {"text": "La réponse A", "is_correct": True},
+                                            {"texte": "La réponse B", "correct": False},
+                                        ],
+                                    }
+                                ]
+                            }
+                        )
+                    },
+                    "finish_reason": "stop",
+                }
+            ]
+        },
+        request=httpx.Request("POST", "https://api.groq.com/openai/v1/chat/completions"),
+    )
+
+    result = quiz_generation._parse_groq_response(response)
+
+    assert [option.label for option in result.questions[0].options] == [
+        "La réponse A",
+        "La réponse B",
+    ]
+    assert [option.correcte for option in result.questions[0].options] == [True, False]
+
+
+def test_groq_normalizes_list_of_correct_answers_without_raising():
+    response = httpx.Response(
+        200,
+        json={
+            "choices": [
+                {
+                    "message": {
+                        "content": json.dumps(
+                            {
+                                "questions": [
+                                    {
+                                        "type": "MULTIPLE_CHOICE",
+                                        "titre": "Quelles réponses sont exactes ?",
+                                        "options": ["Option A", "Option B", "Option C"],
+                                        "reponse_correcte": ["Option B", "Option C"],
+                                    }
+                                ]
+                            }
+                        )
+                    },
+                    "finish_reason": "stop",
+                }
+            ]
+        },
+        request=httpx.Request("POST", "https://api.groq.com/openai/v1/chat/completions"),
+    )
+
+    result = quiz_generation._parse_groq_response(response)
+    question = result.questions[0]
+
+    assert question.reponse_correcte == "Option B; Option C"
+    assert [option.correcte for option in question.options] == [False, True, True]
+
+
+def test_quiz_generation_request_rejects_more_than_ten_questions():
+    with pytest.raises(ValidationError):
+        quiz_generation.QuizGenerationRequest(
+            cours_id="course-1",
+            module_id="module-1",
+            titre="Quiz",
+            nombre_questions=11,
+            types_question=["SINGLE_CHOICE"],
+        )
 
 
 def test_groq_extracts_json_from_markdown_fenced_response():
@@ -626,20 +1086,218 @@ def test_groq_reports_truncated_response_clearly():
     assert "a été coupée" in error.value.detail
 
 
-def test_quiz_generation_rejects_oversized_text_instead_of_truncating():
-    course = SimpleNamespace(id="course-1", titre="Cours")
-    module = SimpleNamespace(
-        id="module-1",
-        titre="Module",
-        contenu_texte="x" * (MAX_QUIZ_CONTEXT_CHARACTERS + 1),
-        lecons=[],
+def test_fill_in_the_blank_generation_does_not_return_choice_options():
+    question = quiz_generation.QuizGenerationQuestion(
+        type="FILL_IN_THE_BLANK",
+        titre="La monnaie était frappée par un ____.",
+        description="",
+        options=[{"label": "changeur", "correcte": False}],
+        reponse_correcte="trapeziste",
+        source_id="module-1",
+        extrait_source="",
+    )
+
+    generated = quiz_generation._question_payload(
+        question,
+        "module-1",
+        "Module de test",
+        {
+            "module-1": {
+                "type": "module",
+                "title": "Module de test",
+                "text": "La monnaie était frappée par un trapeziste.",
+                "hierarchy": "",
+            }
+        },
+    )
+
+    assert generated["type"] == "FILL_IN_THE_BLANK"
+    assert generated["title"].count("____") == 1
+    assert generated["options"] == []
+    assert generated["correctOptionIds"] == []
+    assert generated["correctAnswer"] == "trapeziste"
+
+
+def test_quiz_generation_repairs_a_missing_fill_in_the_blank_marker(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    source_text = "À partir de 1640, la Banque d’Amsterdam délivrait des certificats négociables."
+    generated_question = {
+        "type": "FILL_IN_THE_BLANK",
+        "titre": "Monnaie papier a ____",
+        "description": source_text,
+        "options": [],
+        "lignes_matrice": [],
+        "colonnes_matrice": [],
+        "reponse_correcte": "Amsterdam",
+        "minimum": None,
+        "maximum": None,
+        "feedback_correct": "",
+        "feedback_incorrect": "",
+        "extrait_source": source_text,
+    }
+
+    def fake_groq_post(*args, **kwargs):
+        return httpx.Response(
+            200,
+            json={
+                "model": "openai/gpt-oss-120b",
+                "choices": [
+                    {
+                        "message": {
+                            "content": json.dumps(
+                                {"questions": [generated_question]},
+                                ensure_ascii=False,
+                            )
+                        },
+                        "finish_reason": "stop",
+                    }
+                ],
+                "usage": {"prompt_tokens": 1, "completion_tokens": 1},
+            },
+            request=httpx.Request("POST", "https://api.groq.com/openai/v1/chat/completions"),
+        )
+
+    monkeypatch.setattr(quiz_generation.settings, "groq_api_key", "test-groq-api-key")
+    monkeypatch.setattr(quiz_generation.httpx, "post", fake_groq_post)
+    request = quiz_generation.QuizGenerationRequest(
+        cours_id="course-1",
+        module_id="module-1",
+        titre="Quiz de test",
+        nombre_questions=1,
+        types_question=["FILL_IN_THE_BLANK"],
+    )
+    context = {
+        "module_id": "module-1",
+        "module_title": "Module de test",
+        "course_id": "course-1",
+        "course_title": "Cours de test",
+        "sources": [
+            {
+                "id": "module-1",
+                "type": "module",
+                "title": "Module de test",
+                "hierarchy": "",
+                "text": source_text,
+            }
+        ],
+    }
+
+    draft = quiz_generation.generate_quiz_draft(request, context)
+
+    assert draft.questions[0].title == (
+        "À partir de 1640, la Banque d’____ délivrait des certificats négociables."
+    )
+    assert draft.questions[0].description == ""
+    assert draft.questions[0].correctAnswer == "Amsterdam"
+    assert draft.questions[0].options == []
+
+
+def test_quiz_generation_recovers_citation_from_valid_source_id():
+    question = quiz_generation.QuizGenerationQuestion(
+        type="SHORT_TEXT",
+        titre="Quelle étape précède le démarrage ?",
+        source_id="source-1",
+    )
+    source = {
+        "id": "source-1",
+        "title": "Procédure",
+        "text": "Fermer la vanne avant le démarrage. Vérifier la pression ensuite.",
+    }
+
+    resolved_source = quiz_generation._resolve_question_source(question, {"source-1": source})
+
+    assert resolved_source is source
+    assert question.extrait_source == "Fermer la vanne avant le démarrage."
+
+
+def test_quiz_generation_maps_groq_tpm_errors_to_actionable_message():
+    response = httpx.Response(
+        413,
+        json={
+            "error": {
+                "message": (
+                    "Request too large for model in organization on tokens per minute: "
+                    "Limit 8000, Requested 8157"
+                )
+            }
+        },
+        request=httpx.Request("POST", "https://api.groq.com/openai/v1/chat/completions"),
     )
 
     with pytest.raises(HTTPException) as error:
-        build_module_quiz_context(course, module)
+        quiz_generation._parse_groq_response(response)
 
-    assert error.value.status_code == 422
-    assert "dépasse la limite" in error.value.detail
+    assert error.value.status_code == 503
+    assert "quota Groq de tokens par minute" in error.value.detail
+
+
+def test_quiz_generation_retrieves_relevant_chunks_from_large_module():
+    course = SimpleNamespace(id="course-1", titre="Cours")
+    unrelated_text = (
+        "Le suivi commercial compare les ventes, les marges et les besoins des clients chaque trimestre. "
+        * 100
+    )
+    target_text = (
+        "La consignation électrique impose de couper l’alimentation, verrouiller l’équipement "
+        "et vérifier l’absence de tension. "
+        * 20
+    )
+    lesson_unrelated = SimpleNamespace(
+        id="lesson-commercial",
+        titre="Suivi commercial",
+        ordre=1,
+        parent_id=None,
+        contenu_texte=unrelated_text,
+        sous_chapitres=[],
+    )
+    lesson_target = SimpleNamespace(
+        id="lesson-lockout",
+        titre="Consignation électrique",
+        ordre=2,
+        parent_id=None,
+        contenu_texte=target_text,
+        sous_chapitres=[],
+    )
+    module = SimpleNamespace(
+        id="module-1",
+        titre="Module de formation",
+        contenu_texte="Présentation générale des objectifs pédagogiques de la formation.",
+        lecons=[lesson_unrelated, lesson_target],
+    )
+
+    context = build_module_quiz_context(
+        course,
+        module,
+        retrieval_query="consignation électrique absence tension",
+        question_count=2,
+    )
+    retrieved_text = " ".join(source["text"] for source in context["sources"])
+
+    assert len(retrieved_text) <= 4_800
+    assert len(retrieved_text) < len(unrelated_text) + len(target_text)
+    assert "absence de tension" in retrieved_text
+    assert any(source["id"].startswith("lesson-lockout") for source in context["sources"])
+
+
+def test_quiz_generation_keeps_large_source_text_within_context_budget():
+    course = SimpleNamespace(id="course-1", titre="Cours")
+    source_text = (
+        "La procédure vérifie les éléments du système et confirme les étapes avant la reprise. "
+        * 1_000
+    )
+    module = SimpleNamespace(
+        id="module-1",
+        titre="Module",
+        contenu_texte=source_text,
+        lecons=[],
+    )
+
+    context = build_module_quiz_context(course, module)
+    retrieved_text = "".join(source["text"] for source in context["sources"])
+
+    assert len(retrieved_text) <= MAX_QUIZ_CONTEXT_CHARACTERS
+    assert len(retrieved_text) < len(source_text)
 
 
 def test_survey_create_update_publish_and_delete_are_persisted(

@@ -1,18 +1,23 @@
+import { HttpClient } from '@angular/common/http';
 import { Injectable } from '@angular/core';
 import Keycloak from 'keycloak-js';
+import { firstValueFrom } from 'rxjs';
 
 import { environment } from '../../../environments/env.dev';
 
 const CLE_DEMO = 'lumimind_demo_mode';
-const MATRICULE_APPRENANT_DEDIE = '40060';
 
 /** Repli de développement : `?demo=1` simule un manager sans passer par Keycloak. */
 @Injectable({ providedIn: 'root' })
 export class AuthService {
   private utilisateur: Record<string, any> | null = null;
+  private rolesSession: string[] | null = null;
   private sessionInitialisee = false;
 
-  constructor(private readonly keycloak: Keycloak) {}
+  constructor(
+    private readonly keycloak: Keycloak,
+    private readonly http: HttpClient,
+  ) {}
 
   isLoggedIn(): boolean {
     return this.utilisateur !== null;
@@ -33,40 +38,59 @@ export class AuthService {
 
   logout(): void {
     this.utilisateur = null;
+    this.rolesSession = null;
     this.sessionInitialisee = false;
     this.clearBrowserSession();
   }
 
   async initialiserSession(): Promise<void> {
+    if (this.sessionInitialisee) {
+      return;
+    }
+
     try {
       if (this.isDemoMode()) {
         this.utilisateur = this.demoUser();
+        this.rolesSession = ['manager'];
       } else if (!this.keycloak.authenticated) {
         this.utilisateur = null;
+        this.rolesSession = [];
       } else {
         this.utilisateur = (await this.keycloak.loadUserProfile()) as unknown as Record<
           string,
           any
         >;
+        this.rolesSession = this.rolesFromKeycloak();
+
+        try {
+          const session = await firstValueFrom(
+            this.http.get<{ roles: string[] }>(`${environment.apiUrl}/user/session`),
+          );
+          if (
+            !Array.isArray(session.roles) ||
+            !session.roles.every((role) => typeof role === 'string')
+          ) {
+            throw new Error('Réponse invalide pour les rôles de session.');
+          }
+          this.rolesSession = [...new Set(session.roles)];
+        } catch (error) {
+          console.error('Impossible de récupérer les rôles effectifs de la session.', error);
+        }
       }
     } catch {
       this.utilisateur = null;
+      this.rolesSession = [];
     } finally {
       this.sessionInitialisee = true;
     }
   }
 
   getClientRoles(): string[] {
-    if (this.isDemoMode()) {
-      return ['manager'];
-    }
+    return this.rolesSession ?? this.rolesFromKeycloak();
+  }
 
-    if (this.getMatricule().trim() === MATRICULE_APPRENANT_DEDIE) {
-      return ['apprenant'];
-    }
-
-    const clientRoles =
-      this.keycloak.resourceAccess?.[environment.keycloak.clientId]?.roles ?? [];
+  private rolesFromKeycloak(): string[] {
+    const clientRoles = this.keycloak.resourceAccess?.[environment.keycloak.clientId]?.roles ?? [];
     const realmRoles = this.keycloak.realmAccess?.roles ?? [];
     const tokenClaims = this.keycloak.tokenParsed as Record<string, unknown> | undefined;
     const groupClaims = tokenClaims?.['groups'];
@@ -109,7 +133,10 @@ export class AuthService {
 
   getDisplayName(): string {
     const user = this.utilisateur ?? {};
-    const fullName = [user['firstName'] ?? user['given_name'], user['lastName'] ?? user['family_name']]
+    const fullName = [
+      user['firstName'] ?? user['given_name'],
+      user['lastName'] ?? user['family_name'],
+    ]
       .filter(Boolean)
       .join(' ')
       .trim();
@@ -119,16 +146,18 @@ export class AuthService {
   getFirstName(): string {
     const user = this.utilisateur ?? {};
     return (
-      user['firstName'] ||
-      user['given_name'] ||
-      this.getDisplayName().split(' ')[0] ||
-      'Manager'
+      user['firstName'] || user['given_name'] || this.getDisplayName().split(' ')[0] || 'Manager'
     );
   }
 
   getMatricule(): string {
     const user = this.utilisateur ?? {};
-    const matricule = user?.['preferred_username'] ?? user?.['username'];
+    const tokenClaims = this.keycloak.tokenParsed as Record<string, unknown> | undefined;
+    const matricule =
+      tokenClaims?.['matricule'] ??
+      user?.['matricule'] ??
+      user?.['preferred_username'] ??
+      user?.['username'];
     return Array.isArray(matricule)
       ? String(matricule[0] ?? '')
       : String(matricule ?? 'Non renseigne');

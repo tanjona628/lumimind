@@ -3,6 +3,13 @@
   class="course-layout grid h-full min-h-0 flex-1 overflow-y-auto lg:overflow-hidden"
   [class.module-pdf-editor]="modeEditionModulesPdf || modeEditionDocx"
   [class.pdf-crop-workspace]="vue === 'rognage'"
+  [class.docx-page-selection]="vue === 'docx'"
+  [class.document-preview-without-sidebar]="
+    vue === 'pptx' ||
+    vue === 'xlsx' ||
+    documentSourceOffice ||
+    (modeLienGed && !structureSuffisante)
+  "
   [style.--arborescence-width]="largeurArborescence + 'px'"
 >
   @if (confirmationMigrationTableOuverte) {
@@ -20,9 +27,9 @@
     [selectionCode]="selectionCode"
     [titre]="titreArborescence"
     [afficherActionMigrationTable]="vue === 'source' && modulesTableDesMatieres.length > 0"
-    [afficherPages]="vue === 'rognage'"
+    [afficherPages]="vue === 'rognage' || vue === 'docx'"
     [pageNavigationDemandee]="pageNavigationDemandee"
-    [lectureSeule]="modeEditionDocx"
+    [lectureSeule]="modeEditionDocx || vue === 'docx'"
     (leconSelectionnee)="selectionnerLecon($event)"
     (pageSelectionnee)="selectionnerPageRognage($event)"
     (pageEntiereDeposee)="recevoirPageEntiereDeposee($event)"
@@ -54,13 +61,19 @@
       [titreLecon]="titreLecon"
       [erreurSauvegarde]="erreurSauvegarde"
       [documentSelection]="documentSelection"
+      [documentApercu]="documentPourApercu"
+      [modeLienGed]="modeLienGed"
       [peutRemplacerArborescence]="peutRemplacerArborescence"
-      [modules]="vue === 'rognage' && modulesGestion.length ? modulesGestion : modules"
+      [modules]="
+        (vue === 'rognage' || vue === 'docx') && modulesGestion.length ? modulesGestion : modules
+      "
       [modulesTableDesMatieres]="modulesTableDesMatieres"
       [structureSuffisante]="structureSuffisante"
       [pdfUrl]="pdfUrl"
       [peutOuvrirPdf]="pdfPeutOuvrir"
       [erreurPdf]="pdfErreur"
+      [pdfApercuGed]="pdfApercuGed"
+      [contenuPptxGed]="contenuPptxGed"
       [fichierSourceExtrait]="fichierSourceExtrait"
       [elementRognageSelectionne]="elementRognageSelectionne"
       [toutesLesRognages]="toutesLesRognages"
@@ -79,6 +92,10 @@
       (planImporte)="selectionnerPlan($event)"
       (pdfUrlChange)="recevoirUrlPdf($event)"
       (afficherPdf)="ouvrirPdf()"
+      (pdfApercuGedDemande)="afficherApercuPdfGed($event)"
+      (pptxApercuGedDemande)="afficherApercuPptxGed($event)"
+      (docxApercuGedDemande)="afficherApercuDocxGed()"
+      (xlsxApercuGedDemande)="afficherApercuXlsxGed($event)"
       (afficherPdfSource)="afficherPdfSource()"
       (modifierDocument)="ouvrirEditeur()"
       (retourStructure)="retournerStructure()"
@@ -91,6 +108,7 @@
       (cibleRedirectionChange)="selectionnerCibleRedirection($event)"
       (pageEntiereDeposee)="recevoirPageEntiereDeposee($event)"
       (retourImportDocument)="retournerAImportDocument()"
+      (enregistrerCours)="enregistrerDepuisStructure()"
     >
       <app-classification-cours
         [estProduction]="processusEstProduction"
@@ -144,7 +162,10 @@
         </div>
       </header>
       @if (erreurSauvegarde) {
-        <p class="m-0 shrink-0 border-b border-red-200 bg-red-50 px-[18px] py-[8px] text-[0.72rem] text-red-700" role="alert">
+        <p
+          class="m-0 shrink-0 border-b border-red-200 bg-red-50 px-[18px] py-[8px] text-[0.72rem] text-red-700"
+          role="alert"
+        >
           {{ erreurSauvegarde }}
         </p>
       }
@@ -176,11 +197,18 @@
       }
     } @else if (vue === 'ia') {
       <div class="flex h-full min-h-0 flex-1 items-center justify-center bg-[#f6f8f6] p-[28px]">
-        <div class="w-full max-w-[540px] rounded-[24px] border border-[#e4eae6] bg-white p-[28px] shadow-[0_16px_30px_-22px_rgba(30,30,30,0.2)]">
-          <p class="m-0 text-[0.62rem] font-bold uppercase tracking-[0.18em] text-[#5d8f6d]">IA locale</p>
-          <h3 class="mt-[10px] text-[1.7rem] font-semibold tracking-[-0.04em] text-[#1E1E1E]">Interface simple</h3>
+        <div
+          class="w-full max-w-[540px] rounded-[24px] border border-[#e4eae6] bg-white p-[28px] shadow-[0_16px_30px_-22px_rgba(30,30,30,0.2)]"
+        >
+          <p class="m-0 text-[0.62rem] font-bold uppercase tracking-[0.18em] text-[#5d8f6d]">
+            IA locale
+          </p>
+          <h3 class="mt-[10px] text-[1.7rem] font-semibold tracking-[-0.04em] text-[#1E1E1E]">
+            Interface simple
+          </h3>
           <p class="mt-[10px] text-[0.8rem] leading-[1.8] text-[#53615c]">
-            Vous pouvez ensuite connecter votre IA locale pour générer ou reformuler le contenu de ce cours.
+            Vous pouvez ensuite connecter votre IA locale pour générer ou reformuler le contenu de
+            ce cours.
           </p>
           <div class="mt-[18px] rounded-[14px] bg-[#f3f8f4] p-[16px] text-[0.78rem] text-[#335941]">
             La logique d’intégration locale sera ajoutée ici dans votre prochain branchement IA.
@@ -190,7 +218,7 @@
     }
   </div>
 
-  @if (!modeEditionModulesPdf && !modeEditionDocx && vue !== 'rognage') {
+  @if (afficherGestionModules) {
     <app-gestion-modules
       class="block h-full min-h-0 border-l border-line"
       [modules]="modulesGestion"

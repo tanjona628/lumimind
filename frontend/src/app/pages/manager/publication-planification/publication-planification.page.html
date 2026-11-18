@@ -3,9 +3,16 @@
     <div>
       <p class="eyebrow">Diffusion des contenus</p>
       <h1>Publication &amp; planification</h1>
-      <p class="intro">Organisez la publication des cours, sondages et tests après leur validation.</p>
+      <p class="intro">
+        Organisez la publication des cours, quiz, sondages et tests après leur validation.
+      </p>
     </div>
-    <button type="button" class="refresh-button" (click)="chargerContenus()" [disabled]="chargement">
+    <button
+      type="button"
+      class="refresh-button"
+      (click)="chargerContenus()"
+      [disabled]="chargement"
+    >
       Actualiser
     </button>
   </header>
@@ -20,68 +27,178 @@
   @if (chargement) {
     <div class="empty-state" role="status">Chargement des contenus…</div>
   } @else if (!contenus.length) {
-    <div class="empty-state">Aucun cours, sondage ou test n’est associé à votre compte.</div>
+    <div class="empty-state">Aucun cours, quiz, sondage ou test n’est associé à votre compte.</div>
   } @else {
-    <div class="course-table-card">
-      <div class="table-heading">
-        <div>
-          <p class="section-label">Vos contenus</p>
-          <h2>Programme de publication</h2>
+    <div class="publication-list">
+      <div class="publication-filters" aria-label="Filtres des contenus">
+        <div class="publication-filter-types">
+          <span class="filter-caption">Type</span>
+          <div class="filter-type-options" role="group" aria-label="Type de contenu">
+            <button
+              type="button"
+              [class.active]="filtreType === 'tous'"
+              (click)="filtreType = 'tous'"
+            >
+              Tous
+            </button>
+            <button
+              type="button"
+              [class.active]="filtreType === 'cours'"
+              (click)="filtreType = 'cours'"
+            >
+              Cours
+            </button>
+            <button
+              type="button"
+              [class.active]="filtreType === 'sondage'"
+              (click)="filtreType = 'sondage'"
+            >
+              Sondages
+            </button>
+            <button
+              type="button"
+              [class.active]="filtreType === 'quiz'"
+              (click)="filtreType = 'quiz'"
+            >
+              Quiz
+            </button>
+            <button
+              type="button"
+              [class.active]="filtreType === 'test'"
+              (click)="filtreType = 'test'"
+            >
+              Tests
+            </button>
+          </div>
         </div>
-        <span>{{ contenus.length }} contenu(s)</span>
+        <div class="publication-filter-plpf">
+          <span class="filter-caption">Domaine PLPF</span>
+          <label>
+            <span class="visually-hidden">Processus</span>
+            <select [(ngModel)]="filtreProcessusId" aria-label="Filtrer par processus">
+              <option value="">Processus</option>
+              @for (option of processusOptions; track option.id) {
+                <option [value]="option.id">{{ option.libelle }}</option>
+              }
+            </select>
+          </label>
+          <label>
+            <span class="visually-hidden">Ligne</span>
+            <select [(ngModel)]="filtreLigneId" aria-label="Filtrer par ligne">
+              <option value="">Ligne</option>
+              @for (option of ligneOptions; track option.id) {
+                <option [value]="option.id">{{ option.libelle }}</option>
+              }
+            </select>
+          </label>
+          <label>
+            <span class="visually-hidden">Plan</span>
+            <select [(ngModel)]="filtrePlanId" aria-label="Filtrer par plan">
+              <option value="">Plan</option>
+              @for (option of planOptions; track option.id) {
+                <option [value]="option.id">{{ option.libelle }}</option>
+              }
+            </select>
+          </label>
+          <label>
+            <span class="visually-hidden">Fonction</span>
+            <select [(ngModel)]="filtreFonctionId" aria-label="Filtrer par fonction">
+              <option value="">Fonction</option>
+              @for (option of fonctionOptions; track option.id) {
+                <option [value]="option.id">{{ option.libelle }}</option>
+              }
+            </select>
+          </label>
+          <button type="button" class="filter-reset" (click)="reinitialiserFiltres()">
+            Réinitialiser
+          </button>
+        </div>
       </div>
-      <div class="table-scroll">
-        <table>
-          <thead>
-            <tr>
-              <th scope="col">Type</th>
-              <th scope="col">Titre</th>
-              <th scope="col">Classification PLPF</th>
-              <th scope="col">Statut</th>
-              <th scope="col">Publication</th>
-              <th scope="col">Modules</th>
-              <th scope="col"><span class="visually-hidden">Actions</span></th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (item of contenus; track item.type + '-' + item.id) {
+      <div class="course-table-card">
+        <div class="table-heading">
+          <div>
+            <p class="section-label">Vos contenus</p>
+            <h2>Programme de publication</h2>
+          </div>
+          <span>{{ contenusFiltres.length }} contenu(s) affiché(s)</span>
+        </div>
+        <div class="table-scroll">
+          <table>
+            <thead>
               <tr>
-                <td><span class="type-chip" [attr.data-type]="item.type">{{ libelleType(item.type) }}</span></td>
-                <td>
-                  <button type="button" class="course-title-button" (click)="selectionnerContenu(item)">
-                    {{ item.titre }}
-                  </button>
-                </td>
-                <td class="classification-cell">{{ item.classification }}</td>
-                <td>
-                  <span class="status-chip" [attr.data-status]="item.statut">
-                    {{ statutContenu(item.statut) }}
-                  </span>
-                </td>
-                <td>
-                  @if (item.statut === 'PLANIFIE' && item.datePublication) {
-                    <span class="schedule-date">{{ item.datePublication | date:'medium' }}</span>
-                  } @else if (item.statut === 'PUBLIE' && item.publieLe) {
-                    <span class="schedule-date">Publié le {{ item.publieLe | date:'mediumDate' }}</span>
-                  } @else {
-                    <span class="muted-value">Non programmée</span>
-                  }
-                </td>
-                <td>{{ item.type === 'cours' ? item.cours?.modules?.length ?? 0 : '—' }}</td>
-                <td class="table-action-cell">
-                  <button
-                    type="button"
-                    class="table-action"
-                    [attr.aria-label]="'Configurer la publication de ' + item.titre"
-                    (click)="selectionnerContenu(item)"
-                  >
-                    Paramétrer
-                  </button>
-                </td>
+                <th scope="col">Type</th>
+                <th scope="col">Titre</th>
+                <th scope="col">Classification PLPF</th>
+                <th scope="col">Statut</th>
+                <th scope="col">Publication</th>
+                <th scope="col">Modules / questions</th>
+                <th scope="col"><span class="visually-hidden">Actions</span></th>
               </tr>
-            }
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              @for (item of contenusFiltres; track item.type + '-' + item.id) {
+                <tr>
+                  <td>
+                    <span class="type-chip" [attr.data-type]="item.type">{{
+                      libelleType(item.type)
+                    }}</span>
+                  </td>
+                  <td>
+                    <button
+                      type="button"
+                      class="course-title-button"
+                      (click)="selectionnerContenu(item)"
+                    >
+                      {{ item.titre }}
+                    </button>
+                  </td>
+                  <td class="classification-cell">{{ item.classification }}</td>
+                  <td>
+                    <span class="status-chip" [attr.data-status]="item.statut">
+                      {{ statutContenu(item.statut) }}
+                    </span>
+                  </td>
+                  <td>
+                    @if (item.statut === 'PLANIFIE' && item.datePublication) {
+                      <span class="schedule-date">{{ item.datePublication | date: 'medium' }}</span>
+                    } @else if (item.statut === 'PUBLIE' && item.publieLe) {
+                      <span class="schedule-date"
+                        >Publié le {{ item.publieLe | date: 'mediumDate' }}</span
+                      >
+                    } @else {
+                      <span class="muted-value">Non programmée</span>
+                    }
+                  </td>
+                  <td>
+                    @if (item.type === 'cours') {
+                      {{ item.cours?.modules?.length ?? 0 }} module(s)
+                    } @else if (item.type === 'quiz') {
+                      {{ item.quiz?.questions?.length ?? 0 }} question(s)
+                    } @else {
+                      —
+                    }
+                  </td>
+                  <td class="table-action-cell">
+                    <button
+                      type="button"
+                      class="table-action"
+                      [attr.aria-label]="'Configurer la publication de ' + item.titre"
+                      (click)="selectionnerContenu(item)"
+                    >
+                      Paramétrer
+                    </button>
+                  </td>
+                </tr>
+              } @empty {
+                <tr>
+                  <td colspan="7" class="no-filter-results">
+                    Aucun contenu ne correspond à ces filtres.
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
       </div>
     </div>
   }
@@ -128,11 +245,24 @@
             }
           </div>
 
+          @if (item.type === 'quiz' && publicationPossible) {
+            <section class="publication-section quiz-audience-section">
+              <div>
+                <h3>Personnes qui pourront faire le quiz</h3>
+                <p>
+                  Sélectionnez les utilisateurs ou groupes avant de programmer ou publier le quiz.
+                </p>
+              </div>
+              <app-quiz-audience-selector [settings]="quizAudienceSettings" />
+            </section>
+          }
+
           <section class="publication-section">
             <div>
               <h3>Publication du {{ nomContenu(item.type) }}</h3>
               <p>
-                Programmez la date à laquelle le contenu devient accessible. Sans date, publiez-le manuellement.
+                Programmez la date à laquelle le contenu devient accessible. Sans date, publiez-le
+                manuellement.
               </p>
             </div>
             <label class="date-field">
@@ -150,7 +280,10 @@
               <div class="section-heading">
                 <div>
                   <h3>Ouverture des modules</h3>
-                  <p>Laissez une date vide pour rendre le module disponible dès la publication du cours.</p>
+                  <p>
+                    Laissez une date vide pour rendre le module disponible dès la publication du
+                    cours.
+                  </p>
                 </div>
                 <span>{{ modules.length }} module(s)</span>
               </div>
@@ -174,16 +307,18 @@
                   }
                 </div>
               } @else {
-                <p class="empty-modules">Ajoutez des modules au cours pour définir leur calendrier d’ouverture.</p>
+                <p class="empty-modules">
+                  Ajoutez des modules au cours pour définir leur calendrier d’ouverture.
+                </p>
               }
             </section>
           }
 
           <footer class="planning-actions">
             @if (item.statut === 'PLANIFIE' && item.datePublication) {
-              <p>Publication prévue le {{ item.datePublication | date:'medium' }}.</p>
+              <p>Publication prévue le {{ item.datePublication | date: 'medium' }}.</p>
             } @else if (item.statut === 'PUBLIE' && item.publieLe) {
-              <p>Publié le {{ item.publieLe | date:'medium' }}.</p>
+              <p>Publié le {{ item.publieLe | date: 'medium' }}.</p>
             }
             <div>
               <button

@@ -429,6 +429,104 @@ p {
   border: 0;
 }
 
+.reader-main-office {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 0;
+}
+
+.reader-document-tabs {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 8px;
+  padding: 10px 14px;
+  border-bottom: 1px solid #dfe5de;
+  background: #fff;
+}
+
+.reader-document-tabs button {
+  padding: 8px 12px;
+  border: 1px solid #dfe5de;
+  border-radius: 8px;
+  background: #fff;
+  color: #47534a;
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+}
+
+.reader-document-tabs button.active {
+  border-color: #9fd9b4;
+  background: #eaf8ef;
+  color: #1e4b30;
+  font-weight: 700;
+}
+
+.reader-office-preview {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.reader-office-preview .reader-pdf-heading {
+  width: 100%;
+  max-width: none;
+  flex: 0 0 auto;
+  margin: 0;
+  padding: 8px 14px;
+}
+
+.reader-office-preview app-xlsx-viewer {
+  display: block;
+  min-width: 0;
+  min-height: 0;
+  flex: 1 1 auto;
+}
+
+.reader-office-state,
+.reader-office-error {
+  margin: 14px;
+  padding: 12px;
+  border-radius: 8px;
+  background: #fff;
+  color: #536057;
+  font-size: 12px;
+}
+
+.reader-office-error {
+  color: #991b1b;
+}
+
+.reader-office-error button {
+  margin-left: 8px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+}
+
+.reader-pptx-frame {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  overflow: hidden;
+  background: #e9eeea;
+}
+
+.reader-pptx-frame pptx-viewer {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+
 .reader-position {
   display: flex;
   max-width: 1200px;
@@ -655,7 +753,7 @@ p {
 }
 
 .quiz-ranking-list li > span::before {
-  content: counter(ranking) ". ";
+  content: counter(ranking) '. ';
   color: #748078;
   font-family: monospace;
 }
@@ -714,6 +812,26 @@ p {
   color: #303a32;
   font: inherit;
   font-size: 14px;
+}
+
+.quiz-cloze-answer {
+  display: inline-block;
+  width: 150px;
+  max-width: 45vw;
+  margin: 0 6px;
+  padding: 2px 6px;
+  border: 0;
+  border-bottom: 2px solid #69a77c;
+  border-radius: 0;
+  background: #f3f8f3;
+  color: #303a32;
+  font: inherit;
+  text-align: center;
+}
+
+.quiz-cloze-answer:focus {
+  border-bottom-color: #358357;
+  outline: 2px solid #dff0e2;
 }
 
 .quiz-correction-modal {
@@ -1021,6 +1139,10 @@ p {
 
   .reader-main {
     padding: 14px 10px;
+  }
+
+  .reader-main.reader-main-office {
+    padding: 0;
   }
 
   .reader-paper {

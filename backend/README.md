@@ -56,6 +56,11 @@ Vérifiez que `DATABASE_URL` pointe vers la même base que celle utilisée par
 l’API. Sans les migrations de planification (`w14c5678def0` et
 `y16e7890fa12`), les publications programmées ne peuvent pas être traitées.
 
+La planification des quiz, leurs destinataires et tentatives, ainsi que la
+délégation d’administration des cours nécessitent également la migration
+`z17f8901ab23`. La même commande `alembic upgrade head` l’applique avec les
+migrations précédentes.
+
 Le script utilise l'environnement Infisical `dev` par défaut. Ajoutez-y ces clés
 backend avant le premier lancement : `DEBUG`, `DATABASE_URL`, `GPAO_DATABASE_URL`,
 `REFERENCE_DATABASE_URL`,
@@ -67,6 +72,47 @@ backend avant le premier lancement : `DEBUG`, `DATABASE_URL`, `GPAO_DATABASE_URL
 de quiz. `GPAO_DATABASE_URL` doit permettre à l'API de lire
 `public.processus` et `geo.vue_activite_geo`, utilisés pour le paramétrage PLPF.
 Les valeurs du fichier `.env` local ne sont plus chargées par l'application.
+
+L'appartenance au groupe Keycloak `apprenant` n'est pas obligatoire : pour les
+comptes sans rôle métier Keycloak, l'API accorde le rôle applicatif `apprenant`
+si le matricule du jeton correspond à un opérateur actif de `public.operateur`.
+Configurez de préférence un claim Keycloak `matricule` contenant le matricule
+GPAO exact ; `preferred_username` est utilisé comme solution de repli. La base
+GPAO doit être disponible pour cette vérification.
+
+Pour l’extraction des documents « Lien GED », configurez `GED_BASE_URL` avec
+l’origine de la GED (par défaut `http://192.168.12.172:3000`). Le relais backend
+n’accepte que les fichiers PDF, DOCX, PPTX et XLSX sous `/ged/open-files/` sur
+cette origine ; aucun hôte arbitraire n’est contacté.
+
+L'aperçu des fichiers DOCX, PPTX et XLSX du lien GED est converti en PDF par
+LibreOffice sur le backend. Les PDF sont relayés sans conversion. Installez
+LibreOffice Writer, Calc et Impress sur l'hôte et rendez `soffice` accessible
+dans le `PATH`, ou construisez l'image `backend/Dockerfile`, qui contient
+LibreOffice et les polices de substitution pour Carlito/Calibri et
+Caladea/Cambria. Le binaire peut être précisé avec `LIBREOFFICE_BINARY`.
+
+Le cache des PDF convertis est écrit dans
+`backend/app/storage/ged/pdf-cache` par défaut. En déploiement, configurez
+`GED_PDF_CACHE_DIR` vers un volume persistant, inscriptible par l'utilisateur
+du backend. L'image Docker utilise `/data/cache` ; montez un volume sur ce
+chemin. Une seule conversion est exécutée à la fois par processus, c'est
+pourquoi l'image lance Uvicorn avec un worker. Les variables de configuration
+et secrets requis par l'application doivent être injectés par l'environnement
+de déploiement.
+
+Exemple de construction et lancement local (fournir également les variables
+de configuration du backend via l'environnement ou un gestionnaire de secrets) :
+
+```powershell
+Set-Location backend
+docker build -t lumimind-api .
+docker volume create lumimind_ged_cache
+docker run -d --name lumimind-api -p 8000:8000 `
+  -v lumimind_ged_cache:/data/cache `
+  -e GED_BASE_URL=http://192.168.12.172:3000 `
+  lumimind-api
+```
 
 `REFERENCE_DATABASE_URL` doit pointer vers la base `reference` contenant les vues
 `ged.geo_groupe_gpao` et `ged.matricule_gpao_groupe`, utilisées pour l'assignation par groupe.
@@ -152,9 +198,9 @@ La migration `c34e567fa890_assessment_settings_surveys` ajoute les réglages aux
 python -m pytest tests\test_assessments.py -q
 ```
 
-La génération de quiz utilise l’API Groq. Ajoutez `GROQ_API_KEY` aux secrets de l’environnement Infisical `dev`; la clé reste côté backend et n’est jamais renvoyée au frontend. Le modèle par défaut est `openai/gpt-oss-20b`, qui prend en charge les réponses structurées strictes utilisées pour produire le quiz. L’API Groq applique des limites d’utilisation et une tarification selon le modèle et le compte; consultez les tarifs et les limites en vigueur sur GroqCloud.
+La génération de quiz utilise l’API Groq. Ajoutez `GROQ_API_KEY` aux secrets de l’environnement Infisical `dev`; la clé reste côté backend et n’est jamais renvoyée au frontend. Le modèle par défaut est `openai/gpt-oss-120b`. L’API Groq applique des limites d’utilisation et une tarification selon le modèle et le compte; consultez les tarifs et les limites en vigueur sur GroqCloud.
 
-Le backend utilise `GROQ_MODEL` (par défaut `openai/gpt-oss-20b`) et `GROQ_TIMEOUT_SECONDS` (par défaut `60`). La génération transmet uniquement le texte enregistré du module, de ses chapitres et sous-chapitres, avec une réponse JSON structurée. Les PDF/DOCX et leurs images ne sont pas analysés. Le contenu textuel complet est limité à 24 000 caractères et aucun chapitre n’est tronqué silencieusement. La génération renvoie un brouillon non persisté; le quiz n’est créé qu’après l’enregistrement explicite de l’enseignant.
+Le backend utilise `GROQ_MODEL` (par défaut `openai/gpt-oss-120b`) et `GROQ_TIMEOUT_SECONDS` (par défaut `60`). La génération transmet uniquement le texte enregistré du module, de ses chapitres et sous-chapitres, avec une réponse JSON structurée. Les PDF/DOCX et leurs images ne sont pas analysés. Le contenu textuel complet est limité à 24 000 caractères et aucun chapitre n’est tronqué silencieusement. La génération renvoie un brouillon non persisté; le quiz n’est créé qu’après l’enregistrement explicite de l’enseignant.
 
 ## Tests
 

@@ -1,12 +1,28 @@
-import { ChangeDetectorRef, Component, EventEmitter, HostListener, Input, OnChanges, Output, SimpleChanges, ViewChild } from '@angular/core';
+import {
+  ChangeDetectorRef,
+  Component,
+  EventEmitter,
+  HostListener,
+  Input,
+  OnChanges,
+  Output,
+  SimpleChanges,
+  ViewChild,
+} from '@angular/core';
 import { CdkDropListGroup } from '@angular/cdk/drag-drop';
 import { SafeResourceUrl } from '@angular/platform-browser';
 import { ClassificationCoursComponent } from '../classification-cours/classification-cours.component';
-import { ArborescenceComponent, ChangementArborescence } from '../arborescence/arborescence.component';
+import {
+  ArborescenceComponent,
+  ChangementArborescence,
+} from '../arborescence/arborescence.component';
 import { EditeurComponent } from '../editeur/editeur.component';
 import { EditeurModulesPdfComponent } from '../editeur-modules-pdf/editeur-modules-pdf.component';
 import { GestionModulesComponent } from '../gestion-modules/gestion-modules.component';
-import { ParcoursDocumentCoursComponent, VueParcoursDocument } from '../parcours-document-cours/parcours-document-cours.component';
+import {
+  ParcoursDocumentCoursComponent,
+  VueParcoursDocument,
+} from '../parcours-document-cours/parcours-document-cours.component';
 import { ConfirmationDialogComponent } from '../../../../../shared/confirmation-dialog.component';
 import {
   LeconCours,
@@ -18,7 +34,8 @@ import {
 import { ArborescenceService } from '../../services/structure/arborescence.service';
 import { CreationCoursHelpersService } from '../../services/structure/creation-cours-helpers.service';
 
-export type VueWorkspaceCours = 'source' | 'pdf' | 'rognage' | 'editeur' | 'ia';
+export type VueWorkspaceCours =
+  'source' | 'pdf' | 'pptx' | 'xlsx' | 'rognage' | 'docx' | 'editeur' | 'ia';
 
 @Component({
   selector: 'app-creation-cours-workspace',
@@ -55,9 +72,12 @@ export class CreationCoursWorkspaceComponent implements OnChanges {
   @Input() documentSelection: File | null = null;
   @Input() documentPourApercu: File | null = null;
   @Input() documentSelectionPeutExtraire = false;
+  @Input() modeLienGed = false;
   @Input() peutRemplacerArborescence = true;
   @Input() pdfUrl = '';
   @Input() pdfUrlSecurisee: SafeResourceUrl | null = null;
+  @Input() pdfApercuGed: File | null = null;
+  @Input() contenuPptxGed: ArrayBuffer | null = null;
   @Input() pdfNavigationVersion = 0;
   @Input() pdfErreur = '';
   @Input() pdfPeutOuvrir = false;
@@ -68,6 +88,7 @@ export class CreationCoursWorkspaceComponent implements OnChanges {
   @Input() modeEditionModulesPdf = false;
   @Input() modeEditionDocx = false;
   @Input() peutRognerPdf = false;
+  @Input() peutImporterContenusDocx = false;
   @Input() versionOuvertureEditeur = 0;
   @Input() afficherApercuVersion = 0;
   @Input() elementRognageSelectionne: { code: string; titre: string } | null = null;
@@ -79,17 +100,47 @@ export class CreationCoursWorkspaceComponent implements OnChanges {
   confirmationMigrationTableOuverte = false;
 
   get structureSuffisante(): boolean {
-    return structureContientModuleEtChapitre(this.modulesGestion);
+    const structure = this.documentSourceOffice
+      ? this.modulesGestion.length
+        ? this.modulesGestion
+        : this.modules
+      : this.modulesGestion;
+    return structureContientModuleEtChapitre(structure);
+  }
+
+  get documentSourceOffice(): boolean {
+    const fichier = this.documentSelection ?? this.documentPourApercu;
+    const source = fichier?.name ?? this.pdfUrl;
+    return /\.(pptx|xlsx)(?:$|[?#])/i.test(source);
+  }
+
+  get afficherGestionModules(): boolean {
+    return (
+      !this.modeEditionModulesPdf &&
+      !this.modeEditionDocx &&
+      !(this.modeLienGed && !this.structureSuffisante) &&
+      this.vue !== 'rognage' &&
+      this.vue !== 'docx' &&
+      this.vue !== 'pptx' &&
+      this.vue !== 'xlsx' &&
+      !this.documentSourceOffice
+    );
   }
 
   get modulesArborescence(): ModuleCours[] {
-    return this.vue === 'rognage' || this.modeEditionDocx || this.modeEditionModulesPdf
+    return this.vue === 'rognage' ||
+      this.vue === 'docx' ||
+      this.modeEditionDocx ||
+      this.modeEditionModulesPdf
       ? this.modulesGestion
       : this.modules;
   }
 
   get titreArborescence(): string {
-    return this.vue === 'rognage' || this.modeEditionDocx || this.modeEditionModulesPdf
+    return this.vue === 'rognage' ||
+      this.vue === 'docx' ||
+      this.modeEditionDocx ||
+      this.modeEditionModulesPdf
       ? 'Source retenue'
       : 'Table des matières';
   }
@@ -105,8 +156,14 @@ export class CreationCoursWorkspaceComponent implements OnChanges {
   @Output() planImporte = new EventEmitter<ModuleCours[]>();
   @Output() pdfUrlChange = new EventEmitter<string>();
   @Output() pdfDemandee = new EventEmitter<{ page?: number; mode: 'pages' | 'document' }>();
+  @Output() pdfApercuGedDemande = new EventEmitter<File>();
+  @Output() pptxApercuGedDemande = new EventEmitter<ArrayBuffer>();
   @Output() rognageValide = new EventEmitter<RognagePdfValide>();
-  @Output() pageEntiereDeposee = new EventEmitter<{ cibleCode: string; page: number }>();
+  @Output() pageEntiereDeposee = new EventEmitter<{
+    cibleCode: string;
+    page: number;
+    contenuHtml?: string;
+  }>();
   @Output() plagePagesChange = new EventEmitter<{
     cibleCode: string;
     idSource?: string;
@@ -162,7 +219,7 @@ export class CreationCoursWorkspaceComponent implements OnChanges {
       this.vue = 'rognage';
     }
     if (
-      this.vue === 'rognage' &&
+      (this.vue === 'rognage' || this.vue === 'docx') &&
       (changes['modulesGestion'] || changes['selectionCode'] || changes['modeInitial'])
     ) {
       this.assurerCibleNavigationPdfValide();
@@ -171,14 +228,18 @@ export class CreationCoursWorkspaceComponent implements OnChanges {
 
   get vueParcoursDocument(): VueParcoursDocument {
     if (this.vue === 'rognage') return 'rognage';
+    if (this.vue === 'docx') return 'docx';
     if (this.vue === 'pdf') return 'pdf';
+    if (this.vue === 'pptx') return 'pptx';
+    if (this.vue === 'xlsx') return 'xlsx';
     return 'source';
   }
 
   get leconSelectionnee(): LeconCours | undefined {
     const modules = this.modeEditionDocx ? this.modulesGestion : this.modules;
     const lecons = modules.flatMap((module) => module.lecons);
-    const selection = this.arborescence.aplatirLecons(lecons)
+    const selection = this.arborescence
+      .aplatirLecons(lecons)
       .find((lecon) => lecon.code === this.selectionCode);
     return selection ? leconsTerminales([selection])[0] : undefined;
   }
@@ -189,25 +250,28 @@ export class CreationCoursWorkspaceComponent implements OnChanges {
 
   get titreLecon(): string {
     return this.vue !== 'pdf' && this.vue !== 'rognage'
-      ? this.leconSelectionnee?.titre ?? ''
+      ? (this.leconSelectionnee?.titre ?? '')
       : '';
   }
 
   get contientRognages(): boolean {
     const leconAvecRognage = (lecons: LeconCours[]): boolean =>
-      lecons.some((lecon) =>
-        lecon.contenu.includes('data-rognage="true"') ||
-        leconAvecRognage(lecon.sousChapitres ?? []),
+      lecons.some(
+        (lecon) =>
+          lecon.contenu.includes('data-rognage="true"') ||
+          leconAvecRognage(lecon.sousChapitres ?? []),
       );
-    return this.modulesGestion.some((module) =>
-      module.contenu?.includes('data-rognage="true"') ||
-      leconAvecRognage(module.lecons),
+    return this.modulesGestion.some(
+      (module) =>
+        module.contenu?.includes('data-rognage="true"') || leconAvecRognage(module.lecons),
     );
   }
 
   get documentEstPdf(): boolean {
-    return this.documentSelection?.type.toLowerCase() === 'application/pdf' ||
-      this.documentSelection?.name.toLowerCase().endsWith('.pdf') === true;
+    return (
+      this.documentSelection?.type.toLowerCase() === 'application/pdf' ||
+      this.documentSelection?.name.toLowerCase().endsWith('.pdf') === true
+    );
   }
 
   commencerRedimensionnement(event: PointerEvent): void {
@@ -278,6 +342,29 @@ export class CreationCoursWorkspaceComponent implements OnChanges {
     this.ouvrirPdf(undefined, 'document');
   }
 
+  afficherApercuPdfGed(fichier: File): void {
+    this.vue = 'pdf';
+    this.pdfApercuGedDemande.emit(fichier);
+    this.changeDetectorRef.markForCheck();
+  }
+
+  afficherApercuPptxGed(contenu: ArrayBuffer): void {
+    this.vue = 'pptx';
+    this.pptxApercuGedDemande.emit(contenu);
+    this.changeDetectorRef.markForCheck();
+  }
+
+  afficherApercuDocxGed(): void {
+    this.vue = 'docx';
+    this.changeDetectorRef.markForCheck();
+  }
+
+  afficherApercuXlsxGed(fichier: File): void {
+    this.vue = 'xlsx';
+    this.documentApercuChange.emit(fichier);
+    this.changeDetectorRef.markForCheck();
+  }
+
   ouvrirEditeur(): void {
     this.vue = 'editeur';
   }
@@ -330,15 +417,15 @@ export class CreationCoursWorkspaceComponent implements OnChanges {
   }
 
   selectionnerLecon(code: string): void {
+    if (this.vue === 'docx') return;
     if (this.vue === 'rognage') {
       this.pageNavigationDemandee = null;
       this.selectionCodeChange.emit(code);
       this.changeDetectorRef.markForCheck();
       return;
     }
-    const modulesSelectionnes = this.modeEditionModulesPdf || this.modeEditionDocx
-      ? this.modulesGestion
-      : this.modules;
+    const modulesSelectionnes =
+      this.modeEditionModulesPdf || this.modeEditionDocx ? this.modulesGestion : this.modules;
     code = this.codeLeconTerminale(code, modulesSelectionnes);
     if (this.modeEditionDocx) {
       this.selectionCodeChange.emit(code);
@@ -350,8 +437,8 @@ export class CreationCoursWorkspaceComponent implements OnChanges {
         this.selectionCodeChange.emit(code);
         return;
       }
-      const module = this.modulesGestion.find((item) =>
-        code === item.code || code.startsWith(`${item.code}.`),
+      const module = this.modulesGestion.find(
+        (item) => code === item.code || code.startsWith(`${item.code}.`),
       );
       if (module) this.selectionCodeChange.emit(module.code);
       return;
@@ -385,7 +472,11 @@ export class CreationCoursWorkspaceComponent implements OnChanges {
     this.changeDetectorRef.markForCheck();
   }
 
-  recevoirPageEntiereDeposee(selection: { cibleCode: string; page: number }): void {
+  recevoirPageEntiereDeposee(selection: {
+    cibleCode: string;
+    page: number;
+    contenuHtml?: string;
+  }): void {
     this.pageEntiereDeposee.emit(selection);
   }
 
@@ -424,13 +515,19 @@ export class CreationCoursWorkspaceComponent implements OnChanges {
   }
 
   enregistrerDepuisStructure(): void {
-    if (!this.structureSuffisante) return;
+    if (!this.structureSuffisante && !(this.modeLienGed && this.pdfUrl.trim())) return;
     this.structureValidee.emit();
     if (this.peutRognerPdf) {
       this.intentionRognage = true;
       this.vue = 'rognage';
       this.assurerCibleNavigationPdfValide();
       this.preparerRognage.emit();
+      return;
+    }
+    if (this.peutImporterContenusDocx) {
+      this.vue = 'docx';
+      this.assurerCibleNavigationPdfValide();
+      this.changeDetectorRef.markForCheck();
       return;
     }
     this.sauvegardeDemandee.emit();

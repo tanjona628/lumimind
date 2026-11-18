@@ -45,8 +45,24 @@ export class CoursSavingService {
     return this.api.uploadCourseDocx(courseId, file);
   }
 
+  sauvegarderPptx(courseId: string, file: File): Observable<Course> {
+    return this.api.uploadCoursePptx(courseId, file);
+  }
+
+  sauvegarderXlsx(courseId: string, file: File): Observable<Course> {
+    return this.api.uploadCourseXlsx(courseId, file);
+  }
+
   chargerDocx(courseId: string): Observable<Blob> {
     return this.api.getCourseDocx(courseId);
+  }
+
+  chargerPptx(courseId: string): Observable<Blob> {
+    return this.api.getCoursePptx(courseId);
+  }
+
+  chargerXlsx(courseId: string): Observable<Blob> {
+    return this.api.getCourseXlsx(courseId);
   }
 
   private aplatir(lecons: Lesson[]): Lesson[] {

@@ -273,6 +273,7 @@ class CourseService:
             assignation_id=primary_assignee["id"] if primary_assignee else None,
             assignation_matricule=primary_assignee["matricule"] if primary_assignee else None,
             assignation_nom=primary_assignee["nom"] if primary_assignee else None,
+            administrateur_delegue_id=course_data.administrateur_delegue_id,
             cree_par=auteur,
             statut=CourseService.STATUT_BROUILLON,
             assignations=[
@@ -339,8 +340,18 @@ class CourseService:
 
     @staticmethod
     def get_courses_by_user(db: Session, user_id: str, skip: int = 0, limit: int = 100) -> list[Course]:
-        """Récupérer les cours créés par un utilisateur."""
-        statement = select(Course).where(Course.cree_par == user_id).offset(skip).limit(limit)
+        """Récupérer les cours créés ou délégués à un utilisateur."""
+        statement = (
+            select(Course)
+            .where(
+                or_(
+                    Course.cree_par == user_id,
+                    Course.administrateur_delegue_id == user_id,
+                )
+            )
+            .offset(skip)
+            .limit(limit)
+        )
         return list(db.execute(statement).scalars().all())
 
     @staticmethod
@@ -395,6 +406,7 @@ class CourseService:
             exclude={
                 "assignation_id",
                 "assignation_ids",
+                "administrateur_delegue_id",
                 "modules",
                 "source_modules",
                 "statut",
@@ -404,6 +416,8 @@ class CourseService:
         for key, value in update_values.items():
             if hasattr(course, key):
                 setattr(course, key, value)
+        if "administrateur_delegue_id" in course_data.model_fields_set:
+            course.administrateur_delegue_id = course_data.administrateur_delegue_id
 
         if modification_plpf_demandee:
             donnees_plpf = CourseCreate(
@@ -478,8 +492,8 @@ class CourseService:
         if not course:
             return False
 
-        if db.scalar(select(Quiz.id).where(Quiz.cours_id == course_id).limit(1)) is not None:
-            raise ValueError("Ce cours est associé à un quiz et ne peut pas être supprimé.")
+        if course.statut in {"PUBLIE", "ARCHIVE"}:
+            raise ValueError("Un cours publié ou archivé ne peut pas être supprimé.")
 
         db.execute(
             delete(Quiz).where(
