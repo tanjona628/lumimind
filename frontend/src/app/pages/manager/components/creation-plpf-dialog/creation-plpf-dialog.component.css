@@ -1,6 +1,6 @@
 :host ::ng-deep .plpf-label {
   display: block;
-  font-size: 0.7rem;
+  font-size: var(--font-size-caption);
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -10,7 +10,7 @@
 :host ::ng-deep .plpf-label .plpf-select-hint {
   display: block;
   margin-top: 0.35rem;
-  font-size: 0.62rem;
+  font-size: var(--font-size-caption);
   font-weight: 500;
   letter-spacing: 0;
   text-transform: none;

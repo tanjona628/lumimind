@@ -22,27 +22,98 @@
         <p class="reading-tracking-error" role="alert">{{ erreurSuivi }}</p>
       }
 
-      @if (currentCourse.description || currentCourse.objectifs) {
-        <section class="reading-intro">
-          @if (currentCourse.description) {
-            <p>{{ currentCourse.description }}</p>
-          }
-          @if (currentCourse.objectifs) {
-            <h2>Objectifs de la formation</h2>
-            <p>{{ currentCourse.objectifs }}</p>
-          }
-        </section>
+      @if (coursManuel) {
+        <div class="manual-course-layout">
+          <aside class="manual-course-outline" aria-label="Sommaire du cours">
+            <header class="manual-outline-heading">
+              <p>Sommaire du cours</p>
+              <h2>{{ currentCourse.titre }}</h2>
+              <span>
+                {{ nombreLeconsConsultees }} / {{ nombreLeconsTerminales }} leçons consultées
+              </span>
+              <div
+                class="manual-progress-track"
+                role="progressbar"
+                aria-label="Progression de lecture"
+                [attr.aria-valuenow]="progressionLecture"
+                aria-valuemin="0"
+                aria-valuemax="100"
+              >
+                <span [style.width.%]="progressionLecture"></span>
+              </div>
+            </header>
+
+            @if (sommaireManuel.length) {
+              <nav class="manual-outline-list" aria-label="Leçons du cours">
+                @for (item of sommaireVisible; track item.code) {
+                  <button
+                    type="button"
+                    class="manual-outline-item"
+                    [class.module-item]="item.type === 'module'"
+                    [class.selected]="selectionCode === item.code && item.selectionnable"
+                    [style.padding-left.px]="12 + item.profondeur * 14"
+                    [attr.aria-current]="
+                      selectionCode === item.code && item.selectionnable ? 'location' : null
+                    "
+                    [attr.aria-expanded]="
+                      item.extensible ? estSommaireDeplie(item.code) : null
+                    "
+                    (click)="activerSommaire(item)"
+                  >
+                    <span class="manual-outline-toggle" aria-hidden="true">
+                      @if (item.extensible) {
+                        {{ estSommaireDeplie(item.code) ? '⌄' : '›' }}
+                      } @else if (estLeconConsultee(item)) {
+                        ✓
+                      } @else {
+                        <span class="manual-outline-dot"></span>
+                      }
+                    </span>
+                    <span class="manual-outline-title">{{ item.titre }}</span>
+                    @if (item.type === 'module') {
+                      <span class="manual-outline-type">Module</span>
+                    }
+                    @if (item.pagePdf) {
+                      <span class="manual-outline-page">p. {{ item.pagePdf }}</span>
+                    }
+                    @if (item.extensible && estLeconConsultee(item)) {
+                      <span class="manual-outline-complete" aria-label="Toutes les leçons consultées">
+                        ✓
+                      </span>
+                    }
+                  </button>
+                }
+              </nav>
+            } @else {
+              <p class="manual-outline-empty">Aucune leçon n’est disponible dans ce cours.</p>
+            }
+          </aside>
+
+          <section class="manual-course-reader" aria-label="Contenu du cours">
+            <app-editeur-cours
+              [lectureSeule]="true"
+              [ouvrirEnEdition]="true"
+              [titreCours]="currentCourse.titre"
+              [modulesCours]="modulesManuels"
+              [modeContenuModule]="true"
+              [navigationFixeLecture]="true"
+              [selectionCode]="selectionCode"
+              (leconSelectionnee)="selectionnerLecon($event)"
+            />
+          </section>
+        </div>
+      } @else {
+        @defer {
+          <app-course-document-reader [course]="currentCourse" />
+        } @placeholder {
+          <section class="reading-state" role="status">Préparation du lecteur sécurisé…</section>
+        } @error {
+          <section class="reading-state reading-error" role="alert">
+            Le lecteur de cours n’a pas pu être chargé. Actualisez la page puis réessayez.
+          </section>
+        }
       }
 
-      @defer {
-        <app-course-document-reader [course]="currentCourse" />
-      } @placeholder {
-        <section class="reading-state" role="status">Préparation du lecteur sécurisé…</section>
-      } @error {
-        <section class="reading-state reading-error" role="alert">
-          Le lecteur de cours n’a pas pu être chargé. Actualisez la page puis réessayez.
-        </section>
-      }
     </div>
   }
 </main>

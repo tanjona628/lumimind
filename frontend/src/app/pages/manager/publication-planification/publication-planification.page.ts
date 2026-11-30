@@ -1,10 +1,21 @@
 import { CommonModule } from '@angular/common';
-import { ChangeDetectorRef, Component, HostListener, OnInit } from '@angular/core';
+import {
+  ChangeDetectorRef,
+  Component,
+  EventEmitter,
+  HostBinding,
+  HostListener,
+  Input,
+  OnChanges,
+  OnInit,
+  Output,
+} from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { forkJoin, Observable, finalize, switchMap, take, timeout } from 'rxjs';
 import {
   ApiService,
   Course,
+  CourseScheduleUpdate,
   EvaluationTestRecord,
   QuizAudienceSettings,
   Quiz,
@@ -14,13 +25,6 @@ import { QuizAudienceSelectorComponent } from '../quiz/editor/quiz-audience-sele
 
 type PublicationType = 'cours' | 'sondage' | 'test' | 'quiz';
 type PublicationResponse = Course | SurveyRecord | EvaluationTestRecord | Quiz;
-
-interface ModulePlanification {
-  id: string;
-  titre: string;
-  ordre: number;
-  dateOuverture: string;
-}
 
 interface ClassificationPlpf {
   processusId: string;
@@ -57,10 +61,19 @@ interface PublicationItem {
   selector: 'app-publication-planification',
   standalone: true,
   imports: [CommonModule, FormsModule, QuizAudienceSelectorComponent],
+  host: {
+    '[class.modal-only-host]': 'modalSeulement',
+  },
   templateUrl: './publication-planification.page.html',
   styleUrl: './publication-planification.page.css',
 })
-export class PublicationPlanificationPage implements OnInit {
+export class PublicationPlanificationPage implements OnInit, OnChanges {
+  @Input() quizIdDemandee: string | null = null;
+  @Input() courseIdDemandee: string | null = null;
+  @Input() modalSeulement = false;
+  @Output() quizDemandeTraitee = new EventEmitter<string>();
+  @Output() quizPlanificationFermee = new EventEmitter<void>();
+  @Output() coursePlanificationFermee = new EventEmitter<void>();
   contenus: PublicationItem[] = [];
   contenuSelectionne: PublicationItem | null = null;
   filtreType: PublicationType | 'tous' = 'tous';
@@ -69,14 +82,24 @@ export class PublicationPlanificationPage implements OnInit {
   filtrePlanId = '';
   filtreFonctionId = '';
   fenetreOuverte = false;
-  modules: ModulePlanification[] = [];
   quizAudienceSettings: QuizAudienceSettings = this.audienceParDefaut();
   datePublication = '';
+  dateFinAcces = '';
+  dateFinPublication = '';
   chargement = true;
   sauvegardeEnCours = false;
-  publicationEnCours = false;
   erreur = '';
   message = '';
+  quizPublieConfirmation: { titre: string } | null = null;
+  private contenusCharges = false;
+  private quizIdPlanificationTraite: string | null = null;
+  private courseIdPlanificationTraite: string | null = null;
+  private readonly coursParQuizId = new Map<string, string>();
+
+  @HostBinding('class.modal-only-host')
+  get modalOnlyHost(): boolean {
+    return this.modalSeulement;
+  }
 
   constructor(
     private readonly api: ApiService,
@@ -87,11 +110,20 @@ export class PublicationPlanificationPage implements OnInit {
     this.chargerContenus();
   }
 
+  ngOnChanges(): void {
+    this.ouvrirQuizDemande();
+    this.ouvrirCoursDemande();
+  }
+
   get publicationPossible(): boolean {
     return (
       this.contenuSelectionne?.statut === 'VALIDE_N1' ||
       this.contenuSelectionne?.statut === 'PLANIFIE'
     );
+  }
+
+  get dateLocaleActuelle(): string {
+    return this.versDateSeuleLocale(new Date());
   }
 
   get contenusFiltres(): PublicationItem[] {
@@ -149,6 +181,10 @@ export class PublicationPlanificationPage implements OnInit {
       .subscribe({
         next: ({ cours, sondages, tests, quizzes }) => {
           const coursParId = new Map(cours.map((course) => [course.id, course]));
+          this.coursParQuizId.clear();
+          for (const quiz of quizzes) {
+            if (quiz.cours_id) this.coursParQuizId.set(quiz.id, quiz.cours_id);
+          }
           this.contenus = [
             ...cours.map((course) => this.depuisCours(course)),
             ...sondages.map((survey) =>
@@ -158,10 +194,15 @@ export class PublicationPlanificationPage implements OnInit {
               ),
             ),
             ...tests.map((test) => this.depuisTest(test)),
-            ...quizzes.map((quiz) =>
-              this.depuisQuiz(quiz, quiz.cours_id ? coursParId.get(quiz.cours_id) : undefined),
+            ...quizzes
+              .filter((quiz) => !quiz.cours_id)
+              .map((quiz) =>
+                this.depuisQuiz(quiz),
             ),
           ];
+          this.contenusCharges = true;
+          this.ouvrirQuizDemande();
+          this.ouvrirCoursDemande();
           if (this.contenuSelectionne) {
             const actualise = this.contenus.find(
               (item) =>
@@ -174,7 +215,6 @@ export class PublicationPlanificationPage implements OnInit {
               this.fenetreOuverte = fenetreDejaOuverte;
             } else {
               this.contenuSelectionne = null;
-              this.modules = [];
               this.datePublication = '';
               this.fenetreOuverte = false;
             }
@@ -189,27 +229,75 @@ export class PublicationPlanificationPage implements OnInit {
       });
   }
 
+  private ouvrirQuizDemande(): void {
+    const quizId = this.quizIdDemandee;
+    if (!quizId) {
+      this.quizIdPlanificationTraite = null;
+      return;
+    }
+    if (!this.contenusCharges || this.quizIdPlanificationTraite === quizId) return;
+
+    const quiz = this.contenus.find((item) => item.type === 'quiz' && item.id === quizId);
+    if (quiz) {
+      this.selectionnerContenu(quiz);
+    } else {
+      const coursId = this.coursParQuizId.get(quizId);
+      const cours = this.contenus.find((item) => item.type === 'cours' && item.id === coursId);
+      if (cours) this.selectionnerContenu(cours);
+      else this.erreur = 'Le QCM demandé est introuvable dans vos contenus de publication.';
+    }
+    this.quizIdPlanificationTraite = quizId;
+    this.quizDemandeTraitee.emit(quizId);
+  }
+
+  private ouvrirCoursDemande(): void {
+    const courseId = this.courseIdDemandee;
+    if (!courseId) {
+      this.courseIdPlanificationTraite = null;
+      return;
+    }
+    if (!this.contenusCharges || this.courseIdPlanificationTraite === courseId) return;
+
+    const course = this.contenus.find((item) => item.type === 'cours' && item.id === courseId);
+    if (course) {
+      this.selectionnerContenu(course);
+    } else {
+      this.erreur = 'Le cours demandé est introuvable dans vos contenus de publication.';
+    }
+    this.courseIdPlanificationTraite = courseId;
+  }
+
   selectionnerContenu(contenu: PublicationItem): void {
     this.contenuSelectionne = contenu;
     this.fenetreOuverte = true;
     this.message = '';
     this.erreur = '';
-    this.datePublication = this.versDateLocale(contenu.datePublication);
-    this.quizAudienceSettings = this.audienceDepuisQuiz(contenu.quiz);
-    this.modules =
+    this.datePublication = this.versDateSeuleLocale(contenu.datePublication);
+    this.dateFinAcces =
       contenu.type === 'cours'
-        ? (contenu.cours?.modules ?? []).map((module) => ({
-            id: module.id,
-            titre: module.titre,
-            ordre: module.ordre,
-            dateOuverture: this.versDateLocale(module.date_ouverture ?? null),
-          }))
-        : [];
+        ? this.versDateSeuleLocale(contenu.cours?.date_fin_acces ?? null)
+        : '';
+    this.dateFinPublication =
+      contenu.type === 'quiz'
+        ? this.versDateFinPublicationLocale(contenu.quiz?.date_fin_publication ?? null)
+        : '';
+    this.quizAudienceSettings =
+      contenu.type === 'cours'
+        ? this.audienceDepuisCours(contenu.cours)
+        : this.audienceDepuisQuiz(contenu.quiz);
   }
 
   fermerFenetre(): void {
-    if (this.sauvegardeEnCours || this.publicationEnCours) return;
+    if (this.sauvegardeEnCours) return;
     this.fenetreOuverte = false;
+    if (this.modalSeulement) {
+      if (this.contenuSelectionne?.type === 'cours') this.coursePlanificationFermee.emit();
+      else this.quizPlanificationFermee.emit();
+    }
+  }
+
+  fermerConfirmationPublicationQuiz(): void {
+    this.quizPublieConfirmation = null;
   }
 
   @HostListener('document:keydown.escape')
@@ -224,36 +312,55 @@ export class PublicationPlanificationPage implements OnInit {
       this.erreur = 'La date de publication choisie est invalide.';
       return;
     }
+    if (this.datePublication && this.datePublication < this.versDateSeuleLocale(new Date())) {
+      this.erreur = 'La date de début doit être aujourd’hui ou une date future.';
+      return;
+    }
     if (
-      this.modules.some(
-        (module) => module.dateOuverture && Number.isNaN(Date.parse(module.dateOuverture)),
-      )
+      contenu.type === 'cours' &&
+      this.dateFinAcces &&
+      (this.dateFinAcces < (this.datePublication || this.dateLocaleActuelle) ||
+        !this.versIsoFinUtc(this.dateFinAcces))
     ) {
-      this.erreur = 'Une date d’ouverture de module est invalide.';
+      this.erreur = 'La date de fin doit être égale ou postérieure à la date de début.';
+      return;
+    }
+    if (
+      contenu.type === 'quiz' &&
+      this.dateFinPublication &&
+      (this.dateFinPublication < (this.datePublication || this.dateLocaleActuelle) ||
+        !this.versIsoFinUtc(this.dateFinPublication))
+    ) {
+      this.erreur =
+        'La date de fin de publication doit être égale ou postérieure à la date de début.';
       return;
     }
     const publication = this.datePublication ? this.versIsoUtc(this.datePublication) : null;
-    if (publication && Date.parse(publication) <= Date.now()) {
-      this.erreur = 'Choisissez une date de publication ultérieure.';
-      return;
-    }
-    if (
-      publication &&
-      this.modules.some(
-        (module) =>
-          module.dateOuverture &&
-          Date.parse(this.versIsoUtc(module.dateOuverture)) < Date.parse(publication),
-      )
-    ) {
-      this.erreur = 'Un module ne peut pas ouvrir avant la publication du cours.';
-      return;
-    }
+    const finAcces =
+      contenu.type === 'cours' && this.dateFinAcces
+        ? this.versIsoFinUtc(this.dateFinAcces)
+        : null;
+    const finPublication =
+      contenu.type === 'quiz' && this.dateFinPublication
+        ? this.versIsoFinUtc(this.dateFinPublication)
+        : null;
+    const publierQuizAujourdHui =
+      contenu.type === 'quiz' &&
+      contenu.statut !== 'PUBLIE' &&
+      this.datePublication === this.dateLocaleActuelle;
     if (publication && !this.publicationPossible) {
       this.erreur = `Le ${this.nomContenu(contenu.type)} doit être validé avant de programmer sa publication.`;
       return;
     }
-    if (contenu.type === 'quiz' && publication && !this.audienceSelectionnee) {
-      this.erreur = 'Sélectionnez les personnes qui pourront faire le quiz avant de le programmer.';
+    if (
+      (contenu.type === 'quiz' || contenu.type === 'cours') &&
+      publication &&
+      !this.audienceSelectionnee
+    ) {
+      this.erreur =
+        contenu.type === 'cours'
+          ? 'Assignez des personnes au cours avant de programmer sa publication.'
+          : 'Sélectionnez les personnes qui pourront faire le QCM avant de le programmer.';
       return;
     }
 
@@ -262,19 +369,33 @@ export class PublicationPlanificationPage implements OnInit {
     this.message = '';
     let request: Observable<PublicationResponse>;
     if (contenu.type === 'cours') {
-      request = this.api.updateCourseSchedule(contenu.id, {
+      const schedule: CourseScheduleUpdate = {
         date_publication_prevue: publication,
-        modules: this.modules.map((module) => ({
+        date_fin_acces: finAcces,
+        modules: (contenu.cours?.modules ?? []).map((module) => ({
           id: module.id,
-          date_ouverture: module.dateOuverture ? this.versIsoUtc(module.dateOuverture) : null,
+          date_ouverture: module.date_ouverture ?? null,
         })),
-      });
+        assignation_ids: this.quizAudienceSettings.assignedUserIds,
+        assignation_groupe_ids: this.quizAudienceSettings.assignedGroupIds,
+        assigner_tous_utilisateurs: this.quizAudienceSettings.allUsers,
+        assignation_exclue_ids: this.quizAudienceSettings.excludedUserIds,
+      };
+      request = this.api.updateCourseSchedule(contenu.id, schedule);
     } else if (contenu.type === 'sondage') {
       request = this.api.updateSurveySchedule(contenu.id, publication);
     } else if (contenu.type === 'test') {
       request = this.api.updateTestSchedule(contenu.id, publication);
     } else {
-      request = this.api.updateQuizSchedule(contenu.id, publication, this.quizAudienceSettings);
+      const enregistrerPlanification = this.api.updateQuizSchedule(
+        contenu.id,
+        publierQuizAujourdHui ? null : publication,
+        this.quizAudienceSettings,
+        finPublication,
+      );
+      request = publierQuizAujourdHui
+        ? enregistrerPlanification.pipe(switchMap(() => this.api.publishQuiz(contenu.id)))
+        : enregistrerPlanification;
     }
 
     request
@@ -287,11 +408,21 @@ export class PublicationPlanificationPage implements OnInit {
       )
       .subscribe({
         next: (content) => {
+          const nouveauQuizPublie =
+            contenu.type === 'quiz' &&
+            contenu.statut !== 'PUBLIE' &&
+            content.statut === 'PUBLIE';
           this.mettreAJourContenu(contenu.type, content);
-          this.message =
-            content.statut === 'PLANIFIE'
-              ? 'Publication programmée. Le contenu sera publié automatiquement à la date choisie.'
-              : 'Le programme de publication a été enregistré.';
+          if (nouveauQuizPublie) {
+            this.quizPublieConfirmation = { titre: contenu.titre };
+            this.fenetreOuverte = false;
+            this.message = '';
+          } else {
+            this.message =
+              content.statut === 'PLANIFIE'
+                ? 'Publication programmée. Le contenu sera publié automatiquement à la date choisie.'
+                : 'Le programme de publication a été enregistré.';
+          }
         },
         error: (error) => {
           this.erreur = error.error?.detail ?? 'Impossible d’enregistrer le planning.';
@@ -299,60 +430,17 @@ export class PublicationPlanificationPage implements OnInit {
       });
   }
 
-  publierMaintenant(): void {
-    const contenu = this.contenuSelectionne;
-    if (!contenu || !this.publicationPossible || this.publicationEnCours) return;
-    if (contenu.type === 'quiz' && !this.audienceSelectionnee) {
-      this.erreur = 'Sélectionnez les personnes qui pourront faire le quiz avant de le publier.';
-      return;
-    }
-    if (!window.confirm(`Publier maintenant « ${contenu.titre} » ?`)) return;
-
-    this.publicationEnCours = true;
-    this.erreur = '';
-    this.message = '';
-    let request: Observable<PublicationResponse>;
-    if (contenu.type === 'cours') {
-      request = this.api.publishCourse(contenu.id);
-    } else if (contenu.type === 'sondage') {
-      request = this.api.publishSurvey(contenu.id);
-    } else if (contenu.type === 'test') {
-      request = this.api.publishTest(contenu.id);
-    } else {
-      request = this.api
-        .updateQuizSchedule(contenu.id, null, this.quizAudienceSettings)
-        .pipe(switchMap(() => this.api.publishQuiz(contenu.id)));
-    }
-    request
-      .pipe(
-        take(1),
-        finalize(() => {
-          this.publicationEnCours = false;
-          this.changeDetectorRef.markForCheck();
-        }),
-      )
-      .subscribe({
-        next: (content) => {
-          this.mettreAJourContenu(contenu.type, content);
-          this.message = `Le ${this.nomContenu(contenu.type)} est publié.`;
-        },
-        error: (error) => {
-          this.erreur = error.error?.detail ?? 'Impossible de publier le contenu.';
-        },
-      });
-  }
-
   nomContenu(type: PublicationType): string {
     if (type === 'sondage') return 'sondage';
     if (type === 'test') return 'test';
-    if (type === 'quiz') return 'quiz';
+    if (type === 'quiz') return 'QCM';
     return 'cours';
   }
 
   libelleType(type: PublicationType): string {
     if (type === 'sondage') return 'Sondage';
     if (type === 'test') return 'Test';
-    if (type === 'quiz') return 'Quiz';
+    if (type === 'quiz') return 'QCM';
     return 'Cours';
   }
 
@@ -446,11 +534,13 @@ export class PublicationPlanificationPage implements OnInit {
 
   private depuisQuiz(quiz: Quiz, cours?: Course): PublicationItem {
     const plpf = cours ? this.classificationCours(cours) : this.classificationVide();
+    const quizEstUneBanque = quiz.settings?.questionBank === true;
+    const statut = quiz.statut === 'BROUILLON' && !quizEstUneBanque ? 'VALIDE_N1' : quiz.statut;
     return {
       id: quiz.id,
       type: 'quiz',
       titre: quiz.titre,
-      statut: quiz.statut,
+      statut,
       datePublication: quiz.date_publication_prevue ?? null,
       publieLe: quiz.publie_le ?? null,
       classification:
@@ -458,9 +548,9 @@ export class PublicationPlanificationPage implements OnInit {
           ? this.libelleClassification(plpf)
           : quiz.cours_id
             ? 'Associé à un cours'
-            : 'Quiz indépendant',
+            : 'QCM indépendant',
       plpf,
-      quiz,
+      quiz: statut === quiz.statut ? quiz : { ...quiz, statut },
     };
   }
 
@@ -548,6 +638,29 @@ export class PublicationPlanificationPage implements OnInit {
     };
   }
 
+  private audienceDepuisCours(course?: Course): QuizAudienceSettings {
+    const assignedUserIds =
+      course?.assignation_utilisateur_ids?.length ||
+      course?.assignation_groupe_ids?.length ||
+      course?.assigner_tous_utilisateurs
+        ? course.assignation_utilisateur_ids ?? []
+        : course?.assignations?.length
+          ? course.assignations.map((assignment) => assignment.id)
+          : course?.assignation_ids?.length
+            ? course.assignation_ids
+            : course?.assignation_id
+              ? [course.assignation_id]
+              : course?.assignation_matricule
+                ? [course.assignation_matricule]
+                : [];
+    return {
+      assignedUserIds,
+      assignedGroupIds: [...(course?.assignation_groupe_ids ?? [])],
+      allUsers: course?.assigner_tous_utilisateurs ?? false,
+      excludedUserIds: [...(course?.assignation_exclue_ids ?? [])],
+    };
+  }
+
   private get audienceSelectionnee(): boolean {
     return (
       this.quizAudienceSettings.allUsers ||
@@ -573,15 +686,50 @@ export class PublicationPlanificationPage implements OnInit {
     this.selectionnerContenu(updated);
   }
 
-  private versDateLocale(value: string | null): string {
+  private versDateSeuleLocale(value: Date | string | null): string {
     if (!value) return '';
-    const date = new Date(value);
+    const date = value instanceof Date ? value : new Date(value);
     if (Number.isNaN(date.getTime())) return '';
-    date.setMinutes(date.getMinutes() - date.getTimezoneOffset());
-    return date.toISOString().slice(0, 16);
+    const annee = date.getFullYear();
+    const mois = String(date.getMonth() + 1).padStart(2, '0');
+    const jour = String(date.getDate()).padStart(2, '0');
+    return `${annee}-${mois}-${jour}`;
   }
 
   private versIsoUtc(value: string): string {
-    return new Date(value).toISOString();
+    const dateParts = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+    if (!dateParts) return new Date(value).toISOString();
+    const date = new Date(Number(dateParts[1]), Number(dateParts[2]) - 1, Number(dateParts[3]));
+    if (value === this.versDateSeuleLocale(new Date())) date.setTime(Date.now() + 60_000);
+    return date.toISOString();
+  }
+
+  private versIsoFinUtc(value: string): string | null {
+    const dateParts = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+    if (!dateParts) return null;
+    const date = new Date(
+      Number(dateParts[1]),
+      Number(dateParts[2]) - 1,
+      Number(dateParts[3]),
+    );
+    if (this.versDateSeuleLocale(date) !== value) return null;
+    date.setDate(date.getDate() + 1);
+    date.setHours(6, 0, 0, 0);
+    return date.toISOString();
+  }
+
+  private versDateFinPublicationLocale(value: Date | string | null): string {
+    if (!value) return '';
+    const date = value instanceof Date ? new Date(value) : new Date(value);
+    if (Number.isNaN(date.getTime())) return '';
+    if (
+      date.getHours() === 6 &&
+      date.getMinutes() === 0 &&
+      date.getSeconds() === 0 &&
+      date.getMilliseconds() === 0
+    ) {
+      date.setDate(date.getDate() - 1);
+    }
+    return this.versDateSeuleLocale(date);
   }
 }

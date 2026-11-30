@@ -79,9 +79,7 @@ export class SondageFacade {
       },
       status,
       commentaireCorrection: survey.commentaire_correction,
-      updatedAt: survey.mis_a_jour_le
-        ? new Date(survey.mis_a_jour_le).toLocaleString('fr-FR')
-        : new Date(survey.cree_le).toLocaleString('fr-FR'),
+      updatedAt: survey.mis_a_jour_le ?? survey.cree_le,
     };
   }
 }

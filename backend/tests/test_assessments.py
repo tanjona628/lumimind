@@ -17,13 +17,29 @@ from app.config import settings
 from app.core.base import Base, obtenir_session
 from app.core.gpao import obtenir_session_gpao_optionnelle
 from app.main import app
-from app.models.entities import Fonction, LigneProduction, Plan, Processus, User
+from app.models.entities import (
+    Course,
+    CourseAssignment,
+    CourseModule,
+    Fonction,
+    LigneProduction,
+    Plan,
+    Processus,
+    Quiz,
+    QuizAssignment,
+    QuizAttempt,
+    QuizAttemptSession,
+    User,
+    UserRoleAssignment,
+)
 from app.routers import quizzes as quizzes_router
 from app.services.assessments import quiz_generation
 from app.services.assessments.quiz_generation_context import (
     MAX_QUIZ_CONTEXT_CHARACTERS,
     build_module_quiz_context,
 )
+from app.services.assessments.quiz_attempt_service import finaliser_tentatives_quiz_expirees
+from app.services.assessments.quiz_publication_service import publish_due_quizzes
 
 
 @pytest.fixture
@@ -44,6 +60,7 @@ def assessment_client(
                 keycloak_subject="test-subject",
                 nom="Manager",
                 email="manager@example.test",
+                matricule="test-manager",
             )
         )
         session.add(
@@ -71,14 +88,45 @@ def assessment_client(
                 libelle="Production",
             )
         )
-        session.add(
-            LigneProduction(
-                id="test-ligne",
-                processus_id="test-processus",
-                source_gpao_id="test-gpao-ligne",
-                code="L1",
-                libelle="Ligne test",
-            )
+        session.add_all(
+            [
+                LigneProduction(
+                    id="test-ligne",
+                    processus_id="test-processus",
+                    source_gpao_id="test-gpao-ligne",
+                    code="L1",
+                    libelle="Ligne test",
+                ),
+                LigneProduction(
+                    id="test-production-line",
+                    processus_id="test-processus-production",
+                    source_gpao_id="test-gpao-production-line",
+                    code="PROD-1",
+                    libelle="Ligne Production autorisée",
+                ),
+                LigneProduction(
+                    id="test-production-line-other",
+                    processus_id="test-processus-production",
+                    source_gpao_id="test-gpao-production-line-other",
+                    code="PROD-2",
+                    libelle="Autre ligne Production",
+                ),
+            ]
+        )
+        session.add_all(
+            [
+                UserRoleAssignment(
+                    matricule="test-manager",
+                    role_code="manager",
+                    processus_id="test-processus",
+                ),
+                UserRoleAssignment(
+                    matricule="test-manager",
+                    role_code="manager",
+                    processus_id="test-processus-production",
+                    ligne_id="test-production-line",
+                ),
+            ]
         )
         session.add(
             Plan(
@@ -90,12 +138,30 @@ def assessment_client(
             )
         )
         session.add(
+            Plan(
+                id="test-production-plan",
+                ligne_id="test-production-line-other",
+                source_gpao_id="test-gpao-production-plan",
+                code="PROD-P1",
+                libelle="Plan autre ligne",
+            )
+        )
+        session.add(
             Fonction(
                 id="test-fonction",
                 plan_id="test-plan",
                 source_gpao_id="test-gpao-fonction",
                 code="F1",
                 libelle="Fonction test",
+            )
+        )
+        session.add(
+            Fonction(
+                id="test-production-function",
+                plan_id="test-production-plan",
+                source_gpao_id="test-gpao-production-function",
+                code="PROD-F1",
+                libelle="Fonction autre ligne",
             )
         )
         session.commit()
@@ -145,6 +211,7 @@ def _quiz_payload() -> dict:
             "attemptsAllowed": 2,
             "passingGrade": 80,
             "gradingMethod": "HIGHEST",
+            "scoreMode": "RANDOM",
             "shuffleQuestions": True,
             "shuffleAnswers": True,
             "oneQuestionPerPage": False,
@@ -175,6 +242,12 @@ def _quiz_payload() -> dict:
             }
         ],
     }
+
+
+def _start_timed_attempt(client: TestClient, quiz_id: str) -> dict:
+    response = client.post(f"/api/quizzes/{quiz_id}/tentatives/demarrer")
+    assert response.status_code == 200
+    return response.json()
 
 
 def _survey_payload() -> dict:
@@ -258,7 +331,9 @@ def test_manager_persists_full_quiz_contract_and_learner_cannot_read_answer_key(
     assessment_client: TestClient,
 ):
     app.dependency_overrides[dependencies.decode_access_token] = lambda: _roles("manager")
-    response = assessment_client.post("/api/quizzes", json=_quiz_payload())
+    payload = _quiz_payload()
+    payload["settings"]["questionBank"] = True
+    response = assessment_client.post("/api/quizzes", json=payload)
 
     assert response.status_code == 201
     quiz = response.json()
@@ -268,6 +343,7 @@ def test_manager_persists_full_quiz_contract_and_learner_cannot_read_answer_key(
     assert quiz["questions"][0]["correctOptionIds"] == ["o-1"]
 
     updated_payload = _quiz_payload()
+    updated_payload["settings"]["questionBank"] = True
     updated_payload["settings"]["title"] = "Consignation — version mise à jour"
     updated = assessment_client.put(f"/api/quizzes/{quiz['id']}", json=updated_payload)
     assert updated.status_code == 200
@@ -302,7 +378,18 @@ def test_manager_persists_full_quiz_contract_and_learner_cannot_read_answer_key(
     assert all("score" not in option for option in learner_question["options"])
 
 
-def test_manager_can_submit_quiz_without_recipients(
+def test_new_quiz_is_approved_automatically(assessment_client: TestClient):
+    created = assessment_client.post("/api/quizzes", json=_quiz_payload())
+
+    assert created.status_code == 201
+    assert created.json()["statut"] == "VALIDE_N1"
+    submitted = assessment_client.post(
+        f"/api/quizzes/{created.json()['id']}/soumettre-validation"
+    )
+    assert submitted.status_code == 409
+
+
+def test_manager_creates_approved_quiz_without_recipients(
     assessment_client: TestClient,
     monkeypatch: pytest.MonkeyPatch,
 ):
@@ -316,12 +403,81 @@ def test_manager_can_submit_quiz_without_recipients(
     assert created.status_code == 201
     assert created.json()["settings"]["assignedUserIds"] == []
 
-    submitted = assessment_client.post(
-        f"/api/quizzes/{created.json()['id']}/soumettre-validation"
-    )
 
-    assert submitted.status_code == 200
-    assert submitted.json()["statut"] == "SOUMIS_N1"
+def test_global_content_export_is_admin_only_and_includes_course_quizzes(
+    assessment_client: TestClient,
+):
+    denied = assessment_client.get("/api/admin/export/contenus")
+    assert denied.status_code == 403
+
+    app.dependency_overrides[dependencies.decode_access_token] = lambda: _roles("admin")
+    course = assessment_client.post(
+        "/api/courses/",
+        json={"processus_id": "test-processus", "titre": "Cours exporté"},
+    )
+    assert course.status_code == 201, course.text
+    payload = _quiz_payload()
+    payload["settings"]["courseId"] = course.json()["id"]
+    quiz = assessment_client.post("/api/quizzes", json=payload)
+    assert quiz.status_code == 201, quiz.text
+
+    response = assessment_client.get("/api/admin/export/contenus")
+
+    assert response.status_code == 200, response.text
+    assert response.json() == [
+        {
+            "course_name": "Cours exporté",
+            "quiz_name": payload["settings"]["title"],
+            "process": "Test",
+            "created_at": response.json()[0]["created_at"],
+            "author": "Manager",
+            "question_count": 1,
+            "learner_count": 0,
+            "max_grade": 20,
+            "min_grade": "",
+            "average_grade": "",
+            "max_learner_grade": "",
+        }
+    ]
+
+
+def test_manager_cannot_create_quiz_for_course_on_another_line(
+    assessment_client: TestClient,
+):
+    app.dependency_overrides[dependencies.decode_access_token] = lambda: _roles("admin")
+    course = assessment_client.post(
+        "/api/courses",
+        json={
+            "titre": "Cours sur une autre ligne",
+            "processus_id": "test-processus-production",
+            "ligne_id": "test-production-line-other",
+            "plan_id": "test-production-plan",
+            "fonction_id": "test-production-function",
+        },
+    )
+    assert course.status_code == 201, course.text
+
+    app.dependency_overrides[dependencies.decode_access_token] = lambda: _roles("manager")
+    payload = _quiz_payload()
+    payload["settings"]["courseId"] = course.json()["id"]
+    response = assessment_client.post("/api/quizzes", json=payload)
+
+    assert response.status_code == 403
+    assert "autorisé" in response.json()["detail"]
+
+
+def test_manager_can_take_a_published_quiz_only_when_assigned(
+    assessment_client: TestClient,
+):
+    created = assessment_client.post("/api/quizzes", json=_quiz_payload())
+    assert created.status_code == 201, created.text
+    quiz_id = created.json()["id"]
+    published = assessment_client.post(f"/api/quizzes/{quiz_id}/publier")
+    assert published.status_code == 200, published.text
+
+    denied = assessment_client.post(f"/api/quizzes/{quiz_id}/tentatives/demarrer")
+
+    assert denied.status_code == 404
 
 
 def test_quiz_accepts_fill_in_the_blank_with_expected_answer(assessment_client: TestClient):
@@ -345,13 +501,33 @@ def test_quiz_accepts_fill_in_the_blank_with_expected_answer(assessment_client: 
     assert created.json()["questions"][0]["correctAnswer"] == "Paris"
 
 
+def test_multiple_choice_requires_at_least_two_correct_options(assessment_client: TestClient):
+    payload = _quiz_payload()
+    question = payload["questions"][0]
+    question["type"] = "MULTIPLE_CHOICE"
+    question["correctOptionIds"] = ["o-1"]
+
+    missing_second_answer = assessment_client.post("/api/quizzes", json=payload)
+
+    assert missing_second_answer.status_code == 422
+    assert "au moins deux réponses correctes" in missing_second_answer.json()["detail"]
+
+    question["correctOptionIds"] = ["o-1", "o-2"]
+    created = assessment_client.post("/api/quizzes", json=payload)
+
+    assert created.status_code == 201
+
+
 def test_last_question_can_be_removed_from_an_existing_quiz_draft(
     assessment_client: TestClient,
 ):
-    created = assessment_client.post("/api/quizzes", json=_quiz_payload())
+    draft_payload = _quiz_payload()
+    draft_payload["settings"]["questionBank"] = True
+    created = assessment_client.post("/api/quizzes", json=draft_payload)
     assert created.status_code == 201
 
     empty_payload = _quiz_payload()
+    empty_payload["settings"]["questionBank"] = True
     empty_payload["questions"] = []
 
     assert assessment_client.post("/api/quizzes", json=empty_payload).status_code == 422
@@ -371,48 +547,174 @@ def test_last_question_can_be_removed_from_an_existing_quiz_draft(
     )
 
 
-def test_quiz_requires_submission_before_admin_validation(assessment_client: TestClient):
+def test_approved_quiz_can_be_published_without_validation(assessment_client: TestClient):
     created = assessment_client.post("/api/quizzes", json=_quiz_payload())
     quiz_id = created.json()["id"]
-
-    manager_publish = assessment_client.post(f"/api/quizzes/{quiz_id}/publier")
-    assert manager_publish.status_code == 409
-
-    submitted = assessment_client.post(f"/api/quizzes/{quiz_id}/soumettre-validation")
-    assert submitted.status_code == 200
-    assert submitted.json()["statut"] == "SOUMIS_N1"
+    assert created.json()["statut"] == "VALIDE_N1"
 
     app.dependency_overrides[dependencies.decode_access_token] = lambda: _roles("admin")
     validated = assessment_client.post(f"/api/quizzes/{quiz_id}/valider")
-    assert validated.status_code == 200
-    assert validated.json()["statut"] == "VALIDE_N1"
+    assert validated.status_code == 409
+
+    app.dependency_overrides[dependencies.decode_access_token] = lambda: _roles("manager")
     published = assessment_client.post(f"/api/quizzes/{quiz_id}/publier")
     assert published.status_code == 200
     assert published.json()["statut"] == "PUBLIE"
 
 
-def test_random_quiz_points_are_shared_and_learners_receive_a_score_out_of_20(
+def test_publishing_a_course_quiz_also_publishes_and_exposes_the_course(
+    assessment_client: TestClient,
+):
+    course_response = assessment_client.post(
+        "/api/courses/",
+        json={"processus_id": "test-processus", "titre": "Cours avec QCM publié"},
+    )
+    assert course_response.status_code == 201
+    course_id = course_response.json()["id"]
+
+    payload = _quiz_payload()
+    payload["settings"]["courseId"] = course_id
+    created = assessment_client.post("/api/quizzes", json=payload)
+    assert created.status_code == 201, created.text
+
+    published = assessment_client.post(f"/api/quizzes/{created.json()['id']}/publier")
+    assert published.status_code == 200, published.text
+
+    learner_token = _roles("apprenant")
+    learner_token["sub"] = "test-learner-subject"
+    app.dependency_overrides[dependencies.decode_access_token] = lambda: learner_token
+    visible_courses = assessment_client.get("/api/courses/assigned-courses")
+    assert visible_courses.status_code == 200, visible_courses.text
+    assert course_id in {course["id"] for course in visible_courses.json()}
+    visible_quizzes = assessment_client.get("/api/quizzes/publies")
+    assert visible_quizzes.status_code == 200, visible_quizzes.text
+    assert created.json()["id"] in {quiz["id"] for quiz in visible_quizzes.json()}
+
+
+def test_expired_quiz_is_hidden_from_learners_before_background_unpublishing(
+    assessment_client: TestClient,
+):
+    created = assessment_client.post("/api/quizzes", json=_quiz_payload())
+    assert created.status_code == 201
+    quiz_id = created.json()["id"]
+    published = assessment_client.post(f"/api/quizzes/{quiz_id}/publier")
+    assert published.status_code == 200
+
+    session_generator = app.dependency_overrides[obtenir_session]()
+    session = next(session_generator)
+    quiz = session.get(Quiz, quiz_id)
+    assert quiz is not None
+    quiz.date_fin_publication = datetime.now(timezone.utc) - timedelta(seconds=1)
+    session.commit()
+    session_generator.close()
+
+    learner_token = _roles("apprenant")
+    learner_token["sub"] = "test-learner-subject"
+    app.dependency_overrides[dependencies.decode_access_token] = lambda: learner_token
+    assert assessment_client.get("/api/quizzes/publies").json() == []
+    assert assessment_client.get(f"/api/quizzes/{quiz_id}").status_code == 404
+
+
+def test_scheduled_course_quiz_publication_publishes_its_course(
+    assessment_client: TestClient,
+):
+    course_response = assessment_client.post(
+        "/api/courses/",
+        json={"processus_id": "test-processus", "titre": "Cours avec QCM planifié"},
+    )
+    assert course_response.status_code == 201
+    course_id = course_response.json()["id"]
+
+    payload = _quiz_payload()
+    payload["settings"]["courseId"] = course_id
+    created = assessment_client.post("/api/quizzes", json=payload)
+    assert created.status_code == 201, created.text
+    publication = datetime.now(timezone.utc) - timedelta(minutes=1)
+
+    session_generator = app.dependency_overrides[obtenir_session]()
+    session = next(session_generator)
+    quiz = session.get(Quiz, created.json()["id"])
+    assert quiz is not None
+    quiz.statut = "PLANIFIE"
+    quiz.date_publication_prevue = publication
+    session.commit()
+
+    assert publish_due_quizzes(session, now=datetime.now(timezone.utc)) == 1
+    session.refresh(quiz)
+    course = session.get(Course, course_id)
+    assert course is not None
+    assert quiz.statut == "PUBLIE"
+    assert course.statut == "PUBLIE"
+    assert course.publie_le is not None
+    assert course.publie_le.replace(tzinfo=timezone.utc) == publication
+    session_generator.close()
+
+
+def test_unpublishing_quiz_keeps_its_course_published(assessment_client: TestClient):
+    course_response = assessment_client.post(
+        "/api/courses/",
+        json={"processus_id": "test-processus", "titre": "Cours toujours publié"},
+    )
+    assert course_response.status_code == 201
+    course_id = course_response.json()["id"]
+
+    session_generator = app.dependency_overrides[obtenir_session]()
+    session = next(session_generator)
+    course = session.get(Course, course_id)
+    assert course is not None
+    course.statut = "PUBLIE"
+    session.commit()
+    session_generator.close()
+
+    payload = _quiz_payload()
+    payload["settings"]["courseId"] = course_id
+    created = assessment_client.post("/api/quizzes", json=payload)
+    assert created.status_code == 201
+
+    session_generator = app.dependency_overrides[obtenir_session]()
+    session = next(session_generator)
+    quiz = session.get(Quiz, created.json()["id"])
+    assert quiz is not None
+    quiz.statut = "PUBLIE"
+    quiz.publie_le = datetime.now(timezone.utc)
+    session.commit()
+    session_generator.close()
+
+    app.dependency_overrides[dependencies.decode_access_token] = lambda: _roles("manager")
+    unpublished = assessment_client.post(
+        f"/api/quizzes/{created.json()['id']}/depublier",
+    )
+
+    assert unpublished.status_code == 200, unpublished.text
+    assert unpublished.json()["statut"] == "VALIDE_N1"
+    assert unpublished.json()["publie_le"] is None
+    course_after_unpublish = assessment_client.get(f"/api/courses/{course_id}")
+    assert course_after_unpublish.status_code == 200
+    assert course_after_unpublish.json()["statut"] == "PUBLIE"
+
+
+def test_random_quiz_points_are_shared_and_learners_receive_responses_without_scores(
     assessment_client: TestClient,
 ):
     payload = _quiz_payload()
     payload["settings"]["scoreMode"] = "RANDOM"
+    payload["settings"]["maxScore"] = 20
     second_question = dict(payload["questions"][0])
     second_question["id"] = "q-2"
     payload["questions"].append(second_question)
+    third_question = dict(payload["questions"][0])
+    third_question["id"] = "q-3"
+    payload["questions"].append(third_question)
     created = assessment_client.post("/api/quizzes", json=payload)
     assert created.status_code == 201
     quiz_id = created.json()["id"]
-
-    submitted = assessment_client.post(f"/api/quizzes/{quiz_id}/soumettre-validation")
-    assert submitted.status_code == 200
-    app.dependency_overrides[dependencies.decode_access_token] = lambda: _roles("admin")
-    validated = assessment_client.post(f"/api/quizzes/{quiz_id}/valider")
-    assert validated.status_code == 200
+    assert created.json()["statut"] == "VALIDE_N1"
     published = assessment_client.post(f"/api/quizzes/{quiz_id}/publier")
     assert published.status_code == 200
     points = published.json()["settings"]["questionPoints"]
-    assert set(points) == {"q-1", "q-2"}
+    assert set(points) == {"q-1", "q-2", "q-3"}
     assert sum(points.values()) == pytest.approx(20)
+    assert max(points.values()) - min(points.values()) <= 0.01
 
     learner_token = _roles("apprenant")
     learner_token["sub"] = "test-learner-subject"
@@ -420,37 +722,365 @@ def test_random_quiz_points_are_shared_and_learners_receive_a_score_out_of_20(
     available = assessment_client.get("/api/quizzes/publies")
     assert [quiz["id"] for quiz in available.json()] == [quiz_id]
     assert "correctOptionIds" not in available.json()[0]["questions"][0]
+    assert "points" not in available.json()[0]["questions"][0]
+    assert "maxScore" not in available.json()[0]["settings"]
 
+    answers = {"q-1": "o-1", "q-2": "o-1", "q-3": "o-1"}
+    _start_timed_attempt(assessment_client, quiz_id)
     attempt = assessment_client.post(
         f"/api/quizzes/{quiz_id}/tentatives",
-        json={"answers": {"q-1": "o-1", "q-2": "o-1"}},
+        json={"answers": answers},
     )
     assert attempt.status_code == 200
-    assert attempt.json()["note_sur_20"] == 20
+    assert "note_sur_20" not in attempt.json()
+    assert attempt.json()["resultats"] == [
+        {"id": "q-1", "reussie": True, "feedback": "Exact."},
+        {"id": "q-2", "reussie": True, "feedback": "Exact."},
+        {"id": "q-3", "reussie": True, "feedback": "Exact."},
+    ]
+    assert attempt.json()["reponses"] == answers
 
+    _start_timed_attempt(assessment_client, quiz_id)
     retry = assessment_client.post(
         f"/api/quizzes/{quiz_id}/tentatives",
-        json={"answers": {"q-1": "o-1", "q-2": "o-1"}},
+        json={"answers": answers},
     )
     assert retry.status_code == 200
-    assert retry.json()["note_sur_20"] == 20
+    assert "note_sur_20" not in retry.json()
+    assert retry.json()["reponses"] == answers
+
+    exhausted_start = assessment_client.post(
+        f"/api/quizzes/{quiz_id}/tentatives/demarrer"
+    )
+    assert exhausted_start.status_code == 409
+    assert "nombre de tentatives autorisé" in exhausted_start.json()["detail"]
+
+    exhausted_submit = assessment_client.post(
+        f"/api/quizzes/{quiz_id}/tentatives",
+        json={"answers": answers},
+    )
+    assert exhausted_submit.status_code == 409
+    assert "nombre de tentatives autorisé" in exhausted_submit.json()["detail"]
 
     refreshed = assessment_client.get("/api/quizzes/publies")
     saved_quiz = next(quiz for quiz in refreshed.json() if quiz["id"] == quiz_id)
     assert saved_quiz["settings"]["attemptsUsed"] == 2
-    assert saved_quiz["settings"]["lastAttempt"]["note_sur_20"] == 20
+    assert "note_sur_20" not in saved_quiz["settings"]["lastAttempt"]
+    assert saved_quiz["settings"]["lastAttempt"]["reponses"] == answers
 
 
-def test_quiz_schedule_requires_validation_and_is_saved(
+def test_quiz_score_uses_configurable_maximum(assessment_client: TestClient):
+    payload = _quiz_payload()
+    payload["settings"]["maxScore"] = 12.5
+    created = assessment_client.post("/api/quizzes", json=payload)
+    assert created.status_code == 201
+    quiz_id = created.json()["id"]
+
+    published = assessment_client.post(f"/api/quizzes/{quiz_id}/publier")
+    assert published.status_code == 200
+
+    learner_token = _roles("apprenant")
+    learner_token["sub"] = "test-learner-subject"
+    app.dependency_overrides[dependencies.decode_access_token] = lambda: learner_token
+    _start_timed_attempt(assessment_client, quiz_id)
+    attempt = assessment_client.post(
+        f"/api/quizzes/{quiz_id}/tentatives",
+        json={"answers": {"q-1": "o-1"}},
+    )
+    assert attempt.status_code == 200
+    assert "note_sur_20" not in attempt.json()
+
+
+def test_learner_can_skip_a_required_question_and_receives_zero_for_it(
+    assessment_client: TestClient,
+):
+    created = assessment_client.post("/api/quizzes", json=_quiz_payload())
+    assert created.status_code == 201
+    quiz_id = created.json()["id"]
+    published = assessment_client.post(f"/api/quizzes/{quiz_id}/publier")
+    assert published.status_code == 200
+
+    learner_token = _roles("apprenant")
+    learner_token["sub"] = "test-learner-subject"
+    app.dependency_overrides[dependencies.decode_access_token] = lambda: learner_token
+    _start_timed_attempt(assessment_client, quiz_id)
+
+    unanswered = assessment_client.post(
+        f"/api/quizzes/{quiz_id}/tentatives",
+        json={"answers": {}},
+    )
+    assert unanswered.status_code == 422
+
+    skipped = assessment_client.post(
+        f"/api/quizzes/{quiz_id}/tentatives",
+        json={"answers": {}, "skippedQuestionIds": ["q-1"]},
+    )
+
+    assert skipped.status_code == 200
+    assert skipped.json()["reponses"] == {}
+    assert skipped.json()["resultats"] == [
+        {"id": "q-1", "reussie": False, "feedback": "Revoyez la procédure."}
+    ]
+    session_generator = app.dependency_overrides[obtenir_session]()
+    session = next(session_generator)
+    attempt = session.get(QuizAttempt, skipped.json()["id"])
+    assert attempt is not None
+    assert attempt.note_sur_20 == 0
+    session_generator.close()
+
+
+def test_quiz_duration_is_independent_from_course_schedule_on_create_and_update(
+    assessment_client: TestClient,
+):
+    course_id = "f135de64-206f-4eb6-84d4-f98982ce8502"
+    session_generator = app.dependency_overrides[obtenir_session]()
+    db = next(session_generator)
+    db.add(
+        Course(
+            id=course_id,
+            titre="Cours avec durée programmée",
+            processus_id="test-processus",
+            cree_par="test-manager",
+            duree_quiz_minutes=7,
+        )
+    )
+    db.commit()
+    session_generator.close()
+
+    payload = _quiz_payload()
+    payload["settings"]["courseId"] = course_id
+    payload["settings"]["durationMinutes"] = 20
+    created = assessment_client.post("/api/quizzes", json=payload)
+
+    assert created.status_code == 201
+    assert created.json()["duree_minutes"] == 20
+
+    payload["settings"]["durationMinutes"] = 20
+    updated = assessment_client.put(f"/api/quizzes/{created.json()['id']}", json=payload)
+
+    assert updated.status_code == 200
+    assert updated.json()["duree_minutes"] == 20
+
+
+def test_timed_quiz_attempt_requires_and_reuses_a_server_session(
+    assessment_client: TestClient,
+):
+    created = assessment_client.post("/api/quizzes", json=_quiz_payload())
+    assert created.status_code == 201
+    quiz_id = created.json()["id"]
+    assert assessment_client.post(f"/api/quizzes/{quiz_id}/publier").status_code == 200
+
+    learner_token = _roles("apprenant")
+    learner_token["sub"] = "test-learner-subject"
+    app.dependency_overrides[dependencies.decode_access_token] = lambda: learner_token
+    answers = {"q-1": "o-1"}
+    without_session = assessment_client.post(
+        f"/api/quizzes/{quiz_id}/tentatives",
+        json={"answers": answers},
+    )
+    assert without_session.status_code == 409
+
+    session = _start_timed_attempt(assessment_client, quiz_id)
+    resumed_session = _start_timed_attempt(assessment_client, quiz_id)
+    assert resumed_session["session_id"] == session["session_id"]
+    assert session["duree_minutes"] == 10
+
+    attempt = assessment_client.post(
+        f"/api/quizzes/{quiz_id}/tentatives",
+        json={"answers": answers},
+    )
+    assert attempt.status_code == 200
+    assert attempt.json()["reponses"] == answers
+
+
+def test_expired_quiz_attempts_are_finalized_with_zero_for_missing_answers(
+    assessment_client: TestClient,
+):
+    payload = _quiz_payload()
+    payload["settings"]["durationMinutes"] = 1
+    created = assessment_client.post("/api/quizzes", json=payload)
+    assert created.status_code == 201
+    quiz_id = created.json()["id"]
+    assert assessment_client.post(f"/api/quizzes/{quiz_id}/publier").status_code == 200
+
+    session_generator = app.dependency_overrides[obtenir_session]()
+    db = next(session_generator)
+    start = datetime.now(timezone.utc) - timedelta(minutes=2)
+    attempt_session = QuizAttemptSession(
+        quiz_id=quiz_id,
+        utilisateur_id="test-learner",
+        demarree_le=start,
+    )
+    db.add(attempt_session)
+    db.commit()
+
+    assert finaliser_tentatives_quiz_expirees(db, now=datetime.now(timezone.utc)) == 1
+    saved_attempt = db.query(QuizAttempt).filter(QuizAttempt.quiz_id == quiz_id).one()
+    assert saved_attempt is not None
+    assert saved_attempt.note_sur_20 == 0
+    assert saved_attempt.reponses == {}
+    assert attempt_session.soumise_le is not None
+    assert finaliser_tentatives_quiz_expirees(db, now=datetime.now(timezone.utc)) == 0
+    session_generator.close()
+
+
+def test_course_quiz_tracking_reports_participation_grades_and_question_extremes(
+    assessment_client: TestClient,
+):
+    session_generator = app.dependency_overrides[obtenir_session]()
+    db = next(session_generator)
+    db.add(
+        Course(
+            id="tracking-course",
+            titre="Cours de suivi",
+            processus_id="test-processus",
+            cree_par="test-manager",
+            assignations=[
+                CourseAssignment(
+                    utilisateur_id="test-learner",
+                    matricule="test-matricule",
+                    nom="Learner",
+                )
+            ],
+        )
+    )
+    db.commit()
+    session_generator.close()
+
+    payload = _quiz_payload()
+    payload["settings"]["courseId"] = "tracking-course"
+    payload["questions"].append(
+        {
+            **payload["questions"][0],
+            "id": "q-2",
+            "title": "Quelle étape faut-il éviter ?",
+            "correctOptionIds": ["o-1"],
+        }
+    )
+    created = assessment_client.post("/api/quizzes", json=payload)
+    assert created.status_code == 201
+    quiz_id = created.json()["id"]
+
+    session_generator = app.dependency_overrides[obtenir_session]()
+    db = next(session_generator)
+    db.add_all(
+        [
+            QuizAssignment(
+                quiz_id=quiz_id,
+                utilisateur_id="test-learner",
+                matricule="MAT-01",
+                nom="Learner Test",
+            ),
+            QuizAssignment(
+                quiz_id=quiz_id,
+                utilisateur_id="learner-waiting",
+                matricule="MAT-02",
+                nom="Learner Waiting",
+            ),
+        ]
+    )
+    db.commit()
+    session_generator.close()
+
+    published = assessment_client.post(f"/api/quizzes/{quiz_id}/publier")
+    assert published.status_code == 200
+    learner_token = _roles("apprenant")
+    learner_token["sub"] = "test-learner-subject"
+    app.dependency_overrides[dependencies.decode_access_token] = lambda: learner_token
+    _start_timed_attempt(assessment_client, quiz_id)
+    attempt = assessment_client.post(
+        f"/api/quizzes/{quiz_id}/tentatives",
+        json={"answers": {"q-1": "o-1", "q-2": "o-2"}},
+    )
+    assert attempt.status_code == 200
+    assert "note_sur_20" not in attempt.json()
+
+    app.dependency_overrides[dependencies.decode_access_token] = lambda: _roles("manager")
+    summary = assessment_client.get("/api/quizzes/cours/tracking-course/suivi")
+    assert summary.status_code == 200
+    assert summary.json() == [
+        {
+            "quiz_id": quiz_id,
+            "titre": "Sécurité machine — vérification des acquis",
+            "nombre_questions": 2,
+            "nombre_apprenants": 1,
+            "participation": 1,
+            "en_attente": 0,
+            "note_min": 10.0,
+            "note_max": 10.0,
+            "note_moyenne": 10.0,
+        }
+    ]
+
+    participants = assessment_client.get(
+        f"/api/quizzes/cours/tracking-course/quiz/{quiz_id}/participants"
+    )
+    assert participants.status_code == 200
+    participant = participants.json()["participants"][0]
+    assert participant["matricule"] == "test-matricule"
+    assert participant["nom_complet"] == "Learner"
+    assert participant["note_sur_20"] == 10.0
+    assert participant["demarree_le"]
+    assert participant["soumise_le"]
+    assert participant["temps_utilise_secondes"] is not None
+    assert participant["temps_utilise_secondes"] >= 0
+    assert [
+        (
+            question["enonce"],
+            question["reussie"],
+            question["reponse"],
+            question["reponse_correcte"],
+        )
+        for question in participant["questions"]
+    ] == [
+        ("Quelle est la première étape ?", True, "Consigner les énergies", "Consigner les énergies"),
+        ("Quelle étape faut-il éviter ?", False, "Retirer le carter", "Consigner les énergies"),
+    ]
+
+    question_failures = assessment_client.get(
+        f"/api/quizzes/cours/tracking-course/quiz/{quiz_id}/questions"
+    )
+    assert question_failures.status_code == 200
+    assert question_failures.json() == [
+        {
+            "id": "q-1",
+            "enonce": "Quelle est la première étape ?",
+            "echecs": 0,
+            "total_participants": 1,
+            "taux_echec": 0.0,
+            "apprenants_en_echec": [],
+        },
+        {
+            "id": "q-2",
+            "enonce": "Quelle étape faut-il éviter ?",
+            "echecs": 1,
+            "total_participants": 1,
+            "taux_echec": 100.0,
+            "apprenants_en_echec": [
+                {"matricule": "test-matricule", "nom_complet": "Learner"}
+            ],
+        },
+    ]
+
+
+def test_random_quiz_requires_enough_points_for_each_question(assessment_client: TestClient):
+    payload = _quiz_payload()
+    payload["settings"]["scoreMode"] = "RANDOM"
+    payload["settings"]["maxScore"] = 0.01
+    payload["questions"] = [dict(payload["questions"][0], id=f"q-{index}") for index in range(1, 3)]
+
+    created = assessment_client.post("/api/quizzes", json=payload)
+
+    assert created.status_code == 422
+    assert "0,01 point à chaque question" in created.json()["detail"]
+
+
+def test_approved_quiz_can_be_scheduled(
     assessment_client: TestClient,
 ):
     created = assessment_client.post("/api/quizzes", json=_quiz_payload())
     quiz_id = created.json()["id"]
-    submitted = assessment_client.post(f"/api/quizzes/{quiz_id}/soumettre-validation")
-    assert submitted.status_code == 200
-    app.dependency_overrides[dependencies.decode_access_token] = lambda: _roles("admin")
-    validated = assessment_client.post(f"/api/quizzes/{quiz_id}/valider")
-    assert validated.status_code == 200
+    assert created.json()["statut"] == "VALIDE_N1"
 
     app.dependency_overrides[dependencies.decode_access_token] = lambda: _roles("manager")
     scheduled_date = datetime.now(timezone.utc) + timedelta(days=1)
@@ -462,6 +1092,74 @@ def test_quiz_schedule_requires_validation_and_is_saved(
     assert scheduled.status_code == 200
     assert scheduled.json()["statut"] == "PLANIFIE"
     assert scheduled.json()["date_publication_prevue"] is not None
+
+    updated_payload = _quiz_payload()
+    updated_payload["settings"]["title"] = "Quiz modifié après planification"
+    updated = assessment_client.put(f"/api/quizzes/{quiz_id}", json=updated_payload)
+
+    assert updated.status_code == 200
+    assert updated.json()["statut"] == "VALIDE_N1"
+    assert updated.json()["date_publication_prevue"] is None
+
+
+def test_course_owner_can_schedule_one_quiz_without_changing_published_course(
+    assessment_client: TestClient,
+):
+    course_response = assessment_client.post(
+        "/api/courses/",
+        json={"processus_id": "test-processus", "titre": "Cours déjà publié"},
+    )
+    assert course_response.status_code == 201
+    course_id = course_response.json()["id"]
+
+    session_generator = app.dependency_overrides[obtenir_session]()
+    session = next(session_generator)
+    course = session.get(Course, course_id)
+    assert course is not None
+    course.statut = "PUBLIE"
+    session.commit()
+    session_generator.close()
+
+    payload = _quiz_payload()
+    payload["settings"]["courseId"] = course_id
+    created = assessment_client.post("/api/quizzes", json=payload)
+    assert created.status_code == 201
+    other_payload = _quiz_payload()
+    other_payload["settings"]["courseId"] = course_id
+    other_payload["settings"]["title"] = "Autre QCM du cours"
+    other_created = assessment_client.post("/api/quizzes", json=other_payload)
+    assert other_created.status_code == 201
+
+    session_generator = app.dependency_overrides[obtenir_session]()
+    session = next(session_generator)
+    quiz = session.get(Quiz, created.json()["id"])
+    assert quiz is not None
+    quiz.cree_par = "test-learner"
+    session.commit()
+    session_generator.close()
+
+    scheduled_date = datetime.now(timezone.utc) + timedelta(days=1)
+    scheduled = assessment_client.put(
+        f"/api/quizzes/{created.json()['id']}/planification",
+        json={
+            "date_publication_prevue": scheduled_date.isoformat(),
+            "assignedUserIds": ["test-matricule"],
+        },
+    )
+
+    assert scheduled.status_code == 200, scheduled.text
+    assert scheduled.json()["cours_id"] == course_id
+    assert scheduled.json()["statut"] == "PLANIFIE"
+    session_generator = app.dependency_overrides[obtenir_session]()
+    session = next(session_generator)
+    other_quiz = session.get(Quiz, other_created.json()["id"])
+    assert other_quiz is not None
+    assert other_quiz.statut == "VALIDE_N1"
+    assert other_quiz.date_publication_prevue is None
+    session_generator.close()
+    course_after_schedule = assessment_client.get(f"/api/courses/{course_id}")
+    assert course_after_schedule.status_code == 200
+    assert course_after_schedule.json()["statut"] == "PUBLIE"
 
 
 def test_quiz_audience_is_assigned_after_validation_before_publication(
@@ -478,12 +1176,7 @@ def test_quiz_audience_is_assigned_after_validation_before_publication(
     )
     created = assessment_client.post("/api/quizzes", json=_quiz_payload())
     quiz_id = created.json()["id"]
-    submitted = assessment_client.post(f"/api/quizzes/{quiz_id}/soumettre-validation")
-    assert submitted.status_code == 200
-
-    app.dependency_overrides[dependencies.decode_access_token] = lambda: _roles("admin")
-    validated = assessment_client.post(f"/api/quizzes/{quiz_id}/valider")
-    assert validated.status_code == 200
+    assert created.json()["statut"] == "VALIDE_N1"
 
     app.dependency_overrides[dependencies.decode_access_token] = lambda: _roles("manager")
     scheduled_date = datetime.now(timezone.utc) + timedelta(days=1)
@@ -535,12 +1228,8 @@ def test_matrix_quiz_is_graded_and_its_answer_key_is_hidden_from_learners(
     created = assessment_client.post("/api/quizzes", json=payload)
     assert created.status_code == 201
     quiz_id = created.json()["id"]
-    assert (
-        assessment_client.post(f"/api/quizzes/{quiz_id}/soumettre-validation").status_code
-        == 200
-    )
-    app.dependency_overrides[dependencies.decode_access_token] = lambda: _roles("admin")
-    assert assessment_client.post(f"/api/quizzes/{quiz_id}/valider").status_code == 200
+    assert created.json()["statut"] == "VALIDE_N1"
+    app.dependency_overrides[dependencies.decode_access_token] = lambda: _roles("manager")
     assert assessment_client.post(f"/api/quizzes/{quiz_id}/publier").status_code == 200
 
     learner_token = _roles("apprenant")
@@ -550,29 +1239,39 @@ def test_matrix_quiz_is_graded_and_its_answer_key_is_hidden_from_learners(
     assert learner_quiz.status_code == 200
     assert "correctMatrix" not in learner_quiz.json()["questions"][0]
 
+    _start_timed_attempt(assessment_client, quiz_id)
     attempt = assessment_client.post(
         f"/api/quizzes/{quiz_id}/tentatives",
         json={"answers": {"q-matrix": {"row-a": "column-a", "row-b": "column-b"}}},
     )
     assert attempt.status_code == 200
-    assert attempt.json()["note_sur_20"] == 20
+    assert "note_sur_20" not in attempt.json()
+    assert attempt.json()["reponses"] == {
+        "q-matrix": {"row-a": "column-a", "row-b": "column-b"}
+    }
 
 
-def test_quiz_draft_can_be_deleted_but_submitted_quiz_is_read_only(
+def test_saved_quizzes_can_be_deleted_but_published_quizzes_are_read_only(
     assessment_client: TestClient,
 ):
-    draft = assessment_client.post("/api/quizzes", json=_quiz_payload()).json()
+    draft_payload = _quiz_payload()
+    draft_payload["settings"]["questionBank"] = True
+    draft = assessment_client.post("/api/quizzes", json=draft_payload).json()
     deleted = assessment_client.delete(f"/api/quizzes/{draft['id']}")
     assert deleted.status_code == 204
 
-    submitted = assessment_client.post("/api/quizzes", json=_quiz_payload()).json()
-    submission = assessment_client.post(
-        f"/api/quizzes/{submitted['id']}/soumettre-validation"
-    )
-    assert submission.status_code == 200
+    approved = assessment_client.post("/api/quizzes", json=_quiz_payload()).json()
+    assert approved["statut"] == "VALIDE_N1"
 
-    cannot_delete = assessment_client.delete(f"/api/quizzes/{submitted['id']}")
-    assert cannot_delete.status_code == 409
+    deleted_approved = assessment_client.delete(f"/api/quizzes/{approved['id']}")
+    assert deleted_approved.status_code == 204
+
+    published = assessment_client.post("/api/quizzes", json=_quiz_payload()).json()
+    published_response = assessment_client.post(f"/api/quizzes/{published['id']}/publier")
+    assert published_response.status_code == 200
+
+    cannot_delete_published = assessment_client.delete(f"/api/quizzes/{published['id']}")
+    assert cannot_delete_published.status_code == 409
 
 
 def test_quiz_can_be_linked_to_a_course_and_link_is_persisted(assessment_client: TestClient):
@@ -605,6 +1304,117 @@ def test_quiz_can_be_linked_to_a_course_and_link_is_persisted(assessment_client:
     assert all(quiz["id"] != created.json()["id"] for quiz in remaining_quizzes)
 
 
+def test_quiz_can_be_duplicated_only_to_a_course_with_the_same_perimeter(
+    assessment_client: TestClient,
+):
+    course_ids = []
+    for process_id, title, extra_fields in (
+        ("test-processus", "Cours source", {}),
+        ("test-processus", "Cours cible", {}),
+        (
+            "test-processus",
+            "Cours autre périmètre",
+            {"ligne_id": "test-ligne", "plan_id": "test-plan", "fonction_id": "test-fonction"},
+        ),
+    ):
+        response = assessment_client.post(
+            "/api/courses/",
+            json={"processus_id": process_id, "titre": title, **extra_fields},
+        )
+        assert response.status_code == 201, response.text
+        course_ids.append(response.json()["id"])
+    source_id, target_id, other_perimeter_id = course_ids
+
+    session_generator = app.dependency_overrides[obtenir_session]()
+    session = next(session_generator)
+    session.add_all(
+        [
+            CourseModule(
+                id="duplicate-source-module",
+                cours_id=source_id,
+                titre="Module partagé",
+                ordre=1,
+            ),
+            CourseModule(
+                id="duplicate-target-module",
+                cours_id=target_id,
+                titre="module partagé",
+                ordre=1,
+            ),
+        ]
+    )
+    session.commit()
+    session_generator.close()
+
+    payload = _quiz_payload()
+    payload["settings"]["courseId"] = source_id
+    payload["settings"]["moduleId"] = "duplicate-source-module"
+    payload["settings"]["assignedUserIds"] = ["test-matricule"]
+    source = assessment_client.post("/api/quizzes", json=payload)
+    assert source.status_code == 201
+
+    duplicated = assessment_client.post(
+        f"/api/quizzes/{source.json()['id']}/dupliquer-vers/{target_id}",
+    )
+    assert duplicated.status_code == 201, duplicated.text
+    assert duplicated.json()["cours_id"] == target_id
+    assert duplicated.json()["module_id"] == "duplicate-target-module"
+    assert duplicated.json()["titre"] == "quiz-cours-cible-1"
+    assert duplicated.json()["settings"]["assignedUserIds"] == []
+
+    duplicated_in_same_course = assessment_client.post(
+        f"/api/quizzes/{source.json()['id']}/dupliquer-vers/{source_id}",
+    )
+    assert duplicated_in_same_course.status_code == 201, duplicated_in_same_course.text
+    assert duplicated_in_same_course.json()["cours_id"] == source_id
+    assert duplicated_in_same_course.json()["module_id"] == "duplicate-source-module"
+    assert duplicated_in_same_course.json()["titre"] == "quiz-cours-source-2"
+
+    invalid_target = assessment_client.post(
+        f"/api/quizzes/{source.json()['id']}/dupliquer-vers/{other_perimeter_id}",
+    )
+    assert invalid_target.status_code == 422
+
+
+def test_quiz_can_be_duplicated_within_its_own_course_using_the_next_position(
+    assessment_client: TestClient,
+):
+    course_response = assessment_client.post(
+        "/api/courses/",
+        json={"processus_id": "test-processus", "titre": "Cours source"},
+    )
+    assert course_response.status_code == 201, course_response.text
+    course_id = course_response.json()["id"]
+
+    session_generator = app.dependency_overrides[obtenir_session]()
+    session = next(session_generator)
+    session.add(
+        CourseModule(
+            id="duplicate-self-module",
+            cours_id=course_id,
+            titre="Module source",
+            ordre=1,
+        )
+    )
+    session.commit()
+    session_generator.close()
+
+    payload = _quiz_payload()
+    payload["settings"]["courseId"] = course_id
+    payload["settings"]["moduleId"] = "duplicate-self-module"
+    source = assessment_client.post("/api/quizzes", json=payload)
+    assert source.status_code == 201, source.text
+
+    duplicated = assessment_client.post(
+        f"/api/quizzes/{source.json()['id']}/dupliquer-vers/{course_id}",
+    )
+
+    assert duplicated.status_code == 201, duplicated.text
+    assert duplicated.json()["cours_id"] == course_id
+    assert duplicated.json()["module_id"] == "duplicate-self-module"
+    assert duplicated.json()["titre"] == "quiz-cours-source-2"
+
+
 def test_quiz_rejects_correct_answer_that_is_not_one_of_its_options(
     assessment_client: TestClient,
 ):
@@ -615,6 +1425,42 @@ def test_quiz_rejects_correct_answer_that_is_not_one_of_its_options(
 
     assert response.status_code == 422
     assert "réponse correcte valide" in response.json()["detail"]
+
+
+def test_custom_question_scores_cannot_exceed_maximum(assessment_client: TestClient):
+    payload = _quiz_payload()
+    payload["settings"]["scoreMode"] = "CUSTOM"
+    payload["settings"]["maxScore"] = 2
+    payload["questions"][0]["points"] = 3
+
+    over_question_limit = assessment_client.post("/api/quizzes", json=payload)
+
+    assert over_question_limit.status_code == 422
+    assert "égal à la note maximale configurée" in over_question_limit.json()["detail"]
+
+    payload["questions"][0]["points"] = 1.5
+    under_total = assessment_client.post("/api/quizzes", json=payload)
+
+    assert under_total.status_code == 422
+    assert "égal à la note maximale configurée" in under_total.json()["detail"]
+
+    second_question = dict(payload["questions"][0], id="q-2")
+    payload["questions"].append(second_question)
+    over_total = assessment_client.post("/api/quizzes", json=payload)
+
+    assert over_total.status_code == 422
+
+    payload["questions"][1]["points"] = 0.5
+    at_limit = assessment_client.post("/api/quizzes", json=payload)
+
+    assert at_limit.status_code == 201
+
+    payload["settings"]["scoreMode"] = "RANDOM"
+    payload["settings"]["questionPoints"] = {"q-1": 2.01, "q-2": 0}
+    over_random_total = assessment_client.post("/api/quizzes", json=payload)
+
+    assert over_random_total.status_code == 422
+    assert "égal à la note maximale configurée" in over_random_total.json()["detail"]
 
 
 def test_quiz_generation_uses_module_sources_and_returns_an_unpersisted_draft(

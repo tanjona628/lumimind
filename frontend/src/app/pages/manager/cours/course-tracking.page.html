@@ -1,0 +1,365 @@
+<section class="w-full">
+  <header class="mb-[22px] flex flex-wrap items-center justify-between gap-[14px]">
+    <div>
+      <button
+        type="button"
+        class="mb-[12px] inline-flex items-center gap-[7px] text-body-sm font-semibold text-[#2e6d4d] hover:underline"
+        (click)="back.emit()"
+      >
+        <span aria-hidden="true">←</span> Retour au cours
+      </button>
+      <p class="m-0 text-caption font-bold uppercase tracking-[0.12em] text-[#60806a]">Suivi des QCM</p>
+      <h1 class="mt-[5px] text-hero font-black leading-tight text-[#1e1e1e]">
+        {{ courseTitle }}
+      </h1>
+    </div>
+    <button
+      type="button"
+      class="rounded-[12px] border border-[#dfe9e1] bg-white px-[14px] py-[10px] text-body-sm font-bold text-[#3d5145] transition hover:bg-[#f5f8f6]"
+      (click)="loadTracking()"
+      [disabled]="loading()"
+    >
+      Actualiser
+    </button>
+  </header>
+
+  @if (loading()) {
+    <p class="rounded-[16px] border border-[#e6ece7] bg-white px-[16px] py-[22px] text-center text-body-sm text-[#607269]" role="status">
+      Chargement du suivi…
+    </p>
+  } @else if (error()) {
+    <div class="rounded-[16px] border border-red-200 bg-red-50 px-[16px] py-[18px] text-body-sm text-red-800" role="alert">
+      <p class="m-0">{{ error() }}</p>
+      <button type="button" class="mt-[10px] font-semibold underline" (click)="loadTracking()">Réessayer</button>
+    </div>
+  } @else if (quizzes().length === 0) {
+    <div class="rounded-[16px] border border-dashed border-[#d7ddd8] bg-white/70 px-[20px] py-[42px] text-center text-body-sm text-[#53615c]">
+      Aucun QCM n’est associé à ce cours.
+    </div>
+  } @else {
+    <div class="overflow-x-auto rounded-[18px] border border-[#e6ece7] bg-white shadow-[0_14px_28px_-22px_rgba(30,30,30,0.28)]">
+      <table class="w-full min-w-[1050px] border-collapse">
+        <thead>
+          <tr class="border-b border-[#e6ece7] bg-[#f7faf8]">
+            <th class="p-[14px] text-left text-caption font-bold uppercase tracking-[0.08em] text-[#53615c]">QCM associé</th>
+            <th class="p-[14px] text-center text-caption font-bold uppercase tracking-[0.08em] text-[#53615c]">Question</th>
+            <th class="p-[14px] text-center text-caption font-bold uppercase tracking-[0.08em] text-[#53615c]">Apprenants</th>
+            <th class="p-[14px] text-center text-caption font-bold uppercase tracking-[0.08em] text-[#53615c]">Participation</th>
+            <th class="p-[14px] text-center text-caption font-bold uppercase tracking-[0.08em] text-[#53615c]">En attente</th>
+            <th class="p-[14px] text-center text-caption font-bold uppercase tracking-[0.08em] text-[#53615c]">Note min.</th>
+            <th class="p-[14px] text-center text-caption font-bold uppercase tracking-[0.08em] text-[#53615c]">Note max.</th>
+            <th class="p-[14px] text-center text-caption font-bold uppercase tracking-[0.08em] text-[#53615c]">Note moyenne</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (quiz of quizzes(); track quiz.quiz_id) {
+            <tr class="border-b border-[#edf1ef] last:border-0 hover:bg-[#fafcfb]">
+              <td class="p-[14px] text-body-sm font-semibold text-[#1e1e1e]">{{ quiz.titre }}</td>
+              <td class="p-[14px] text-center">
+                <button
+                  type="button"
+                  class="rounded-[9px] px-[10px] py-[6px] text-body-sm font-bold text-[#2e6d4d] underline decoration-[#a7dcb5] underline-offset-2 hover:bg-[#edf8f0]"
+                  (click)="openQuestionFailures(quiz)"
+                  [attr.aria-label]="'Afficher les questions et les échecs du QCM ' + quiz.titre"
+                >
+                  {{ quiz.nombre_questions }}
+                </button>
+              </td>
+              <td class="p-[14px] text-center text-body-sm text-[#3d4942]">{{ quiz.nombre_apprenants }}</td>
+              <td class="p-[14px] text-center">
+                <button
+                  type="button"
+                  class="rounded-[9px] px-[10px] py-[6px] text-body-sm font-bold text-[#2e6d4d] underline decoration-[#a7dcb5] underline-offset-2 hover:bg-[#edf8f0]"
+                  (click)="openParticipants(quiz)"
+                  [attr.aria-label]="'Afficher la participation au QCM ' + quiz.titre"
+                >
+                  {{ quiz.participation }}
+                </button>
+              </td>
+              <td class="p-[14px] text-center text-body-sm text-[#3d4942]">{{ quiz.en_attente }}</td>
+              <td class="p-[14px] text-center text-body-sm text-[#3d4942]">
+                {{ quiz.note_min === null ? '—' : (quiz.note_min | number:'1.2-2') }}
+              </td>
+              <td class="p-[14px] text-center text-body-sm text-[#3d4942]">
+                {{ quiz.note_max === null ? '—' : (quiz.note_max | number:'1.2-2') }}
+              </td>
+              <td class="p-[14px] text-center text-body-sm font-semibold text-[#3d4942]">
+                {{ quiz.note_moyenne === null ? '—' : (quiz.note_moyenne | number:'1.2-2') }}
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+    <p class="mt-[10px] text-caption leading-5 text-[#65736c]">
+      Les notes par apprenant suivent la méthode de notation configurée pour chaque QCM.
+    </p>
+  }
+</section>
+
+@if (questionFailuresQuiz(); as quiz) {
+  <div class="fixed inset-0 z-[120] flex items-center justify-center overflow-y-auto bg-[#1e1e1e]/55 px-[12px] py-[20px]" (click)="closeQuestionFailures()">
+    <section
+      class="my-auto max-h-[82vh] w-full max-w-[940px] overflow-y-auto rounded-[16px] border border-[#dfe9e1] bg-white p-[14px] shadow-[0_24px_80px_rgba(0,0,0,0.28)] sm:p-[18px]"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="tracking-question-failures-title"
+      (click)="$event.stopPropagation()"
+    >
+      <header class="sticky top-0 z-10 flex items-center justify-between gap-[12px] border-b border-[#edf1ef] bg-white pb-[10px]">
+        <div>
+          <p class="m-0 text-caption font-bold uppercase tracking-[0.1em] text-[#60806a]">Échecs par question</p>
+          <h2 id="tracking-question-failures-title" class="mt-[3px] text-body font-bold text-[#1e1e1e]">{{ quiz.titre }}</h2>
+        </div>
+        <button type="button" class="shrink-0 rounded-[9px] border border-[#dfe9e1] px-[10px] py-[6px] text-caption font-semibold text-[#53615c]" (click)="closeQuestionFailures()">Fermer</button>
+      </header>
+
+      @if (questionFailuresLoading()) {
+        <p class="py-[18px] text-center text-body-sm text-[#607269]" role="status">Chargement des questions…</p>
+      } @else if (questionFailuresError()) {
+        <div class="mt-[10px] rounded-[10px] border border-red-200 bg-red-50 px-[12px] py-[9px] text-body-sm text-red-800" role="alert">
+          {{ questionFailuresError() }}
+        </div>
+      } @else if (questionFailures().length === 0) {
+        <p class="py-[18px] text-center text-body-sm text-[#607269]">Ce QCM ne contient aucune question.</p>
+      } @else {
+        <ol class="mt-[6px] divide-y divide-[#edf1ef]">
+          @for (question of orderedQuestionFailures(); track question.id; let index = $index) {
+            <li class="py-[8px]">
+              <div class="flex items-center gap-[9px]">
+                <span class="w-[22px] shrink-0 text-caption font-bold tabular-nums text-[#7b8982]">{{ index + 1 }}</span>
+                <p class="m-0 min-w-0 flex-1 text-caption font-medium leading-[1.4] text-[#1e1e1e]">{{ question.enonce }}</p>
+                <span class="shrink-0 text-right text-caption tabular-nums text-[#66746d]">
+                  <strong class="text-[#a7352e]">{{ question.echecs }}</strong>/{{ question.total_participants }}
+                </span>
+                @if (isMostFailedQuestion(question)) {
+                  <span class="shrink-0 rounded-full bg-[#fff0ee] px-[7px] py-[3px] text-caption font-bold text-[#a7352e]">Plus d’échecs</span>
+                }
+                @if (question.echecs > 0) {
+                  <button
+                    type="button"
+                    class="inline-flex h-[28px] w-[32px] shrink-0 items-center justify-center rounded-[7px] border border-[#dfe9e1] bg-white text-[#2e6d4d] transition hover:bg-[#f1faf3]"
+                    [attr.aria-expanded]="failedParticipantsQuestionId() === question.id"
+                    [attr.aria-label]="'Afficher les apprenants en échec pour la question ' + question.enonce"
+                    title="Afficher les apprenants en échec"
+                    (click)="toggleFailedParticipants(question.id)"
+                  >
+                    <svg aria-hidden="true" class="h-[16px] w-[16px]" viewBox="0 0 24 24" fill="none"
+                      stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z" />
+                      <circle cx="12" cy="12" r="3" />
+                    </svg>
+                  </button>
+                }
+              </div>
+              <div
+                class="ml-[31px] mt-[5px] h-[5px] overflow-hidden rounded-full"
+                role="meter"
+                [attr.aria-valuenow]="question.taux_echec"
+                aria-valuemin="0"
+                aria-valuemax="100"
+                [attr.aria-label]="question.echecs + ' apprenant(s) en échec sur ' + question.total_participants"
+                [style.background-color]="questionFailureTrackColor(question)"
+              >
+                <div
+                  class="h-full rounded-full"
+                  [style.width.%]="question.taux_echec"
+                  [style.background-color]="questionFailureBarColor(question)"
+                ></div>
+              </div>
+            </li>
+          }
+        </ol>
+      }
+    </section>
+  </div>
+}
+
+@if (failedParticipantsQuestion(); as question) {
+  <div
+    class="fixed inset-0 z-[160] flex items-center justify-center overflow-y-auto bg-[#1e1e1e]/65 px-[16px] py-[24px]"
+    (click)="closeFailedParticipants()"
+  >
+    <section
+      class="my-auto max-h-[82vh] w-full max-w-[560px] overflow-y-auto rounded-[18px] border border-[#dfe9e1] bg-white p-[20px] shadow-[0_24px_80px_rgba(0,0,0,0.32)] sm:p-[24px]"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="tracking-failed-participants-title"
+      aria-describedby="tracking-failed-participants-question"
+      (click)="$event.stopPropagation()"
+    >
+      <header class="flex items-start justify-between gap-[14px] border-b border-[#edf1ef] pb-[14px]">
+        <div class="min-w-0">
+          <p class="m-0 text-caption font-bold uppercase tracking-[0.1em] text-[#60806a]">
+            Personnes concernées
+          </p>
+          <h2 id="tracking-failed-participants-title" class="mt-[5px] text-h4 font-bold text-[#1e1e1e]">
+            Apprenants en échec
+          </h2>
+          <p id="tracking-failed-participants-question" class="mb-0 mt-[7px] text-body-sm leading-5 text-[#53615c]">
+            {{ question.enonce }}
+          </p>
+        </div>
+        <button
+          type="button"
+          class="shrink-0 rounded-[10px] border border-[#dfe9e1] px-[12px] py-[8px] text-body-sm font-semibold text-[#53615c] transition hover:bg-[#f5f8f6]"
+          (click)="closeFailedParticipants()"
+        >
+          Fermer
+        </button>
+      </header>
+
+      <p class="mb-0 mt-[14px] text-caption text-[#607269]">
+        {{ question.apprenants_en_echec.length }} apprenant{{ question.apprenants_en_echec.length === 1 ? '' : 's' }} en échec
+      </p>
+      @if (question.apprenants_en_echec.length > 0) {
+        <ul class="mb-0 mt-[10px] divide-y divide-[#edf1ef] rounded-[12px] border border-[#e6ece7]">
+          @for (participant of question.apprenants_en_echec; track participant.matricule + participant.nom_complet) {
+            <li class="flex flex-wrap items-baseline justify-between gap-[6px] px-[14px] py-[11px] text-body-sm">
+              <span class="font-semibold text-[#34443b]">{{ participant.nom_complet }}</span>
+              <span class="text-caption text-[#718078]">{{ participant.matricule || '—' }}</span>
+            </li>
+          }
+        </ul>
+      } @else {
+        <p class="mb-0 mt-[10px] rounded-[12px] border border-[#e6ece7] bg-[#f8faf8] px-[14px] py-[14px] text-body-sm text-[#607269]">
+          Aucun apprenant en échec.
+        </p>
+      }
+    </section>
+  </div>
+}
+
+@if (selectedQuiz(); as quiz) {
+  <div class="fixed inset-0 z-[120] flex items-center justify-center overflow-y-auto bg-[#1e1e1e]/55 px-[12px] py-[20px]" (click)="closeParticipants()">
+    <section
+      class="my-auto max-h-[92vh] w-full max-w-[1180px] overflow-y-auto rounded-[20px] border border-[#dfe9e1] bg-white p-[18px] shadow-[0_24px_80px_rgba(0,0,0,0.28)] sm:p-[24px]"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="tracking-participants-title"
+      (click)="$event.stopPropagation()"
+    >
+      <header class="flex items-start justify-between gap-[16px] border-b border-[#edf1ef] pb-[16px]">
+        <div>
+          <p class="m-0 text-caption font-bold uppercase tracking-[0.1em] text-[#60806a]">Participation au QCM</p>
+          <h2 id="tracking-participants-title" class="mt-[5px] text-h3 font-bold text-[#1e1e1e]">{{ quiz.titre }}</h2>
+        </div>
+        <button type="button" class="rounded-[10px] border border-[#dfe9e1] px-[12px] py-[8px] text-body-sm font-semibold text-[#53615c]" (click)="closeParticipants()">Fermer</button>
+      </header>
+
+      @if (participantsLoading()) {
+        <p class="py-[28px] text-center text-body-sm text-[#607269]" role="status">Chargement des participants…</p>
+      } @else if (participantsError()) {
+        <div class="mt-[16px] rounded-[12px] border border-red-200 bg-red-50 px-[14px] py-[12px] text-body-sm text-red-800" role="alert">
+          {{ participantsError() }}
+        </div>
+      } @else if (participants().length === 0) {
+        <p class="py-[28px] text-center text-body-sm text-[#607269]">Aucun apprenant n’a encore participé à ce QCM.</p>
+      } @else {
+        <div class="mt-[18px] overflow-x-auto rounded-[14px] border border-[#e6ece7]">
+          <table class="w-full min-w-[850px] border-collapse">
+            <thead>
+              <tr class="border-b border-[#e6ece7] bg-[#f7faf8]">
+                <th class="p-[12px] text-left text-caption font-bold uppercase tracking-[0.08em] text-[#53615c]">Matricule</th>
+                <th class="p-[12px] text-left text-caption font-bold uppercase tracking-[0.08em] text-[#53615c]">Nom et prénom</th>
+                <th class="p-[12px] text-center text-caption font-bold uppercase tracking-[0.08em] text-[#53615c]">Note sur le QCM</th>
+                <th class="p-[12px] text-left text-caption font-bold uppercase tracking-[0.08em] text-[#53615c]">Questions</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (participant of participants(); track participant.matricule + participant.nom_complet) {
+                <tr class="border-b border-[#edf1ef] last:border-0 align-top">
+                  <td class="p-[12px] text-body-sm text-[#3d4942]">{{ participant.matricule || '—' }}</td>
+                  <td class="p-[12px] text-body-sm font-medium text-[#1e1e1e]">{{ participant.nom_complet }}</td>
+                  <td class="p-[12px] text-center text-body-sm font-bold text-[#1e1e1e]">{{ participant.note_sur_20 | number:'1.2-2' }}</td>
+                  <td class="p-[12px]">
+                    <button
+                      type="button"
+                      class="inline-flex h-[34px] w-[38px] items-center justify-center rounded-[9px] border border-[#dfe9e1] bg-white text-[#2e6d4d] transition hover:bg-[#f1faf3]"
+                      (click)="openParticipantQuestions(participant)"
+                      [attr.aria-label]="'Voir le résultat par question de ' + participant.nom_complet"
+                      title="Voir le résultat par question"
+                    >
+                      <svg
+                        aria-hidden="true"
+                        class="h-[18px] w-[18px]"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="1.8"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                      >
+                        <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z" />
+                        <circle cx="12" cy="12" r="3" />
+                      </svg>
+                    </button>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+
+    </section>
+  </div>
+}
+
+@if (selectedParticipant(); as participant) {
+  <div class="fixed inset-0 z-[140] flex items-center justify-center overflow-y-auto bg-[#1e1e1e]/65 px-[12px] py-[16px]" (click)="closeParticipantQuestions()">
+    <section
+      class="my-auto max-h-[86vh] w-full max-w-[900px] overflow-y-auto rounded-[16px] border border-[#dfe9e1] bg-white p-[16px] shadow-[0_24px_80px_rgba(0,0,0,0.3)] sm:p-[20px]"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="tracking-participant-questions-title"
+      (click)="$event.stopPropagation()"
+    >
+      <header class="sticky top-0 z-10 flex items-center justify-between gap-[12px] border-b border-[#edf1ef] bg-white pb-[10px]">
+        <div class="min-w-0">
+          <p class="m-0 text-caption font-bold uppercase tracking-[0.1em] text-[#60806a]">{{ selectedQuiz()?.titre }}</p>
+          <h2 id="tracking-participant-questions-title" class="mt-[3px] truncate text-body font-bold text-[#1e1e1e]">
+            Résultat par question de {{ participant.nom_complet }}
+          </h2>
+        </div>
+        <button type="button" class="shrink-0 rounded-[9px] border border-[#dfe9e1] px-[10px] py-[6px] text-caption font-semibold text-[#53615c]" (click)="closeParticipantQuestions()">Fermer</button>
+      </header>
+
+      <div class="mt-[10px] flex flex-wrap items-center gap-[8px] text-caption text-[#607269]">
+        <span>Matricule : {{ participant.matricule || '—' }}</span>
+      </div>
+
+      @if (participant.questions.length === 0) {
+        <p class="py-[20px] text-center text-body-sm text-[#607269]">Aucune question enregistrée pour cette tentative.</p>
+      } @else {
+        <ol class="mt-[8px] divide-y divide-[#edf1ef]">
+          @for (question of participant.questions; track question.id; let index = $index) {
+            <li class="py-[10px]">
+              <div class="flex flex-wrap items-start justify-between gap-[8px]">
+                <p class="m-0 min-w-0 flex-1 text-body-sm font-semibold leading-5 text-[#1e1e1e]">
+                  <span class="mr-[6px] text-caption font-bold tabular-nums text-[#7b8982]">{{ index + 1 }}.</span>{{ question.enonce }}
+                </p>
+                <div class="flex shrink-0 items-center gap-[7px]">
+                  <span
+                    class="rounded-full px-[8px] py-[4px] text-caption font-bold"
+                    [ngClass]="question.reussie ? 'bg-[#eff9f1] text-[#267342]' : 'bg-[#fff0ee] text-[#a7352e]'"
+                  >
+                    {{ question.reussie ? 'Réussi' : 'Échec' }}
+                  </span>
+                </div>
+              </div>
+              <p class="mb-0 mt-[6px] ml-[28px] whitespace-pre-wrap text-caption leading-5 text-[#53615c]">
+                <strong class="text-[#34443b]">Réponse :</strong> {{ question.reponse || 'Aucune réponse' }}
+              </p>
+              @if (!question.reussie && question.reponse_correcte) {
+                <p class="mb-0 mt-[4px] ml-[28px] whitespace-pre-wrap text-caption font-semibold leading-5 text-[#4CAF50]">
+                Réponse correcte : {{ question.reponse_correcte }}
+                </p>
+              }
+            </li>
+          }
+        </ol>
+      }
+    </section>
+  </div>
+}

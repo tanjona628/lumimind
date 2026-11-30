@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
-from app.models.entities import Course, CourseModule, User
+from app.models.entities import Course, CourseModule, Quiz, QuizAssignment, User
 from app.schemas.cours import CourseScheduleUpdate
 
 
@@ -13,6 +13,8 @@ def _utc(value: datetime) -> datetime:
 
 def learner_has_course_access(course: Course, user: User) -> bool:
     if course.statut != "PUBLIE":
+        return False
+    if course.date_fin_acces is not None and _utc(course.date_fin_acces) < datetime.now(timezone.utc):
         return False
     if course.autorisations:
         return any(access.utilisateur_id == user.id for access in course.autorisations)
@@ -91,6 +93,14 @@ def update_course_schedule(
             course.statut = "VALIDE_N1"
         course.date_publication_prevue = None
 
+    access_end = schedule.date_fin_acces
+    if access_end is not None:
+        access_end = _utc(access_end)
+        if access_end <= datetime.now(timezone.utc):
+            raise ValueError("La date de fin d’accès doit être dans le futur.")
+        if publication_date is not None and access_end <= publication_date:
+            raise ValueError("La date de fin d’accès doit être postérieure au début de publication.")
+    course.date_fin_acces = access_end
     if course.statut == "PUBLIE" and publication_date is not None:
         raise ValueError("Un cours déjà publié ne peut pas être reprogrammé.")
 
@@ -98,6 +108,33 @@ def update_course_schedule(
         modules_by_id[module_id].date_ouverture = (
             _utc(date_ouverture) if date_ouverture is not None else None
         )
+
+    course_assignments = [
+        (assignment.utilisateur_id, assignment.matricule, assignment.nom)
+        for assignment in course.assignations
+    ]
+    associated_quizzes = [
+        quiz
+        for quiz in db.scalars(select(Quiz).where(Quiz.cours_id == course.id)).all()
+        if (quiz.settings or {}).get("questionBank") is not True
+    ]
+    for quiz in associated_quizzes:
+        quiz.assignations.clear()
+        db.flush()
+        quiz.assignations = [
+            QuizAssignment(
+                utilisateur_id=utilisateur_id,
+                matricule=matricule,
+                nom=nom,
+            )
+            for utilisateur_id, matricule, nom in course_assignments
+        ]
+        settings = dict(quiz.settings or {})
+        if access_end is None:
+            settings.pop("availableUntil", None)
+        else:
+            settings["availableUntil"] = access_end.isoformat()
+        quiz.settings = settings
 
     db.commit()
     db.refresh(course)

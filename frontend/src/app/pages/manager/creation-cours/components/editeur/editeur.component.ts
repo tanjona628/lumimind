@@ -56,6 +56,7 @@ type MouvementRognage = 'deplacer' | 'redimensionner' | null;
 })
 export class EditeurComponent implements OnChanges, OnDestroy {
   @Input() documentSelection: File | null = null;
+  @Input() lectureSeule = false;
   @Input() contenuInitial = '';
   @Input() ouvrirEnEdition = false;
   @Input() titreCours = '';
@@ -63,6 +64,7 @@ export class EditeurComponent implements OnChanges, OnDestroy {
   @Input() selectionCode = '';
   @Input() pdfNavigationVersion = 0;
   @Input() modeContenuModule = false;
+  @Input() navigationFixeLecture = false;
   @Output() contenuSauvegarde = new EventEmitter<string>();
   @Output() leconSelectionnee = new EventEmitter<string>();
   @Output() retourImportDocument = new EventEmitter<void>();
@@ -114,7 +116,7 @@ export class EditeurComponent implements OnChanges, OnDestroy {
 
     if (changes['ouvrirEnEdition']) {
       this.modeAffichage =
-        this.typeDocument === 'pdf' || this.typeDocument === 'docx'
+        this.lectureSeule || this.typeDocument === 'pdf' || this.typeDocument === 'docx'
           ? 'apercu'
           : this.ouvrirEnEdition ? 'edition' : 'apercu';
     }
@@ -129,7 +131,18 @@ export class EditeurComponent implements OnChanges, OnDestroy {
   }
 
   get leconsCours(): LeconCours[] {
-    return this.modulesCours.flatMap((module) => leconsTerminales(module.lecons));
+    return this.modulesCours.flatMap((module) => {
+      if (module.lecons.length) return leconsTerminales(module.lecons);
+      if (!this.modeContenuModule) return [];
+      return [{
+        code: module.code,
+        titre: module.titre,
+        complete: !!module.contenu?.trim(),
+        contenu: module.contenu ?? '',
+        pagePdf: module.pagePdf,
+        pagePdfFin: module.pagePdfFin,
+      }];
+    });
   }
 
   get leconApercue(): LeconCours | undefined {
@@ -172,6 +185,7 @@ export class EditeurComponent implements OnChanges, OnDestroy {
 
   get moduleApercu(): ModuleCours | undefined {
     return this.modulesCours.find((module) =>
+      module.code === this.leconApercue?.code ||
       this.leconsCours.some(
         (lecon) => lecon.code === this.leconApercue?.code && this.contientLecon(module, lecon.code),
       ),
@@ -255,6 +269,7 @@ export class EditeurComponent implements OnChanges, OnDestroy {
   }
 
   afficherApercu(): void {
+    if (this.lectureSeule) return;
     if (this.modeAffichage === 'edition') {
       this.contenuSauvegarde.emit(this.contenuCours);
     }
@@ -262,10 +277,12 @@ export class EditeurComponent implements OnChanges, OnDestroy {
   }
 
   modifierDocument(): void {
+    if (this.lectureSeule) return;
     this.modeAffichage = 'edition';
   }
 
   ouvrirOuModifierDocument(): void {
+    if (this.lectureSeule) return;
     if (this.typeDocument === 'pdf') {
       this.retourImportDocument.emit();
       return;

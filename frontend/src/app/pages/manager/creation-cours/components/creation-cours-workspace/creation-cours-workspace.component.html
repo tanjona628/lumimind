@@ -2,14 +2,8 @@
   cdkDropListGroup
   class="course-layout grid h-full min-h-0 flex-1 overflow-y-auto lg:overflow-hidden"
   [class.module-pdf-editor]="modeEditionModulesPdf || modeEditionDocx"
-  [class.pdf-crop-workspace]="vue === 'rognage'"
   [class.docx-page-selection]="vue === 'docx'"
-  [class.document-preview-without-sidebar]="
-    vue === 'pptx' ||
-    vue === 'xlsx' ||
-    documentSourceOffice ||
-    (modeLienGed && !structureSuffisante)
-  "
+  [class.document-preview-without-sidebar]="!afficherGestionModules"
   [style.--arborescence-width]="largeurArborescence + 'px'"
 >
   @if (confirmationMigrationTableOuverte) {
@@ -26,11 +20,15 @@
     [modules]="modulesArborescence"
     [selectionCode]="selectionCode"
     [titre]="titreArborescence"
-    [afficherActionMigrationTable]="vue === 'source' && modulesTableDesMatieres.length > 0"
+    [nombreModules]="nombreModulesArborescence"
+    [autoriserAjoutModule]="modeCreationManuelle"
+    [modulesDocuments]="vue === 'source' && sourcesDocuments.length > 0"
+    [afficherActionMigrationTable]="vue === 'source' && !sourcesDocuments.length && modulesTableDesMatieres.length > 0"
     [afficherPages]="vue === 'rognage' || vue === 'docx'"
     [pageNavigationDemandee]="pageNavigationDemandee"
-    [lectureSeule]="modeEditionDocx || vue === 'docx'"
+    [lectureSeule]="arborescenceLectureSeule"
     (leconSelectionnee)="selectionnerLecon($event)"
+    (groupeDocumentSelectionne)="selectionnerGroupeDocument($event)"
     (pageSelectionnee)="selectionnerPageRognage($event)"
     (pageEntiereDeposee)="recevoirPageEntiereDeposee($event)"
     (migrationTableDemandee)="demanderMigrationTableDesMatieres()"
@@ -62,18 +60,21 @@
       [erreurSauvegarde]="erreurSauvegarde"
       [documentSelection]="documentSelection"
       [documentApercu]="documentPourApercu"
-      [modeLienGed]="modeLienGed"
+      [sourcesDocuments]="sourcesDocuments"
+      [modeDocumentsMultiples]="modeDocumentsMultiples"
+      [documentSuppressionEnCours]="documentSuppressionEnCours"
+      [lectureSeule]="modeDocumentsMultiples"
       [peutRemplacerArborescence]="peutRemplacerArborescence"
+      [pdfLocalEnregistre]="pdfLocalEnregistre"
       [modules]="
         (vue === 'rognage' || vue === 'docx') && modulesGestion.length ? modulesGestion : modules
       "
       [modulesTableDesMatieres]="modulesTableDesMatieres"
       [structureSuffisante]="structureSuffisante"
       [pdfUrl]="pdfUrl"
-      [peutOuvrirPdf]="pdfPeutOuvrir"
       [erreurPdf]="pdfErreur"
-      [pdfApercuGed]="pdfApercuGed"
-      [contenuPptxGed]="contenuPptxGed"
+      [pdfApercuDocument]="pdfApercuDocument"
+      [contenuPptxDocument]="contenuPptxDocument"
       [fichierSourceExtrait]="fichierSourceExtrait"
       [elementRognageSelectionne]="elementRognageSelectionne"
       [toutesLesRognages]="toutesLesRognages"
@@ -88,16 +89,16 @@
       [pdfUrlSecurisee]="pdfUrlSecurisee"
       [pdfNavigationVersion]="pdfNavigationVersion"
       (documentSelectionne)="selectionnerDocument($event)"
+      (supprimerDocument)="supprimerDocument.emit($event)"
+      (documentApercuSelectionne)="selectionnerDocumentDepuisApercu($event)"
       (documentApercuChange)="recevoirDocument($event)"
       (planImporte)="selectionnerPlan($event)"
-      (pdfUrlChange)="recevoirUrlPdf($event)"
-      (afficherPdf)="ouvrirPdf()"
-      (pdfApercuGedDemande)="afficherApercuPdfGed($event)"
-      (pptxApercuGedDemande)="afficherApercuPptxGed($event)"
-      (docxApercuGedDemande)="afficherApercuDocxGed()"
-      (xlsxApercuGedDemande)="afficherApercuXlsxGed($event)"
+      (pdfApercuDocumentDemandee)="afficherApercuPdfDocument($event)"
+      (pptxApercuDocumentDemandee)="afficherApercuPptxDocument($event)"
+      (docxApercuDemandee)="afficherApercuDocx()"
+      (xlsxApercuDemandee)="afficherApercuXlsx($event)"
       (afficherPdfSource)="afficherPdfSource()"
-      (modifierDocument)="ouvrirEditeur()"
+      (modifierDocument)="modifierDepuisDocument()"
       (retourStructure)="retournerStructure()"
       (rognageValide)="rognageValide.emit($event)"
       (plagePagesChange)="plagePagesChange.emit($event)"
@@ -109,6 +110,7 @@
       (pageEntiereDeposee)="recevoirPageEntiereDeposee($event)"
       (retourImportDocument)="retournerAImportDocument()"
       (enregistrerCours)="enregistrerDepuisStructure()"
+      (sauvegardeDepuisApercuDemandee)="sauvegarderDepuisApercu()"
     >
       <app-classification-cours
         [estProduction]="processusEstProduction"
@@ -124,27 +126,27 @@
       />
     </app-parcours-document-cours>
 
-    @if (vue === 'editeur') {
+    @if (vue === 'editeur' && editeurDisponible) {
       <header
         class="flex shrink-0 flex-col justify-between gap-[12px] border-b border-line bg-white px-[18px] py-[12px] sm:flex-row sm:items-center sm:px-[22px]"
       >
         <div class="min-w-0">
-          <p class="m-0 text-[0.6rem] font-bold uppercase tracking-[0.08em] text-muted">
+          <p class="m-0 text-caption font-bold uppercase tracking-[0.08em] text-muted">
             Édition du cours
           </p>
-          <h2 class="m-0 mt-[3px] break-words text-[1.3rem] font-bold leading-tight text-ink">
+          <h2 class="m-0 mt-[3px] break-words text-h3 font-bold leading-tight text-ink">
             {{ titre || 'Nouveau cours' }}
           </h2>
           @if (leconSelectionnee; as lecon) {
-            <p class="m-0 mt-[4px] break-words text-[0.72rem] text-muted">
-              Leçon {{ lecon.code }} · {{ lecon.titre }}
+            <p class="m-0 mt-[4px] break-words text-caption text-muted">
+              {{ selectionEstModuleTerminal ? 'Module' : 'Leçon' }} {{ lecon.code }} · {{ lecon.titre }}
             </p>
           }
         </div>
         <div class="flex shrink-0 items-center gap-[8px]">
           <button
             type="button"
-            class="inline-flex min-h-[38px] items-center justify-center rounded-[8px] bg-[#2e6d4d] px-[14px] text-[0.7rem] font-semibold text-white hover:bg-[#24583d] disabled:cursor-wait disabled:opacity-70"
+            class="inline-flex min-h-[38px] items-center justify-center rounded-[8px] bg-[#2e6d4d] px-[14px] text-caption font-semibold text-white hover:bg-[#24583d] disabled:cursor-wait disabled:opacity-70"
             [disabled]="sauvegardeEnCours"
             (click)="sauvegarder()"
           >
@@ -153,7 +155,7 @@
           @if (peutRognerPdf) {
             <button
               type="button"
-              class="inline-flex min-h-[38px] items-center gap-[7px] border border-line bg-white px-[12px] text-[0.7rem] font-semibold text-ink hover:bg-surface2"
+              class="inline-flex min-h-[38px] items-center gap-[7px] border border-line bg-white px-[12px] text-caption font-semibold text-ink hover:bg-surface2"
               (click)="retournerAuRognage()"
             >
               Retour au rognage
@@ -163,7 +165,7 @@
       </header>
       @if (erreurSauvegarde) {
         <p
-          class="m-0 shrink-0 border-b border-red-200 bg-red-50 px-[18px] py-[8px] text-[0.72rem] text-red-700"
+          class="m-0 shrink-0 border-b border-red-200 bg-red-50 px-[18px] py-[8px] text-caption text-red-700"
           role="alert"
         >
           {{ erreurSauvegarde }}
@@ -182,11 +184,16 @@
         />
       } @else {
         <app-editeur-cours
-          [documentSelection]="modeEditionDocx ? null : documentPourApercu"
+          [documentSelection]="modeEditionDocx || documentSelectionEstDocx ? null : documentPourApercu"
           [contenuInitial]="leconSelectionnee?.contenu ?? ''"
           [ouvrirEnEdition]="!!leconSelectionnee"
+          [modeContenuModule]="modeCreationManuelle"
           [titreCours]="titre"
-          [modulesCours]="modeEditionDocx ? modulesGestion : modules"
+          [modulesCours]="
+            modeEditionDocx || (modeCreationManuelle && modulesGestion.length)
+              ? modulesGestion
+              : modules
+          "
           [selectionCode]="selectionCode"
           [pdfNavigationVersion]="pdfNavigationVersion"
           (contenuSauvegarde)="modifierContenu($event)"
@@ -195,22 +202,46 @@
           class="block h-full min-h-0 overflow-hidden"
         />
       }
+    } @else if (vue === 'editeur' && modeCreationManuelle) {
+      <div class="flex h-full min-h-0 flex-1 items-center justify-center bg-[#f6f8f6] p-[28px]">
+        <div
+          class="w-full max-w-[540px] rounded-[20px] border border-[#e4eae6] bg-white p-[28px] text-center shadow-[0_16px_30px_-22px_rgba(30,30,30,0.2)]"
+        >
+          @if (!modulesArborescence.length) {
+            <p class="m-0 text-caption font-bold uppercase tracking-[0.12em] text-[#5d8f6d]">
+              Table des matières
+            </p>
+            <h3 class="mt-[10px] text-h3 font-semibold text-ink">Commencez par créer un module</h3>
+            <p class="mt-[8px] text-body-sm leading-[1.7] text-muted">
+              Ajoutez un module depuis la table des matières pour commencer.
+            </p>
+          } @else {
+            <p class="m-0 text-caption font-bold uppercase tracking-[0.12em] text-[#5d8f6d]">
+              Édition du cours
+            </p>
+            <h3 class="mt-[10px] text-h3 font-semibold text-ink">Sélectionnez un élément à modifier</h3>
+            <p class="mt-[8px] text-body-sm leading-[1.7] text-muted">
+              Cliquez sur le dernier élément de la table des matières pour ouvrir son contenu dans l’éditeur.
+            </p>
+          }
+        </div>
+      </div>
     } @else if (vue === 'ia') {
       <div class="flex h-full min-h-0 flex-1 items-center justify-center bg-[#f6f8f6] p-[28px]">
         <div
           class="w-full max-w-[540px] rounded-[24px] border border-[#e4eae6] bg-white p-[28px] shadow-[0_16px_30px_-22px_rgba(30,30,30,0.2)]"
         >
-          <p class="m-0 text-[0.62rem] font-bold uppercase tracking-[0.18em] text-[#5d8f6d]">
+          <p class="m-0 text-caption font-bold uppercase tracking-[0.18em] text-[#5d8f6d]">
             IA locale
           </p>
-          <h3 class="mt-[10px] text-[1.7rem] font-semibold tracking-[-0.04em] text-[#1E1E1E]">
+          <h3 class="mt-[10px] text-h2 font-semibold tracking-[-0.04em] text-[#1E1E1E]">
             Interface simple
           </h3>
-          <p class="mt-[10px] text-[0.8rem] leading-[1.8] text-[#53615c]">
+          <p class="mt-[10px] text-body-sm leading-[1.8] text-[#53615c]">
             Vous pouvez ensuite connecter votre IA locale pour générer ou reformuler le contenu de
             ce cours.
           </p>
-          <div class="mt-[18px] rounded-[14px] bg-[#f3f8f4] p-[16px] text-[0.78rem] text-[#335941]">
+          <div class="mt-[18px] rounded-[14px] bg-[#f3f8f4] p-[16px] text-body-sm text-[#335941]">
             La logique d’intégration locale sera ajoutée ici dans votre prochain branchement IA.
           </div>
         </div>

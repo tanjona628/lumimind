@@ -24,7 +24,12 @@ export class CreationMetadataDialogComponent implements OnInit {
   @Input() etapesAvancement: string[] | null = null;
 
   @Output() retour = new EventEmitter<void>();
+  @Output() annuler = new EventEmitter<void>();
   @Output() valider = new EventEmitter<CourseMetadata>();
+  @Output() etapeDemandee = new EventEmitter<{
+    etape: number;
+    metadonnees?: CourseMetadata;
+  }>();
 
   metadata: CourseMetadata = { titre: '', description: '', objectifs: '', modeCreation: 'manuelle' };
   erreur = '';
@@ -66,5 +71,23 @@ export class CreationMetadataDialogComponent implements OnInit {
       objectifs: this.metadata.objectifs.trim(),
       modeCreation: this.metadata.modeCreation,
     });
+  }
+
+  demanderEtape(etape: number): void {
+    if (etape === 1) {
+      this.etapeDemandee.emit({ etape });
+      return;
+    }
+    if (etape === 3 && this.complet) {
+      this.etapeDemandee.emit({
+        etape,
+        metadonnees: {
+          ...this.metadata,
+          titre: this.metadata.titre.trim(),
+          description: this.metadata.description.trim(),
+          objectifs: this.metadata.objectifs.trim(),
+        },
+      });
+    }
   }
 }

@@ -276,10 +276,18 @@ describe('creerConfigTinyMce', () => {
     expect(config.valid_styles['*']).toContain('text-align');
   });
 
-  it('utilise 12 pt comme taille par défaut du contenu', () => {
+  it('conserve les styles DOCX de paragraphe, de surlignage et de cellule', () => {
     const config = creerConfigTinyMce();
 
-    expect(config.content_style).toContain('font-size:12pt');
+    expect(config.valid_styles['*']).toContain('background-color');
+    expect(config.valid_styles['*']).toContain('text-indent');
+    expect(config.extended_valid_elements).toContain('td[colspan|rowspan|style]');
+  });
+
+  it('utilise 1 rem comme taille par défaut du contenu', () => {
+    const config = creerConfigTinyMce();
+
+    expect(config.content_style).toContain('font-size:1rem');
   });
 
   it('charge la langue TinyMCE depuis le bon dossier auto-hébergé', () => {

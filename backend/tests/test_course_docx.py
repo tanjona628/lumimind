@@ -9,7 +9,8 @@ from xml.etree import ElementTree
 
 from docx import Document
 from docx.enum.style import WD_STYLE_TYPE
-from docx.enum.text import WD_ALIGN_PARAGRAPH
+from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_COLOR_INDEX
+from docx.shared import Pt
 from fastapi import UploadFile
 import pymupdf
 
@@ -85,8 +86,14 @@ def test_extract_docx_preserves_editable_text_formatting_lists_and_tables(tmp_pa
     document.add_paragraph("Module", style="Heading 1")
     introduction = document.add_paragraph()
     introduction.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    introduction.paragraph_format.left_indent = Pt(18)
+    introduction.paragraph_format.space_after = Pt(12)
+    introduction.paragraph_format.line_spacing = 1.5
     introduction.add_run("Texte centré et ").bold = True
     introduction.add_run("italique").italic = True
+    formatted = introduction.add_run(" surligné et barré")
+    formatted.font.highlight_color = WD_COLOR_INDEX.YELLOW
+    formatted.font.strike = True
     document.add_paragraph("Chapitre", style="Heading 2")
     paragraph = document.add_paragraph()
     paragraph.add_run("Important").underline = True
@@ -100,8 +107,13 @@ def test_extract_docx_preserves_editable_text_formatting_lists_and_tables(tmp_pa
     content = course_docx._extract_docx(docx_path)["modules"][0]["lecons"][0]["contenu"]
 
     assert 'text-align:center' in content
+    assert 'margin-left:18pt' in content
+    assert 'margin-bottom:12pt' in content
+    assert 'line-height:1.5' in content
     assert '<strong>Texte centré et </strong>' in content
     assert '<em>italique</em>' in content
+    assert 'background-color:#FFFF00' in content
+    assert '<s>surligné et barré</s>' in content
     assert '<u>Important</u>' in content
     assert "<ul>" in content and "</ul>" in content
     assert "<li>Première étape</li>" in content
@@ -134,7 +146,7 @@ def test_extract_docx_does_not_use_table_of_contents_for_page_titles(tmp_path: P
     ]
 
 
-def test_extract_docx_does_not_create_page_lessons_without_heading_styles(tmp_path: Path):
+def test_extract_docx_uses_table_of_contents_when_heading_styles_are_missing(tmp_path: Path):
     docx_path = tmp_path / "toc-only.docx"
     document = Document()
     toc_style = document.styles.add_style("TOC 1", WD_STYLE_TYPE.PARAGRAPH)
@@ -146,7 +158,13 @@ def test_extract_docx_does_not_create_page_lessons_without_heading_styles(tmp_pa
 
     extraction = course_docx._extract_docx(docx_path)
     assert extraction["mode"] == "headings"
-    assert extraction["modules"] == []
+    assert extraction["page_number_source"] == "table_of_contents"
+    assert extraction["estimated_page_count"] == 9
+    assert [module["titre"] for module in extraction["modules"]] == ["Module sécurité"]
+    lesson = extraction["modules"][0]["lecons"][0]
+    assert lesson["titre"] == "Consignation"
+    assert lesson["pagePdf"] == 9
+    assert "Contenu sans styles de titre." in lesson["contenu"]
 
 
 def test_extract_docx_uses_page_heading_without_parsing_incomplete_toc(tmp_path: Path):
@@ -190,7 +208,7 @@ def test_extract_docx_keeps_outline_and_page_count_without_creating_page_lessons
     assert "Contenu pédagogique de la page 65." in extraction["modules"][-1]["lecons"][0]["contenu"]
 
 
-def test_extract_docx_estimates_multiple_pages_when_word_page_count_is_missing(tmp_path: Path):
+def test_extract_docx_without_outline_or_pagination_returns_document_text(tmp_path: Path):
     docx_path = tmp_path / "course-without-word-pagination.docx"
     document = Document()
     for _ in range(8):
@@ -199,9 +217,13 @@ def test_extract_docx_estimates_multiple_pages_when_word_page_count_is_missing(t
 
     extraction = course_docx._extract_docx(docx_path)
 
-    assert extraction["estimated_page_count"] == 2
-    assert extraction["page_number_source"] == "content_estimate"
-    assert extraction["modules"] == []
+    assert extraction["estimated_page_count"] == 0
+    assert extraction["page_number_source"] == "unavailable"
+    assert extraction["mode"] == "text"
+    lessons = extraction["modules"][0]["lecons"]
+    assert [lesson["titre"] for lesson in lessons] == ["Contenu"]
+    assert lessons[0]["contenu"].count("<p>") == 8
+    assert "contenu contenu" in lessons[0]["contenu"]
 
 
 def test_extract_plain_docx_uses_estimated_pages_from_page_breaks(tmp_path: Path):
@@ -213,10 +235,12 @@ def test_extract_plain_docx_uses_estimated_pages_from_page_breaks(tmp_path: Path
     )
 
     extraction = course_docx._extract_docx(docx_path)
-    assert extraction["mode"] == "headings"
+    assert extraction["mode"] == "pages"
     assert extraction["page_number_source"] == "page_breaks"
     assert extraction["estimated_page_count"] == 2
-    assert extraction["modules"] == []
+    lessons = extraction["modules"][0]["lecons"]
+    assert [lesson["titre"] for lesson in lessons] == ["Page 1", "Page 2"]
+    assert [lesson["pagePdf"] for lesson in lessons] == [1, 2]
 
 
 def test_extract_course_module_content_matches_heading_and_includes_tables(tmp_path: Path):
@@ -313,9 +337,11 @@ def test_create_docx_preview_extracts_without_generating_a_pdf():
 
     result = asyncio.run(course_docx.create_docx_preview(upload))
 
-    assert result["mode"] == "headings"
-    assert result["estimated_page_count"] == 1
-    assert result["modules"] == []
+    assert result["mode"] == "text"
+    assert result["estimated_page_count"] == 0
+    assert result["page_number_source"] == "unavailable"
+    assert result["modules"][0]["lecons"][0]["titre"] == "Contenu"
+    assert "Flat text" in result["modules"][0]["lecons"][0]["contenu"]
     assert "preview_id" not in result
 
 

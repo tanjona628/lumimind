@@ -49,4 +49,95 @@ describe('QuizAudienceSelectorComponent', () => {
     expect(component.settings.assignedGroupIds).toEqual([group.id]);
     expect(changeDetectorRef.markForCheck).toHaveBeenCalled();
   });
+
+  it('recherche tous les matricules même lorsqu’un groupe est affiché', () => {
+    const group: AssignableGroup = { id: 'group-1', label: 'Équipe maintenance' };
+    const member: AssignableKeycloakUser = {
+      id: 'other-learner',
+      matricule: '40002',
+      nom: 'Autre équipe',
+    };
+    const api = {
+      getAssignableCourseUsers: vi.fn((search = '') => of(search ? [member] : [])),
+      getAssignableGroups: vi.fn(() => of([group])),
+      getAssignableGroupUsers: vi.fn(() => of([])),
+    };
+    const component = new QuizAudienceSelectorComponent(
+      api as unknown as ApiService,
+      { markForCheck: vi.fn() } as unknown as ChangeDetectorRef,
+    );
+    component.settings = {
+      assignedUserIds: [],
+      assignedGroupIds: [group.id],
+      allUsers: false,
+      excludedUserIds: [],
+    };
+
+    component.loadOptions();
+    component.afficherMembresDuGroupe(group.id);
+    component.search = '40002';
+    component.searchUsers();
+
+    expect(api.getAssignableCourseUsers).toHaveBeenLastCalledWith('40002', 0);
+    expect(component.users).toEqual([member]);
+    expect(component.usersFromGroup).toBe(false);
+    expect(component.userSelected(member.id)).toBe(false);
+    component.toggleUser(member.id, true);
+    expect(component.settings.assignedUserIds).toEqual([member.id]);
+  });
+
+  it('affiche les noms des personnes sélectionnées dans le résumé', () => {
+    const member: AssignableKeycloakUser = {
+      id: 'learner-1',
+      matricule: '40001',
+      nom: 'Alex Martin',
+    };
+    const api = {
+      getAssignableCourseUsers: vi.fn(() => of([member])),
+      getAssignableGroups: vi.fn(() => of([])),
+      getAssignableGroupUsers: vi.fn(() => of([])),
+    };
+    const component = new QuizAudienceSelectorComponent(
+      api as unknown as ApiService,
+      { markForCheck: vi.fn() } as unknown as ChangeDetectorRef,
+    );
+    component.settings = {
+      assignedUserIds: [member.id],
+      assignedGroupIds: [],
+      allUsers: false,
+      excludedUserIds: [],
+    };
+
+    component.loadOptions();
+
+    expect(component.personnesSelectionnees).toEqual([member]);
+  });
+
+  it('conserve les noms des destinataires du cours même hors de la première page de recherche', () => {
+    const member = {
+      id: 'learner-1',
+      matricule: '40001',
+      nom: 'Alex Martin',
+    };
+    const api = {
+      getAssignableCourseUsers: vi.fn(() => of([])),
+      getAssignableGroups: vi.fn(() => of([])),
+      getAssignableGroupUsers: vi.fn(() => of([])),
+    };
+    const component = new QuizAudienceSelectorComponent(
+      api as unknown as ApiService,
+      { markForCheck: vi.fn() } as unknown as ChangeDetectorRef,
+    );
+    component.settings = {
+      assignedUserIds: [member.id],
+      assignedGroupIds: [],
+      allUsers: false,
+      excludedUserIds: [],
+    };
+    component.personnesConnues = [member];
+
+    component.loadOptions();
+
+    expect(component.personnesSelectionnees).toEqual([member]);
+  });
 });

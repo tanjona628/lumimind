@@ -23,6 +23,7 @@ export class PlpfSelectComponent {
   @Input() placeholder = 'Sélectionner une option';
   @Input() disabled = false;
   @Input() searchPlaceholder = 'Rechercher...';
+  @Input() uppercaseOptions = false;
 
   @Output() valueChange = new EventEmitter<string>();
 

@@ -19,26 +19,26 @@ import { EtapeProgressionCours } from './progression-cours';
                 role="status"
               >
                 <span
-                  class="flex h-[20px] w-[20px] items-center justify-center rounded-full bg-[#2e6d4d] text-[0.66rem] font-extrabold tabular-nums text-white"
+                  class="flex h-[20px] w-[20px] items-center justify-center rounded-full bg-[#2e6d4d] text-caption font-extrabold tabular-nums text-white"
                   aria-hidden="true"
                 >
                   {{ numeroEtapeActive }}
                 </span>
-                <span class="text-[0.68rem] font-bold">Étape {{ numeroEtapeActive }}</span>
+                <span class="text-caption font-bold">Étape {{ numeroEtapeActive }}</span>
               </div>
             }
           } @else {
-            <span class="shrink-0 text-[0.68rem] font-semibold text-[#35694b]">Terminé</span>
+            <span class="shrink-0 text-caption font-semibold text-[#35694b]">Terminé</span>
           }
           @if (prochaineEtape) {
-            <p class="m-0 min-w-0 truncate text-[0.62rem] text-[#68756e]">
+            <p class="m-0 min-w-0 truncate text-caption text-[#68756e]">
               <span class="font-semibold text-[#44524c]">Ensuite</span>
               <span class="px-[3px] text-[#a0aaa3]">·</span>
               Étape {{ numeroEtapeSuivante }} — {{ prochaineEtape.label }}
             </p>
           }
         </div>
-        <p class="m-0 shrink-0 text-[0.65rem] font-semibold tabular-nums text-[#64736a]">
+        <p class="m-0 shrink-0 text-caption font-semibold tabular-nums text-[#64736a]">
           {{ nombreEtapesTerminees }}/{{ etapes.length }} · {{ progressionPourcentage }}%
         </p>
       </div>

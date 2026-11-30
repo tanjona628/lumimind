@@ -1,4 +1,4 @@
-import { ChangeDetectorRef, Component, OnInit } from '@angular/core';
+import { ChangeDetectorRef, Component, HostListener, Input, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
@@ -10,11 +10,14 @@ import {
   Course,
   Quiz,
   QuizAttempt,
-  QuizQuestion,
+  QuizAttemptSession,
 } from '../../services/api/api.services';
 import { ManagerHeaderComponent } from '../manager/components/header/header.component';
 import { ManagerSidebarComponent } from '../manager/components/sidebar/sidebar.component';
 import { ConfirmationDialogComponent } from '../../shared/confirmation-dialog.component';
+import { CourseQuizzesComponent } from './course-quizzes/course-quizzes.component';
+import { QuizPreviewComponent } from '../manager/quiz/quiz-preview.component';
+import type { QuizAttemptSubmission } from '../manager/quiz/quiz-preview.component';
 
 @Component({
   selector: 'app-user',
@@ -25,28 +28,60 @@ import { ConfirmationDialogComponent } from '../../shared/confirmation-dialog.co
     ManagerHeaderComponent,
     ManagerSidebarComponent,
     ConfirmationDialogComponent,
+    CourseQuizzesComponent,
+    QuizPreviewComponent,
   ],
   templateUrl: './apprenant.html',
   styleUrl: './apprenant.css',
 })
 export class UserComponent implements OnInit {
-  readonly menus = [
-    { label: 'Cours & Formations', icon: 'book-open' },
-    { label: 'Quiz', icon: 'list-checks' },
-    { label: 'Sondages', icon: 'clipboard-list' },
-    { label: 'Tests', icon: 'list-checks' },
-  ];
-  menuActif = 'Cours & Formations';
+  @Input() afficherNavigation = true;
+
+  get menus(): Array<{ label: string; icon: string }> {
+    return [
+      {
+        label: this.estManagerOuAdministrateur ? 'Mes Cours_QCM' : 'Cours_QCM',
+        icon: 'book-open',
+      },
+      { label: 'Sondages', icon: 'clipboard-list' },
+      { label: 'Tests', icon: 'list-checks' },
+    ];
+  }
+
+  get menuActifSidebar(): string {
+    return this.menuActif === 'Cours_QCM' && this.estManagerOuAdministrateur
+      ? 'Mes Cours_QCM'
+      : this.menuActif;
+  }
+
+  get estManagerOuAdministrateur(): boolean {
+    return (
+      this.authService.hasRole('manager') ||
+      this.authService.hasRole('admin') ||
+      this.authService.hasRole('superadmin')
+    );
+  }
+
+  get userRoleLabel(): string {
+    if (this.authService.hasRole('admin') || this.authService.hasRole('superadmin')) {
+      return 'Administrateur / apprenant';
+    }
+    if (this.authService.hasRole('manager')) return 'Manager / apprenant';
+    return 'Apprenant';
+  }
+
+  menuActif = 'Cours_QCM';
   sidebarOuvert = false;
   panneauOuvert = true;
   cours: Course[] = [];
   coursSelectionne: Course | null = null;
-  quizs: Quiz[] = [];
+  courseQuizId: string | null = null;
   quizSelectionne: Quiz | null = null;
-  reponses: Record<string, string | string[] | Record<string, string>> = {};
+  reponsesSoumises: Record<string, unknown> = {};
   tentative: QuizAttempt | null = null;
-  quizEnChargement = false;
   tentativeEnCours = false;
+  sessionQuiz: QuizAttemptSession | null = null;
+  chargementSessionQuiz = false;
   erreurQuiz = '';
   chargement = true;
   erreur = '';
@@ -64,12 +99,17 @@ export class UserComponent implements OnInit {
     this.chargerCours();
   }
 
+  @HostListener('window:focus')
+  actualiserAuRetourDansLaFenetre(): void {
+    if (!this.chargement && this.menuActif === 'Cours_QCM') {
+      this.chargerCours();
+    }
+  }
+
   get descriptionMenu(): string {
     switch (this.menuActif) {
       case 'Sondages':
         return 'Retrouvez les questionnaires qui vous sont proposés.';
-      case 'Quiz':
-        return 'Réalisez les quiz qui vous sont attribués. Chaque résultat est calculé sur 20 points.';
       case 'Tests':
         return 'Consultez les évaluations qui vous sont destinées.';
       default:
@@ -116,11 +156,12 @@ export class UserComponent implements OnInit {
   }
 
   selectionnerMenu(menu: string): void {
-    this.menuActif = menu;
+    const menuInterne = menu === 'Mes Cours_QCM' ? 'Cours_QCM' : menu;
+    if (!this.menus.some((item) => item.label === menu)) return;
+    this.menuActif = menuInterne;
     this.coursSelectionne = null;
-    this.quizSelectionne = null;
+    this.fermerQuiz();
     this.sidebarOuvert = false;
-    if (menu === 'Quiz') this.chargerQuizs();
   }
 
   ouvrirCours(cours: Course): void {
@@ -131,118 +172,76 @@ export class UserComponent implements OnInit {
     this.coursSelectionne = null;
   }
 
-  chargerQuizs(): void {
-    this.quizEnChargement = true;
+  ouvrirQuizCours(cours: Course): void {
+    this.courseQuizId = cours.id;
+    this.quizSelectionne = null;
+    this.reponsesSoumises = {};
+    this.tentative = null;
+    this.sessionQuiz = null;
+    this.chargementSessionQuiz = false;
     this.erreurQuiz = '';
-    this.api
-      .getPublishedQuizzes()
-      .pipe(
-        take(1),
-        finalize(() => {
-          this.quizEnChargement = false;
-          this.cdr.markForCheck();
-        }),
-      )
-      .subscribe({
-        next: (quizs) => {
-          this.quizs = quizs;
-          this.cdr.markForCheck();
-        },
-        error: (error) => {
-          this.erreurQuiz =
-            error.error?.detail ?? 'Impossible de charger les quiz qui vous sont attribués.';
-          this.cdr.markForCheck();
-        },
-      });
   }
 
-  ouvrirQuiz(quiz: Quiz): void {
+  selectionnerQuizCours(quiz: Quiz): void {
+    this.courseQuizId = null;
     this.quizSelectionne = quiz;
-    this.reponses = {};
+    this.reponsesSoumises = {};
     this.tentative = null;
+    this.sessionQuiz = null;
+    this.chargementSessionQuiz = false;
     this.erreurQuiz = '';
+    if ((quiz.duree_minutes ?? 0) > 0) {
+      this.chargementSessionQuiz = true;
+      this.api
+        .startQuizAttempt(quiz.id)
+        .pipe(
+          take(1),
+          finalize(() => {
+            this.chargementSessionQuiz = false;
+            this.cdr.markForCheck();
+          }),
+        )
+        .subscribe({
+          next: (session) => {
+            if (this.quizSelectionne?.id === quiz.id) {
+              this.sessionQuiz = session;
+              this.cdr.markForCheck();
+            }
+          },
+          error: (error) => {
+            if (this.quizSelectionne?.id === quiz.id) {
+              this.erreurQuiz =
+                error.error?.detail ?? 'Impossible de démarrer la tentative.';
+              this.cdr.markForCheck();
+            }
+          },
+        });
+    }
   }
 
   fermerQuiz(): void {
+    this.courseQuizId = null;
     this.quizSelectionne = null;
-    this.reponses = {};
+    this.reponsesSoumises = {};
     this.tentative = null;
+    this.sessionQuiz = null;
+    this.chargementSessionQuiz = false;
+    this.tentativeEnCours = false;
     this.erreurQuiz = '';
   }
 
-  repondreChoix(questionId: string, optionId: string): void {
-    this.reponses[questionId] = optionId;
-  }
-
-  repondreChoixMultiples(questionId: string, optionId: string, checked: boolean): void {
-    const selected = new Set(
-      Array.isArray(this.reponses[questionId]) ? (this.reponses[questionId] as string[]) : [],
-    );
-    if (checked) selected.add(optionId);
-    else selected.delete(optionId);
-    this.reponses[questionId] = [...selected];
-  }
-
-  choixMultipleSelectionne(questionId: string, optionId: string): boolean {
-    const value = this.reponses[questionId];
-    return Array.isArray(value) && value.includes(optionId);
-  }
-
-  reponseMatrice(questionId: string, rowId: string): string {
-    const value = this.reponses[questionId];
-    return value && !Array.isArray(value) && typeof value === 'object' ? (value[rowId] ?? '') : '';
-  }
-
-  repondreMatrice(questionId: string, rowId: string, columnId: string): void {
-    const current = this.reponses[questionId];
-    const matrix =
-      current && !Array.isArray(current) && typeof current === 'object' ? { ...current } : {};
-    if (columnId) matrix[rowId] = columnId;
-    else delete matrix[rowId];
-    this.reponses[questionId] = matrix;
-  }
-
-  questions(quiz: Quiz): QuizQuestion[] {
-    return quiz.questions ?? [];
-  }
-
-  questionId(question: QuizQuestion, index: number): string {
-    return question.id ?? `legacy-question-${index + 1}`;
-  }
-  peutOuvrirQuiz(quiz: Quiz): boolean {
-    return this.quizDisponible(quiz);
-  }
-
-  libelleActionQuiz(quiz: Quiz): string {
-    return (quiz.settings?.attemptsUsed ?? 0) > 0 ? 'Retenter' : 'Commencer';
-  }
-
-  quizDisponible(quiz: Quiz): boolean {
-    const now = Date.now();
-    const start = quiz.settings?.availableFrom;
-    const end = quiz.settings?.availableUntil;
-    return (!start || Date.parse(start) <= now) && (!end || Date.parse(end) >= now);
-  }
-
-  soumettreQuiz(): void {
+  soumettreQuiz(soumission: QuizAttemptSubmission): void {
     const quiz = this.quizSelectionne;
     if (!quiz || this.tentativeEnCours) return;
+    if ((quiz.duree_minutes ?? 0) > 0 && !this.sessionQuiz) {
+      this.erreurQuiz = 'La tentative chronométrée n’a pas pu démarrer.';
+      return;
+    }
     this.tentativeEnCours = true;
     this.erreurQuiz = '';
-    const answers: Record<string, unknown> = { ...this.reponses };
-    for (const [index, question] of this.questions(quiz).entries()) {
-      if (question.type !== 'RANKING') continue;
-      const questionId = this.questionId(question, index);
-      const value = answers[questionId];
-      if (typeof value === 'string') {
-        answers[questionId] = value
-          .split(',')
-          .map((item) => item.trim())
-          .filter(Boolean);
-      }
-    }
+    this.reponsesSoumises = soumission.answers;
     this.api
-      .submitQuizAttempt(quiz.id, answers)
+      .submitQuizAttempt(quiz.id, soumission.answers, soumission.skippedQuestionIds)
       .pipe(
         timeout({ first: 30_000 }),
         take(1),
@@ -254,32 +253,17 @@ export class UserComponent implements OnInit {
       .subscribe({
         next: (result) => {
           this.tentative = result;
-          this.quizSelectionne = {
-            ...quiz,
-            settings: {
-              ...quiz.settings,
-              attemptsUsed: (quiz.settings?.attemptsUsed ?? 0) + 1,
-              lastAttempt: result,
-            },
-          };
-          this.quizs = this.quizs.map((item) =>
-            item.id === quiz.id ? this.quizSelectionne! : item,
-          );
           this.cdr.markForCheck();
         },
         error: (error) => {
           this.erreurQuiz =
             error.error?.detail ??
             (error.name === 'TimeoutError'
-              ? 'Le délai d’enregistrement est dépassé. La tentative a peut-être été enregistrée ; rechargez vos quiz avant de réessayer.'
+              ? 'Le délai d’enregistrement est dépassé. La tentative a peut-être été enregistrée ; rechargez vos QCM avant de réessayer.'
               : 'Impossible d’enregistrer vos réponses.');
           this.cdr.markForCheck();
         },
       });
-  }
-
-  libelleTypeQuestion(question: QuizQuestion): string {
-    return question.type ?? question.type_question;
   }
 
   possedeDocument(cours: Course): boolean {
@@ -313,7 +297,8 @@ export class UserComponent implements OnInit {
   }
 
   retourAccueil(): void {
-    this.menuActif = 'Cours & Formations';
+    this.menuActif = 'Cours_QCM';
     this.coursSelectionne = null;
+    this.fermerQuiz();
   }
 }

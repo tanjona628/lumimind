@@ -37,7 +37,7 @@
 .workflow-header h2 {
   margin: 3px 0 0;
   color: #1e1e1e;
-  font-size: 1.3rem;
+  font-size: var(--font-size-h3);
   font-weight: 700;
   line-height: 1.2;
 }
@@ -45,7 +45,7 @@
 .eyebrow {
   margin: 0;
   color: #5d8f6d;
-  font-size: 0.6rem;
+  font-size: var(--font-size-caption);
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -54,7 +54,7 @@
 .subtitle {
   margin: 4px 0 0;
   color: #68756e;
-  font-size: 0.72rem;
+  font-size: var(--font-size-caption);
 }
 
 .actions {
@@ -67,13 +67,43 @@
   gap: 8px;
 }
 
+.preview-document-selector {
+  display: grid;
+  min-width: min(220px, 100%);
+  max-width: 360px;
+  flex: 0 1 320px;
+  gap: 4px;
+  margin-left: auto;
+  color: #53615c;
+  font-size: var(--font-size-caption);
+  font-weight: 700;
+}
+
+.preview-document-selector select {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid #dfe9e1;
+  border-radius: 8px;
+  background: white;
+  padding: 8px 10px;
+  color: #364640;
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--font-size-caption);
+}
+
+.preview-document-selector select:focus-visible {
+  outline: 2px solid #cde8d3;
+  outline-offset: 1px;
+}
+
 .secondary-button {
   border: 1px solid #dfe9e1;
   border-radius: 8px;
   background: white;
   padding: 8px 11px;
   color: #364640;
-  font-size: 0.66rem;
+  font-size: var(--font-size-caption);
   font-weight: 700;
 }
 
@@ -88,7 +118,7 @@
   border-radius: 10px;
   padding: 12px 16px;
   box-shadow: 0 8px 24px rgb(30 45 35 / 16%);
-  font-size: 0.72rem;
+  font-size: var(--font-size-caption);
   line-height: 1.5;
   pointer-events: none;
 }
@@ -106,7 +136,7 @@
 }
 
 .preview-toolbar {
-  font-size: 0.68rem;
+  font-size: var(--font-size-caption);
   font-weight: 600;
   color: #53615c;
 }
@@ -130,17 +160,7 @@
   background: white;
 }
 
-.ged-pdf-viewer ngx-extended-pdf-viewer {
-  display: block;
-  min-height: 0;
-  flex: 1;
-}
-
-.ged-pdf-viewer {
-  position: relative;
-}
-
-.ged-pdf-error {
+.pdf-preview-error {
   position: absolute;
   z-index: 3;
   right: 12px;
@@ -152,7 +172,7 @@
   background: #fef2f2;
   padding: 10px 12px;
   color: #b91c1c;
-  font-size: 0.72rem;
+  font-size: var(--font-size-caption);
 }
 
 .docx-preview-frame {
@@ -204,7 +224,7 @@
   background: white;
   padding: 12px 18px;
   color: #53615c;
-  font-size: 0.72rem;
+  font-size: var(--font-size-caption);
 }
 
 .crop-layout {
@@ -237,7 +257,7 @@
   display: block;
   margin: 0 0 6px;
   color: #53615c;
-  font-size: 0.64rem;
+  font-size: var(--font-size-caption);
   font-weight: 700;
 }
 
@@ -250,7 +270,7 @@
   padding: 6px 9px;
   background: #fff;
   color: #1e1e1e;
-  font-size: 0.7rem;
+  font-size: var(--font-size-caption);
 }
 
 .crop-target-select:focus-visible {
@@ -263,7 +283,7 @@
   flex: none;
   margin: 6px 0 0;
   color: #68756e;
-  font-size: 0.62rem;
+  font-size: var(--font-size-caption);
   line-height: 1.5;
 }
 
@@ -283,7 +303,7 @@
   border-radius: 6px;
   padding: 8px;
   color: #68756e;
-  font-size: 0.64rem;
+  font-size: var(--font-size-caption);
   line-height: 1.4;
   text-align: center;
 }
@@ -334,7 +354,7 @@
   place-items: center;
   background: #e9eeea;
   color: #53615c;
-  font-size: 0.68rem;
+  font-size: var(--font-size-caption);
   font-weight: 700;
 }
 
@@ -345,13 +365,13 @@
   gap: 8px;
   padding: 9px;
   color: #364640;
-  font-size: 0.66rem;
+  font-size: var(--font-size-caption);
   font-weight: 600;
 }
 
 .crop-item-footer button {
   color: #b91c1c;
-  font-size: 0.64rem;
+  font-size: var(--font-size-caption);
   font-weight: 600;
 }
 
@@ -378,7 +398,7 @@
 .crop-list > p {
   margin: 0;
   color: #68756e;
-  font-size: 0.7rem;
+  font-size: var(--font-size-caption);
   line-height: 1.5;
 }
 
@@ -389,7 +409,7 @@
 
 .crop-sidebar footer .error {
   margin: 0 0 8px;
-  font-size: 0.68rem;
+  font-size: var(--font-size-caption);
 }
 
 .save-button {
@@ -398,7 +418,7 @@
   background: #1d6d3f;
   padding: 10px 12px;
   color: white;
-  font-size: 0.72rem;
+  font-size: var(--font-size-caption);
   font-weight: 700;
 }
 
@@ -444,7 +464,7 @@
   border-radius: 8px;
   background: #cff4d5;
   color: #1e1e1e;
-  font-size: 0.7rem;
+  font-size: var(--font-size-caption);
   font-weight: 700;
 }
 
@@ -456,7 +476,7 @@
 .docx-page-selection-empty {
   margin: 20px;
   color: #b42318;
-  font-size: 0.74rem;
+  font-size: var(--font-size-caption);
 }
 
 @media (max-width: 700px) {

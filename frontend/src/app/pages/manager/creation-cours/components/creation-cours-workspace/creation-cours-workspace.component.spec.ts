@@ -17,10 +17,212 @@ describe('CreationCoursWorkspaceComponent', () => {
     );
   });
 
+  it('passe au rognage PDF et prépare le fichier depuis le bouton du document', () => {
+    const preparerRognage = vi.fn();
+    workspace.peutRognerPdf = true;
+    workspace.preparerRognage.subscribe(preparerRognage);
+
+    workspace.modifierDepuisDocument();
+
+    expect(workspace.vue).toBe('rognage');
+    expect(preparerRognage).toHaveBeenCalledOnce();
+  });
+
+  it('ouvre l’éditeur uniquement à la demande du bouton Modifier', () => {
+    workspace.vue = 'source';
+
+    workspace.modifierDepuisDocument();
+
+    expect(workspace.vue).toBe('editeur');
+  });
+
+  it('utilise la structure manuelle comme table des matières et émet ses modifications', () => {
+    const structureManuelle: ModuleCours[] = [
+      {
+        code: '01',
+        titre: 'Module 1',
+        lecons: [{ code: '01.1', titre: 'Chapitre 1', contenu: '', complete: false }],
+      },
+    ];
+    workspace.modeCreationManuelle = true;
+    workspace.modulesGestion = structureManuelle;
+    workspace.selectionCode = '01.1';
+    const modulesMisAJour = vi.fn();
+    const modulesImportesMisAJour = vi.fn();
+    workspace.modulesGestionChange.subscribe(modulesMisAJour);
+    workspace.modulesChange.subscribe(modulesImportesMisAJour);
+
+    expect(workspace.modulesArborescence).toBe(structureManuelle);
+    expect(workspace.leconSelectionnee?.titre).toBe('Chapitre 1');
+    expect(workspace.afficherGestionModules).toBe(false);
+    workspace.recevoirChangementArborescence({
+      modules: structureManuelle,
+      selectionCode: '01.1',
+    });
+
+    expect(modulesMisAJour).toHaveBeenCalledWith(structureManuelle);
+    expect(modulesImportesMisAJour).not.toHaveBeenCalled();
+  });
+
+  it('fournit les chapitres manuels à l’aperçu du cours', () => {
+    const structureManuelle: ModuleCours[] = [
+      {
+        code: '01',
+        titre: 'Module 1',
+        lecons: [{ code: '01.1', titre: 'Chapitre 1', contenu: '<p>Texte</p>', complete: true }],
+      },
+    ];
+    workspace.modeCreationManuelle = true;
+    workspace.modulesGestion = structureManuelle;
+    workspace.selectionCode = '01.1';
+
+    expect(workspace.leconSelectionnee?.contenu).toBe('<p>Texte</p>');
+    expect(workspace.modulesArborescence).toEqual(structureManuelle);
+  });
+
+  it('ouvre l’éditeur seulement après le clic sur un élément terminal', () => {
+    workspace.modeCreationManuelle = true;
+
+    expect(workspace.editeurDisponible).toBe(false);
+
+    workspace.modulesGestion = [{ code: '01', titre: 'Module 1', lecons: [] }];
+    expect(workspace.editeurDisponible).toBe(false);
+    workspace.selectionnerLecon('01');
+    workspace.selectionCode = '01';
+
+    expect(workspace.editeurDisponible).toBe(true);
+
+    workspace.modulesGestion = [{
+      code: '01',
+      titre: 'Module 1',
+      lecons: [{
+        code: '01.1',
+        titre: 'Chapitre 1',
+        contenu: '',
+        complete: false,
+        sousChapitres: [{
+          code: '01.1.1',
+          titre: 'Sous-chapitre 1',
+          contenu: '',
+          complete: false,
+        }],
+      }],
+    }];
+    workspace.selectionCode = '01.1';
+    workspace.selectionnerLecon('01.1');
+
+    expect(workspace.editeurDisponible).toBe(false);
+
+    workspace.selectionCode = '01.1.1';
+    workspace.selectionnerLecon('01.1.1');
+
+    expect(workspace.editeurDisponible).toBe(true);
+    expect(workspace.leconSelectionnee?.code).toBe('01.1.1');
+  });
+
+  it('enregistre directement le PDF depuis l’écran de sélection sans ouvrir le rognage', () => {
+    workspace.vue = 'source';
+    workspace.peutRognerPdf = true;
+    workspace.modules = [
+      {
+        code: '01',
+        titre: 'Module PDF',
+        lecons: [{ code: '01.1', titre: 'Chapitre PDF', contenu: '', complete: false }],
+      },
+    ];
+    const sauvegardeDirecte = vi.fn();
+    const preparerRognage = vi.fn();
+    workspace.sauvegardePdfDirecteDemandee.subscribe(sauvegardeDirecte);
+    workspace.preparerRognage.subscribe(preparerRognage);
+
+    workspace.enregistrerDepuisStructure();
+
+    expect(sauvegardeDirecte).toHaveBeenCalledOnce();
+    expect(preparerRognage).not.toHaveBeenCalled();
+    expect(workspace.vue).toBe('source');
+  });
+
+  it('autorise l’enregistrement direct d’un PDF sans structure depuis la vue source', () => {
+    workspace.vue = 'source';
+    workspace.peutRognerPdf = true;
+    const sauvegardeDirecte = vi.fn();
+    workspace.sauvegardePdfDirecteDemandee.subscribe(sauvegardeDirecte);
+
+    workspace.enregistrerDepuisStructure();
+
+    expect(sauvegardeDirecte).toHaveBeenCalledOnce();
+  });
+
+  it('sauvegarde directement depuis le lecteur PDF sans lancer le rognage', () => {
+    workspace.vue = 'pdf';
+    workspace.peutRognerPdf = true;
+    workspace.modules = [
+      {
+        code: '01',
+        titre: 'Module PDF',
+        lecons: [{ code: '01.1', titre: 'Chapitre PDF', contenu: '', complete: false }],
+      },
+    ];
+    const sauvegarde = vi.fn();
+    const structureValidee = vi.fn();
+    const preparerRognage = vi.fn();
+    workspace.sauvegardeDepuisApercuDemandee.subscribe(sauvegarde);
+    workspace.structureValidee.subscribe(structureValidee);
+    workspace.preparerRognage.subscribe(preparerRognage);
+
+    workspace.sauvegarderDepuisApercu();
+
+    expect(sauvegarde).toHaveBeenCalledOnce();
+    expect(structureValidee).toHaveBeenCalledOnce();
+    expect(preparerRognage).not.toHaveBeenCalled();
+    expect(workspace.vue).toBe('pdf');
+  });
+
+  it('propage un changement de document depuis le lecteur sans revenir à l’import', () => {
+    const firstFile = new File(['PDF A'], 'cours-a.pdf');
+    const secondFile = new File(['PDF B'], 'cours-b.pdf');
+    const selection = vi.fn();
+    workspace.vue = 'pdf';
+    workspace.sourcesDocuments = [
+      { fichier: firstFile, modules: [] },
+      { fichier: secondFile, modules: [] },
+    ];
+    workspace.documentSelection = firstFile;
+    workspace.documentApercuSelectionne.subscribe(selection);
+
+    workspace.selectionnerDocumentDepuisApercu(secondFile);
+
+    expect(workspace.documentSelection).toBe(secondFile);
+    expect(workspace.vue).toBe('pdf');
+    expect(selection).toHaveBeenCalledWith(secondFile);
+  });
+
+  it('garde la table des matières multi-document en lecture seule', () => {
+    workspace.vue = 'docx';
+    workspace.sourcesDocuments = [
+      { fichier: new File(['docx-a'], 'cours-a.docx'), modules: [] },
+      { fichier: new File(['pptx-b'], 'cours-b.pptx'), modules: [] },
+    ];
+    workspace.modules = [{
+      code: '01',
+      titre: 'Document A',
+      lecons: [{ code: '01.1', titre: 'Chapitre', complete: false, contenu: '' }],
+    }];
+    const selectionCodeChange = vi.fn();
+    workspace.selectionCodeChange.subscribe(selectionCodeChange);
+
+    workspace.selectionnerLecon('01.1');
+
+    expect(workspace.modulesArborescence).toBe(workspace.modules);
+    expect(workspace.arborescenceLectureSeule).toBe(true);
+    expect(workspace.afficherGestionModules).toBe(false);
+    expect(selectionCodeChange).toHaveBeenCalledWith('01.1');
+    expect(workspace.vue).toBe('docx');
+  });
+
   it('n’ouvre plus l’aperçu A4 des pages du module lors de la sélection d’un module', () => {
     const pdfDemandee = vi.fn();
     workspace.pdfDemandee.subscribe(pdfDemandee);
-    workspace.pdfPeutOuvrir = true;
 
     workspace.selectionnerModuleStructure('01');
 
@@ -28,23 +230,34 @@ describe('CreationCoursWorkspaceComponent', () => {
     expect(pdfDemandee).not.toHaveBeenCalled();
   });
 
-  it('ouvre le lecteur PDF pour un aperçu GED et transmet le fichier à la page', () => {
-    const fichierPdf = new File(['%PDF'], 'ged.pdf', { type: 'application/pdf' });
+  it('ouvre le lecteur PDF pour un aperçu local et transmet le fichier à la page', () => {
+    const fichierPdf = new File(['%PDF'], 'cours.pdf', { type: 'application/pdf' });
     const apercuDemande = vi.fn();
-    workspace.pdfApercuGedDemande.subscribe(apercuDemande);
+    workspace.pdfApercuDocumentDemandee.subscribe(apercuDemande);
 
-    workspace.afficherApercuPdfGed(fichierPdf);
+    workspace.afficherApercuPdfDocument(fichierPdf);
 
     expect(workspace.vue).toBe('pdf');
     expect(apercuDemande).toHaveBeenCalledWith(fichierPdf);
   });
 
-  it('ouvre le lecteur PowerPoint pour un aperçu PPTX GED', () => {
+  it('ouvre le lecteur PDF quand la source du cours est chargée', () => {
+    workspace.vue = 'source';
+    workspace.pdfUrlSecurisee = 'blob:pdf' as any;
+
+    workspace.ngOnChanges({
+      pdfNavigationVersion: new SimpleChange(0, 1, false),
+    });
+
+    expect(workspace.vue).toBe('pdf');
+  });
+
+  it('ouvre le lecteur PowerPoint pour un aperçu local PPTX', () => {
     const contenu = new ArrayBuffer(8);
     const apercuDemande = vi.fn();
-    workspace.pptxApercuGedDemande.subscribe(apercuDemande);
+    workspace.pptxApercuDocumentDemandee.subscribe(apercuDemande);
 
-    workspace.afficherApercuPptxGed(contenu);
+    workspace.afficherApercuPptxDocument(contenu);
 
     expect(workspace.vue).toBe('pptx');
     expect(workspace.vueParcoursDocument).toBe('pptx');
@@ -77,29 +290,45 @@ describe('CreationCoursWorkspaceComponent', () => {
     expect(workspace.structureSuffisante).toBe(true);
   });
 
-  it('masque le panneau des sources récupérées pour un document GED sans modules', () => {
+  it('n’affiche pas le panneau de récupération des sources pour un DOCX', () => {
+    workspace.vue = 'editeur';
+    workspace.documentSelection = new File(['docx'], 'cours.docx');
+
+    expect(workspace.afficherGestionModules).toBe(false);
+  });
+
+  it('n’affiche les sources récupérées d’un PDF qu’au moment du rognage', () => {
+    workspace.documentSelection = new File(['PDF'], 'cours.pdf', { type: 'application/pdf' });
+    workspace.peutRognerPdf = true;
+
+    expect(workspace.afficherGestionModules).toBe(false);
+
+    workspace.vue = 'rognage';
+    expect(workspace.afficherGestionModules).toBe(true);
+  });
+
+  it('requires a course structure before allowing a PDF course to be saved', () => {
     workspace.vue = 'source';
-    workspace.modeLienGed = true;
-    workspace.pdfUrl = 'http://ged.example/ged/open-files/uploads%2Fcours.pdf';
+    workspace.modulesGestion = [];
+    workspace.documentSelection = new File(['PDF'], 'cours.pdf', { type: 'application/pdf' });
+    workspace.peutRognerPdf = true;
 
     expect(workspace.afficherGestionModules).toBe(false);
     expect(workspace.structureSuffisante).toBe(false);
   });
 
-  it('enregistre un document GED vérifié même sans module importé', () => {
+  it('does not save a PDF course without a module structure', () => {
     workspace.vue = 'source';
-    workspace.modeLienGed = true;
-    workspace.pdfUrl = 'http://ged.example/ged/open-files/uploads%2Fcours.pdf';
     const sauvegarde = vi.fn();
     workspace.sauvegardeDemandee.subscribe(sauvegarde);
 
     workspace.enregistrerDepuisStructure();
 
-    expect(sauvegarde).toHaveBeenCalledOnce();
+    expect(sauvegarde).not.toHaveBeenCalled();
   });
 
   it('ouvre l’aperçu DOCX local dans le parcours du document', () => {
-    workspace.afficherApercuDocxGed();
+    workspace.afficherApercuDocx();
 
     expect(workspace.vue).toBe('docx');
     expect(workspace.vueParcoursDocument).toBe('docx');
@@ -110,7 +339,7 @@ describe('CreationCoursWorkspaceComponent', () => {
     const documentApercuChange = vi.fn();
     workspace.documentApercuChange.subscribe(documentApercuChange);
 
-    workspace.afficherApercuXlsxGed(fichier);
+    workspace.afficherApercuXlsx(fichier);
 
     expect(workspace.vue).toBe('xlsx');
     expect(workspace.vueParcoursDocument).toBe('xlsx');
@@ -340,6 +569,61 @@ describe('CreationCoursWorkspaceComponent', () => {
 
     expect(workspace.modulesArborescence).toBe(structureValidee);
     expect(workspace.titreArborescence).toBe('Source retenue');
+  });
+
+  it('conserve la table des matières source dans l’arborescence pendant le rognage', () => {
+    const modulesSource = [{ code: '01', titre: 'Module source', lecons: [] }];
+    workspace.vue = 'rognage';
+    workspace.modules = modulesSource;
+    workspace.modulesGestion = [{ code: '02', titre: 'Source retenue', lecons: [] }];
+
+    expect(workspace.modulesArborescence).toBe(modulesSource);
+    expect(workspace.titreArborescence).toBe('Table des matières');
+  });
+
+  it('groupe chaque table des matières sous le nom de son document', () => {
+    workspace.sourcesDocuments = [
+      {
+        fichier: new File(['PDF A'], 'guide-a.pdf'),
+        modules: [{ code: '01', titre: 'Introduction', lecons: [] }],
+      },
+      {
+        fichier: new File(['PDF B'], 'guide-b.pdf'),
+        modules: [{ code: '02', titre: 'Pratique', lecons: [] }],
+      },
+    ];
+
+    expect(workspace.modulesArborescence.map((document) => document.titre)).toEqual([
+      'guide-a.pdf',
+      'guide-b.pdf',
+    ]);
+    expect(workspace.modulesArborescence.map((document) => document.lecons[0].titre)).toEqual([
+      'Introduction',
+      'Pratique',
+    ]);
+    expect(workspace.nombreModulesArborescence).toBe(2);
+  });
+
+  it('sélectionne le document associé au chapitre de son arborescence', () => {
+    const fichier = new File(['PDF'], 'guide.pdf');
+    const documentSelectionne = vi.fn();
+    const codeSelectionne = vi.fn();
+    workspace.vue = 'source';
+    workspace.sourcesDocuments = [
+      {
+        fichier,
+        modules: [{ code: '01', titre: 'Introduction', lecons: [] }],
+      },
+    ];
+    workspace.documentSelectionne.subscribe(documentSelectionne);
+    workspace.selectionCodeChange.subscribe(codeSelectionne);
+    const chapitreCode = workspace.modulesArborescence[0].lecons[0].code;
+
+    workspace.selectionnerLecon(chapitreCode);
+
+    expect(documentSelectionne).toHaveBeenCalledWith(fichier);
+    expect(codeSelectionne).toHaveBeenCalledWith('01');
+    expect(workspace.vue).toBe('editeur');
   });
 
   it('applique les changements d’arborescence PDF à la structure validée', () => {

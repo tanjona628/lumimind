@@ -25,6 +25,7 @@ from app.models.entities import (
     Survey,
     TrainingSession,
     User,
+    UserRoleAssignment,
     UserRole,
 )
 from app.models.plpf import Fonction, LigneProduction, Plan, Processus
@@ -37,6 +38,7 @@ from app.services.courses import (
 )
 from app.services.courses.course_pdf_crop import _tableau_textuel_coherent
 from app.services.identity import keycloak as keycloak_service
+from app.services.integrations.plpf_references import ADMINISTRATION_LINES
 
 JETON = {
     "sub": "cours-test-manager",
@@ -77,7 +79,7 @@ def cours_client(tmp_path) -> Iterator[TestClient]:
     app.dependency_overrides[get_roles] = lambda: ["manager"]
 
     with sessions() as session:
-        session.add(Processus(id="processus-local", source_gpao_id="p", code="P1", libelle="Processus"))
+        session.add(Processus(id="processus-local", source_gpao_id="p", code="P1", libelle="Production"))
         session.add(
             Processus(
                 id="processus-administration",
@@ -86,12 +88,69 @@ def cours_client(tmp_path) -> Iterator[TestClient]:
                 libelle="Administration",
             )
         )
+        session.add(
+            Processus(
+                id="processus-hors-perimetre",
+                source_gpao_id="other-source",
+                code="OTHER",
+                libelle="Autre processus",
+            )
+        )
         session.flush()
-        session.add(LigneProduction(id="ligne-locale", processus_id="processus-local", source_gpao_id="l", code="L1", libelle="Ligne"))
+        admin_line_code, admin_line_label = ADMINISTRATION_LINES[0]
+        session.add_all(
+            [
+                LigneProduction(
+                    id="ligne-locale",
+                    processus_id="processus-local",
+                    source_gpao_id="l",
+                    code="L1",
+                    libelle="Ligne",
+                ),
+                LigneProduction(
+                    id="ligne-autre",
+                    processus_id="processus-local",
+                    source_gpao_id="l2",
+                    code="L2",
+                    libelle="Autre ligne",
+                ),
+                LigneProduction(
+                    id="ligne-administration",
+                    processus_id="processus-administration",
+                    source_gpao_id=admin_line_code,
+                    code=admin_line_code,
+                    libelle=admin_line_label,
+                ),
+            ]
+        )
         session.flush()
-        session.add(Plan(id="plan-local", ligne_id="ligne-locale", source_gpao_id="pl", code="PL1", libelle="Plan"))
+        session.add_all(
+            [
+                Plan(id="plan-local", ligne_id="ligne-locale", source_gpao_id="pl", code="PL1", libelle="Plan"),
+                Plan(
+                    id="plan-local-alternatif",
+                    ligne_id="ligne-locale",
+                    source_gpao_id="pl-local-alt",
+                    code="PL1B",
+                    libelle="Autre plan sur la ligne",
+                ),
+                Plan(id="plan-autre", ligne_id="ligne-autre", source_gpao_id="pl2", code="PL2", libelle="Autre plan"),
+            ]
+        )
         session.flush()
-        session.add(Fonction(id="fonction-locale", plan_id="plan-local", source_gpao_id="f", code="F1", libelle="Fonction"))
+        session.add_all(
+            [
+                Fonction(id="fonction-locale", plan_id="plan-local", source_gpao_id="f", code="F1", libelle="Fonction"),
+                Fonction(
+                    id="fonction-locale-alternative",
+                    plan_id="plan-local-alternatif",
+                    source_gpao_id="f-local-alt",
+                    code="F1B",
+                    libelle="Autre fonction sur la ligne",
+                ),
+                Fonction(id="fonction-autre", plan_id="plan-autre", source_gpao_id="f2", code="F2", libelle="Autre fonction"),
+            ]
+        )
         admin_role = Role(code="admin")
         session.add(admin_role)
         session.flush()
@@ -110,6 +169,22 @@ def cours_client(tmp_path) -> Iterator[TestClient]:
                     nom="Autre administrateur",
                     email="other.admin@example.test",
                     roles=[UserRole(role=admin_role)],
+                ),
+            ]
+        )
+        session.add_all(
+            [
+                UserRoleAssignment(
+                    matricule="manager.test",
+                    role_code="manager",
+                    processus_id="processus-local",
+                    ligne_id="ligne-locale",
+                ),
+                UserRoleAssignment(
+                    matricule="manager.test",
+                    role_code="manager",
+                    processus_id="processus-administration",
+                    ligne_id="ligne-administration",
                 ),
             ]
         )
@@ -137,13 +212,54 @@ def test_creation_cours_sans_cree_par_est_attribuee_au_jeton(cours_client: TestC
 
     assert created.status_code == 201, created.text
     course = created.json()
-    assert course["statut"] == "BROUILLON"
+    assert course["statut"] == "VALIDE_N1"
     # Le backend déduit l'auteur du jeton et provisionne l'utilisateur local.
     assert course["cree_par"]
 
     mine = cours_client.get("/api/courses/my-courses")
     assert mine.status_code == 200, mine.text
     assert [item["id"] for item in mine.json()] == [course["id"]]
+
+
+def test_manager_cannot_create_course_outside_assigned_process(cours_client: TestClient):
+    response = cours_client.post(
+        "/api/courses",
+        json={
+            "titre": "Cours hors périmètre",
+            "processus_id": "processus-hors-perimetre",
+        },
+    )
+
+    assert response.status_code == 403
+    assert "périmètre" in response.json()["detail"]
+
+
+def test_manager_course_scope_uses_process_and_line_not_plan_or_function(
+    cours_client: TestClient,
+):
+    allowed = cours_client.post(
+        "/api/courses",
+        json={
+            "titre": "Cours sur une autre classification",
+            "processus_id": "processus-local",
+            "ligne_id": "ligne-locale",
+            "plan_id": "plan-local-alternatif",
+            "fonction_id": "fonction-locale-alternative",
+        },
+    )
+    assert allowed.status_code == 201, allowed.text
+
+    denied = cours_client.post(
+        "/api/courses",
+        json={
+            "titre": "Cours sur une autre ligne",
+            "processus_id": "processus-local",
+            "ligne_id": "ligne-autre",
+            "plan_id": "plan-autre",
+            "fonction_id": "fonction-autre",
+        },
+    )
+    assert denied.status_code == 403
 
 
 def test_administrateur_delegue_peut_gerer_son_cours_uniquement(
@@ -1786,7 +1902,9 @@ def test_suppression_cours_detache_et_conserve_le_sondage(cours_client: TestClie
         generator.close()
 
 
-def test_soumissions_cours_creent_des_versions_immutables(cours_client: TestClient):
+def test_sauvegarde_et_modification_du_cours_sont_automatiquement_validees(
+    cours_client: TestClient,
+):
     created = cours_client.post(
         "/api/courses",
         json={
@@ -1806,10 +1924,7 @@ def test_soumissions_cours_creent_des_versions_immutables(cours_client: TestClie
     assert created.status_code == 201, created.text
     course_id = created.json()["id"]
     lesson_id = created.json()["modules"][0]["lecons"][0]["id"]
-
-    first_submission = cours_client.post(f"/api/courses/{course_id}/soumettre-validation")
-    assert first_submission.status_code == 200, first_submission.text
-    assert first_submission.json()["numero_version"] == 1
+    assert created.json()["statut"] == "VALIDE_N1"
 
     lesson_update = cours_client.put(
         f"/api/courses/{course_id}/lessons/{lesson_id}",
@@ -1817,23 +1932,11 @@ def test_soumissions_cours_creent_des_versions_immutables(cours_client: TestClie
     )
     assert lesson_update.status_code == 200, lesson_update.text
     updated_course = cours_client.get(f"/api/courses/{course_id}")
-    assert updated_course.json()["statut"] == "BROUILLON"
+    assert updated_course.json()["statut"] == "VALIDE_N1"
 
     updated = cours_client.put(f"/api/courses/{course_id}", json={"titre": "Cours v2"})
     assert updated.status_code == 200, updated.text
-    assert updated.json()["statut"] == "BROUILLON"
-
-    second_submission = cours_client.post(f"/api/courses/{course_id}/soumettre-validation")
-    assert second_submission.status_code == 200, second_submission.text
-    assert second_submission.json()["numero_version"] == 2
-
-    versions = cours_client.get(f"/api/courses/{course_id}/versions")
-    assert versions.status_code == 200, versions.text
-    assert [version["numero_version"] for version in versions.json()] == [1, 2]
-    assert versions.json()[0]["snapshot"]["titre"] == "Cours v1"
-    assert versions.json()[1]["snapshot"]["titre"] == "Cours v2"
-    assert versions.json()[0]["snapshot"]["modules"][0]["lecons"][0]["contenu_texte"] == "Contenu v1"
-    assert versions.json()[1]["snapshot"]["modules"][0]["lecons"][0]["contenu_texte"] == "Contenu v2"
+    assert updated.json()["statut"] == "VALIDE_N1"
 
 
 def test_admin_peut_demander_une_correction_pour_un_cours_soumis(

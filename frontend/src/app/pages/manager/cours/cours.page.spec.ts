@@ -1,20 +1,41 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { SimpleChange } from '@angular/core';
 import { of } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { ApiService } from '../../../services/api/api.services';
+import { ApiService, Quiz } from '../../../services/api/api.services';
 import { CoursCatalogue } from './cours-catalogue.facade';
 import { CoursPage } from './cours.page';
+import { GlobalContentExportService } from './global-content-export.service';
+import { CourseDetailExportService } from './course-detail-export.service';
 
 describe('CoursPage', () => {
   let component: CoursPage;
   let fixture: ComponentFixture<CoursPage>;
   let api: ApiService;
+  const exportGlobal = vi.fn(() => of(undefined));
+  const exportDetail = vi.fn(() => of(undefined));
 
   beforeEach(async () => {
+    exportGlobal.mockReset();
+    exportGlobal.mockReturnValue(of(undefined));
+    exportDetail.mockReset();
+    exportDetail.mockReturnValue(of(undefined));
     const apiMock = {
       getCourses: vi.fn(() => of([])),
       getQuizzes: vi.fn(() => of([{ id: 'quiz-1', cours_id: 'c1' }])),
+      updateCourseSchedule: vi.fn(() =>
+        of({
+          id: 'c1',
+          statut: 'VALIDE_N1',
+          date_publication_prevue: null,
+          assignations: [{ id: '40001', matricule: '40001', nom: 'Apprenant test' }],
+        }),
+      ),
+      updateQuizSchedule: vi.fn(() =>
+        of({ id: 'quiz-1', statut: 'PLANIFIE', date_publication_prevue: '2099-01-02T10:00:00Z' }),
+      ),
+      publishQuiz: vi.fn(() => of({ id: 'quiz-1', statut: 'PUBLIE' })),
       deleteCourse: vi.fn(() => of({ message: 'Cours supprimé' })),
       getProcessus: vi.fn(() => of([
         { id: 'p1', label: 'Processus production' },
@@ -35,6 +56,14 @@ describe('CoursPage', () => {
           provide: ApiService,
           useValue: apiMock,
         },
+        {
+          provide: GlobalContentExportService,
+          useValue: { export: exportGlobal },
+        },
+        {
+          provide: CourseDetailExportService,
+          useValue: { export: exportDetail },
+        },
       ],
     }).compileComponents();
 
@@ -52,6 +81,241 @@ describe('CoursPage', () => {
 
     expect(api.deleteCourse).toHaveBeenCalledWith('c1');
     expect(component.coursASupprimer).toBeNull();
+  });
+
+  it('shows the global export action only when the parent grants admin access', () => {
+    expect(fixture.nativeElement.textContent).not.toContain('Exporter');
+
+    component.peutExporter = true;
+    fixture.detectChanges();
+
+    const exportButton = Array.from(
+      fixture.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>,
+    ).find((button) => button.textContent?.trim() === 'Exporter');
+    expect(exportButton).toBeDefined();
+
+    exportButton?.click();
+    expect(exportGlobal).toHaveBeenCalledOnce();
+  });
+
+  it('exports detailed data only for published courses', () => {
+    const course = {
+      id: 'course-published',
+      titre: 'Cours publié',
+      statut: 'PUBLIE',
+    } as CoursCatalogue;
+    component.exporterDetailCours({ ...course, statut: 'BROUILLON' });
+    expect(exportDetail).not.toHaveBeenCalled();
+
+    component.exporterDetailCours(course);
+
+    expect(exportDetail).toHaveBeenCalledWith(course);
+  });
+
+  it('enregistre l’audience avant d’ouvrir le planificateur du cours', () => {
+    component.selectedCourse = {
+      id: 'c1',
+      titre: 'Cours à planifier',
+      description: '',
+      statut: 'VALIDE_N1',
+      categorie: 'process-1',
+      ligneId: 'line-1',
+      planId: 'plan-1',
+      fonctionId: 'function-1',
+      processusLabel: 'Processus',
+      ligneLabel: 'Ligne',
+      planLabel: 'Plan',
+      fonctionLabel: 'Fonction',
+      duree: '',
+      nombreDocuments: 0,
+      objectifs: [],
+      modules: [],
+      image: '',
+      courseModules: [],
+      assignationIds: [],
+    };
+    component.audienceCours = {
+      assignedUserIds: ['40001'],
+      assignedGroupIds: [],
+      allUsers: false,
+      excludedUserIds: [],
+    };
+
+    component.confirmerAudienceCours();
+
+    expect(api.updateCourseSchedule).toHaveBeenCalledWith(
+      'c1',
+      expect.objectContaining({
+        date_publication_prevue: null,
+        assignation_ids: ['40001'],
+      }),
+    );
+    expect(component.audiencePlanificationOuverte).toBe(false);
+    expect(component.datePublicationCours).toBe('');
+  });
+
+  it('keeps the course access end date visible and saves it with the schedule', () => {
+    component.selectedCourse = {
+      id: 'c1',
+      titre: 'Cours à planifier',
+      description: '',
+      statut: 'VALIDE_N1',
+      categorie: 'process-1',
+      ligneId: 'line-1',
+      planId: 'plan-1',
+      fonctionId: 'function-1',
+      processusLabel: 'Processus',
+      ligneLabel: 'Ligne',
+      planLabel: 'Plan',
+      fonctionLabel: 'Fonction',
+      duree: '',
+      nombreDocuments: 0,
+      objectifs: [],
+      modules: [],
+      image: '',
+      courseModules: [],
+      assignationIds: [],
+    };
+    component.audienceCours = {
+      assignedUserIds: [],
+      assignedGroupIds: [],
+      allUsers: true,
+      excludedUserIds: [],
+    };
+
+    component.ouvrirPlanificationCours();
+    component.dateFinAccesCours = '2099-01-02';
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain(
+      'Date de fin d’accès au cours et à ses QCM',
+    );
+
+    component.confirmerAudienceCours();
+
+    expect(api.updateCourseSchedule).toHaveBeenCalledWith(
+      'c1',
+      expect.objectContaining({ date_fin_acces: expect.any(String) }),
+    );
+  });
+
+  it('planifie un quiz lié sans modifier ni republier le cours', () => {
+    const course = {
+      id: 'c1',
+      titre: 'Cours déjà publié',
+      description: '',
+      statut: 'PUBLIE',
+      categorie: 'process-1',
+      ligneId: 'line-1',
+      planId: 'plan-1',
+      fonctionId: 'function-1',
+      processusLabel: 'Processus',
+      ligneLabel: 'Ligne',
+      planLabel: 'Plan',
+      fonctionLabel: 'Fonction',
+      duree: '',
+      nombreDocuments: 0,
+      objectifs: [],
+      modules: [],
+      image: '',
+      courseModules: [],
+      assignationIds: ['learner-1'],
+      assignationGroupeIds: [],
+      assignerTousUtilisateurs: false,
+      assignationExclueIds: [],
+    } as CoursCatalogue;
+    const quiz: Quiz = {
+      id: 'quiz-1',
+      titre: 'Quiz indépendant',
+      description: '',
+      cours_id: course.id,
+      questions: [],
+      niveau: 'INTERMEDIAIRE',
+      langue: 'fr',
+      statut: 'VALIDE_N1',
+      cree_par: 'manager-1',
+      cree_le: '2026-11-13T00:00:00Z',
+    };
+    component.selectedCourse = course;
+
+    component.ouvrirPlanificationCours(quiz);
+
+    expect(component.audiencePlanificationOuverte).toBe(true);
+    component.datePublicationCours = '2099-01-02';
+    component.dateFinPublicationQuiz = '2099-01-03';
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Date de fin de publication du QCM');
+    component.confirmerAudienceCours();
+
+    expect(api.updateQuizSchedule).toHaveBeenCalledWith(
+      quiz.id,
+      expect.any(String),
+      expect.objectContaining({ assignedUserIds: ['learner-1'] }),
+      new Date(2099, 0, 4, 6, 0, 0, 0).toISOString(),
+    );
+    expect(api.updateCourseSchedule).not.toHaveBeenCalled();
+    expect(component.audiencePlanificationOuverte).toBe(false);
+    expect(component.selectedCourse?.statut).toBe('PUBLIE');
+    expect(component.quizPublieConfirmation).toBeNull();
+  });
+
+  it('confirme la publication d’un QCM seulement après la réponse serveur', () => {
+    const course = {
+      id: 'c1',
+      titre: 'Cours publié',
+      description: '',
+      statut: 'PUBLIE',
+      categorie: 'process-1',
+      ligneId: 'line-1',
+      planId: 'plan-1',
+      fonctionId: 'function-1',
+      processusLabel: 'Processus',
+      ligneLabel: 'Ligne',
+      planLabel: 'Plan',
+      fonctionLabel: 'Fonction',
+      duree: '',
+      nombreDocuments: 0,
+      objectifs: [],
+      modules: [],
+      image: '',
+      courseModules: [],
+      assignationIds: [],
+      assignationGroupeIds: [],
+      assignerTousUtilisateurs: true,
+      assignationExclueIds: [],
+    } as CoursCatalogue;
+    const quiz: Quiz = {
+      id: 'quiz-now',
+      titre: 'QCM immédiat',
+      description: '',
+      cours_id: course.id,
+      module_id: null,
+      questions: [],
+      niveau: 'INTERMEDIAIRE',
+      langue: 'fr',
+      statut: 'VALIDE_N1',
+      cree_par: 'manager-1',
+      cree_le: '2026-01-01T00:00:00Z',
+    };
+    vi.spyOn(api, 'updateQuizSchedule').mockReturnValue(
+      of({ ...quiz, statut: 'VALIDE_N1' }),
+    );
+    vi.spyOn(api, 'publishQuiz').mockReturnValue(of({ ...quiz, statut: 'PUBLIE' }));
+    component.selectedCourse = course;
+    component.ouvrirPlanificationCours(quiz);
+    component.datePublicationCours = component.dateLocaleActuelle;
+    component.dateFinPublicationQuiz = component.dateLocaleActuelle;
+
+    component.confirmerAudienceCours();
+
+    expect(component.quizPublieConfirmation).toEqual({ titre: quiz.titre });
+    expect(component.audiencePlanificationOuverte).toBe(false);
+    expect(api.updateQuizSchedule).toHaveBeenCalledWith(
+      quiz.id,
+      null,
+      expect.objectContaining({ allUsers: true }),
+      expect.any(String),
+    );
+    expect(api.publishQuiz).toHaveBeenCalledWith(quiz.id);
   });
 
   it('opens the course quiz list before starting a new quiz', () => {
@@ -122,6 +386,7 @@ describe('CoursPage', () => {
       planLabel: '',
       fonctionLabel: '',
       duree: '',
+      nombreDocuments: 0,
       objectifs: [],
       modules: [],
       image: '',
@@ -145,6 +410,74 @@ describe('CoursPage', () => {
 
     expect(component.demarrerCreationQuizInitiale).toBe(false);
     expect(component.modeQuestionsCours).toBe('quiz');
+    expect(component.titreQuizInitial).toBe('');
+  });
+
+  it('ouvre directement la liste des quiz depuis le compteur du cours', () => {
+    const course = {
+      id: 'course-2',
+      titre: 'Cours avec quiz',
+      description: '',
+      statut: 'VALIDE_N1',
+      categorie: '',
+      ligneId: '',
+      planId: '',
+      fonctionId: '',
+      processusLabel: '',
+      ligneLabel: '',
+      planLabel: '',
+      fonctionLabel: '',
+      duree: '',
+      nombreDocuments: 0,
+      objectifs: [],
+      modules: [],
+      image: '',
+      courseModules: [],
+    } satisfies CoursCatalogue;
+
+    component.ouvrirListeQuizCours(course);
+
+    expect(component.selectedCourse).toBe(course);
+    expect(component.quizsDuCoursOuverts).toBe(true);
+    expect(component.modeQuestionsCours).toBe('quiz');
+    expect(component.popupCreationQuizOuvert).toBe(false);
+  });
+
+  it('ouvre automatiquement la banque du cours demandé après son chargement', () => {
+    const course = {
+      id: 'course-saved',
+      titre: 'Cours enregistré',
+      description: '',
+      statut: 'BROUILLON',
+      categorie: '',
+      ligneId: '',
+      planId: '',
+      fonctionId: '',
+      processusLabel: '',
+      ligneLabel: '',
+      planLabel: '',
+      fonctionLabel: '',
+      duree: '',
+      nombreDocuments: 0,
+      objectifs: [],
+      modules: [],
+      image: '',
+      courseModules: [],
+    } satisfies CoursCatalogue;
+    const demandeConsommee = vi.fn();
+    component.cours.set([course]);
+    component.chargement.set(false);
+    component.banqueQuestionsDemandeeConsommee.subscribe(demandeConsommee);
+    component.courseIdBanqueDemandee = course.id;
+
+    component.ngOnChanges({
+      courseIdBanqueDemandee: new SimpleChange(null, course.id, false),
+    });
+
+    expect(component.selectedCourse).toBe(course);
+    expect(component.quizsDuCoursOuverts).toBe(true);
+    expect(component.modeQuestionsCours).toBe('banque');
+    expect(demandeConsommee).toHaveBeenCalledWith(course.id);
   });
 
   it('filters courses by selected PLPF process', () => {

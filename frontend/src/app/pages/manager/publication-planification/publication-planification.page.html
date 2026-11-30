@@ -1,10 +1,36 @@
-<section class="planning-page">
+<section class="planning-page" [class.modal-only]="modalSeulement">
+  @if (quizPublieConfirmation; as confirmation) {
+    <div class="fixed inset-0 z-[120] flex items-center justify-center bg-[#1e1e1e]/45 px-[16px]">
+      <section
+        class="w-full max-w-[440px] rounded-[18px] border border-[#dfe9e1] bg-white p-[24px] shadow-[0_24px_70px_rgba(30,30,30,0.2)]"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="publication-quiz-success-title"
+      >
+        <div class="flex h-[44px] w-[44px] items-center justify-center rounded-full bg-[#e8f5eb] text-[24px] font-bold text-[#2e6d4d]" aria-hidden="true">✓</div>
+        <h2 id="publication-quiz-success-title" class="mt-[16px] text-h3 font-bold text-[#1e1e1e]">QCM publié avec succès</h2>
+        <p class="mt-[8px] text-body-sm text-[#53615c]">
+          « {{ confirmation.titre }} » est maintenant publié et disponible pour les apprenants.
+        </p>
+        <div class="mt-[20px] flex justify-end">
+          <button
+            type="button"
+            class="rounded-[10px] bg-[#2e6d4d] px-[16px] py-[10px] text-caption font-bold text-white"
+            (click)="fermerConfirmationPublicationQuiz()"
+          >
+            Fermer
+          </button>
+        </div>
+      </section>
+    </div>
+  }
+  @if (!modalSeulement) {
   <header class="page-header">
     <div>
       <p class="eyebrow">Diffusion des contenus</p>
       <h1>Publication &amp; planification</h1>
       <p class="intro">
-        Organisez la publication des cours, quiz, sondages et tests après leur validation.
+        Organisez la publication des cours, QCM, sondages et tests après leur validation.
       </p>
     </div>
     <button
@@ -27,7 +53,7 @@
   @if (chargement) {
     <div class="empty-state" role="status">Chargement des contenus…</div>
   } @else if (!contenus.length) {
-    <div class="empty-state">Aucun cours, quiz, sondage ou test n’est associé à votre compte.</div>
+    <div class="empty-state">Aucun cours, QCM, sondage ou test n’est associé à votre compte.</div>
   } @else {
     <div class="publication-list">
       <div class="publication-filters" aria-label="Filtres des contenus">
@@ -60,7 +86,7 @@
               [class.active]="filtreType === 'quiz'"
               (click)="filtreType = 'quiz'"
             >
-              Quiz
+              QCM
             </button>
             <button
               type="button"
@@ -160,10 +186,10 @@
                   </td>
                   <td>
                     @if (item.statut === 'PLANIFIE' && item.datePublication) {
-                      <span class="schedule-date">{{ item.datePublication | date: 'medium' }}</span>
+                      <span class="schedule-date">{{ item.datePublication | date: 'dd/MM/yyyy' }}</span>
                     } @else if (item.statut === 'PUBLIE' && item.publieLe) {
                       <span class="schedule-date"
-                        >Publié le {{ item.publieLe | date: 'mediumDate' }}</span
+                        >Publié le {{ item.publieLe | date: 'dd/MM/yyyy' }}</span
                       >
                     } @else {
                       <span class="muted-value">Non programmée</span>
@@ -202,6 +228,7 @@
       </div>
     </div>
   }
+  }
 
   @if (fenetreOuverte && contenuSelectionne; as item) {
     <div class="modal-backdrop" (click)="fermerFenetre()">
@@ -214,14 +241,13 @@
       >
         <header class="modal-header">
           <div>
-            <p class="eyebrow">Paramètres de diffusion · {{ libelleType(item.type) }}</p>
-            <h2 id="planning-modal-title">{{ item.titre }}</h2>
+            <h2 class="" id="planning-modal-title">{{ item.titre }}</h2>
           </div>
           <button
             type="button"
             class="close-button"
             aria-label="Fermer les paramètres"
-            [disabled]="sauvegardeEnCours || publicationEnCours"
+            [disabled]="sauvegardeEnCours"
             (click)="fermerFenetre()"
           >
             ×
@@ -240,20 +266,23 @@
             <span class="status-chip" [attr.data-status]="item.statut">
               {{ statutContenu(item.statut) }}
             </span>
-            @if (!publicationPossible) {
+            @if (!publicationPossible && item.statut !== 'PUBLIE') {
               <span class="muted-value">La publication sera disponible après validation.</span>
             }
           </div>
 
-          @if (item.type === 'quiz' && publicationPossible) {
+          @if ((item.type === 'quiz' || item.type === 'cours') && publicationPossible) {
             <section class="publication-section quiz-audience-section">
               <div>
-                <h3>Personnes qui pourront faire le quiz</h3>
+                <h3>{{ item.type === 'cours' ? 'Personnes assignées au cours' : 'Personnes qui pourront faire le QCM' }}</h3>
                 <p>
-                  Sélectionnez les utilisateurs ou groupes avant de programmer ou publier le quiz.
+                  Sélectionnez les utilisateurs ou groupes autorisés à accéder au contenu.
                 </p>
               </div>
-              <app-quiz-audience-selector [settings]="quizAudienceSettings" />
+              <app-quiz-audience-selector
+                [settings]="quizAudienceSettings"
+                [personnesConnues]="item.type === 'cours' ? item.cours?.assignations ?? [] : []"
+              />
             </section>
           }
 
@@ -261,84 +290,82 @@
             <div>
               <h3>Publication du {{ nomContenu(item.type) }}</h3>
               <p>
-                Programmez la date à laquelle le contenu devient accessible. Sans date, publiez-le
-                manuellement.
+                Choisissez la date de début de publication.
+                @if (item.type === 'quiz') {
+                  Le jour même, le QCM est publié immédiatement.
+                } @else {
+                  La date du jour lance la publication dès que le planificateur traite le contenu.
+                }
               </p>
             </div>
             <label class="date-field">
-              Date et heure
+              Date de début
               <input
-                type="datetime-local"
+                type="date"
+                lang="fr"
                 [(ngModel)]="datePublication"
-                [disabled]="!publicationPossible || sauvegardeEnCours || publicationEnCours"
+                [min]="dateLocaleActuelle"
+                [disabled]="!publicationPossible || sauvegardeEnCours"
               />
             </label>
           </section>
 
-          @if (item.type === 'cours') {
-            <section class="module-section">
-              <div class="section-heading">
-                <div>
-                  <h3>Ouverture des modules</h3>
-                  <p>
-                    Laissez une date vide pour rendre le module disponible dès la publication du
-                    cours.
-                  </p>
-                </div>
-                <span>{{ modules.length }} module(s)</span>
+          @if (item.type === 'quiz') {
+            <section class="publication-section">
+              <div>
+                <h3>Fin de publication du QCM</h3>
+                <p>Le QCM sera automatiquement dépublié à 06:00 le lendemain de la date choisie. Ce champ est facultatif.</p>
               </div>
+              <label class="date-field">
+                Date de fin
+                <input
+                  type="date"
+                  lang="fr"
+                  [(ngModel)]="dateFinPublication"
+                  [min]="datePublication || dateLocaleActuelle"
+                  [disabled]="(!publicationPossible && item.statut !== 'PUBLIE') || sauvegardeEnCours"
+                />
+              </label>
+            </section>
+          }
 
-              @if (modules.length) {
-                <div class="module-list">
-                  @for (module of modules; track module.id) {
-                    <label class="module-row">
-                      <span class="module-number">{{ module.ordre }}</span>
-                      <span class="module-title">{{ module.titre }}</span>
-                      <span class="date-field">
-                        Ouverture
-                        <input
-                          type="datetime-local"
-                          [(ngModel)]="module.dateOuverture"
-                          [name]="'ouverture-' + module.id"
-                          [disabled]="sauvegardeEnCours || publicationEnCours"
-                        />
-                      </span>
-                    </label>
-                  }
-                </div>
-              } @else {
-                <p class="empty-modules">
-                  Ajoutez des modules au cours pour définir leur calendrier d’ouverture.
-                </p>
-              }
+          @if (item.type === 'cours') {
+            <section class="publication-section">
+              <div>
+                <h3>Fin d’accès au cours et à ses QCM</h3>
+                <p>L’accès sera fermé à la fin de la journée choisie. Ce champ est facultatif.</p>
+              </div>
+              <label class="date-field">
+                Date de fin
+                <input
+                  type="date"
+                  lang="fr"
+                  [(ngModel)]="dateFinAcces"
+                  [min]="datePublication || dateLocaleActuelle"
+                  [disabled]="!publicationPossible || sauvegardeEnCours"
+                />
+              </label>
             </section>
           }
 
           <footer class="planning-actions">
             @if (item.statut === 'PLANIFIE' && item.datePublication) {
-              <p>Publication prévue le {{ item.datePublication | date: 'medium' }}.</p>
+              <p>Publication prévue le {{ item.datePublication | date: 'dd/MM/yyyy' }}.</p>
             } @else if (item.statut === 'PUBLIE' && item.publieLe) {
-              <p>Publié le {{ item.publieLe | date: 'medium' }}.</p>
+              <p>Publié le {{ item.publieLe | date: 'dd/MM/yyyy' }}.</p>
             }
             <div>
               <button
                 type="button"
                 class="secondary-action"
-                [disabled]="sauvegardeEnCours || publicationEnCours || !publicationPossible"
+                [disabled]="
+                  sauvegardeEnCours ||
+                  (!publicationPossible && !(item.type === 'quiz' && item.statut === 'PUBLIE'))
+                "
                 (click)="enregistrerPlanning()"
               >
                 {{ sauvegardeEnCours ? 'Enregistrement…' : 'Enregistrer le programme' }}
               </button>
-              @if (publicationPossible) {
-                <button
-                  type="button"
-                  class="primary-action"
-                  [disabled]="sauvegardeEnCours || publicationEnCours"
-                  (click)="publierMaintenant()"
-                >
-                  {{ publicationEnCours ? 'Publication…' : 'Publier maintenant' }}
-                </button>
-              }
             </div>
           </footer>
         </div>

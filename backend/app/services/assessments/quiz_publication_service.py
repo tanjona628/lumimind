@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models.entities import Quiz, QuizAssignment
+from app.models.entities import Course, Quiz, QuizAssignment
 from app.schemas.entities import QuizPublicationScheduleUpdate
 
 
@@ -14,19 +14,58 @@ def _utc(value: datetime) -> datetime:
 
 def _prepare_random_question_points(quiz: Quiz) -> None:
     settings = dict(quiz.settings or {})
-    if settings.get("scoreMode") != "RANDOM" or settings.get("questionPoints"):
+    if settings.get("scoreMode") != "RANDOM":
         return
     questions = quiz.questions or []
     if not questions:
         return
-    raw_points = [secrets.randbelow(1_000_000) + 1 for _ in questions]
-    total = sum(raw_points)
-    points = [round(20 * value / total, 4) for value in raw_points[:-1]]
-    points.append(round(20 - sum(points), 4))
+    max_score = float(settings.get("maxScore", 20))
+    total_hundredths = round(max_score * 100)
+    existing_points = settings.get("questionPoints")
+    if isinstance(existing_points, dict) and set(existing_points) == {
+        question["id"] for question in questions
+    }:
+        values = list(existing_points.values())
+        if (
+            all(
+                isinstance(value, (int, float))
+                and not isinstance(value, bool)
+                and 0 <= value <= max_score
+                for value in values
+            )
+            and abs(sum(values) - max_score) <= 0.001
+            and max(values) - min(values) <= 0.010001
+        ):
+            return
+
+    base, remainder = divmod(total_hundredths, len(questions))
+    extra_indices = set(secrets.SystemRandom().sample(range(len(questions)), remainder))
+    points = [
+        (base + (1 if index in extra_indices else 0)) / 100
+        for index in range(len(questions))
+    ]
     settings["questionPoints"] = {
         question["id"]: point for question, point in zip(questions, points)
     }
     quiz.settings = settings
+
+
+def _publish_associated_course(
+    db: Session,
+    quiz: Quiz,
+    published_at: datetime,
+) -> None:
+    course_id = quiz.cours_id or (quiz.settings or {}).get("courseId")
+    if not course_id:
+        return
+
+    course = db.get(Course, str(course_id))
+    if course is None or course.statut not in {"VALIDE_N1", "PLANIFIE"}:
+        return
+
+    course.statut = "PUBLIE"
+    course.publie_le = published_at
+    course.date_publication_prevue = None
 
 
 def update_quiz_schedule(
@@ -35,18 +74,40 @@ def update_quiz_schedule(
     manager_id: str,
     schedule: QuizPublicationScheduleUpdate,
     assignees: list[dict[str, str | None]],
+    *,
+    allow_override: bool = False,
 ) -> Quiz:
     quiz = db.get(Quiz, quiz_id)
-    if quiz is None or quiz.cree_par != manager_id:
+    if quiz is None or (quiz.cree_par != manager_id and not allow_override):
         raise ValueError("Quiz introuvable ou vous n'en êtes pas le créateur.")
-    if quiz.statut == "PUBLIE":
-        raise ValueError("Un quiz déjà publié ne peut pas être reprogrammé.")
 
     publication_date = schedule.date_publication_prevue
     if publication_date is not None:
         publication_date = _utc(publication_date)
         if publication_date <= datetime.now(timezone.utc):
             raise ValueError("La publication programmée doit être dans le futur.")
+
+    end_date_supplied = "date_fin_publication" in schedule.model_fields_set
+    end_date = schedule.date_fin_publication
+    if end_date_supplied and end_date is not None:
+        end_date = _utc(end_date)
+        if end_date <= datetime.now(timezone.utc):
+            raise ValueError("La date de fin de publication doit être dans le futur.")
+        if publication_date is not None and end_date <= publication_date:
+            raise ValueError("La date de fin doit être postérieure au début de publication.")
+
+    if quiz.statut == "PUBLIE":
+        if publication_date is not None or not end_date_supplied:
+            raise ValueError("Un quiz déjà publié ne peut pas être reprogrammé.")
+        quiz.date_fin_publication = end_date
+        db.commit()
+        db.refresh(quiz)
+        return quiz
+
+    if quiz.statut == "BROUILLON" and (quiz.settings or {}).get("questionBank") is not True:
+        quiz.statut = "VALIDE_N1"
+
+    if publication_date is not None:
         if quiz.statut not in {"VALIDE_N1", "PLANIFIE"}:
             raise ValueError("Le quiz doit être validé avant de programmer sa publication.")
         if not assignees:
@@ -56,6 +117,8 @@ def update_quiz_schedule(
         quiz.statut = "VALIDE_N1"
 
     quiz.date_publication_prevue = publication_date
+    if end_date_supplied:
+        quiz.date_fin_publication = end_date
     settings = dict(quiz.settings or {})
     settings.update(
         assignedUserIds=schedule.assignedUserIds,
@@ -83,6 +146,8 @@ def publish_quiz_now(db: Session, quiz_id: str) -> Quiz:
     quiz = db.get(Quiz, quiz_id)
     if quiz is None:
         raise ValueError("Quiz introuvable.")
+    if quiz.statut == "BROUILLON" and (quiz.settings or {}).get("questionBank") is not True:
+        quiz.statut = "VALIDE_N1"
     if quiz.statut not in {"VALIDE_N1", "PLANIFIE"}:
         raise ValueError("Le quiz doit être validé avant sa publication.")
     if not quiz.questions:
@@ -92,8 +157,26 @@ def publish_quiz_now(db: Session, quiz_id: str) -> Quiz:
 
     _prepare_random_question_points(quiz)
     quiz.statut = "PUBLIE"
-    quiz.publie_le = datetime.now(timezone.utc)
+    published_at = datetime.now(timezone.utc)
+    quiz.publie_le = published_at
     quiz.date_publication_prevue = None
+    _publish_associated_course(db, quiz, published_at)
+    db.commit()
+    db.refresh(quiz)
+    return quiz
+
+
+def unpublish_quiz(db: Session, quiz_id: str) -> Quiz:
+    quiz = db.get(Quiz, quiz_id)
+    if quiz is None:
+        raise ValueError("Quiz introuvable.")
+    if quiz.statut != "PUBLIE":
+        raise ValueError("Seul un quiz publié peut être dépublié.")
+
+    quiz.statut = "VALIDE_N1"
+    quiz.publie_le = None
+    quiz.date_publication_prevue = None
+    quiz.date_fin_publication = None
     db.commit()
     db.refresh(quiz)
     return quiz
@@ -110,8 +193,28 @@ def publish_due_quizzes(db: Session, now: datetime | None = None) -> int:
     ).all()
     for quiz in quizzes:
         _prepare_random_question_points(quiz)
+        published_at = _utc(quiz.date_publication_prevue)
         quiz.statut = "PUBLIE"
-        quiz.publie_le = quiz.date_publication_prevue
+        quiz.publie_le = published_at
         quiz.date_publication_prevue = None
+        _publish_associated_course(db, quiz, published_at)
+    db.commit()
+    return len(quizzes)
+
+
+def unpublish_expired_quizzes(db: Session, now: datetime | None = None) -> int:
+    due_at = _utc(now or datetime.now(timezone.utc))
+    quizzes = db.scalars(
+        select(Quiz).where(
+            Quiz.statut == "PUBLIE",
+            Quiz.date_fin_publication.is_not(None),
+            Quiz.date_fin_publication <= due_at,
+        )
+    ).all()
+    for quiz in quizzes:
+        quiz.statut = "VALIDE_N1"
+        quiz.publie_le = None
+        quiz.date_publication_prevue = None
+        quiz.date_fin_publication = None
     db.commit()
     return len(quizzes)

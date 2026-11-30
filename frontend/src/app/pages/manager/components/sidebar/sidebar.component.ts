@@ -1,26 +1,8 @@
 import { Component, EventEmitter, Input, Output } from '@angular/core';
-import {
-  LucideArchive,
-  LucideBookOpen,
-  LucideCalendarDays,
-  LucideClipboardList,
-  LucideLayers,
-  LucideListChecks,
-  LucideShieldCheck,
-} from '@lucide/angular';
 
 @Component({
   selector: 'app-manager-sidebar',
   standalone: true,
-  imports: [
-    LucideArchive,
-    LucideBookOpen,
-    LucideCalendarDays,
-    LucideClipboardList,
-    LucideLayers,
-    LucideListChecks,
-    LucideShieldCheck,
-  ],
   templateUrl: './sidebar.component.html',
   styles: [`
     /* Palette Luminess - fond sidebar */

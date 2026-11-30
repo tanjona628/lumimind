@@ -7,6 +7,8 @@ import { DocxPreview } from '../../../../../core/api/cours-api.service';
 import {
   Course,
   CourseCreate,
+  CourseDocument,
+  CourseModuleCreate,
   CourseUpdate,
   Lesson,
 } from '../../../../../core/models/cours.model';
@@ -53,6 +55,18 @@ export class CoursSavingService {
     return this.api.uploadCourseXlsx(courseId, file);
   }
 
+  sauvegarderDocument(
+    courseId: string,
+    file: File,
+    sourceModules: CourseModuleCreate[],
+  ): Observable<CourseDocument> {
+    return this.api.uploadCourseDocument(courseId, file, sourceModules);
+  }
+
+  supprimerDocumentCours(courseId: string, documentId: string): Observable<{ message: string }> {
+    return this.api.deleteCourseDocument(courseId, documentId);
+  }
+
   chargerDocx(courseId: string): Observable<Blob> {
     return this.api.getCourseDocx(courseId);
   }
@@ -63,6 +77,10 @@ export class CoursSavingService {
 
   chargerXlsx(courseId: string): Observable<Blob> {
     return this.api.getCourseXlsx(courseId);
+  }
+
+  chargerDocument(courseId: string, documentId: string): Observable<Blob> {
+    return this.api.getCourseDocument(courseId, documentId);
   }
 
   private aplatir(lecons: Lesson[]): Lesson[] {

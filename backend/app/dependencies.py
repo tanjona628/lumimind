@@ -5,16 +5,12 @@ import httpx
 from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
 from jose import JWTError, jwk, jwt
-from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.config import settings
-from app.core.gpao import obtenir_session_gpao_optionnelle
+from app.core.base import obtenir_session
 from app.services.identity.utilisateur_service import matricule_from_payload
-from app.services.integrations.gpao_groups import (
-    GpaoGroupsConfigurationError,
-    is_active_gpao_operator,
-)
+from app.services.identity.user_access_service import assigned_roles
 
 oauth2_scheme = OAuth2PasswordBearer(
     tokenUrl=f"{settings.keycloak_base_url}/realms/{settings.keycloak_realm}/protocol/openid-connect/token"
@@ -79,7 +75,7 @@ def get_client_roles(payload: dict = Depends(decode_access_token)) -> list[str]:
 
 def get_roles(
     payload: dict = Depends(decode_access_token),
-    gpao: Session | None = Depends(obtenir_session_gpao_optionnelle),
+    db: Session = Depends(obtenir_session),
 ) -> list[str]:
     resource_access = payload.get("resource_access", {})
     client_data = resource_access.get(settings.keycloak_client_id, {})
@@ -99,30 +95,19 @@ def get_roles(
         for group in groups
         if isinstance(group, str) and group in group_roles
     ]
-    roles = client_roles + realm_roles + mapped_group_roles
+    roles = [
+        role
+        for role in client_roles + realm_roles + mapped_group_roles
+        if isinstance(role, str)
+    ]
+    roles.extend(assigned_roles(db, matricule_from_payload(payload)))
 
-    privileged_roles = {"manager", "admin", "superadmin"}
-    if (
-        "apprenant" not in roles
-        and not privileged_roles.intersection(roles)
-    ):
-        matricule = matricule_from_payload(payload)
-        if matricule:
-            if gpao is None:
-                raise HTTPException(
-                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                    detail="La base GPAO n'est pas disponible pour vérifier le matricule.",
-                )
-            try:
-                if is_active_gpao_operator(gpao, matricule):
-                    roles.append("apprenant")
-            except (GpaoGroupsConfigurationError, SQLAlchemyError) as error:
-                raise HTTPException(
-                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                    detail="Impossible de vérifier le matricule dans la base GPAO.",
-                ) from error
+    recognized_roles = {"admin", "superadmin", "manager", "apprenant"}
+    privileged_roles = {"admin", "superadmin", "manager"}
+    if not recognized_roles.intersection(roles) or privileged_roles.intersection(roles):
+        roles.append("apprenant")
 
-    return list(dict.fromkeys(role for role in roles if isinstance(role, str)))
+    return list(dict.fromkeys(roles))
 
 
 class RoleChecker:

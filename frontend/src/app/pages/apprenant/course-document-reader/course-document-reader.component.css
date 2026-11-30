@@ -11,13 +11,12 @@
   min-height: 0;
   flex-direction: column;
   overflow: hidden;
-  border: 1px solid #dfe9e1;
-  border-radius: 18px;
   background: white;
 }
 
 .course-reader-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
@@ -25,10 +24,39 @@
   padding: 14px 18px;
 }
 
+.course-document-selector {
+  display: grid;
+  min-width: min(280px, 100%);
+  max-width: min(520px, 100%);
+  flex: 0 1 520px;
+  gap: 5px;
+  margin-left: auto;
+  color: #53615c;
+  font-size: var(--font-size-caption);
+  font-weight: 750;
+}
+
+.course-document-selector select {
+  width: 100%;
+  border: 1px solid #dfe9e1;
+  border-radius: 9px;
+  background: white;
+  padding: 8px 10px;
+  color: #53615c;
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--font-size-caption);
+}
+
+.course-document-selector select:focus-visible {
+  outline: 2px solid #cde8d3;
+  outline-offset: 1px;
+}
+
 .course-reader-eyebrow {
   margin: 0;
   color: #2e6d4d;
-  font-size: 0.66rem;
+  font-size: var(--font-size-caption);
   font-weight: 800;
   letter-spacing: 0.12em;
   text-transform: uppercase;
@@ -37,7 +65,7 @@
 .course-reader-header h3 {
   margin: 5px 0 0;
   color: #1e1e1e;
-  font-size: 1rem;
+  font-size: var(--font-size-body);
   font-weight: 800;
 }
 
@@ -67,7 +95,7 @@
 .course-outline-heading p {
   margin: 0;
   color: #2e6d4d;
-  font-size: 0.62rem;
+  font-size: var(--font-size-caption);
   font-weight: 800;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -76,8 +104,18 @@
 .course-outline-heading h4 {
   margin: 4px 0 0;
   color: #1e1e1e;
-  font-size: 0.9rem;
+  font-size: var(--font-size-body-sm);
   font-weight: 800;
+}
+
+.course-outline-document {
+  display: block;
+  overflow: hidden;
+  margin-top: 5px;
+  color: #64736a;
+  font-size: var(--font-size-caption);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .course-outline-list {
@@ -107,7 +145,7 @@
   cursor: pointer;
   text-align: left;
   font: inherit;
-  font-size: 0.73rem;
+  font-size: var(--font-size-caption);
   line-height: 1.35;
   transition:
     background 120ms ease,
@@ -133,7 +171,7 @@
 
 .module-item {
   color: #33463a;
-  font-size: 0.77rem;
+  font-size: var(--font-size-body-sm);
   font-weight: 750;
 }
 
@@ -146,7 +184,7 @@
   border-radius: 6px;
   background: white;
   color: #2e6d4d;
-  font-size: 0.65rem;
+  font-size: var(--font-size-caption);
   font-weight: 800;
 }
 
@@ -161,7 +199,7 @@
 .outline-page {
   flex: 0 0 auto;
   color: #89968e;
-  font-size: 0.62rem;
+  font-size: var(--font-size-caption);
   font-weight: 600;
 }
 
@@ -169,7 +207,7 @@
   margin: 0;
   padding: 14px;
   color: #718078;
-  font-size: 0.74rem;
+  font-size: var(--font-size-caption);
   line-height: 1.5;
 }
 
@@ -191,7 +229,7 @@
 .course-section-summary > p {
   margin: 0;
   color: #2e6d4d;
-  font-size: 0.6rem;
+  font-size: var(--font-size-caption);
   font-weight: 800;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -200,14 +238,14 @@
 .course-section-summary h4 {
   margin: 4px 0 0;
   color: #1e1e1e;
-  font-size: 0.84rem;
+  font-size: var(--font-size-body-sm);
   font-weight: 800;
 }
 
 .course-section-summary > div {
   margin-top: 6px;
   color: #64736a;
-  font-size: 0.75rem;
+  font-size: var(--font-size-caption);
   line-height: 1.55;
   white-space: pre-line;
 }
@@ -218,7 +256,7 @@
   background: #eff8f1;
   padding: 6px 9px;
   color: #245c3e;
-  font-size: 0.65rem;
+  font-size: var(--font-size-caption);
   font-weight: 800;
 }
 
@@ -247,7 +285,7 @@
   margin: 0;
   padding: 24px;
   color: #64736a;
-  font-size: 0.85rem;
+  font-size: var(--font-size-body-sm);
 }
 
 .course-reader-error {
@@ -267,34 +305,33 @@
   color: #7b2525;
   cursor: pointer;
   font: inherit;
-  font-size: 0.78rem;
+  font-size: var(--font-size-body-sm);
   font-weight: 700;
 }
 
 @media (max-width: 640px) {
-  :host {
-    height: auto;
-  }
-
   .course-reader {
-    height: auto;
+    height: 100%;
+    min-height: 0;
   }
 
   .course-reader-layout {
     min-height: 0;
-    flex: none;
+    flex: 1 1 auto;
     grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(130px, 28vh) minmax(0, 1fr);
   }
 
   .course-outline {
-    max-height: 250px;
+    max-height: none;
+    min-height: 0;
     border-right: 0;
     border-bottom: 1px solid #e8efea;
   }
 
   .course-reader-viewer {
-    height: 70vh;
-    min-height: 380px;
-    flex: none;
+    height: 100%;
+    min-height: 0;
+    flex: 1 1 auto;
   }
 }

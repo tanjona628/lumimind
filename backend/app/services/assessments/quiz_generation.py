@@ -573,7 +573,7 @@ def generate_quiz_draft(
                 "Reste concis : au plus quatre choix par question et un feedback d’une phrase. "
                 "Pour SINGLE_CHOICE, MULTIPLE_CHOICE, DROPDOWN et RANKING, donne au moins deux "
                 "options distinctes. SINGLE_CHOICE et DROPDOWN ont exactement une bonne réponse; "
-                "MULTIPLE_CHOICE en a au moins une. Pour TRUE_FALSE, donne exactement Vrai et Faux "
+                "MULTIPLE_CHOICE en a au moins deux. Pour TRUE_FALSE, donne exactement Vrai et Faux "
                 "et marque une seule bonne réponse. "
                 "Pour FILL_IN_THE_BLANK, écris la phrase complète à trous dans titre avec exactement "
                 "un marqueur ____; description ne doit pas contenir l’énoncé ni de marqueur. "
@@ -668,8 +668,11 @@ def generate_quiz_draft(
         correct_count = sum(option.correcte for option in question.options)
         if question.type in {"SINGLE_CHOICE", "DROPDOWN"} and correct_count != 1:
             raise HTTPException(status_code=502, detail="Une question générée doit avoir une seule réponse correcte.")
-        if question.type == "MULTIPLE_CHOICE" and correct_count < 1:
-            raise HTTPException(status_code=502, detail="Une question générée n’a pas de réponse correcte.")
+        if question.type == "MULTIPLE_CHOICE" and correct_count < 2:
+            raise HTTPException(
+                status_code=502,
+                detail="Une question à choix multiples générée doit avoir au moins deux réponses correctes.",
+            )
         if question.type == "TRUE_FALSE" and correct_count != 1 and _normalized_text(
             question.reponse_correcte
         ) not in {"vrai", "true", "faux", "false"}:
@@ -696,7 +699,7 @@ def generate_quiz_draft(
         "moduleId": request.module_id,
         "language": request.langue,
         "difficulty": request.difficulte,
-        "durationMinutes": 20,
+        "durationMinutes": None,
         "attemptsAllowed": 1,
         "passingGrade": 50,
         "gradingMethod": "HIGHEST",

@@ -179,6 +179,7 @@ class QuizRead(QuizCreate):
     id: str
     statut: str
     date_publication_prevue: datetime | None = None
+    date_fin_publication: datetime | None = None
     publie_le: datetime | None = None
     cree_par: str
     cree_le: datetime
@@ -189,6 +190,76 @@ class QuizAttemptRead(ApiModel):
     quiz_id: str
     note_sur_20: float
     soumise_le: datetime
+
+
+class QuizAttemptSessionRead(ApiModel):
+    session_id: str
+    demarree_le: datetime
+    duree_minutes: int
+
+
+class QuizAttemptQuestionResultRead(ApiModel):
+    id: str
+    reussie: bool
+    feedback: str
+
+
+class QuizAttemptSubmissionRead(ApiModel):
+    id: str
+    quiz_id: str
+    reponses: dict[str, Any]
+    soumise_le: datetime
+    resultats: list[QuizAttemptQuestionResultRead] = Field(default_factory=list)
+
+
+class QuizTrackingQuestionRead(ApiModel):
+    id: str
+    enonce: str
+    reussie: bool
+    reponse: str
+    reponse_correcte: str
+
+
+class QuizTrackingParticipantRead(ApiModel):
+    matricule: str
+    nom_complet: str
+    note_sur_20: float
+    demarree_le: datetime | None = None
+    soumise_le: datetime | None = None
+    temps_utilise_secondes: int | None = None
+    questions: list[QuizTrackingQuestionRead]
+
+
+class CourseQuizTrackingRead(ApiModel):
+    quiz_id: str
+    titre: str
+    nombre_questions: int
+    nombre_apprenants: int
+    participation: int
+    en_attente: int
+    note_min: float | None = None
+    note_max: float | None = None
+    note_moyenne: float | None = None
+
+
+class QuizTrackingQuestionFailureParticipantRead(ApiModel):
+    matricule: str
+    nom_complet: str
+
+
+class QuizTrackingQuestionFailureRead(ApiModel):
+    id: str
+    enonce: str
+    echecs: int
+    total_participants: int
+    taux_echec: float
+    apprenants_en_echec: list[QuizTrackingQuestionFailureParticipantRead] = Field(
+        default_factory=list
+    )
+
+
+class CourseQuizTrackingParticipantsRead(ApiModel):
+    participants: list[QuizTrackingParticipantRead]
 
 
 class AssessmentOption(ApiModel):
@@ -291,6 +362,7 @@ class PublicationScheduleUpdate(ApiModel):
 
 
 class QuizPublicationScheduleUpdate(PublicationScheduleUpdate):
+    date_fin_publication: datetime | None = None
     assignedUserIds: list[str] = Field(default_factory=list)
     assignedGroupIds: list[str] = Field(default_factory=list)
     allUsers: bool = False

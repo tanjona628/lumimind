@@ -1,15 +1,15 @@
+
 <section class="mt-[18px] rounded-[10px] border border-[#dfe9e1] bg-[#f8faf8] p-[12px]">
   <div class="flex flex-wrap items-start justify-between gap-[8px]">
     <div>
-      <h3 class="m-0 text-[0.72rem] font-bold text-[#34443b]">Personnes qui pourront faire le quiz</h3>
-      <p class="mb-0 mt-[3px] text-[0.62rem] text-[#607269]">
-        Choisissez des personnes, des groupes GPAO ou tous les utilisateurs.
-      </p>
+      <h3 class="m-0 text-caption font-bold text-[#34443b]">
+        {{ contenu === 'cours' ? 'Personnes qui pourront consulter le cours' : 'Personnes qui pourront faire le QCM' }}
+      </h3>
     </div>
-    <span class="text-[0.62rem] font-semibold text-[#2e6d4d]">{{ audienceCountLabel }}</span>
+    <span class="text-caption font-semibold text-[#2e6d4d]">{{ audienceCountLabel }}</span>
   </div>
 
-  <label class="mt-[10px] flex items-center gap-[8px] text-[0.66rem] font-semibold text-[#34443b]">
+  <label class="mt-[10px] flex items-center gap-[8px] text-caption font-semibold text-[#34443b]">
     <input
       type="checkbox"
       [checked]="settings.allUsers"
@@ -18,9 +18,34 @@
     Tous les utilisateurs GPAO
   </label>
 
+  @if (groupesSelectionnes.length || personnesSelectionnees.length) {
+    <div class="mt-[10px] rounded-[8px] border border-[#dfe9e1] bg-white p-[8px]">
+      <p class="m-0 mb-[5px] text-caption font-bold text-[#44524c]">
+        Destinataires assignés · cliquer sur un groupe pour afficher ses membres
+      </p>
+      <div class="flex flex-wrap gap-[6px]">
+        @for (group of groupesSelectionnes; track group.id) {
+          <span class="inline-flex items-center overflow-hidden rounded-full border border-[#c8e6d0] bg-[#eff9f1] text-caption font-semibold text-[#2e6d4d]">
+            <button type="button" class="px-[9px] py-[4px] hover:bg-[#dff3e4]"
+              [attr.aria-pressed]="groupeAfficheId === group.id"
+              (click)="afficherMembresDuGroupe(group.id)">{{ group.label }}</button>
+            <button type="button" class="border-l border-[#c8e6d0] px-[7px] py-[4px] text-red-700 hover:bg-red-50"
+              [attr.aria-label]="'Retirer le groupe ' + group.label"
+              (click)="toggleGroup(group.id, false)">×</button>
+          </span>
+        }
+        @for (user of personnesSelectionnees; track user.id) {
+          <span class="rounded-full border border-[#c8e6d0] bg-[#eff9f1] px-[9px] py-[4px] text-caption font-semibold text-[#2e6d4d]">
+            {{ user.nom }}
+          </span>
+        }
+      </div>
+    </div>
+  }
+
   <div class="mt-[12px] grid gap-[12px] lg:grid-cols-2">
     <section class="min-w-0">
-      <label class="block text-[0.62rem] font-bold text-[#44524c]">
+      <label class="block text-caption font-bold text-[#44524c]">
         Rechercher un groupe GPAO
         <span class="mt-[5px] flex gap-[6px]">
           <input
@@ -50,7 +75,7 @@
             </label>
             <button
               type="button"
-              class="shrink-0 text-[0.58rem] font-bold text-[#2e6d4d] underline-offset-2 hover:underline"
+              class="shrink-0 text-caption font-bold text-[#2e6d4d] underline-offset-2 hover:underline"
               [attr.aria-expanded]="groupeAfficheId === group.id"
               (click)="afficherMembresDuGroupe(group.id)"
             >
@@ -58,7 +83,7 @@
             </button>
           </div>
         } @empty {
-          <p class="m-0 px-[5px] py-[8px] text-[0.61rem] text-[#718078]">
+          <p class="m-0 px-[5px] py-[8px] text-caption text-[#718078]">
             {{ loadingGroups ? 'Chargement des groupes…' : 'Aucun groupe disponible.' }}
           </p>
         }
@@ -67,8 +92,8 @@
 
     <section class="min-w-0">
       <div class="flex items-end justify-between gap-[6px]">
-        <label class="min-w-0 flex-1 text-[0.62rem] font-bold text-[#44524c]">
-          Rechercher une personne · {{ groupDisplayedLabel }}
+        <label class="min-w-0 flex-1 text-caption font-bold text-[#44524c]">
+          Rechercher un matricule (tous groupes confondus)
           <input
             [(ngModel)]="search"
             (keydown.enter)="searchUsers(); $event.preventDefault()"
@@ -78,7 +103,7 @@
         </label>
         <button
           type="button"
-          class="rounded-[7px] border border-[#dfe9e1] bg-white px-[8px] py-[6px] text-[0.62rem] font-bold"
+          class="rounded-[7px] border border-[#dfe9e1] bg-white px-[8px] py-[6px] text-caption font-bold"
           [disabled]="loadingUsers || (search.trim().length > 0 && search.trim().length < 2)"
           (click)="searchUsers()"
         >Rechercher</button>
@@ -94,19 +119,19 @@
             />
             <span class="min-w-0">
               <span class="block break-words">{{ user.nom }}</span>
-              <span class="block text-[0.58rem] text-[#718078]">{{ user.matricule }}</span>
+              <span class="block text-caption text-[#718078]">{{ user.matricule }}</span>
             </span>
           </label>
         } @empty {
-          <p class="m-0 px-[5px] py-[8px] text-[0.61rem] text-[#718078]" role="status">
-            {{ loadingUsers ? 'Chargement des utilisateurs…' : (groupeAfficheId ? 'Aucun utilisateur dans ce groupe.' : 'Aucun utilisateur trouvé.') }}
+          <p class="m-0 px-[5px] py-[8px] text-caption text-[#718078]" role="status">
+            {{ loadingUsers ? 'Chargement des utilisateurs…' : (usersFromGroup ? 'Aucun utilisateur dans ce groupe.' : 'Aucun utilisateur trouvé.') }}
           </p>
         }
       </div>
       @if (moreUsersAvailable && !search.trim()) {
         <button
           type="button"
-          class="mt-[6px] text-[0.6rem] font-semibold text-[#2e6d4d] underline-offset-2 hover:underline"
+          class="mt-[6px] text-caption font-semibold text-[#2e6d4d] underline-offset-2 hover:underline"
           [disabled]="loadingUsers"
           (click)="chargerPlusUtilisateurs()"
         >Charger plus d’utilisateurs</button>
@@ -115,6 +140,6 @@
   </div>
 
   @if (error) {
-    <p class="mb-0 mt-[8px] text-[0.62rem] text-red-700" role="alert">{{ error }}</p>
+    <p class="mb-0 mt-[8px] text-caption text-red-700" role="alert">{{ error }}</p>
   }
 </section>

@@ -1,6 +1,6 @@
 import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { Observable } from 'rxjs';
+import { Observable, shareReplay } from 'rxjs';
 
 import { environment } from '../../../environments/env.dev';
 import { ParametrageOption } from '../models/parametrage.model';
@@ -8,11 +8,15 @@ import { ParametrageOption } from '../models/parametrage.model';
 @Injectable({ providedIn: 'root' })
 export class ParametrageApiService {
   private readonly base = `${environment.apiUrl}/parametrage`;
+  private processusCache$?: Observable<ParametrageOption[]>;
 
   constructor(private readonly http: HttpClient) {}
 
   getProcessus(): Observable<ParametrageOption[]> {
-    return this.http.get<ParametrageOption[]>(`${this.base}/processus`);
+    this.processusCache$ ??= this.http
+      .get<ParametrageOption[]>(`${this.base}/processus`)
+      .pipe(shareReplay({ bufferSize: 1, refCount: false }));
+    return this.processusCache$;
   }
 
   getLignesProduction(processusId: string): Observable<ParametrageOption[]> {

@@ -28,6 +28,49 @@ describe('ArborescenceComponent', () => {
     expect(component.modulesOuverts.has('01')).toBe(true);
   });
 
+  it('garde un document replié même quand la liste est rafraîchie', () => {
+    const component = creerComposant([{
+      code: 'document-1',
+      titre: 'Cours.pdf',
+      lecons: [{ code: 'document-1.module-1', titre: 'Introduction', complete: false, contenu: '' }],
+    }]);
+
+    component.ngOnChanges();
+    component.toggleModule('document-1');
+    component.ngOnChanges();
+
+    expect(component.modulesOuverts.has('document-1')).toBe(false);
+  });
+
+  it('distingue le clic sur un groupe document de la sélection d’un module', () => {
+    const component = creerComposant([{ code: 'document-1', titre: 'Cours.pdf', lecons: [] }]);
+    component.modulesDocuments = true;
+    const documentClique = vi.fn();
+    const moduleSelectionne = vi.fn();
+    component.groupeDocumentSelectionne.subscribe(documentClique);
+    component.leconSelectionnee.subscribe(moduleSelectionne);
+
+    component.selectionnerModuleOuDocument('document-1');
+
+    expect(documentClique).toHaveBeenCalledWith('document-1');
+    expect(moduleSelectionne).not.toHaveBeenCalled();
+  });
+
+  it('ajoute un module directement dans la table des matières', () => {
+    const component = creerComposant();
+    component.autoriserAjoutModule = true;
+    const changement = vi.fn();
+    component.modulesChange.subscribe(changement);
+
+    component.ajouterModule();
+
+    expect(changement).toHaveBeenCalledWith({
+      modules: [{ code: '01', titre: 'Module 1', lecons: [] }],
+      selectionCode: '01',
+      ouvrirEditeur: false,
+    });
+  });
+
   it('liste chaque numéro de page de la plage de l’élément', () => {
     const component = creerComposant();
     component.afficherPages = true;

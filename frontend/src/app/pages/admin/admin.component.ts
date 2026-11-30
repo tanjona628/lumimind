@@ -2,7 +2,6 @@ import { ChangeDetectorRef, Component, inject, OnDestroy, OnInit } from '@angula
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
-import { PowerPointViewerComponent } from 'pptx-angular-viewer';
 import { from, map, finalize, switchMap, take, Subscription, Observable } from 'rxjs';
 
 import { EvaluationService } from './services/evaluation.service';
@@ -12,6 +11,8 @@ import { CourseModule, Lesson, QuizQuestion } from '../../services/api/api.servi
 import { ModuleApercu } from './models/admin.models';
 import { CoursApiService } from '../../core/api/cours-api.service';
 import { XlsxViewerComponent } from '../manager/creation-cours/components/xlsx-viewer/xlsx-viewer.component';
+import { PptxViewerHostComponent } from '../../shared/pptx-viewer-host.component';
+import { PptxViewerLoaderService } from '../../shared/pptx-viewer-loader.service';
 
 type CourseSourceDocument =
   { format: 'xlsx'; content: File } | { format: 'pptx'; content: ArrayBuffer };
@@ -19,7 +20,12 @@ type CourseSourceDocument =
 @Component({
   selector: 'app-admin',
   standalone: true,
-  imports: [CommonModule, FormsModule, PowerPointViewerComponent, XlsxViewerComponent],
+  imports: [
+    CommonModule,
+    FormsModule,
+    PptxViewerHostComponent,
+    XlsxViewerComponent,
+  ],
   templateUrl: './admin.component.html',
   styleUrl: './admin.component.scss',
 })
@@ -27,8 +33,8 @@ export class AdminComponent implements OnInit, OnDestroy {
   public readonly validationService = inject(ValidationService);
   public readonly evaluationService = inject(EvaluationService);
 
-  readonly sousMenus = ['Cours', 'Quiz', 'Tests & Sondages'] as const;
-  sousMenuActif: 'Cours' | 'Quiz' | 'Tests & Sondages' = 'Cours';
+  readonly sousMenus = ['Cours', 'QCM', 'Tests & Sondages'] as const;
+  sousMenuActif: 'Cours' | 'QCM' | 'Tests & Sondages' = 'Cours';
 
   coursApercu: ValidationItem | null = null;
   evaluationApercu: ValidationItem | null = null;
@@ -44,6 +50,7 @@ export class AdminComponent implements OnInit, OnDestroy {
   private readonly sanitizer = inject(DomSanitizer);
   private readonly coursApi = inject(CoursApiService);
   private readonly changeDetectorRef = inject(ChangeDetectorRef);
+  private readonly pptxViewerLoader = inject(PptxViewerLoaderService);
   private documentSourceRequest: Subscription | null = null;
   private documentSourceVersion = 0;
 
@@ -152,6 +159,8 @@ export class AdminComponent implements OnInit, OnDestroy {
     const version = this.documentSourceVersion;
     this.documentSourceEnChargement = true;
     this.erreurDocumentSource = '';
+
+    if (format === 'pptx') this.pptxViewerLoader.preload();
 
     let document$: Observable<CourseSourceDocument>;
     if (format === 'xlsx') {

@@ -252,15 +252,9 @@
               </p>
             } @else if (documentPptxApercu) {
               <div class="reader-pptx-frame">
-                <pptx-viewer
-                  [content]="documentPptxApercu"
-                  [canEdit]="false"
-                  [readOnly]="true"
-                  [showToolbar]="false"
-                  [showThumbnails]="true"
-                  [defaultLocale]="'fr'"
-                  [allowExternalContent]="false"
-                  [googleFonts]="false"
+                <app-pptx-viewer-host
+                    [content]="documentPptxApercu"
+                    [showThumbnails]="true"
                 />
               </div>
             }
@@ -355,7 +349,7 @@
         <span class="reader-kicker">
           {{
             itemType === 'quiz'
-              ? 'Simulation apprenant · Quiz en attente'
+              ? 'Simulation apprenant · QCM en attente'
               : 'Simulation apprenant · Sondage en attente'
           }}
         </span>
@@ -371,11 +365,6 @@
             Demander une correction
           </button>
         }
-        @if (itemType === 'quiz') {
-          <button type="button" class="preview-button" (click)="corrigerQuiz()">
-            Corriger le quiz
-          </button>
-        }
         <button
           type="button"
           class="validate-button reader-validate"
@@ -386,7 +375,7 @@
             actionEnCours()
               ? 'Validation...'
               : itemType === 'quiz'
-                ? 'Valider le quiz'
+                ? 'Valider le QCM'
                 : 'Valider le sondage'
           }}
         </button>

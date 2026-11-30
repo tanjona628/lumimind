@@ -45,6 +45,33 @@ class UserRole(Base):
     role: Mapped[Role] = relationship(back_populates="users")
 
 
+class UserRoleAssignment(Base, TimestampMixin):
+    __tablename__ = "utilisateur_roles_plpf"
+    __table_args__ = (
+        CheckConstraint(
+            "role_code IN ('admin', 'manager')",
+            name="ck_utilisateur_roles_plpf_role",
+        ),
+        CheckConstraint(
+            "(role_code = 'admin' AND processus_id IS NULL AND ligne_id IS NULL "
+            "AND plan_id IS NULL AND fonction_id IS NULL) OR "
+            "(role_code = 'manager' AND processus_id IS NOT NULL)",
+            name="ck_utilisateur_roles_plpf_scope",
+        ),
+        Index("ix_utilisateur_roles_plpf_matricule_role", "matricule", "role_code"),
+    )
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uuid_value)
+    matricule: Mapped[str] = mapped_column(String(100), nullable=False)
+    role_code: Mapped[str] = mapped_column(String(20), nullable=False)
+    processus_id: Mapped[str | None] = mapped_column(ForeignKey("processus.id", ondelete="RESTRICT"))
+    ligne_id: Mapped[str | None] = mapped_column(ForeignKey("lignes_production.id", ondelete="RESTRICT"))
+    plan_id: Mapped[str | None] = mapped_column(ForeignKey("plans.id", ondelete="RESTRICT"))
+    fonction_id: Mapped[str | None] = mapped_column(ForeignKey("fonctions.id", ondelete="RESTRICT"))
+    affecte_par_id: Mapped[str | None] = mapped_column(
+        ForeignKey("utilisateurs.id", ondelete="SET NULL")
+    )
+
+
 class ManagerProfile(Base):
     __tablename__ = "profils_manager"
     user_id: Mapped[str] = mapped_column(ForeignKey("utilisateurs.id", ondelete="CASCADE"), primary_key=True)
@@ -123,18 +150,29 @@ class Course(Base):
     assignation_id: Mapped[str | None] = mapped_column(String(255))
     assignation_matricule: Mapped[str | None] = mapped_column(String(100))
     assignation_nom: Mapped[str | None] = mapped_column(String(255))
+    assignation_utilisateur_ids: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
+    assignation_groupe_ids: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
+    assigner_tous_utilisateurs: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    assignation_exclue_ids: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
     administrateur_delegue_id: Mapped[str | None] = mapped_column(
         ForeignKey("utilisateurs.id", ondelete="SET NULL")
     )
     numero_version: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     statut: Mapped[str] = mapped_column(String(40), default="BROUILLON", nullable=False)
     date_publication_prevue: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    date_fin_acces: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    duree_quiz_minutes: Mapped[int | None] = mapped_column(Integer)
     cree_par: Mapped[str] = mapped_column(ForeignKey("utilisateurs.id", ondelete="RESTRICT"), nullable=False)
     cree_le: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     publie_le: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     lecons: Mapped[list[Lesson]] = relationship(back_populates="course", cascade="all, delete-orphan")
     modules: Mapped[list[CourseModule]] = relationship(
         back_populates="course", cascade="all, delete-orphan", order_by="CourseModule.ordre"
+    )
+    documents: Mapped[list[CourseLocalDocument]] = relationship(
+        back_populates="course",
+        cascade="all, delete-orphan",
+        order_by="CourseLocalDocument.ordre",
     )
     assignations: Mapped[list[CourseAssignment]] = relationship(
         back_populates="course", cascade="all, delete-orphan", order_by="CourseAssignment.nom"
@@ -195,6 +233,23 @@ class CourseAssignment(Base):
     matricule: Mapped[str | None] = mapped_column(String(100))
     nom: Mapped[str] = mapped_column(String(255), nullable=False)
     course: Mapped[Course] = relationship(back_populates="assignations")
+
+
+class CourseLocalDocument(Base):
+    __tablename__ = "documents_cours_locaux"
+    __table_args__ = (
+        UniqueConstraint("cours_id", "ordre"),
+        CheckConstraint("ordre > 0"),
+        CheckConstraint("format IN ('pdf','docx','pptx','xlsx')"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uuid_value)
+    cours_id: Mapped[str] = mapped_column(ForeignKey("cours.id", ondelete="CASCADE"), nullable=False)
+    nom: Mapped[str] = mapped_column(String(255), nullable=False)
+    format: Mapped[str] = mapped_column(String(10), nullable=False)
+    ordre: Mapped[int] = mapped_column(Integer, nullable=False)
+    source_modules: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list, nullable=False)
+    course: Mapped[Course] = relationship(back_populates="documents")
 
 
 class CourseModule(Base):
@@ -455,6 +510,7 @@ class Quiz(Base):
     duree_minutes: Mapped[int | None] = mapped_column(Integer)
     statut: Mapped[str] = mapped_column(String(20), default="BROUILLON", nullable=False)
     date_publication_prevue: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    date_fin_publication: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     publie_le: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     cree_par: Mapped[str] = mapped_column(ForeignKey("utilisateurs.id", ondelete="RESTRICT"), nullable=False)
     cree_le: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
@@ -496,6 +552,23 @@ class QuizAttempt(Base):
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
     quiz: Mapped[Quiz] = relationship(back_populates="tentatives")
+
+
+class QuizAttemptSession(Base):
+    __tablename__ = "quiz_tentatives_sessions"
+    __table_args__ = (
+        Index("ix_quiz_tentatives_sessions_quiz_user", "quiz_id", "utilisateur_id"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uuid_value)
+    quiz_id: Mapped[str] = mapped_column(ForeignKey("quiz.id", ondelete="CASCADE"), nullable=False)
+    utilisateur_id: Mapped[str] = mapped_column(
+        ForeignKey("utilisateurs.id", ondelete="CASCADE"), nullable=False
+    )
+    demarree_le: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    soumise_le: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class Survey(Base):

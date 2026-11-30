@@ -56,10 +56,10 @@ export class ValidationService {
   }
 
   /** Filtre selon le sous-menu actif. */
-  filtrerItems(sousMenuActif: 'Cours' | 'Quiz' | 'Tests & Sondages'): ValidationItem[] {
+  filtrerItems(sousMenuActif: 'Cours' | 'QCM' | 'Tests & Sondages'): ValidationItem[] {
     return this.validations().filter((item) => {
       if (sousMenuActif === 'Cours') return item.type === 'cours';
-      if (sousMenuActif === 'Quiz') return item.type === 'quiz';
+      if (sousMenuActif === 'QCM') return item.type === 'quiz';
       return item.type === 'sondage' || item.type === 'test';
     });
   }

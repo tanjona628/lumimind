@@ -14,14 +14,15 @@ export class CreationCoursDocxPreviewService {
     file: File,
     onSuccess: (preview: {
       planPdfExtrait: ModuleCours[];
-      modeExtractionDocx: 'headings' | 'pages';
+      modeExtractionDocx: 'headings' | 'pages' | 'text';
       nombrePagesDocx: number;
       sourceNumerosPagesDocx:
         | 'table_of_contents'
         | 'page_breaks'
         | 'mixed'
         | 'document_properties'
-        | 'content_estimate';
+        | 'content_estimate'
+        | 'unavailable';
       documentApercu: File;
     }) => void,
     onError: (message: string) => void,

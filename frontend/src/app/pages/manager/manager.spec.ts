@@ -1,8 +1,9 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { of } from 'rxjs';
+import { Router } from '@angular/router';
+import { of, Subject } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { ApiService } from '../../services/api/api.services';
+import { ApiService, ParametrageOption } from '../../services/api/api.services';
 import { AuthService } from '../../core/auth/auth.service';
 import { ManagerComponent } from './manager';
 
@@ -20,23 +21,29 @@ describe('Manager', () => {
             getDisplayName: () => '',
             getFirstName: () => '',
             getMatricule: () => '',
-            hasRole: () => false,
+            hasRole: vi.fn(() => false),
             logout: vi.fn(),
           },
         },
         {
           provide: ApiService,
           useValue: {
-            getProcessus: () => of([]),
+            getProcessus: vi.fn(() => of([])),
             getAssignableCourseUsers: (_search: string) => of([]),
             getAssignableGroups: () => of([]),
             getAssignableGroupUsers: () => of([]),
             getQuizzes: () => of([]),
             getCourses: () => of([]),
+            getAssignedCourses: () => of([]),
+            getMyManagerScopes: () => of([]),
             getLignesProduction: () => of([]),
             getPlans: () => of([]),
             getFonctions: () => of([]),
           },
+        },
+        {
+          provide: Router,
+          useValue: { navigate: vi.fn(), url: '/manager' },
         },
       ],
     }).compileComponents();
@@ -50,6 +57,36 @@ describe('Manager', () => {
     expect(component).toBeTruthy();
   });
 
+  it('loads process options only when a creation flow is opened and reuses them', () => {
+    const api = TestBed.inject(ApiService);
+    expect(api.getProcessus).not.toHaveBeenCalled();
+
+    component.commencerCreationCours();
+    expect(api.getProcessus).toHaveBeenCalledOnce();
+
+    component.commencerCreationAssessment('test');
+    expect(api.getProcessus).toHaveBeenCalledOnce();
+  });
+
+  it('updates the process selector when its asynchronous request completes', () => {
+    const api = TestBed.inject(ApiService);
+    const response = new Subject<ParametrageOption[]>();
+    vi.mocked(api.getProcessus).mockReturnValue(response);
+    const markForCheck = vi.spyOn(fixture.changeDetectorRef, 'markForCheck');
+
+    component.commencerCreationCours();
+    expect(component.chargementPlpf).toBe('processus');
+
+    response.next([{ id: 'processus-1', label: 'Administration' }]);
+    response.complete();
+
+    expect(component.processusOptions).toEqual([
+      { id: 'processus-1', label: 'Administration' },
+    ]);
+    expect(component.chargementPlpf).toBeNull();
+    expect(markForCheck).toHaveBeenCalled();
+  });
+
   it('should open the PLPF popup when creating a course', () => {
     component.commencerCreationCours();
     fixture.detectChanges();
@@ -57,6 +94,86 @@ describe('Manager', () => {
     expect(component.popupCreationOuvert).toBe(true);
     expect(component.creationCoursOuverte).toBe(false);
     expect(fixture.nativeElement.textContent).not.toContain('Assigner le cours');
+  });
+
+  it('keeps only the requested sections in the manager sidebar', () => {
+    expect(component.menus.map((menu) => menu.label)).toEqual([
+      'Cours & QCM',
+      'Sondages',
+      'Tests',
+    ]);
+    expect(component.menus[0].children).toEqual(['Mes Cours_QCM', 'Créer des cours']);
+  });
+
+  it('keeps the admin sidebar open when switching between learner and course content', async () => {
+    vi.mocked(component.authService.hasRole).mockImplementation((role) => role === 'admin');
+
+    expect(component.menus.map((menu) => menu.label)).toEqual([
+      'Cours & QCM',
+      'Sondages',
+      'Tests',
+      'Utilisateurs',
+    ]);
+    expect(component.menus[0].children).toEqual(['Mes Cours_QCM', 'Créer des cours']);
+    expect(component.userRoleLabel).toBe('Administrateur / apprenant');
+
+    component.sidebarOuvert = true;
+    component.selectionnerMenu('Mes Cours_QCM');
+    expect(TestBed.inject(Router).navigate).not.toHaveBeenCalled();
+    expect(component.menuActif).toBe('Mes Cours_QCM');
+    expect(component.sidebarOuvert).toBe(true);
+    expect(component.menusOuverts.has('Cours & QCM')).toBe(true);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Votre espace apprenant');
+    expect(fixture.nativeElement.querySelectorAll('app-manager-sidebar')).toHaveLength(1);
+    expect(fixture.nativeElement.querySelector('.submenu')).not.toBeNull();
+
+    component.selectionnerMenu('Créer des cours');
+    expect(component.menuActif).toBe('Créer des cours');
+    expect(component.sidebarOuvert).toBe(true);
+    expect(component.menusOuverts.has('Cours & QCM')).toBe(true);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.submenu')).not.toBeNull();
+  });
+
+  it('navigates through course creation steps and displays the process in uppercase', () => {
+    component.commencerCreationCours();
+    component.processusOptions = [{ id: 'quality', label: 'Qualité' }];
+    component.onProcessusChange('quality');
+    component.naviguerDepuisClassification(2);
+    fixture.detectChanges();
+
+    expect(component.popupMetadonneesOuvert).toBe(true);
+    expect(component.classificationPlpf.processus).toBe('QUALITÉ');
+    expect(fixture.nativeElement.textContent).not.toContain('Lien GED');
+    expect(fixture.nativeElement.textContent).toContain('Suivant');
+
+    component.naviguerDepuisMetadonnees({
+      etape: 3,
+      metadonnees: {
+        titre: 'Cours de test',
+        description: '',
+        objectifs: '',
+        modeCreation: 'pdf',
+      },
+    });
+    expect(component.popupAssignationOuvert).toBe(false);
+    expect(component.creationCoursOuverte).toBe(true);
+
+    component.naviguerVersEtapeCreation(2);
+    expect(component.creationCoursOuverte).toBe(false);
+    expect(component.popupMetadonneesOuvert).toBe(true);
+  });
+
+  it('displays the administration sub-process in uppercase', () => {
+    component.processusOptions = [{ id: 'admin', label: 'Administration' }];
+    component.onProcessusChange('admin');
+    component.lignesProduction = [{ id: 'sub-process', label: 'Gestion des achats' }];
+    component.onLigneChange('sub-process');
+
+    expect(component.classificationPlpf.ligne).toBe('GESTION DES ACHATS');
   });
 
   it('routes survey creation through PLPF, metadata, and user assignment', () => {
@@ -149,7 +266,7 @@ describe('Manager', () => {
     expect(component.selectionPlpf?.fonction_id).toBe('');
   });
 
-  it('opens a separate assignment step after course metadata', () => {
+  it('opens course creation directly after course metadata', () => {
     component.validerMetadonnees({
       titre: 'Formation initiale',
       description: '',
@@ -158,9 +275,9 @@ describe('Manager', () => {
     });
     fixture.detectChanges();
 
-    expect(component.popupAssignationOuvert).toBe(true);
-    expect(component.creationCoursOuverte).toBe(false);
-    expect(fixture.nativeElement.textContent).toContain('Assigner le cours');
+    expect(component.popupAssignationOuvert).toBe(false);
+    expect(component.creationCoursOuverte).toBe(true);
+    expect(fixture.nativeElement.textContent).not.toContain('Assigner le cours');
   });
 
   it('keeps multiple selected assignees when search results change', () => {
@@ -207,24 +324,15 @@ describe('Manager', () => {
     expect(component.groupesDropdownOuvert).toBe(false);
   });
 
-  it('does not continue to course creation without an assignment', () => {
+  it('requires an assignment before creating a survey', () => {
     component.popupAssignationOuvert = true;
+    component.creationAssessment = 'sondage';
 
     component.validerAssignation();
 
     expect(component.popupAssignationOuvert).toBe(true);
     expect(component.creationCoursOuverte).toBe(false);
     expect(component.erreurAssignation).toContain('Assignez au moins un utilisateur');
-  });
-
-  it('continues to course creation when a group is assigned', () => {
-    component.popupAssignationOuvert = true;
-    component.groupesAssignationIds = ['group-1'];
-
-    component.validerAssignation();
-
-    expect(component.popupAssignationOuvert).toBe(false);
-    expect(component.creationCoursOuverte).toBe(true);
   });
 
   it('adds users outside the selected group without removing the group assignment', () => {

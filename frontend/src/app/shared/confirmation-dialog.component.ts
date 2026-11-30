@@ -16,23 +16,23 @@ import { Component, EventEmitter, Input, Output } from '@angular/core';
         [attr.aria-describedby]="messageId"
         (click)="$event.stopPropagation()"
       >
-        <h2 [id]="titreId" class="m-0 text-[1.1rem] font-bold text-[#1E1E1E]">
+        <h2 [id]="titreId" class="m-0 text-body font-bold text-[#1E1E1E]">
           {{ titre }}
         </h2>
-        <p [id]="messageId" class="mt-[12px] text-[0.82rem] leading-6 text-[#4d5a54]">
+        <p [id]="messageId" class="mt-[12px] text-body-sm leading-6 text-[#4d5a54]">
           {{ message }}
         </p>
         <div class="mt-[22px] flex justify-end gap-[10px]">
           <button
             type="button"
-            class="rounded-[10px] border border-[#dfe5df] bg-white px-[16px] py-[10px] text-[0.78rem] font-semibold text-[#36433c] transition hover:bg-[#f7faf8]"
+            class="rounded-[10px] border border-[#dfe5df] bg-white px-[16px] py-[10px] text-body-sm font-semibold text-[#36433c] transition hover:bg-[#f7faf8]"
             (click)="annuler.emit()"
           >
             {{ texteAnnuler }}
           </button>
           <button
             type="button"
-            class="rounded-[10px] border border-[#2e6d4d] bg-[#2e6d4d] px-[16px] py-[10px] text-[0.78rem] font-semibold text-white transition hover:bg-[#24583e]"
+            class="rounded-[10px] border border-[#2e6d4d] bg-[#2e6d4d] px-[16px] py-[10px] text-body-sm font-semibold text-white transition hover:bg-[#24583e]"
             (click)="confirmer.emit()"
           >
             {{ texteConfirmer }}

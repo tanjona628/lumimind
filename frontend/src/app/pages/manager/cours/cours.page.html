@@ -1,58 +1,102 @@
 <div
   class="flex-1 overflow-y-auto overflow-x-hidden bg-[#f5f6f5] px-[20px] pb-[40px] pt-[28px] sm:px-[32px]"
 >
+  @if (quizPublieConfirmation; as confirmation) {
+    <div class="fixed inset-0 z-[120] flex items-center justify-center bg-[#1e1e1e]/45 px-[16px]">
+      <section
+        class="w-full max-w-[440px] rounded-[18px] border border-[#dfe9e1] bg-white p-[24px] shadow-[0_24px_70px_rgba(30,30,30,0.2)]"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="quiz-published-title"
+      >
+        <div class="flex h-[44px] w-[44px] items-center justify-center rounded-full bg-[#e8f5eb] text-[24px] font-bold text-[#2e6d4d]" aria-hidden="true">✓</div>
+        <h2 id="quiz-published-title" class="mt-[16px] text-h3 font-bold text-[#1e1e1e]">QCM publié avec succès</h2>
+        <p class="mt-[8px] text-body-sm text-[#53615c]">
+          « {{ confirmation.titre }} » est maintenant publié et disponible pour les apprenants.
+        </p>
+        <div class="mt-[20px] flex justify-end">
+          <button
+            type="button"
+            class="rounded-[10px] bg-[#2e6d4d] px-[16px] py-[10px] text-caption font-bold text-white"
+            (click)="fermerConfirmationPublicationQuiz()"
+          >
+            Fermer
+          </button>
+        </div>
+      </section>
+    </div>
+  }
+  @if (suiviCoursOuvert && selectedCourse) {
+    @defer {
+      <app-manager-course-tracking
+        [courseId]="selectedCourse.id"
+        [courseTitle]="selectedCourse.titre"
+        (back)="fermerSuiviCours()"
+      />
+    } @placeholder {
+      <p class="m-0 p-[18px] text-body-sm text-[#607269]" role="status">Chargement du suivi du cours…</p>
+    }
+  } @else {
   @if (popupCreationQuizOuvert && selectedCourse) {
     <div class="fixed inset-0 z-[90] flex items-center justify-center bg-[#1e1e1e]/40 px-[16px]">
       <section class="w-full max-w-[460px] rounded-[18px] border border-[#dfe9e1] bg-white p-[22px] shadow-[0_24px_70px_rgba(30,30,30,0.2)]" role="dialog" aria-modal="true" aria-labelledby="creation-quiz-title">
         <div class="flex items-start justify-between gap-[12px]">
           <div>
-            <p class="m-0 text-[0.58rem] font-bold uppercase tracking-[0.14em] text-[#2e6d4d]">Nouveau quiz</p>
-            <h2 id="creation-quiz-title" class="mt-[6px] text-[1.25rem] font-bold text-[#1e1e1e]">Nommer le quiz</h2>
-            <p class="mt-[5px] text-[0.72rem] text-[#607269]">{{ selectedCourse.titre }}</p>
+            <p class="m-0 text-caption font-bold uppercase tracking-[0.14em] text-[#2e6d4d]">Nouveau QCM</p>
+            <h2 id="creation-quiz-title" class="mt-[6px] text-h3 font-bold text-[#1e1e1e]">Nommer le QCM</h2>
+            <p class="mt-[5px] text-caption text-[#607269]">{{ selectedCourse.titre }}</p>
           </div>
-          <button type="button" class="rounded-[9px] border border-[#dfe9e1] px-[10px] py-[7px] text-[0.75rem] font-bold" (click)="annulerCreationQuiz()">Fermer</button>
+          <button type="button" class="rounded-[9px] border border-[#dfe9e1] px-[10px] py-[7px] text-caption font-bold" (click)="annulerCreationQuiz()">Fermer</button>
         </div>
-        <label class="mt-[18px] block text-[0.68rem] font-bold uppercase tracking-[0.08em] text-[#44524c]">
-          Titre du quiz
+        <label class="mt-[18px] block text-caption font-bold uppercase tracking-[0.08em] text-[#44524c]">
+          Titre du QCM
           <input
             type="text"
             [(ngModel)]="titreQuizInitial"
             readonly
             aria-readonly="true"
             (keydown.enter)="confirmerCreationQuiz()"
-            class="mt-[7px] w-full rounded-[10px] border border-[#dfe9e1] px-[12px] py-[10px] text-[0.8rem] font-normal normal-case tracking-normal text-[#1e1e1e] focus:border-[#8fc8a0] focus:outline-none focus:ring-4 focus:ring-[#afecc8]/25"
-            placeholder="Ex. Quiz du module 1"
+            class="mt-[7px] w-full rounded-[10px] border border-[#dfe9e1] px-[12px] py-[10px] text-body-sm font-normal normal-case tracking-normal text-[#1e1e1e] focus:border-[#8fc8a0] focus:outline-none focus:ring-4 focus:ring-[#afecc8]/25"
+            placeholder="Ex. QCM du module 1"
             autofocus
           />
         </label>
-        <label class="mt-[14px] block text-[0.68rem] font-bold uppercase tracking-[0.08em] text-[#44524c]">
+        <label class="mt-[14px] block text-caption font-bold uppercase tracking-[0.08em] text-[#44524c]">
           Titre d’introduction
           <textarea
             [(ngModel)]="titreIntroductionQuizInitial"
             rows="3"
-            class="mt-[7px] w-full resize-y rounded-[10px] border border-[#dfe9e1] px-[12px] py-[10px] text-[0.8rem] font-normal normal-case tracking-normal text-[#1e1e1e] focus:border-[#8fc8a0] focus:outline-none focus:ring-4 focus:ring-[#afecc8]/25"
-            placeholder="Présentez les objectifs et les consignes du quiz"
+            class="mt-[7px] w-full resize-y rounded-[10px] border border-[#dfe9e1] px-[12px] py-[10px] text-body-sm font-normal normal-case tracking-normal text-[#1e1e1e] focus:border-[#8fc8a0] focus:outline-none focus:ring-4 focus:ring-[#afecc8]/25"
+            placeholder="Présentez les objectifs et les consignes du QCM"
           ></textarea>
         </label>
         <div class="mt-[18px] flex justify-end gap-[8px]">
-          <button type="button" class="rounded-[10px] border border-[#dfe9e1] px-[13px] py-[9px] text-[0.7rem] font-bold text-[#53615c]" (click)="annulerCreationQuiz()">Annuler</button>
-          <button type="button" class="rounded-[10px] bg-[#2e6d4d] px-[14px] py-[9px] text-[0.7rem] font-bold text-white disabled:opacity-50" [disabled]="!titreQuizInitial.trim()" (click)="confirmerCreationQuiz()">Continuer</button>
+          <button type="button" class="rounded-[10px] border border-[#dfe9e1] px-[13px] py-[9px] text-caption font-bold text-[#53615c]" (click)="annulerCreationQuiz()">Annuler</button>
+          <button type="button" class="rounded-[10px] bg-[#2e6d4d] px-[14px] py-[9px] text-caption font-bold text-white disabled:opacity-50" [disabled]="!titreQuizInitial.trim()" (click)="confirmerCreationQuiz()">Continuer</button>
         </div>
       </section>
     </div>
   }
   @if (quizsDuCoursOuverts && selectedCourse) {
-    <app-manager-quiz
-      [coursContextuelId]="selectedCourse.id"
-      [coursContextuelTitre]="selectedCourse.titre"
-      [coursModules]="selectedCourse.courseModules"
-      [modePage]="modeQuestionsCours"
-      [titreQuizInitial]="titreQuizInitial"
-      [titreIntroductionQuizInitial]="titreIntroductionQuizInitial"
-      [demarrerCreationQuizInitiale]="demarrerCreationQuizInitiale"
-      (retourCours)="fermerQuizsCours()"
-      (quizsModifies)="chargerQuizsCours()"
-    />
+    @defer {
+      <app-manager-quiz
+        [coursContextuelId]="selectedCourse.id"
+        [coursContextuelTitre]="selectedCourse.titre"
+        [coursModules]="selectedCourse.courseModules"
+        [banqueQuestionsParModule]="selectedCourse.banqueQuestionsParModule ?? false"
+        [modePage]="modeQuestionsCours"
+        [titreQuizInitial]="titreQuizInitial"
+        [titreIntroductionQuizInitial]="titreIntroductionQuizInitial"
+        [demarrerCreationQuizInitiale]="demarrerCreationQuizInitiale"
+        (retourCours)="fermerQuizsCours()"
+        (quizsModifies)="chargerQuizsCours()"
+        (demandeCreationQuizDepuisBanque)="ouvrirCreationQuizCours()"
+        (banqueQuestionsDemandee)="ouvrirBanqueQuestionsCours()"
+        (planificationQuizDemandee)="ouvrirPlanificationCours($event)"
+      />
+    } @placeholder {
+      <p class="m-0 p-[18px] text-body-sm text-[#607269]" role="status">Chargement des QCM du cours…</p>
+    }
   } @else {
   <section class="w-full">
     <!-- En-tête de la page et action de création. -->
@@ -62,32 +106,55 @@
       <div class="flex flex-col gap-[18px] lg:flex-row lg:items-end lg:justify-between">
         <div class="flex-1">
           <h1
-            class="mt-[12px] text-[clamp(2.2rem,3.2vw,3.8rem)] font-black leading-[0.9] tracking-[-0.06em] text-[#1E1E1E]"
+            class="mt-[12px] text-hero font-black leading-[0.9] tracking-[-0.06em] text-[#1E1E1E]"
           >
-            Cours & Formations
+            Cours & QCM
           </h1>
         </div>
 
-        <button
-          type="button"
-          class="inline-flex w-full items-center justify-center gap-[10px] rounded-[15px] border border-[#a7dcb5] bg-[#CFF4D5] px-[18px] py-[12px] text-[0.8rem] font-bold text-[#1E1E1E] shadow-[0_12px_24px_-16px_rgba(45,122,82,0.55)] transition-all duration-200 hover:-translate-y-[1px] hover:shadow-[0_18px_28px_-18px_rgba(45,122,82,0.58)] lg:w-auto"
-          (click)="creationDemandee.emit()"
-        >
-          <span
-            class="flex h-[1.3rem] w-[1.3rem] items-center justify-center rounded-full bg-white/20 text-[1.05rem] font-black leading-none text-[#1E1E1E]"
-            >+</span
+        <div class="flex w-full flex-col gap-[10px] sm:flex-row lg:w-auto">
+          @if (peutExporter) {
+            <button
+              type="button"
+              class="inline-flex w-full items-center justify-center rounded-[15px] border border-[#a7dcb5] bg-white px-[18px] py-[12px] text-body-sm font-bold text-[#2e6d4d] transition hover:bg-[#f1faf3] disabled:cursor-wait disabled:opacity-60 sm:w-auto"
+              [disabled]="exportEnCours"
+              (click)="exporterContenus()"
+            >
+              {{ exportEnCours ? 'Export en cours…' : 'Exporter' }}
+            </button>
+          }
+          <button
+            type="button"
+            class="inline-flex w-full items-center justify-center gap-[10px] rounded-[15px] border border-[#a7dcb5] bg-[#CFF4D5] px-[18px] py-[12px] text-body-sm font-bold text-[#1E1E1E] shadow-[0_12px_24px_-16px_rgba(45,122,82,0.55)] transition-all duration-200 hover:-translate-y-[1px] hover:shadow-[0_18px_28px_-18px_rgba(45,122,82,0.58)] lg:w-auto"
+            (click)="creationDemandee.emit()"
           >
-          <span>Créer un cours</span>
-        </button>
+            <span
+              class="flex h-[1.3rem] w-[1.3rem] items-center justify-center rounded-full bg-white/20 text-body font-black leading-none text-[#1E1E1E]"
+              >+</span
+            >
+            <span>Créer un cours</span>
+          </button>
+        </div>
       </div>
     </header>
 
+    @if (erreurExport) {
+      <p class="mb-[16px] rounded-[8px] border border-red-200 bg-red-50 px-[14px] py-[10px] text-caption text-red-800" role="alert">
+        {{ erreurExport }}
+      </p>
+    }
+    @if (erreurExportDetail) {
+      <p class="mb-[16px] rounded-[8px] border border-red-200 bg-red-50 px-[14px] py-[10px] text-caption text-red-800" role="alert">
+        {{ erreurExportDetail }}
+      </p>
+    }
+
     @if (chargement()) {
-      <p class="border border-line bg-white px-[16px] py-[24px] text-center text-[0.8rem] text-muted">
+      <p class="border border-line bg-white px-[16px] py-[24px] text-center text-body-sm text-muted">
         Chargement des cours...
       </p>
     } @else if (erreurChargement()) {
-      <div class="border border-red-200 bg-red-50 px-[16px] py-[18px] text-[0.8rem] text-red-800" role="alert">
+      <div class="border border-red-200 bg-red-50 px-[16px] py-[18px] text-body-sm text-red-800" role="alert">
         <p>{{ erreurChargement() }}</p>
         <button type="button" class="mt-[8px] underline" (click)="chargerCours()">Réessayer</button>
       </div>
@@ -119,7 +186,7 @@
           <div class="absolute inset-x-0 bottom-0 p-[22px]">
             <div class="max-w-[92%] px-[10px] py-[8px]">
               <div
-                class="text-[clamp(2.4rem,4vw,5rem)] font-black leading-[0.88] tracking-[-0.07em] text-white"
+                class="text-hero font-black leading-[0.88] tracking-[-0.07em] text-white"
               >
                 {{ selectedCourse.titre }}
               </div>
@@ -131,27 +198,34 @@
           <div class="flex flex-wrap justify-end gap-[8px] border-b border-[#edf1ef] pb-[18px]">
             <button
               type="button"
-              class="inline-flex items-center justify-center rounded-[14px] border border-[#a7dcb5] bg-[#CFF4D5] px-[18px] py-[11px] text-[13px] font-bold text-[#1E1E1E] transition hover:bg-[#bfeec9]"
+              class="inline-flex items-center justify-center rounded-[14px] border border-[#a7dcb5] bg-white px-[18px] py-[11px] text-body-sm font-bold text-[#2e6d4d] transition hover:bg-[#f1faf3]"
+              (click)="ouvrirSuiviCours()"
+            >
+              Suivi
+            </button>
+            <button
+              type="button"
+              class="inline-flex items-center justify-center rounded-[14px] border border-[#a7dcb5] bg-[#CFF4D5] px-[18px] py-[11px] text-body-sm font-bold text-[#1E1E1E] transition hover:bg-[#bfeec9]"
               (click)="ouvrirBanqueQuestionsCours()"
             >
               {{ nombreQuestionsCours(selectedCourse.id) > 0 ? 'Banque de questions' : 'Créer des questions' }}
             </button>
-            <button
-              type="button"
-              class="inline-flex items-center justify-center rounded-[14px] border border-[#a7dcb5] bg-[#CFF4D5] px-[18px] py-[11px] text-[13px] font-bold text-[#1E1E1E] transition hover:bg-[#bfeec9]"
-              (click)="ouvrirCreationQuizCours()"
-            >
-              Créer un quiz
-            </button>
             @if (erreurChargementQuizsCours) {
-              <button type="button" class="rounded-[14px] border border-red-200 bg-red-50 px-[14px] py-[10px] text-[12px] font-bold text-red-700" (click)="chargerQuizsCours()">
+              <button type="button" class="rounded-[14px] border border-red-200 bg-red-50 px-[14px] py-[10px] text-caption font-bold text-red-700" (click)="chargerQuizsCours()">
                 Réessayer le chargement
               </button>
             }
             @if (selectedCourse.statut !== 'PUBLIE' && selectedCourse.statut !== 'ARCHIVE') {
               <button
                 type="button"
-                class="inline-flex items-center justify-center rounded-[14px] border border-red-200 px-[14px] py-[10px] text-[12px] font-bold text-red-700 transition hover:bg-red-50 disabled:cursor-wait disabled:opacity-60"
+                class="inline-flex items-center justify-center rounded-[14px] border border-[#a7dcb5] bg-[#CFF4D5] px-[18px] py-[11px] text-body-sm font-bold text-[#1E1E1E] transition hover:bg-[#bfeec9]"
+                (click)="ouvrirPlanificationCours()"
+              >
+                Planifier le cours
+              </button>
+              <button
+                type="button"
+                class="inline-flex items-center justify-center rounded-[14px] border border-red-200 px-[14px] py-[10px] text-caption font-bold text-red-700 transition hover:bg-red-50 disabled:cursor-wait disabled:opacity-60"
                 [disabled]="suppressionEnCours"
                 (click)="demanderSuppression(selectedCourse)"
               >
@@ -160,83 +234,33 @@
             }
             <button
               type="button"
-              class="inline-flex items-center justify-center rounded-[14px] bg-[#1E1E1E] px-[18px] py-[11px] text-[13px] font-bold text-white shadow-[0_12px_20px_-14px_rgba(30,30,30,0.8)] transition hover:bg-[#2a2a2a]"
+              class="inline-flex items-center justify-center rounded-[14px] bg-[#1E1E1E] px-[18px] py-[11px] text-body-sm font-bold text-white shadow-[0_12px_20px_-14px_rgba(30,30,30,0.8)] transition hover:bg-[#2a2a2a]"
               (click)="coursContinue.emit(selectedCourse.id)"
             >
               Modifier le cours
             </button>
-            @if (selectedCourse.statut === 'BROUILLON' || selectedCourse.statut === 'MODIFICATION_DEMANDEE') {
-              <button
-                type="button"
-                class="inline-flex items-center justify-center rounded-[14px] border border-[#a7dcb5] bg-[#CFF4D5] px-[18px] py-[11px] text-[13px] font-bold text-[#1E1E1E] shadow-[0_12px_20px_-14px_rgba(45,122,82,0.55)] transition hover:bg-[#bfeec9]"
-                (click)="soumettrePourValidation(selectedCourse)"
-              >
-                {{ selectedCourse.statut === 'MODIFICATION_DEMANDEE' ? 'Soumettre la correction' : 'Soumettre à validation' }}
-              </button>
-            }
           </div>
           @if (erreurAction) {
-            <p class="mt-[12px] border border-red-200 bg-red-50 px-[12px] py-[10px] text-[0.72rem] text-red-700" role="alert">
+            <p class="mt-[12px] border border-red-200 bg-red-50 px-[12px] py-[10px] text-caption text-red-700" role="alert">
               {{ erreurAction }}
             </p>
           }
 
-          <section class="mt-[16px] rounded-[16px] border border-[#dfe9e1] bg-[#f8faf8] p-[14px]">
-            <div class="flex flex-wrap items-end gap-[10px]">
-              <label class="min-w-[220px] flex-1 text-[0.62rem] font-bold uppercase tracking-[0.08em] text-[#44524c]">
-                Administrateur délégué
-                <select
-                  [(ngModel)]="administrateurDelegueId"
-                  class="mt-[6px] w-full rounded-[9px] border border-[#dfe9e1] bg-white px-[10px] py-[9px] text-[0.76rem] font-normal normal-case tracking-normal"
-                >
-                  <option value="">Aucun administrateur désigné</option>
-                  @for (admin of administrateursAssignables; track admin.id) {
-                    <option [value]="admin.id">{{ admin.prenom }} {{ admin.nom }} · {{ admin.email }}</option>
-                  }
-                </select>
-              </label>
-              <button
-                type="button"
-                class="rounded-[9px] bg-[#2e6d4d] px-[13px] py-[9px] text-[0.68rem] font-bold text-white disabled:cursor-wait disabled:opacity-60"
-                [disabled]="delegationEnCours || administrateurDelegueId === (selectedCourse.administrateurDelegueId ?? '')"
-                (click)="enregistrerAdministrateurDelegue()"
-              >
-                {{ delegationEnCours ? 'Enregistrement…' : 'Enregistrer la délégation' }}
-              </button>
-            </div>
-            <p class="mb-0 mt-[7px] text-[0.62rem] leading-5 text-[#607269]">
-              L’administrateur désigné peut modifier, enregistrer, valider et planifier uniquement ce cours.
-              Les superadministrateurs conservent leurs droits globaux.
-            </p>
-            @if (erreurDelegation) {
-              <p class="mb-0 mt-[8px] text-[0.66rem] text-red-700" role="alert">{{ erreurDelegation }}</p>
-            }
-            @if (messageDelegation) {
-              <p class="mb-0 mt-[8px] text-[0.66rem] text-[#267342]" role="status">{{ messageDelegation }}</p>
-            }
-          </section>
-
           <div class="mt-[20px] grid gap-[18px] lg:grid-cols-[1.1fr_0.9fr]">
             <div>
-              <div class="mb-[16px] border-b border-[#edf1ef] pb-[12px] text-[12px] text-[#1E1E1E]/65">
+              <div class="mb-[16px] border-b border-[#edf1ef] pb-[12px] text-caption text-[#1E1E1E]/65">
                 {{ selectedCourse.duree }} · {{ libelleStatut(selectedCourse.statut) }}{{ selectedCourse.numero_version ? ' · v' + selectedCourse.numero_version : '' }}
               </div>
               @if (selectedCourse.commentaire_correction) {
-                <p class="mb-[16px] border-l-[3px] border-[#d7a35c] bg-[#fff8eb] px-[12px] py-[10px] text-[0.74rem] text-[#68420f]">
+                <p class="mb-[16px] border-l-[3px] border-[#d7a35c] bg-[#fff8eb] px-[12px] py-[10px] text-caption text-[#68420f]">
                   Correction demandée : {{ selectedCourse.commentaire_correction }}
                 </p>
               }
-              @if (selectedCourse.assignationMatricule) {
-                <p class="mb-[16px] text-[0.72rem] text-[#53615c]">
-                  Assigné à <strong class="text-[#1E1E1E]">{{ selectedCourse.assignationMatricule }} · {{ selectedCourse.assignationNom }}</strong>
-                </p>
-              }
-
               <div class="rounded-[20px] border border-[#e6ece7] bg-[#f8faf8] p-[18px]">
-                <h3 class="m-0 text-[13px] font-bold uppercase tracking-[0.12em] text-[#1E1E1E]/70">
+                <h3 class="m-0 text-body-sm font-bold uppercase tracking-[0.12em] text-[#1E1E1E]/70">
                   Objectifs
                 </h3>
-                <ul class="mt-[12px] space-y-[10px] text-[13px] leading-[1.7] text-[#1E1E1E]/72">
+                <ul class="mt-[12px] space-y-[10px] text-body-sm leading-[1.7] text-[#1E1E1E]/72">
                   @for (objectif of selectedCourse.objectifs; track objectif) {
                     <li class="flex items-start gap-[8px]">
                       <span
@@ -252,20 +276,20 @@
             <div
               class="rounded-[20px] border border-[#e6ece7] bg-white p-[18px] shadow-[0_12px_22px_-18px_rgba(30,30,30,0.28)]"
             >
-              <h3 class="m-0 text-[13px] font-bold uppercase tracking-[0.12em] text-[#1E1E1E]/70">
+              <h3 class="m-0 text-body-sm font-bold uppercase tracking-[0.12em] text-[#1E1E1E]/70">
                 Modules
               </h3>
               <div class="mt-[14px] space-y-[12px]">
                 @for (module of selectedCourse.modules; track module.titre) {
                   <div class="rounded-[14px] border border-[#edf1ef] bg-[#fafcfb] p-[12px]">
                     <div class="flex items-center justify-between gap-[8px]">
-                      <strong class="text-[13px] font-bold text-[#1E1E1E]">{{ module.titre }}</strong>
+                      <strong class="text-body-sm font-bold text-[#1E1E1E]">{{ module.titre }}</strong>
                       <span
-                        class="text-[11px] font-bold uppercase tracking-[0.08em] text-[#1E1E1E]/60"
+                        class="text-caption font-bold uppercase tracking-[0.08em] text-[#1E1E1E]/60"
                         >{{ module.duree }}</span
                       >
                     </div>
-                    <ul class="mt-[8px] space-y-[6px] text-[12px] leading-[1.6] text-[#1E1E1E]/68">
+                    <ul class="mt-[8px] space-y-[6px] text-caption leading-[1.6] text-[#1E1E1E]/68">
                       @for (item of module.items; track item) {
                         <li class="flex items-start gap-[8px]">
                           <span
@@ -296,18 +320,18 @@
             >
               <div class="flex items-center gap-[12px]">
                 <span
-                  class="flex h-[10px] w-[10px] items-center justify-center rounded-full bg-[#7bb88c] text-[7px] font-black text-white"
+                  class="flex h-[10px] w-[10px] items-center justify-center rounded-full bg-[#7bb88c] text-caption font-black text-white"
                   [class.rotate-180]="!table.isOpen"
                 >
                   ▼
                 </span>
                 <div>
-                  <h2 class="m-0 text-[1.1rem] font-bold text-[#1E1E1E]">{{ table.processusLabel }}</h2>
-                  <p class="m-0 mt-[2px] text-[0.7rem] text-[#53615c]">{{ table.cours.length }} cours</p>
+                  <h2 class="m-0 text-body font-bold text-[#1E1E1E]">{{ table.processusLabel }}</h2>
+                  <p class="m-0 mt-[2px] text-caption text-[#53615c]">{{ table.cours.length }} cours</p>
                 </div>
               </div>
               <span
-                class="shrink-0 flex items-center justify-center h-[28px] w-[28px] rounded-[10px] bg-[#f0f3f0] text-[13px] font-bold text-[#1E1E1E]/60 transition-transform"
+                class="shrink-0 flex items-center justify-center h-[28px] w-[28px] rounded-[10px] bg-[#f0f3f0] text-body-sm font-bold text-[#1E1E1E]/60 transition-transform"
                 [class.rotate-180]="!table.isOpen"
               >
                 ▼
@@ -320,53 +344,74 @@
                 <table class="w-full border-collapse">
                   <thead>
                     <tr class="bg-[#f8faf8] border-b border-[#e6ece7]">
-                      <th class="p-[14px] text-left text-[11px] font-bold uppercase tracking-[0.1em] text-[#1E1E1E]/55">Cours</th>
-                      <th class="p-[14px] text-left text-[11px] font-bold uppercase tracking-[0.1em] text-[#1E1E1E]/55">Statut</th>
-                      <th class="p-[14px] text-left text-[11px] font-bold uppercase tracking-[0.1em] text-[#1E1E1E]/55">Version</th>
-                      <th class="p-[14px] text-left text-[11px] font-bold uppercase tracking-[0.1em] text-[#1E1E1E]/55">Ligne</th>
-                      <th class="p-[14px] text-left text-[11px] font-bold uppercase tracking-[0.1em] text-[#1E1E1E]/55">Plan</th>
-                      <th class="p-[14px] text-left text-[11px] font-bold uppercase tracking-[0.1em] text-[#1E1E1E]/55">Fonction</th>
-                      <th class="p-[14px] text-left text-[11px] font-bold uppercase tracking-[0.1em] text-[#1E1E1E]/55">Contenus</th>
-                      <th class="p-[14px] text-left text-[11px] font-bold uppercase tracking-[0.1em] text-[#1E1E1E]/55">Quiz</th>
-                      <th class="p-[14px] text-right text-[11px] font-bold uppercase tracking-[0.1em] text-[#1E1E1E]/55">Actions</th>
+                      <th class="p-[14px] text-left text-caption font-bold uppercase tracking-[0.1em] text-[#1E1E1E]/55">Cours</th>
+                      <th class="p-[14px] text-left text-caption font-bold uppercase tracking-[0.1em] text-[#1E1E1E]/55">Statut</th>
+                      <th class="p-[14px] text-left text-caption font-bold uppercase tracking-[0.1em] text-[#1E1E1E]/55">Ligne</th>
+                      <th class="p-[14px] text-left text-caption font-bold uppercase tracking-[0.1em] text-[#1E1E1E]/55">Plan</th>
+                      <th class="p-[14px] text-left text-caption font-bold uppercase tracking-[0.1em] text-[#1E1E1E]/55">Fonction</th>
+                      <th class="p-[14px] text-left text-caption font-bold uppercase tracking-[0.1em] text-[#1E1E1E]/55">Contenus</th>
+                      <th class="p-[14px] text-left text-caption font-bold uppercase tracking-[0.1em] text-[#1E1E1E]/55">QCM</th>
+                      <th class="p-[14px] text-right text-caption font-bold uppercase tracking-[0.1em] text-[#1E1E1E]/55">Actions</th>
                     </tr>
                   </thead>
                   <tbody>
                     @for (cours of table.cours; track cours.id) {
                       <tr class="border-b border-[#edf1ef] hover:bg-[#fafcfb] transition-colors cursor-pointer" (click)="ouvrirCours(cours)">
                         <td class="p-[14px]">
-                          <div class="font-semibold text-[14px] text-[#1E1E1E]">{{ cours.titre }}</div>
+                          <div class="font-semibold text-body-sm text-[#1E1E1E]">{{ cours.titre }}</div>
                           @if (cours.description) {
-                            <div class="mt-[4px] text-[12px] text-[#1E1E1E]/65 line-clamp-1">{{ cours.description }}</div>
+                            <div class="mt-[4px] text-caption text-[#1E1E1E]/65 line-clamp-1">{{ cours.description }}</div>
                           }
                         </td>
                         <td class="p-[14px]">
-                          <span class="inline-flex items-center px-[10px] py-[4px] rounded-full text-[10.5px] font-bold" [ngClass]="getStatutClass(cours.statut)">
+                          <span class="inline-flex items-center px-[10px] py-[4px] rounded-full text-caption font-bold" [ngClass]="getStatutClass(cours.statut)">
                             {{ libelleStatut(cours.statut) }}
-                            @if (cours.numero_version) {
-                              <span class="ml-[6px] text-[10px] opacity-70">v{{ cours.numero_version }}</span>
-                            }
                           </span>
                         </td>
-                        <td class="p-[14px] text-[13px] text-[#1E1E1E]/70">{{ cours.numero_version ?? 0 }}</td>
-                        <td class="p-[14px] text-[13px] text-[#1E1E1E]/70">{{ cours.ligneLabel || '—' }}</td>
-                        <td class="p-[14px] text-[13px] text-[#1E1E1E]/70">{{ cours.planLabel || '—' }}</td>
-                        <td class="p-[14px] text-[13px] text-[#1E1E1E]/70">{{ cours.fonctionLabel || '—' }}</td>
-                        <td class="p-[14px] text-[13px] text-[#1E1E1E]/70">{{ cours.duree }}</td>
+                        <td class="p-[14px] text-body-sm text-[#1E1E1E]/70">{{ cours.ligneLabel || '—' }}</td>
+                        <td class="p-[14px] text-body-sm text-[#1E1E1E]/70">{{ cours.planLabel || '—' }}</td>
+                        <td class="p-[14px] text-body-sm text-[#1E1E1E]/70">{{ cours.fonctionLabel || '—' }}</td>
+                        <td class="p-[14px] text-body-sm text-[#1E1E1E]/70">
+                          {{ cours.nombreDocuments }} document{{ cours.nombreDocuments === 1 ? '' : 's' }}
+                        </td>
                         <td class="p-[14px]">
                           @if (nombreQuiz(cours.id) > 0) {
-                            <span class="inline-flex items-center gap-[6px] px-[8px] py-[3px] rounded-[8px] bg-[#FFF3CD] text-[#856404] text-[11px] font-bold">
-                              {{ nombreQuiz(cours.id) }} quiz
-                            </span>
+                            <button
+                              type="button"
+                              class="inline-flex items-center gap-[6px] rounded-[8px] bg-[#FFF3CD] px-[8px] py-[3px] text-caption font-bold text-[#856404] transition hover:bg-[#ffe69c]"
+                              [attr.aria-label]="'Afficher les ' + nombreQuiz(cours.id) + ' QCM du cours ' + cours.titre"
+                              (click)="$event.stopPropagation(); ouvrirListeQuizCours(cours)"
+                            >
+                              {{ nombreQuiz(cours.id) }} QCM
+                            </button>
                           } @else {
-                            <span class="text-[12px] text-[#1E1E1E]/40">—</span>
+                            <span class="text-caption text-[#1E1E1E]/40">—</span>
                           }
                         </td>
                         <td class="p-[14px] text-right">
                           <div class="flex items-center justify-end gap-[8px]">
                             <button
                               type="button"
-                              class="rounded-[10px] border border-red-200 bg-red-50 px-[12px] py-[8px] text-[11px] font-bold text-red-700 transition hover:bg-red-100"
+                              class="rounded-[10px] border border-[#a7dcb5] bg-white px-[8px] py-[4px] text-caption font-bold text-[#2e6d4d] transition hover:bg-[#f1faf3]"
+                              (click)="$event.stopPropagation(); ouvrirSuiviCours(cours)"
+                              title="Suivre les QCM du cours"
+                            >
+                              Suivi
+                            </button>
+                            @if (cours.statut === 'PUBLIE') {
+                              <button
+                                type="button"
+                                class="rounded-[10px] border border-[#a7dcb5] bg-white px-[8px] py-[4px] text-caption font-bold text-[#2e6d4d] transition hover:bg-[#f1faf3] disabled:cursor-wait disabled:opacity-60"
+                                [disabled]="!!exportDetailCoursId"
+                                (click)="$event.stopPropagation(); exporterDetailCours(cours)"
+                                title="Exporter les résultats détaillés du cours"
+                              >
+                                {{ exportDetailCoursId === cours.id ? 'Export…' : 'Export détaillé' }}
+                              </button>
+                            }
+                            <button
+                              type="button"
+                              class="rounded-[10px] border border-red-200 bg-red-50 px-[8px] py-[4px] text-caption font-bold text-red-700 transition hover:bg-red-100"
                               (click)="$event.stopPropagation(); demanderSuppression(cours)"
                               title="Supprimer"
                             >
@@ -386,14 +431,126 @@
     } @else {
       <!-- Aucun cours enregistré. -->
       <div
-        class="border border-dashed border-[#d7ddd8] bg-white/70 px-[20px] py-[48px] text-center text-[0.8rem] text-[#1E1E1E]"
+        class="border border-dashed border-[#d7ddd8] bg-white/70 px-[20px] py-[48px] text-center text-body-sm text-[#1E1E1E]"
       >
-        Aucun cours n'est encore enregistré dans la base de données.
+        Aucun cours n'est encore enregistré. Cliquez sur le bouton « Créer un cours » pour commencer.
       </div>
     }
   </section>
   }
+  }
 </div>
+
+@if (audiencePlanificationOuverte && selectedCourse) {
+  <div class="fixed inset-0 z-[100] flex items-center justify-center overflow-y-auto bg-[#1E1E1E]/55 px-[16px] py-[24px]">
+    <section
+      class="w-full max-w-[860px] rounded-[20px] border border-[#dfe9e1] bg-white p-[20px] shadow-[0_24px_80px_rgba(0,0,0,0.28)] sm:p-[26px]"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="audience-cours-title"
+      (click)="$event.stopPropagation()"
+    >
+      <header class="flex items-center gap-[14px] border-b border-[#edf1ef] pb-[14px]">
+        <button
+          type="button"
+          class="rounded-[9px] border border-[#dfe9e1] px-[11px] py-[7px] text-body-sm font-bold text-[#53615c]"
+          aria-label="Fermer"
+          [disabled]="sauvegardeAudienceEnCours"
+          (click)="fermerAudienceCours()"
+        >×</button>
+
+        <h2
+          id="audience-cours-title"
+          class="m-0 bg-gradient-to-r from-[#1f5c40] via-[#2e6d4d] to-[#4fa37b] bg-clip-text text-h2 font-extrabold leading-none tracking-tight text-transparent"
+        >
+          {{ quizPlanifieTitre ? 'Planifier le QCM' : 'Planifier le cours' }}
+        </h2>
+      </header>
+
+      @if (quizPlanifieTitre) {
+        <p class="mb-[14px] rounded-[9px] bg-[#f2f7f3] px-[12px] py-[10px] text-caption text-[#44524c]">
+          QCM planifié : <strong>{{ quizPlanifieTitre }}</strong>
+        </p>
+      }
+
+      <app-quiz-audience-selector
+        [settings]="audienceCours"
+        [contenu]="quizPlanifieId ? 'quiz' : 'cours'"
+        [personnesConnues]="selectedCourse.assignations ?? []"
+      />
+
+      <label class="mt-[16px] block text-caption font-bold text-[#34443b]">
+        {{ quizPlanifieTitre ? 'Date de publication du QCM' : 'Date de publication du cours' }}
+        <input
+          type="date"
+          lang="fr"
+          [(ngModel)]="datePublicationCours"
+          [min]="dateLocaleActuelle"
+          class="mt-[6px] w-full rounded-[9px] border border-[#dfe9e1] bg-white px-[10px] py-[9px] font-normal text-[#1e1e1e]"
+        />
+        <span class="mt-[4px] block text-caption font-normal text-[#607269]">
+          @if (quizPlanifieId) {
+            Choisissez aujourd’hui pour publier le QCM immédiatement.
+          } @else {
+            Choisissez aujourd’hui pour lancer la publication dès que le planificateur traite le contenu.
+          }
+        </span>
+      </label>
+
+      @if (quizPlanifieId) {
+        <label class="mt-[12px] block text-caption font-bold text-[#34443b]">
+          Date de fin de publication du QCM
+          <input
+            type="date"
+            lang="fr"
+            [(ngModel)]="dateFinPublicationQuiz"
+            [min]="datePublicationCours || dateLocaleActuelle"
+            class="mt-[6px] w-full rounded-[9px] border border-[#dfe9e1] bg-white px-[10px] py-[9px] font-normal text-[#1e1e1e]"
+          />
+          <span class="mt-[4px] block text-caption font-normal text-[#607269]">
+            Facultative. Le QCM sera automatiquement dépublié à 06:00 le lendemain de la date choisie.
+          </span>
+        </label>
+      } @else {
+        <label class="mt-[12px] block text-caption font-bold text-[#34443b]">
+          Date de fin d’accès au cours et à ses QCM
+          <input
+            type="date"
+            lang="fr"
+            [(ngModel)]="dateFinAccesCours"
+            [min]="datePublicationCours || dateLocaleActuelle"
+            class="mt-[6px] w-full rounded-[9px] border border-[#dfe9e1] bg-white px-[10px] py-[9px] font-normal text-[#1e1e1e]"
+          />
+          <span class="mt-[4px] block text-caption font-normal text-[#607269]">
+            Facultative. L’accès sera fermé à la fin de la journée choisie.
+          </span>
+        </label>
+
+      }
+
+      @if (erreurAudiencePlanification) {
+        <p class="mt-[12px] border border-red-200 bg-red-50 px-[12px] py-[10px] text-caption text-red-700" role="alert">
+          {{ erreurAudiencePlanification }}
+        </p>
+      }
+
+      <footer class="mt-[18px] flex justify-end gap-[9px] border-t border-[#edf1ef] pt-[14px]">
+        <button
+          type="button"
+          class="rounded-[10px] border border-[#dfe5df] bg-white px-[15px] py-[9px] text-caption font-semibold text-[#36433c]"
+          [disabled]="sauvegardeAudienceEnCours"
+          (click)="fermerAudienceCours()"
+        >Annuler</button>
+        <button
+          type="button"
+          class="rounded-[10px] bg-[#2e6d4d] px-[16px] py-[9px] text-caption font-bold text-white disabled:cursor-wait disabled:opacity-60"
+          [disabled]="sauvegardeAudienceEnCours"
+          (click)="confirmerAudienceCours()"
+        >{{ sauvegardeAudienceEnCours ? 'Enregistrement…' : 'Suivant · Planifier' }}</button>
+      </footer>
+    </section>
+  </div>
+}
 
 @if (coursASupprimer) {
   <div
@@ -407,25 +564,25 @@
       aria-describedby="suppression-cours-description"
       (click)="$event.stopPropagation()"
     >
-      <h2 id="suppression-cours-titre" class="m-0 text-[1.1rem] font-bold text-[#1E1E1E]">
+      <h2 id="suppression-cours-titre" class="m-0 text-body font-bold text-[#1E1E1E]">
         Supprimer ce cours ?
       </h2>
-      <p id="suppression-cours-description" class="mt-[12px] text-[0.82rem] leading-6 text-[#4d5a54]">
+      <p id="suppression-cours-description" class="mt-[12px] text-body-sm leading-6 text-[#4d5a54]">
         Supprimer le cours « {{ coursASupprimer.titre }} » ? Ses versions et son historique de validation seront aussi supprimés. Cette action est irréversible.
       </p>
 
       @if (quizsCoursEnChargement) {
-        <p class="mt-[12px] text-[0.72rem] text-[#53615c]" role="status">
-          Vérification des quiz associés…
+        <p class="mt-[12px] text-caption text-[#53615c]" role="status">
+          Vérification des QCM associés…
         </p>
       } @else if (nombreElementsAssocies(coursASupprimer.id) > 0) {
-        <p class="mt-[12px] border border-[#f0d9a5] bg-[#fffaf0] px-[12px] py-[10px] text-[0.72rem] text-[#745018]" role="status">
-          Les {{ nombreElementsAssocies(coursASupprimer.id) }} quiz et banques de questions associés seront également supprimés avec le cours.
+        <p class="mt-[12px] border border-[#f0d9a5] bg-[#fffaf0] px-[12px] py-[10px] text-caption text-[#745018]" role="status">
+          Les {{ nombreElementsAssocies(coursASupprimer.id) }} QCM et banques de questions associés seront également supprimés avec le cours.
         </p>
       }
 
       @if (erreurAction) {
-        <p class="mt-[12px] border border-red-200 bg-red-50 px-[12px] py-[10px] text-[0.72rem] text-red-700" role="alert">
+        <p class="mt-[12px] border border-red-200 bg-red-50 px-[12px] py-[10px] text-caption text-red-700" role="alert">
           {{ erreurAction }}
         </p>
       }
@@ -433,7 +590,7 @@
       <div class="mt-[22px] flex justify-end gap-[10px]">
         <button
           type="button"
-          class="rounded-[10px] border border-[#dfe5df] bg-white px-[16px] py-[10px] text-[0.78rem] font-semibold text-[#36433c] transition hover:bg-[#f7faf8] disabled:opacity-60"
+          class="rounded-[10px] border border-[#dfe5df] bg-white px-[16px] py-[10px] text-body-sm font-semibold text-[#36433c] transition hover:bg-[#f7faf8] disabled:opacity-60"
           [disabled]="suppressionEnCours"
           (click)="annulerSuppression()"
         >
@@ -441,7 +598,7 @@
         </button>
         <button
           type="button"
-          class="rounded-[10px] border border-red-800 bg-red-800 px-[16px] py-[10px] text-[0.78rem] font-semibold text-white transition hover:bg-red-900 disabled:cursor-wait disabled:opacity-60"
+          class="rounded-[10px] border border-red-800 bg-red-800 px-[16px] py-[10px] text-body-sm font-semibold text-white transition hover:bg-red-900 disabled:cursor-wait disabled:opacity-60"
           [disabled]="suppressionEnCours"
           (click)="confirmerSuppression()"
         >

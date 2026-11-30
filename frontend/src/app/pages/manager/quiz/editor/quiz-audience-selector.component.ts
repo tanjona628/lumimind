@@ -18,15 +18,19 @@ import {
 })
 export class QuizAudienceSelectorComponent implements OnInit {
   @Input({ required: true }) settings!: QuizAudienceSettings;
+  @Input() contenu: 'cours' | 'quiz' = 'quiz';
+  @Input() personnesConnues: Array<{ id: string; matricule: string | null; nom: string }> = [];
 
   users: AssignableKeycloakUser[] = [];
   groups: AssignableGroup[] = [];
+  private readonly utilisateursConnus = new Map<string, AssignableKeycloakUser>();
   search = '';
   groupSearch = '';
   loadingUsers = false;
   loadingGroups = false;
   moreUsersAvailable = false;
   groupeAfficheId = '';
+  usersFromGroup = false;
   error = '';
 
   constructor(
@@ -83,7 +87,9 @@ export class QuizAudienceSelectorComponent implements OnInit {
 
   private loadUsers(search: string, skip: number, append: boolean): void {
     this.loadingUsers = true;
-    const users$ = this.groupeAfficheId
+    const usersFromGroup = !!this.groupeAfficheId && !search;
+    this.usersFromGroup = usersFromGroup;
+    const users$ = usersFromGroup
       ? this.api.getAssignableGroupUsers(this.groupeAfficheId, search, skip)
       : this.api.getAssignableCourseUsers(search, skip);
     users$
@@ -97,6 +103,7 @@ export class QuizAudienceSelectorComponent implements OnInit {
       .subscribe({
         next: (users) => {
           this.users = append ? [...this.users, ...users] : users;
+          for (const user of users) this.utilisateursConnus.set(user.id, user);
           this.moreUsersAvailable = users.length === 100;
           this.changeDetectorRef.markForCheck();
         },
@@ -133,13 +140,15 @@ export class QuizAudienceSelectorComponent implements OnInit {
   userSelected(id: string): boolean {
     if (this.settings.excludedUserIds.includes(id)) return false;
     if (this.settings.allUsers || this.settings.assignedUserIds.includes(id)) return true;
-    return this.settings.assignedGroupIds.includes(this.groupeAfficheId) &&
+    return this.usersFromGroup &&
+      this.settings.assignedGroupIds.includes(this.groupeAfficheId) &&
       this.users.some((user) => user.id === id);
   }
 
   toggleUser(id: string, checked: boolean): void {
     const inheritedFromAudience = this.settings.allUsers ||
-      (this.settings.assignedGroupIds.includes(this.groupeAfficheId) &&
+      (this.usersFromGroup &&
+        this.settings.assignedGroupIds.includes(this.groupeAfficheId) &&
         this.users.some((user) => user.id === id));
     if (inheritedFromAudience) {
       const excluded = new Set(this.settings.excludedUserIds);
@@ -193,9 +202,23 @@ export class QuizAudienceSelectorComponent implements OnInit {
     return `${count} destinataire${count === 1 ? '' : 's'} sélectionné${count === 1 ? '' : 's'}`;
   }
 
+  get personnesSelectionnees(): AssignableKeycloakUser[] {
+    return this.settings.assignedUserIds.map((id) => {
+      const user =
+        this.utilisateursConnus.get(id) ?? this.personnesConnues.find((personne) => personne.id === id);
+      return user ? { ...user, matricule: user.matricule ?? '' } : { id, matricule: id, nom: id };
+    });
+  }
+
   get groupDisplayedLabel(): string {
     return this.groups.find((group) => group.id === this.groupeAfficheId)?.label
       ?? 'Tous les utilisateurs';
+  }
+
+  get groupesSelectionnes(): AssignableGroup[] {
+    return this.settings.assignedGroupIds.map((id) =>
+      this.groups.find((group) => group.id === id) ?? { id, label: id },
+    );
   }
 
   get loading(): boolean {

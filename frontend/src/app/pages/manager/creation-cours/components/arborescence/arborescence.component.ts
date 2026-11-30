@@ -22,6 +22,9 @@ export class ArborescenceComponent {
   @Input() modules: ModuleCours[] = [];
   @Input() selectionCode = '';
   @Input() titre = 'Arborescence';
+  @Input() nombreModules: number | null = null;
+  @Input() autoriserAjoutModule = false;
+  @Input() modulesDocuments = false;
   @Input() afficherPages = false;
   @Input() afficherActionMigrationTable = false;
   @Input() pageNavigationDemandee: { code: string; page: number; version: number } | null = null;
@@ -35,11 +38,13 @@ export class ArborescenceComponent {
     return this.modeLectureSeule;
   }
   @Output() leconSelectionnee = new EventEmitter<string>();
+  @Output() groupeDocumentSelectionne = new EventEmitter<string>();
   @Output() pageSelectionnee = new EventEmitter<{ code: string; page: number }>();
   @Output() pageEntiereDeposee = new EventEmitter<{ cibleCode: string; page: number }>();
   @Output() migrationTableDemandee = new EventEmitter<void>();
   @Output() modulesChange = new EventEmitter<ChangementArborescence>();
   modulesOuverts = new Set<string>();
+  private codesConnus = new Set<string>();
   pagesOuvertes = new Set<string>();
   pageEnGlisser: number | null = null;
   elementDepotSurvole = '';
@@ -49,9 +54,18 @@ export class ArborescenceComponent {
   constructor(private readonly arborescenceService: ArborescenceService) {}
 
   ngOnChanges(): void {
-    if (!this.modulesOuverts.size) {
-      this.modulesOuverts = new Set(this.modules.map((module) => module.code));
+    const codesActuels = new Set<string>();
+    for (const module of this.modules) {
+      codesActuels.add(module.code);
+      this.ajouterCodesLecons(module.lecons, codesActuels);
     }
+    for (const code of this.codesConnus) {
+      if (!codesActuels.has(code)) this.modulesOuverts.delete(code);
+    }
+    for (const module of this.modules) {
+      if (!this.codesConnus.has(module.code)) this.modulesOuverts.add(module.code);
+    }
+    this.codesConnus = codesActuels;
     if (this.afficherPages && this.selectionCode) {
       const segments = this.selectionCode.split('.');
       for (let index = 1; index < segments.length; index++) {
@@ -59,6 +73,33 @@ export class ArborescenceComponent {
       }
       this.pagesOuvertes.add(this.selectionCode);
     }
+  }
+
+  private ajouterCodesLecons(lecons: LeconCours[], codes: Set<string>): void {
+    for (const lecon of lecons) {
+      codes.add(lecon.code);
+      this.ajouterCodesLecons(lecon.sousChapitres ?? [], codes);
+    }
+  }
+
+  selectionnerModuleOuDocument(code: string): void {
+    if (this.modulesDocuments) {
+      this.groupeDocumentSelectionne.emit(code);
+      return;
+    }
+    this.leconSelectionnee.emit(code);
+  }
+
+  ajouterModule(): void {
+    if (this.lectureSeule || !this.autoriserAjoutModule) return;
+    const modules = this.arborescenceService.ajouterModule(
+      this.modules,
+      this.modules.length + 1,
+      'Module',
+    );
+    const module = modules[modules.length - 1];
+    this.modulesOuverts.add(module.code);
+    this.emettreChangement(modules, module.code);
   }
 
   toggleModule(code: string): void {

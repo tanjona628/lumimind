@@ -12,10 +12,6 @@ const creerContexte = (
   ligneProduction: '',
   plan: '',
   fonction: '',
-  assignationIds: [],
-  assignationGroupIds: [],
-  assignerTousUtilisateurs: false,
-  assignationExclueIds: [],
   titre: 'Formation test',
   description: '',
   objectifs: 'Objectif test',
@@ -27,7 +23,6 @@ const creerContexte = (
   modulesGestion: [],
   documentSelectionPeutExtraire: false,
   documentSourceOffice: false,
-  modeLienGed: false,
   processusEstProduction: false,
   processusEstAdministration: false,
   ...modifications,
@@ -50,22 +45,6 @@ describe('CreationCoursPersistenceService', () => {
     ).toBe('Ajoutez au moins un module et un chapitre avant de sauvegarder.');
   });
 
-  it('autorise un cours sans modules lorsque son document GED a été récupéré', () => {
-    const contexte = creerContexte({
-      modeLienGed: true,
-      pdfUrl: 'http://ged.example/ged/open-files/uploads%2Fcours.pdf',
-    });
-
-    expect(service.verifierAvantSauvegarde(contexte)).toBeNull();
-    expect(
-      service.construireCoursePayload(contexte, new CreationCoursHelpersService()),
-    ).toMatchObject({
-      pdf_url: contexte.pdfUrl,
-      modules: [],
-      source_modules: [],
-    });
-  });
-
   it('ne considère pas les modules sources importés comme une structure déposée', () => {
     expect(
       service.verifierAvantSauvegarde(
@@ -85,6 +64,42 @@ describe('CreationCoursPersistenceService', () => {
     ).toBe('Ajoutez au moins un module et un chapitre avant de sauvegarder.');
   });
 
+  it('conserve le plan extrait pour un PDF enregistré directement sans rognage', () => {
+    const ctx = creerContexte({
+      documentSelectionPeutExtraire: true,
+      pdfEnregistrementDirect: true,
+      modules: [
+        {
+          code: '01',
+          titre: 'Module PDF',
+          lecons: [{ code: '01.1', titre: 'Chapitre PDF', contenu: '', complete: false }],
+        },
+      ],
+    });
+
+    expect(service.verifierAvantSauvegarde(ctx)).toBeNull();
+    expect(
+      service.construireCoursePayload(ctx, new CreationCoursHelpersService()).modules,
+    ).toMatchObject([
+      {
+        titre: 'Module PDF',
+        lecons: [{ titre: 'Chapitre PDF', contenu_texte: '' }],
+      },
+    ]);
+  });
+
+  it('autorise un PDF sans structure lors de son enregistrement direct en lecture seule', () => {
+    const ctx = creerContexte({
+      documentSelectionPeutExtraire: true,
+      pdfEnregistrementDirect: true,
+    });
+
+    expect(service.verifierAvantSauvegarde(ctx)).toBeNull();
+    expect(
+      service.construireCoursePayload(ctx, new CreationCoursHelpersService()).modules,
+    ).toEqual([]);
+  });
+
   it('exige du contenu pour une création manuelle sans PDF', () => {
     const ctx = creerContexte({
       modulesGestion: [
@@ -99,6 +114,49 @@ describe('CreationCoursPersistenceService', () => {
     expect(service.verifierAvantSauvegarde(ctx)).toBe(
       'Ajoutez un document associé ou complétez les leçons avant l’enregistrement.',
     );
+  });
+
+  it('autorise un module terminal manuel avec son propre contenu', () => {
+    const ctx = creerContexte({
+      modeCreationManuelle: true,
+      modulesGestion: [{
+        code: '01',
+        titre: 'Module 1',
+        contenu: '<p>Contenu du module</p>',
+        lecons: [],
+      }],
+    });
+
+    expect(service.verifierAvantSauvegarde(ctx)).toBeNull();
+    expect(
+      service.construireCoursePayload(ctx, new CreationCoursHelpersService()).modules,
+    ).toMatchObject([
+      { titre: 'Module 1', contenu_texte: '<p>Contenu du module</p>', lecons: [] },
+    ]);
+  });
+
+  it('conserve la structure extraite lors de l’enregistrement direct d’un document', () => {
+    const ctx = creerContexte({
+      documentSelectionPeutExtraire: true,
+      documentEnregistrementDirect: true,
+      modules: [
+        {
+          code: '01',
+          titre: 'Module DOCX',
+          lecons: [{ code: '01.1', titre: 'Chapitre DOCX', contenu: '', complete: false }],
+        },
+      ],
+    });
+
+    expect(service.verifierAvantSauvegarde(ctx)).toBeNull();
+    expect(
+      service.construireCoursePayload(ctx, new CreationCoursHelpersService()).modules,
+    ).toMatchObject([
+      {
+        titre: 'Module DOCX',
+        lecons: [{ titre: 'Chapitre DOCX', contenu_texte: '' }],
+      },
+    ]);
   });
 
   it('valide le contenu des sous-chapitres et ignore le contenu du parent', () => {

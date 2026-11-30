@@ -3,10 +3,11 @@ import { Observable, map } from 'rxjs';
 
 import {
   ApiService,
-  AssignableCourseAdministrator,
   Course,
   CourseModule,
+  CourseScheduleUpdate,
   Quiz,
+  QuizAudienceSettings,
 } from '../../../services/api/api.services';
 import { CoursApercu, ModuleApercu } from './data/cours-apercu';
 
@@ -23,8 +24,16 @@ export type CoursCatalogue = Omit<CoursApercu, 'statut'> & {
   fonctionLabel: string;
   assignationMatricule?: string;
   assignationNom?: string;
-  administrateurDelegueId?: string | null;
+  assignationIds?: string[];
+  assignationGroupeIds?: string[];
+  assignerTousUtilisateurs?: boolean;
+  assignationExclueIds?: string[];
+  assignations?: Array<{ id: string; matricule: string | null; nom: string }>;
+  datePublicationPrevue?: string | null;
+  dateFinAcces?: string | null;
   courseModules: CourseModule[];
+  banqueQuestionsParModule?: boolean;
+  nombreDocuments: number;
 };
 
 export interface ProcessusTable {
@@ -50,14 +59,21 @@ export class CoursCatalogueFacade {
       .pipe(map((courses) => courses.map((course) => this.toCatalogueItem(course))));
   }
 
-  getAssignableCourseAdministrators(): Observable<AssignableCourseAdministrator[]> {
-    return this.api.getAssignableCourseAdministrators();
+  updateCourseSchedule(courseId: string, schedule: CourseScheduleUpdate): Observable<Course> {
+    return this.api.updateCourseSchedule(courseId, schedule);
   }
 
-  updateCourseAdministrator(courseId: string, administratorId: string | null): Observable<Course> {
-    return this.api.updateCourse(courseId, {
-      administrateur_delegue_id: administratorId,
-    });
+  updateQuizSchedule(
+    quizId: string,
+    publicationDate: string | null,
+    audience: QuizAudienceSettings,
+    endDate?: string | null,
+  ): Observable<Quiz> {
+    return this.api.updateQuizSchedule(quizId, publicationDate, audience, endDate);
+  }
+
+  publishQuiz(quizId: string): Observable<Quiz> {
+    return this.api.publishQuiz(quizId);
   }
 
   getQuizCounts(): Observable<Map<string, number>> {
@@ -72,29 +88,36 @@ export class CoursCatalogueFacade {
         const associatedQuizCountByCourse = new Map<string, number>();
         for (const quiz of quizzes) {
           if (!quiz.cours_id) continue;
-          associatedQuizCountByCourse.set(
-            quiz.cours_id,
-            (associatedQuizCountByCourse.get(quiz.cours_id) ?? 0) + 1,
-          );
-          if (quiz.module_id) {
+          const settings = quiz.settings as
+            | { questionBank?: boolean }
+            | undefined;
+          const estBanqueDeQuestions =
+            settings?.questionBank === true ||
+            (settings?.questionBank === undefined &&
+              quiz.module_id !== null &&
+              quiz.module_id !== undefined &&
+              quiz.settings === undefined);
+
+          if (estBanqueDeQuestions) {
             questionCountByCourse.set(
               quiz.cours_id,
               (questionCountByCourse.get(quiz.cours_id) ?? 0) + (quiz.questions?.length ?? 0),
             );
-          } else {
-            quizCountByCourse.set(
-              quiz.cours_id,
-              (quizCountByCourse.get(quiz.cours_id) ?? 0) + 1,
-            );
+            continue;
           }
+
+          associatedQuizCountByCourse.set(
+            quiz.cours_id,
+            (associatedQuizCountByCourse.get(quiz.cours_id) ?? 0) + 1,
+          );
+          quizCountByCourse.set(
+            quiz.cours_id,
+            (quizCountByCourse.get(quiz.cours_id) ?? 0) + 1,
+          );
         }
         return { quizCountByCourse, questionCountByCourse, associatedQuizCountByCourse };
       }),
     );
-  }
-
-  submitForValidation(courseId: string): Observable<Course> {
-    return this.api.submitCourseForValidation(courseId);
   }
 
   delete(courseId: string): Observable<{ message: string }> {
@@ -115,7 +138,7 @@ export class CoursCatalogueFacade {
         processusId,
         processusLabel,
         cours: cours.sort((a, b) => a.titre.localeCompare(b.titre, 'fr')),
-        isOpen: true,
+        isOpen: false,
       }))
       .sort((a, b) => a.processusLabel.localeCompare(b.processusLabel, 'fr'));
   }
@@ -127,6 +150,9 @@ export class CoursCatalogueFacade {
       items: module.lecons.map((lecon) => lecon.titre),
     }));
     const nombreLecons = modules.reduce((total, module) => total + module.items.length, 0);
+    const nombreDocuments =
+      course.documents?.length ||
+      [course.pdf_url, course.docx_url, course.pptx_url, course.xlsx_url].filter(Boolean).length;
 
     return {
       id: course.id,
@@ -154,12 +180,59 @@ export class CoursCatalogueFacade {
         course.assignations?.map((assignee) => assignee.nom).join(', ') ??
         course.assignation_nom ??
         '',
-      administrateurDelegueId: course.administrateur_delegue_id ?? null,
+      assignationIds:
+        course.assignation_utilisateur_ids?.length ||
+        course.assignation_groupe_ids?.length ||
+        course.assigner_tous_utilisateurs
+          ? course.assignation_utilisateur_ids ?? []
+          : course.assignations?.length
+          ? course.assignations.map((assignee) => assignee.id)
+          : course.assignation_ids?.length
+            ? course.assignation_ids
+            : course.assignation_id
+              ? [course.assignation_id]
+              : course.assignation_matricule
+                ? [course.assignation_matricule]
+                : [],
+      assignationGroupeIds: course.assignation_groupe_ids ?? [],
+      assignerTousUtilisateurs: course.assigner_tous_utilisateurs ?? false,
+      assignationExclueIds: course.assignation_exclue_ids ?? [],
+      assignations: course.assignations ?? [],
+      datePublicationPrevue: course.date_publication_prevue ?? null,
+      dateFinAcces: course.date_fin_acces ?? null,
+      banqueQuestionsParModule: this.contientRognage(course),
+      nombreDocuments,
       duree: `${modules.length} module${modules.length === 1 ? '' : 's'} · ${nombreLecons} leçon${nombreLecons === 1 ? '' : 's'}`,
       objectifs: course.objectifs ? [course.objectifs] : [],
       modules,
       courseModules: course.modules ?? [],
       image: '',
     };
+  }
+
+  private contientRognage(course: Course): boolean {
+    type LeconSource = {
+      contenu_texte?: string | null;
+      sous_chapitres?: LeconSource[];
+    };
+    type ModuleSource = {
+      contenu_texte?: string | null;
+      lecons?: LeconSource[];
+    };
+    const contenuRogne = (contenu: string | null | undefined): boolean =>
+      typeof contenu === 'string' && /data-rognage-id\s*=/.test(contenu);
+    const leconContientRognage = (lecon: LeconSource): boolean =>
+      contenuRogne(lecon.contenu_texte) ||
+      (lecon.sous_chapitres ?? []).some((sousChapitre) =>
+        leconContientRognage(sousChapitre),
+      );
+    const moduleContientRognage = (module: ModuleSource): boolean =>
+      contenuRogne(module.contenu_texte) ||
+      (module.lecons ?? []).some((lecon) => leconContientRognage(lecon));
+
+    return (
+      (course.modules ?? []).some((module) => moduleContientRognage(module)) ||
+      (course.source_modules ?? []).some((module) => moduleContientRognage(module))
+    );
   }
 }

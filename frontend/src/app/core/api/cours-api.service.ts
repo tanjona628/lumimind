@@ -3,7 +3,16 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
 
 import { environment } from '../../../environments/env.dev';
-import { Course, CourseCreate, CourseUpdate, Lesson, LessonCreate } from '../models/cours.model';
+import {
+  Course,
+  CourseCreate,
+  CourseDocument,
+  CourseDocumentFormat,
+  CourseModuleCreate,
+  CourseUpdate,
+  Lesson,
+  LessonCreate,
+} from '../models/cours.model';
 
 export interface DocxPreviewLesson {
   code: string;
@@ -29,8 +38,9 @@ export interface DocxPreview {
     | 'page_breaks'
     | 'mixed'
     | 'document_properties'
-    | 'content_estimate';
-  mode: 'headings' | 'pages';
+    | 'content_estimate'
+    | 'unavailable';
+  mode: 'headings' | 'pages' | 'text';
 }
 
 export interface CoursePdfVisualCandidate {
@@ -67,6 +77,12 @@ export class CoursApiService {
     return this.http.get<Course>(`${this.base}/${courseId}`);
   }
 
+  getCourseDocument(courseId: string, documentId: string): Observable<Blob> {
+    return this.http.get(`${this.base}/${courseId}/documents/${documentId}`, {
+      responseType: 'blob',
+    });
+  }
+
   createCourse(course: CourseCreate): Observable<Course> {
     return this.http.post<Course>(this.base, course);
   }
@@ -79,6 +95,28 @@ export class CoursApiService {
     const formData = new FormData();
     formData.append('file', file, file.name);
     return this.http.post<Course>(`${this.base}/${courseId}/pdf`, formData);
+  }
+
+  uploadCourseDocument(
+    courseId: string,
+    file: File,
+    sourceModules: CourseModuleCreate[],
+  ): Observable<CourseDocument> {
+    const formData = new FormData();
+    const extension = file.name.split('.').pop()?.toLowerCase();
+    if (
+      extension !== 'pdf' &&
+      extension !== 'docx' &&
+      extension !== 'pptx' &&
+      extension !== 'xlsx'
+    ) {
+      throw new Error('Format de document non pris en charge.');
+    }
+    const format: CourseDocumentFormat = extension;
+    formData.append('file', file, file.name);
+    formData.append('document_format', format);
+    formData.append('source_modules_json', JSON.stringify(sourceModules));
+    return this.http.post<CourseDocument>(`${this.base}/${courseId}/documents`, formData);
   }
 
   extractCoursePdfCropHtml(
@@ -159,6 +197,12 @@ export class CoursApiService {
     const formData = new FormData();
     formData.append('file', file, file.name);
     return this.http.post<Course>(`${this.base}/${courseId}/xlsx`, formData);
+  }
+
+  deleteCourseDocument(courseId: string, documentId: string): Observable<{ message: string }> {
+    return this.http.delete<{ message: string }>(
+      `${this.base}/${courseId}/documents/${documentId}`,
+    );
   }
 
   getCourseDocx(courseId: string): Observable<Blob> {

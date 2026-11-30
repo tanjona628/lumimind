@@ -27,14 +27,18 @@
     <!-- En-tête manager et contenu de la section active. -->
     <app-manager-header
       [panneauOuvert]="panneauOuvert"
-      [afficherAvancementCreation]="creationCoursOuverte && !courseIdEnCours"
+      [afficherAvancementCreation]="afficherAvancementCreation"
+      [etapeAvancementCreation]="etapeAvancementCreation"
+      [creationNavigable]="creationCoursOuverte && !courseIdEnCours"
+      [commandesBloquees]="popupCreationOuvert || popupMetadonneesOuvert || popupAssignationOuvert"
       (toggleSidebar)="togglePanneau()"
       (back)="retour()"
+      (etapeSelectionnee)="naviguerVersEtapeCreation($event)"
     />
 
     <main class="flex min-w-0 min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden">
       @if (erreurPlpf) {
-        <p class="mx-[18px] mt-[12px] rounded-[6px] border border-red-200 bg-red-50 px-[12px] py-[9px] text-[0.7rem] text-red-800 sm:mx-[30px]" role="alert">
+        <p class="mx-[18px] mt-[12px] rounded-[6px] border border-red-200 bg-red-50 px-[12px] py-[9px] text-caption text-red-800 sm:mx-[30px]" role="alert">
           {{ erreurPlpf }}
         </p>
       }
@@ -44,21 +48,18 @@
           <app-creation-cours
             [classificationPlpf]="classificationPlpf"
             [classificationIds]="classificationIds"
-            [assignationIdsInitial]="assignationCoursIds"
-            [assignationGroupIdsInitial]="groupesAssignationIds"
-            [assignerTousUtilisateursInitial]="tousUtilisateursSelectionnes"
-            [assignationExclueIdsInitial]="assignationExclueIds"
             [metadonnees]="metadonneesCours"
             [courseId]="courseIdEnCours"
+            (banqueQuestionsDemandee)="ouvrirBanqueQuestionsApresEnregistrement($event)"
           />
         } @placeholder {
-          <p class="m-0 p-[18px] text-[0.78rem] text-muted" role="status">Chargement de l’éditeur de cours…</p>
+          <p class="m-0 p-[18px] text-body-sm text-muted" role="status">Chargement de l’éditeur de cours…</p>
         }
       } @else if (menuActif === 'Publication & planification') {
         @defer {
           <app-publication-planification />
         } @placeholder {
-          <p class="m-0 p-[18px] text-[0.78rem] text-muted" role="status">Chargement de la planification…</p>
+          <p class="m-0 p-[18px] text-body-sm text-muted" role="status">Chargement de la planification…</p>
         }
       } @else if (menuActif === 'Tests') {
         @defer {
@@ -67,7 +68,7 @@
             (creationDemandee)="commencerCreationAssessment('test')"
           />
         } @placeholder {
-          <p class="m-0 p-[18px] text-[0.78rem] text-muted" role="status">Chargement des tests…</p>
+          <p class="m-0 p-[18px] text-body-sm text-muted" role="status">Chargement des tests…</p>
         }
       } @else if (menuActif === 'Sondages') {
         @defer {
@@ -76,28 +77,45 @@
             (creationDemandee)="commencerCreationAssessment('sondage')"
           />
         } @placeholder {
-          <p class="m-0 p-[18px] text-[0.78rem] text-muted" role="status">Chargement des sondages…</p>
+          <p class="m-0 p-[18px] text-body-sm text-muted" role="status">Chargement des sondages…</p>
         }
       } @else if (menuActif === 'Suivi & Rapports') {
         @defer {
           <app-manager-learning-activity />
         } @placeholder {
-          <p class="m-0 p-[18px] text-[0.78rem] text-muted" role="status">Chargement du suivi…</p>
+          <p class="m-0 p-[18px] text-body-sm text-muted" role="status">Chargement du suivi…</p>
+        }
+      } @else if (menuActif === 'Mes Cours_QCM' && estAdministrateur) {
+        @defer {
+          <app-user class="block h-full w-full" [afficherNavigation]="false" />
+        } @placeholder {
+          <p class="m-0 p-[18px] text-body-sm text-muted" role="status">
+            Chargement de l’espace apprenant…
+          </p>
+        }
+      } @else if (menuActif === 'Utilisateurs' && estAdministrateur) {
+        @defer {
+          <app-admin-users />
+        } @placeholder {
+          <p class="m-0 p-[18px] text-body-sm text-muted" role="status">Chargement des utilisateurs…</p>
         }
       } @else if (menuActif === 'Validation' && authService.hasRole('admin')) {
         @defer {
           <app-admin />
         } @placeholder {
-          <p class="m-0 p-[18px] text-[0.78rem] text-muted" role="status">Chargement des validations…</p>
+          <p class="m-0 p-[18px] text-body-sm text-muted" role="status">Chargement des validations…</p>
         }
       } @else {
         @defer {
           <app-manager-cours
+            [courseIdBanqueDemandee]="courseIdBanqueDemandee"
+            [peutExporter]="estAdministrateur"
+            (banqueQuestionsDemandeeConsommee)="consommerDemandeBanqueQuestions($event)"
             (creationDemandee)="commencerCreationCours()"
             (coursContinue)="ouvrirCours($event)"
           />
         } @placeholder {
-          <p class="m-0 p-[18px] text-[0.78rem] text-muted" role="status">Chargement des cours…</p>
+          <p class="m-0 p-[18px] text-body-sm text-muted" role="status">Chargement des cours…</p>
         }
       }
     </main>
@@ -129,7 +147,7 @@
         >
           <div>
             <p
-              class="m-0 font-mono text-[0.58rem] font-semibold uppercase tracking-[0.18em] text-[#5d8f6d]"
+              class="m-0 font-mono text-caption font-semibold uppercase tracking-[0.18em] text-[#5d8f6d]"
             >
               @if (creationAssessment) {
                 Nouveau {{ creationAssessment }} - étape 1
@@ -139,7 +157,7 @@
             </p>
             <h2
               id="creation-plpf-title"
-              class="mt-[8px] text-[1.8rem] font-semibold leading-[1.1] tracking-[-0.04em] text-[#1E1E1E]"
+              class="mt-[8px] text-hero font-semibold leading-[1.1] tracking-[-0.04em] text-[#1E1E1E]"
             >
               {{ creationAssessment ? 'Classifier le ' + creationAssessment : 'Assigner le processus' }}
             </h2>
@@ -147,7 +165,7 @@
           <button
             type="button"
             aria-label="Fermer"
-            class="flex h-[34px] w-[34px] items-center justify-center rounded-[10px] border border-[#dfe9e1] bg-white text-[1.3rem] leading-none text-[#4f5e57] transition hover:border-[#b9d7c2] hover:bg-[#f1faf3] hover:text-[#1E1E1E]"
+            class="flex h-[34px] w-[34px] items-center justify-center rounded-[10px] border border-[#dfe9e1] bg-white text-h3 leading-none text-[#4f5e57] transition hover:border-[#b9d7c2] hover:bg-[#f1faf3] hover:text-[#1E1E1E]"
             (click)="fermerPopupCreation()"
           >
             ×
@@ -159,36 +177,41 @@
           [etapeActive]="1"
           [intituleParcours]="creationAssessment ? 'du ' + creationAssessment : 'du cours'"
           [etapesPersonnalisees]="etapesCreationAssessment"
+          [etapesNavigables]="!creationAssessment && classificationValide ? [2] : []"
+          (etapeSelectionnee)="naviguerDepuisClassification($event)"
         />
 
-        <p class="mt-[16px] text-[0.75rem] leading-6 text-[#4d5a54]">
+        <p class="mt-[16px] text-caption leading-6 text-[#4d5a54]">
           {{ creationAssessment ? 'Ces informations permettent de classer le ' + creationAssessment + ' dans la bonne branche métier.' : 'Ces informations permettent d’indexer le cours dans la bonne branche métier.' }}
         </p>
 
         <div class="mt-[22px] grid gap-[16px] sm:grid-cols-2">
           <label
-            class="flex min-w-0 min-h-[88px] flex-col text-[0.62rem] font-bold uppercase tracking-[0.12em] text-[#44524c]"
+            class="flex min-w-0 min-h-[88px] flex-col text-caption font-bold uppercase tracking-[0.12em] text-[#44524c]"
           >
             Processus
             <app-plpf-select
               class="mt-[8px]"
               [options]="processusOptions"
               [value]="processus"
-              placeholder="Sélectionner un processus"
+              [uppercaseOptions]="true"
+              [placeholder]="chargementPlpf === 'processus' ? 'Chargement des processus…' : 'Sélectionner un processus'"
               searchPlaceholder="Rechercher un processus..."
+              [disabled]="chargementPlpf === 'processus'"
               (valueChange)="onProcessusChange($event)"
             ></app-plpf-select>
           </label>
 
           @if (processusEstProduction || processusEstAdministration) {
             <label
-              class="flex min-w-0 min-h-[88px] flex-col text-[0.62rem] font-bold uppercase tracking-[0.12em] text-[#44524c]"
+              class="flex min-w-0 min-h-[88px] flex-col text-caption font-bold uppercase tracking-[0.12em] text-[#44524c]"
             >
               {{ processusEstAdministration ? 'Sous-processus' : 'Ligne de production' }}
               <app-plpf-select
                 class="mt-[8px]"
                 [options]="lignesProduction"
                 [value]="ligneProduction"
+                [uppercaseOptions]="processusEstAdministration"
                 placeholder="Sélectionner une ligne"
                 searchPlaceholder="Rechercher une ligne..."
                 [disabled]="!processus"
@@ -199,7 +222,7 @@
 
           @if (processusEstProduction) {
             <label
-              class="flex min-w-0 min-h-[88px] flex-col text-[0.62rem] font-bold uppercase tracking-[0.12em] text-[#44524c]"
+              class="flex min-w-0 min-h-[88px] flex-col text-caption font-bold uppercase tracking-[0.12em] text-[#44524c]"
             >
               Plan
               <app-plpf-select
@@ -214,7 +237,7 @@
             </label>
 
             <label
-              class="flex min-w-0 min-h-[88px] flex-col text-[0.62rem] font-bold uppercase tracking-[0.12em] text-[#44524c]"
+              class="flex min-w-0 min-h-[88px] flex-col text-caption font-bold uppercase tracking-[0.12em] text-[#44524c]"
             >
               Fonction
               <app-plpf-select
@@ -228,11 +251,11 @@
               ></app-plpf-select>
             </label>
           } @else if (processusEstAdministration) {
-            <p class="sm:col-span-2 m-0 text-[0.78rem] text-[#4d5a54]">
+            <p class="sm:col-span-2 m-0 text-body-sm text-[#4d5a54]">
               Choisissez une ligne d’administration. Les plans et fonctions ne s’appliquent pas à ce processus.
             </p>
           } @else if (processus) {
-            <p class="sm:col-span-2 m-0 text-[0.78rem] text-[#4d5a54]">
+            <p class="sm:col-span-2 m-0 text-body-sm text-[#4d5a54]">
               Vous pourrez compléter le contexte PLPF dans le formulaire du cours.
             </p>
           }
@@ -241,14 +264,14 @@
         <div class="mt-[26px] flex justify-end gap-[10px] border-t border-[#dfe9e1] pt-[18px]">
           <button
             type="button"
-            class="rounded-[12px] border border-[#dfe9e1] bg-white px-[18px] py-[10px] text-[0.76rem] font-semibold text-[#364640] transition hover:border-[#b9d7c2] hover:bg-[#f4faf5]"
+            class="rounded-[12px] border border-[#dfe9e1] bg-white px-[18px] py-[10px] text-body-sm font-semibold text-[#364640] transition hover:border-[#b9d7c2] hover:bg-[#f4faf5]"
             (click)="fermerPopupCreation()"
           >
             Annuler
           </button>
           <button
             type="button"
-            class="rounded-[12px] bg-[#1E1E1E] px-[18px] py-[10px] text-[0.76rem] font-bold text-white shadow-[0_14px_22px_rgba(30,30,30,0.18)] transition hover:bg-[#2a2a2a] disabled:cursor-not-allowed disabled:bg-[#88918d] disabled:shadow-none"
+            class="rounded-[12px] bg-[#1E1E1E] px-[18px] py-[10px] text-body-sm font-bold text-white shadow-[0_14px_22px_rgba(30,30,30,0.18)] transition hover:bg-[#2a2a2a] disabled:cursor-not-allowed disabled:bg-[#88918d] disabled:shadow-none"
             [disabled]="
               !processus ||
               (processusEstProduction && (!ligneProduction || !plan || !fonction)) ||
@@ -256,7 +279,7 @@
             "
             (click)="soumettreClassification()"
           >
-            {{ creationAssessment ? 'Continuer' : 'Soumettre et créer le cours' }}
+            {{ creationAssessment ? 'Continuer' : 'Suivant' }}
           </button>
         </div>
       </section>
@@ -270,7 +293,9 @@
       [typeCreation]="creationAssessment ?? 'cours'"
       [etapesAvancement]="etapesCreationAssessment"
       (retour)="revenirAuPlpf()"
+      (annuler)="annulerCreationCours()"
       (valider)="validerMetadonnees($event)"
+      (etapeDemandee)="naviguerDepuisMetadonnees($event)"
     />
   }
 
@@ -287,48 +312,40 @@
       >
         <header class="flex shrink-0 items-start justify-between gap-[16px] border-b border-[#dfe9e1] pb-[16px]">
           <div class="min-w-0">
-            <p class="m-0 font-mono text-[0.58rem] font-semibold uppercase tracking-[0.16em] text-[#5d8f6d]">
-              @if (creationAssessment === 'sondage') {
-                Nouveau sondage - étape 3
-              } @else {
-                Nouveau cours - étape 3/4
-              }
+            <p class="m-0 font-mono text-caption font-semibold uppercase tracking-[0.16em] text-[#5d8f6d]">
+              Nouveau sondage - étape 3
             </p>
-            <h2 id="creation-assignation-title" class="mt-[6px] text-[1.5rem] font-semibold leading-tight text-[#1E1E1E] sm:text-[1.8rem]">
-              {{ creationAssessment === 'sondage' ? 'Assigner le sondage' : 'Assigner le cours' }}
+            <h2 id="creation-assignation-title" class="mt-[6px] text-h2 font-semibold leading-tight text-[#1E1E1E] sm:text-role-hero">
+              Assigner le sondage
             </h2>
-            <p class="mt-[5px] break-words text-[0.78rem] text-[#53615c]">
+            <p class="mt-[5px] break-words text-body-sm text-[#53615c]">
               {{ metadonneesCours?.titre }}
             </p>
           </div>
           <button
             type="button"
             aria-label="Retour aux métadonnées"
-            class="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-[10px] border border-[#dfe9e1] bg-white text-[1.3rem] leading-none text-[#4f5e57] transition hover:border-[#b9d7c2] hover:bg-[#f1faf3]"
+            class="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-[10px] border border-[#dfe9e1] bg-white text-h3 leading-none text-[#4f5e57] transition hover:border-[#b9d7c2] hover:bg-[#f1faf3]"
             (click)="revenirAuxMetadonnees()"
           >
             ×
           </button>
         </header>
 
-        @if (!creationAssessment) {
-          <app-creation-progress class="mt-[14px] shrink-0 px-[18px] sm:px-[24px]" [etapeActive]="3" />
-        } @else {
-          <app-creation-progress
-            class="mt-[14px] shrink-0 px-[18px] sm:px-[24px]"
-            [etapeActive]="3"
-            intituleParcours="du sondage"
-            [etapesPersonnalisees]="etapesCreationAssessment"
-          />
-        }
+        <app-creation-progress
+          class="mt-[14px] shrink-0 px-[18px] sm:px-[24px]"
+          [etapeActive]="3"
+          intituleParcours="du sondage"
+          [etapesPersonnalisees]="etapesCreationAssessment"
+        />
 
-        <p class="mt-[10px] text-[0.68rem] text-[#68756e]">Vous pouvez combiner plusieurs groupes GPAO et plusieurs utilisateurs.</p>
+        <p class="mt-[10px] text-caption text-[#68756e]">Vous pouvez combiner plusieurs groupes GPAO et plusieurs utilisateurs.</p>
 
         <div class="mt-[16px] flex shrink-0 flex-col gap-[10px] sm:flex-row sm:items-center sm:justify-between">
-          <label class="min-w-0 flex-1 text-[0.62rem] font-bold uppercase tracking-[0.1em] text-[#44524c]">
+          <label class="min-w-0 flex-1 text-caption font-bold uppercase tracking-[0.1em] text-[#44524c]">
             Groupes GPAO
             <div class="relative mt-[6px] text-left normal-case tracking-normal" (mouseleave)="fermerListeGroupes()">
-              <button type="button" class="flex w-full cursor-pointer items-center justify-between gap-[8px] rounded-[9px] border border-[#dfe9e1] bg-white px-[12px] py-[10px] text-[0.78rem] font-normal text-[#1E1E1E] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#8fc8a0]" [attr.aria-expanded]="groupesDropdownOuvert" (click)="basculerListeGroupes()">
+              <button type="button" class="flex w-full cursor-pointer items-center justify-between gap-[8px] rounded-[9px] border border-[#dfe9e1] bg-white px-[12px] py-[10px] text-body-sm font-normal text-[#1E1E1E] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#8fc8a0]" [attr.aria-expanded]="groupesDropdownOuvert" (click)="basculerListeGroupes()">
                 <span class="truncate">
                   @if (groupesAssignationIds.length > 0) {
                     {{ groupesAssignationIds.length }} groupe{{ groupesAssignationIds.length === 1 ? '' : 's' }} sélectionné{{ groupesAssignationIds.length === 1 ? '' : 's' }}
@@ -340,9 +357,9 @@
               </button>
               @if (groupesDropdownOuvert) {
               <div class="absolute left-0 top-full z-20 max-h-[240px] w-full min-w-[220px] overflow-y-auto rounded-[8px] border border-[#dfe9e1] bg-white p-[6px] shadow-[0_12px_24px_-12px_rgba(30,30,30,0.25)]">
-                <p class="m-0 px-[6px] py-[5px] text-[0.62rem] font-normal text-[#68756e]">Tous les membres des groupes cochés seront assignés.</p>
+                <p class="m-0 px-[6px] py-[5px] text-caption font-normal text-[#68756e]">Tous les membres des groupes cochés seront assignés.</p>
                 @for (group of groupesAssignables; track group.id) {
-                  <label class="flex cursor-pointer items-center gap-[8px] rounded-[5px] px-[6px] py-[7px] text-[0.7rem] font-normal text-[#364640] hover:bg-[#f4faf5]">
+                  <label class="flex cursor-pointer items-center gap-[8px] rounded-[5px] px-[6px] py-[7px] text-caption font-normal text-[#364640] hover:bg-[#f4faf5]">
                     <input
                       type="checkbox"
                       class="h-[15px] w-[15px] shrink-0 accent-[#2e6d4d]"
@@ -352,26 +369,26 @@
                     <span class="min-w-0 break-words">{{ group.label }}</span>
                   </label>
                 } @empty {
-                  <p class="m-0 px-[6px] py-[8px] text-[0.68rem] font-normal text-[#68756e]">Aucun groupe disponible.</p>
+                  <p class="m-0 px-[6px] py-[8px] text-caption font-normal text-[#68756e]">Aucun groupe disponible.</p>
                 }
               </div>
               }
             </div>
           </label>
-          <label class="min-w-0 flex-1 text-[0.62rem] font-bold uppercase tracking-[0.1em] text-[#44524c]">
+          <label class="min-w-0 flex-1 text-caption font-bold uppercase tracking-[0.1em] text-[#44524c]">
             Rechercher un utilisateur
             <input
               type="search"
               [(ngModel)]="rechercheAssignation"
               (ngModelChange)="rechercherAssignation($event)"
-              class="mt-[6px] w-full rounded-[9px] border border-[#dfe9e1] bg-white px-[12px] py-[10px] text-[0.78rem] font-normal normal-case tracking-normal text-[#1E1E1E] placeholder:text-[#89938d] focus:border-[#8fc8a0] focus:outline-none focus:ring-4 focus:ring-[#AFECC8]/25"
+              class="mt-[6px] w-full rounded-[9px] border border-[#dfe9e1] bg-white px-[12px] py-[10px] text-body-sm font-normal normal-case tracking-normal text-[#1E1E1E] placeholder:text-[#89938d] focus:border-[#8fc8a0] focus:outline-none focus:ring-4 focus:ring-[#AFECC8]/25"
               placeholder="Nom ou matricule, tous groupes confondus"
               aria-label="Rechercher un utilisateur par nom ou matricule"
             />
           </label>
           <button
             type="button"
-            class="shrink-0 self-start rounded-[9px] border border-[#dfe9e1] bg-white px-[12px] py-[9px] text-[0.72rem] font-semibold text-[#364640] transition hover:border-[#b9d7c2] hover:bg-[#f4faf5] sm:mt-[20px]"
+            class="shrink-0 self-start rounded-[9px] border border-[#dfe9e1] bg-white px-[12px] py-[9px] text-caption font-semibold text-[#364640] transition hover:border-[#b9d7c2] hover:bg-[#f4faf5] sm:mt-[20px]"
             [disabled]="rechercheAssignation.trim().length > 0 && rechercheAssignation.trim().length < 2"
             (click)="rechercherAssignation(rechercheAssignation)"
           >
@@ -380,7 +397,7 @@
         </div>
 
         <div class="mt-[12px] min-h-[220px] flex-1 overflow-y-auto rounded-[10px] border border-[#dfe9e1] bg-white p-[6px] sm:max-h-[52vh]">
-          <label class="flex w-full items-center gap-[12px] border-b border-[#dfe9e1] bg-[#f7faf8] px-[12px] py-[10px] text-left text-[0.72rem] font-bold text-[#364640]">
+          <label class="flex w-full items-center gap-[12px] border-b border-[#dfe9e1] bg-[#f7faf8] px-[12px] py-[10px] text-left text-caption font-bold text-[#364640]">
             <input
               type="checkbox"
               class="h-[16px] w-[16px] shrink-0 accent-[#2e6d4d]"
@@ -404,13 +421,13 @@
                 [attr.aria-label]="'Assigner à ' + user.nom + ', matricule ' + user.matricule"
               />
               <span class="min-w-0 flex-1">
-                <span class="block break-words text-[0.78rem] font-semibold text-[#1E1E1E]">{{ user.nom }}</span>
-                <span class="mt-[2px] block text-[0.68rem] text-[#68756e]">{{ user.matricule }}</span>
+                <span class="block break-words text-body-sm font-semibold text-[#1E1E1E]">{{ user.nom }}</span>
+                <span class="mt-[2px] block text-caption text-[#68756e]">{{ user.matricule }}</span>
               </span>
             </label>
           } @empty {
             @if (!chargementAssignation && !chargementPageAssignation && !erreurAssignation) {
-              <p class="m-0 px-[12px] py-[18px] text-[0.76rem] text-[#68756e]" role="status">
+              <p class="m-0 px-[12px] py-[18px] text-body-sm text-[#68756e]" role="status">
                 {{ rechercheAssignation.trim().length >= 2 ? 'Aucun utilisateur ne correspond à cette recherche.' : (groupeAssignationId ? 'Aucun utilisateur dans ce groupe.' : 'Aucun utilisateur disponible.') }}
               </p>
             }
@@ -419,17 +436,17 @@
 
         <div class="mt-[8px] flex min-h-[24px] shrink-0 items-center justify-between gap-[12px]">
           @if (chargementAssignation || chargementPageAssignation) {
-            <p class="m-0 text-[0.68rem] text-[#68756e]" role="status">Chargement des utilisateurs...</p>
+            <p class="m-0 text-caption text-[#68756e]" role="status">Chargement des utilisateurs...</p>
           } @else if (rechercheAssignation.trim().length < 2) {
-            <p class="m-0 text-[0.68rem] text-[#68756e]">{{ utilisateursInitiaux.length }} utilisateurs chargés</p>
+            <p class="m-0 text-caption text-[#68756e]">{{ utilisateursInitiaux.length }} utilisateurs chargés</p>
           } @else {
-            <p class="m-0 text-[0.68rem] text-[#68756e]">Jusqu'à 10 résultats</p>
+            <p class="m-0 text-caption text-[#68756e]">Jusqu'à 10 résultats</p>
           }
           <div class="flex shrink-0 items-center gap-[12px]">
             @if ((groupeAssignationId ? utilisateursGroupeSuivantsDisponibles : utilisateursSuivantsDisponibles) && !rechercheAssignation.trim()) {
               <button
                 type="button"
-                class="text-[0.68rem] font-semibold text-[#2e6d4d] underline-offset-2 hover:underline disabled:opacity-50"
+                class="text-caption font-semibold text-[#2e6d4d] underline-offset-2 hover:underline disabled:opacity-50"
                 [disabled]="chargementPageAssignation"
                 (click)="chargerPlusUtilisateurs()"
               >
@@ -439,7 +456,7 @@
             @if (tousUtilisateursSelectionnes || groupesAssignationIds.length > 0 || assignationCoursIds.length > 0) {
               <button
                 type="button"
-                class="text-[0.68rem] font-semibold text-[#9a3f37] underline-offset-2 hover:underline"
+                class="text-caption font-semibold text-[#9a3f37] underline-offset-2 hover:underline"
                 (click)="effacerAssignations()"
               >
                 Tout retirer
@@ -448,12 +465,12 @@
           </div>
         </div>
         @if (erreurAssignation) {
-          <p class="mt-[5px] shrink-0 text-[0.7rem] text-red-700" role="alert">{{ erreurAssignation }}</p>
+          <p class="mt-[5px] shrink-0 text-caption text-red-700" role="alert">{{ erreurAssignation }}</p>
         }
 
         @if (tousUtilisateursSelectionnes) {
           <div class="mt-[10px] max-h-[112px] shrink-0 overflow-y-auto border-t border-[#dfe9e1] pt-[8px]" aria-live="polite">
-            <p class="m-0 mb-[4px] text-[0.58rem] font-bold uppercase tracking-[0.1em] text-[#68756e]">
+            <p class="m-0 mb-[4px] text-caption font-bold uppercase tracking-[0.1em] text-[#68756e]">
               Tous les utilisateurs sont sélectionnés
               @if (utilisateursExclusDeTous.length > 0) {
                 ({{ utilisateursExclusDeTous.length }} exclus)
@@ -461,10 +478,10 @@
             </p>
             @for (user of utilisateursExclusDeTous; track user.id) {
               <div class="flex items-center justify-between gap-[8px] py-[3px]">
-                <p class="m-0 min-w-0 break-words text-[0.7rem] font-semibold text-[#1E1E1E]">
+                <p class="m-0 min-w-0 break-words text-caption font-semibold text-[#1E1E1E]">
                   {{ user.nom }} <span class="font-normal text-[#68756e]">· {{ user.matricule }}</span>
                 </p>
-                <button type="button" class="shrink-0 text-[0.64rem] font-semibold text-[#2e6d4d] underline-offset-2 hover:underline" (click)="retirerAssignation(user.id)">
+                <button type="button" class="shrink-0 text-caption font-semibold text-[#2e6d4d] underline-offset-2 hover:underline" (click)="retirerAssignation(user.id)">
                   Réinclure
                 </button>
               </div>
@@ -473,45 +490,51 @@
         } @else if (groupesAssignationIds.length > 0 || utilisateursSelectionnes.length > 0) {
           <div class="mt-[10px] max-h-[112px] shrink-0 overflow-y-auto border-t border-[#dfe9e1] pt-[8px]" aria-live="polite">
             @if (groupesAssignationIds.length > 0) {
-              <p class="m-0 mb-[4px] text-[0.58rem] font-bold uppercase tracking-[0.1em] text-[#68756e]">
+              <p class="m-0 mb-[4px] text-caption font-bold uppercase tracking-[0.1em] text-[#68756e]">
                 Groupes assignés ({{ groupesAssignationIds.length }})
               </p>
               @for (group of groupesAssignablesSelectionnes; track group.id) {
                 <div class="flex items-center justify-between gap-[8px] py-[3px]">
-                  <p class="m-0 min-w-0 break-words text-[0.7rem] font-semibold text-[#1E1E1E]">
+                  <button
+                    type="button"
+                    class="min-w-0 break-words text-left text-caption font-semibold text-[#1E1E1E] underline-offset-2 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#2e6d4d]"
+                    [class.text-[#2e6d4d]]="groupeAssignationId === group.id"
+                    [attr.aria-pressed]="groupeAssignationId === group.id"
+                    (click)="selectionnerGroupe(group.id)"
+                  >
                     {{ group.label }} <span class="font-normal text-[#68756e]">· tous les membres</span>
-                  </p>
-                  <button type="button" class="shrink-0 text-[0.64rem] font-semibold text-[#2e6d4d] underline-offset-2 hover:underline" (click)="retirerGroupe(group.id)">
+                  </button>
+                  <button type="button" class="shrink-0 text-caption font-semibold text-[#2e6d4d] underline-offset-2 hover:underline" (click)="retirerGroupe(group.id)">
                     Retirer
                   </button>
                 </div>
               }
             }
             @if (utilisateursSelectionnes.length > 0) {
-              <p class="m-0 mb-[4px] mt-[7px] border-t border-[#edf1ee] pt-[6px] text-[0.58rem] font-bold uppercase tracking-[0.1em] text-[#68756e]">
+              <p class="m-0 mb-[4px] mt-[7px] border-t border-[#edf1ee] pt-[6px] text-caption font-bold uppercase tracking-[0.1em] text-[#68756e]">
                 Personnes ajoutées individuellement ({{ utilisateursSelectionnes.length }})
               </p>
               @for (user of utilisateursSelectionnes; track user.id) {
                 <div class="flex items-center justify-between gap-[8px] py-[3px]">
-                  <p class="m-0 min-w-0 break-words text-[0.7rem] font-semibold text-[#1E1E1E]">
+                  <p class="m-0 min-w-0 break-words text-caption font-semibold text-[#1E1E1E]">
                     {{ user.nom }} <span class="font-normal text-[#68756e]">· {{ user.matricule }}</span>
                   </p>
-                  <button type="button" class="shrink-0 text-[0.64rem] font-semibold text-[#2e6d4d] underline-offset-2 hover:underline" (click)="retirerAssignation(user.id)">
+                  <button type="button" class="shrink-0 text-caption font-semibold text-[#2e6d4d] underline-offset-2 hover:underline" (click)="retirerAssignation(user.id)">
                     Retirer
                   </button>
                 </div>
               }
             }
             @if (utilisateursExclusDeTous.length > 0) {
-              <p class="m-0 mb-[4px] mt-[7px] border-t border-[#edf1ee] pt-[6px] text-[0.58rem] font-bold uppercase tracking-[0.1em] text-[#68756e]">
+              <p class="m-0 mb-[4px] mt-[7px] border-t border-[#edf1ee] pt-[6px] text-caption font-bold uppercase tracking-[0.1em] text-[#68756e]">
                 Personnes exclues ({{ utilisateursExclusDeTous.length }})
               </p>
               @for (user of utilisateursExclusDeTous; track user.id) {
                 <div class="flex items-center justify-between gap-[8px] py-[3px]">
-                  <p class="m-0 min-w-0 break-words text-[0.7rem] font-semibold text-[#1E1E1E]">
+                  <p class="m-0 min-w-0 break-words text-caption font-semibold text-[#1E1E1E]">
                     {{ user.nom }} <span class="font-normal text-[#68756e]">· {{ user.matricule }}</span>
                   </p>
-                  <button type="button" class="shrink-0 text-[0.64rem] font-semibold text-[#2e6d4d] underline-offset-2 hover:underline" (click)="retirerAssignation(user.id)">
+                  <button type="button" class="shrink-0 text-caption font-semibold text-[#2e6d4d] underline-offset-2 hover:underline" (click)="retirerAssignation(user.id)">
                     Réinclure
                   </button>
                 </div>
@@ -521,27 +544,29 @@
         }
 
         <footer class="mt-[14px] flex shrink-0 flex-wrap justify-between gap-[10px] border-t border-[#dfe9e1] pt-[14px]">
-          <button
-            type="button"
-            class="rounded-[10px] border border-[#dfe9e1] bg-white px-[15px] py-[9px] text-[0.72rem] font-semibold text-[#364640] hover:bg-[#f4faf5]"
-            (click)="revenirAuxMetadonnees()"
-          >
-            {{ creationAssessment === 'sondage' ? 'Retour aux informations' : 'Retour aux métadonnées' }}
-          </button>
+          @if (creationAssessment) {
+            <button
+              type="button"
+              class="rounded-[10px] border border-[#dfe9e1] bg-white px-[15px] py-[9px] text-caption font-semibold text-[#364640] hover:bg-[#f4faf5]"
+              (click)="revenirAuxMetadonnees()"
+            >
+              Retour aux informations
+            </button>
+          }
           @if (!assignationValide) {
-            <p class="m-0 self-center text-[0.68rem] text-[#68756e]" role="status">
+            <p class="m-0 self-center text-caption text-[#68756e]" role="status">
               Sélectionnez au moins un utilisateur ou un groupe pour continuer.
             </p>
           }
           <button
             type="button"
-            class="rounded-[10px] bg-[#1E1E1E] px-[16px] py-[9px] text-[0.72rem] font-bold text-white hover:bg-[#2a2a2a]"
+            class="rounded-[10px] bg-[#1E1E1E] px-[16px] py-[9px] text-caption font-bold text-white hover:bg-[#2a2a2a]"
             [disabled]="!assignationValide"
             [class.cursor-not-allowed]="!assignationValide"
             [class.opacity-50]="!assignationValide"
             (click)="validerAssignation()"
           >
-            Continuer vers la création{{ resumeSelectionAssignation }}
+            Suivant
           </button>
         </footer>
       </section>

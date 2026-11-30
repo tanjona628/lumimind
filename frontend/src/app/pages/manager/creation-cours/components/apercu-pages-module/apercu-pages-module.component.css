@@ -4,7 +4,7 @@
   padding: 10px 14px;
   border-bottom: 1px solid #dfe9e1;
   color: #53615c;
-  font-size: 0.72rem;
+  font-size: var(--font-size-caption);
 }
 .preview-error { color: #9a3f37; }
 .module-pages-preview {
@@ -27,8 +27,8 @@ header {
   font: 700 0.58rem/1.2 monospace;
   text-transform: uppercase;
 }
-h3 { margin: 0; font-size: 0.86rem; }
-header > span { color: #68756e; font-size: 0.66rem; }
+h3 { margin: 0; font-size: var(--font-size-body-sm); }
+header > span { color: #68756e; font-size: var(--font-size-caption); }
 .page-list {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(170px, 100%), 1fr));
@@ -53,6 +53,6 @@ img {
 figcaption {
   margin-top: 6px;
   color: #53615c;
-  font-size: 0.64rem;
+  font-size: var(--font-size-caption);
   text-align: center;
 }

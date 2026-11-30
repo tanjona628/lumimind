@@ -13,13 +13,13 @@
         aria-describedby="suppression-structure-description"
         (click)="$event.stopPropagation()"
       >
-        <h2 id="suppression-structure-title" class="m-0 text-[1.1rem] font-bold text-[#1E1E1E]">
+        <h2 id="suppression-structure-title" class="m-0 text-body font-bold text-[#1E1E1E]">
           Éléments sans contenu
         </h2>
-        <p id="suppression-structure-description" class="mt-[12px] text-[0.82rem] leading-6 text-[#4d5a54]">
+        <p id="suppression-structure-description" class="mt-[12px] text-body-sm leading-6 text-[#4d5a54]">
           Les éléments suivants ne contiennent ni texte ni contenu importé. Ils seront supprimés de la structure enregistrée :
         </p>
-        <ul class="mt-[8px] max-h-[220px] list-disc space-y-[4px] overflow-y-auto pl-[22px] text-[0.8rem] text-[#36433c]">
+        <ul class="mt-[8px] max-h-[220px] list-disc space-y-[4px] overflow-y-auto pl-[22px] text-body-sm text-[#36433c]">
           @for (element of elementsSansContenu; track $index) {
             <li>{{ element }}</li>
           }
@@ -27,14 +27,14 @@
         <div class="mt-[22px] flex justify-end gap-[10px]">
           <button
             type="button"
-            class="rounded-[10px] border border-[#dfe5df] bg-white px-[16px] py-[10px] text-[0.78rem] font-semibold text-[#36433c] transition hover:bg-[#f7faf8]"
+            class="rounded-[10px] border border-[#dfe5df] bg-white px-[16px] py-[10px] text-body-sm font-semibold text-[#36433c] transition hover:bg-[#f7faf8]"
             (click)="annulerConfirmationSuppression()"
           >
             Revenir à la structure
           </button>
           <button
             type="button"
-            class="rounded-[10px] border border-[#2e6d4d] bg-[#2e6d4d] px-[16px] py-[10px] text-[0.78rem] font-semibold text-white transition hover:bg-[#24583e]"
+            class="rounded-[10px] border border-[#2e6d4d] bg-[#2e6d4d] px-[16px] py-[10px] text-body-sm font-semibold text-white transition hover:bg-[#24583e]"
             (click)="confirmerSuppressionEtSauvegarder()"
           >
             Supprimer et sauvegarder
@@ -60,17 +60,19 @@
     [modulesTableDesMatieres]="modulesTableDesMatieres"
     [selectionCode]="selectionCode"
     [documentSelection]="documentSelection"
+    [sourcesDocuments]="sourcesDocuments"
+    [modeDocumentsMultiples]="modeDocumentsMultiples"
+    [documentSuppressionEnCours]="documentSuppressionEnCours"
     [documentPourApercu]="documentPourApercu"
-    [pdfApercuGed]="pdfApercuGed"
-    [contenuPptxGed]="contenuPptxGed"
+    [pdfApercuDocument]="pdfApercuDocument"
+    [contenuPptxDocument]="contenuPptxDocument"
     [documentSelectionPeutExtraire]="documentSelectionPeutExtraire"
-    [modeLienGed]="modeCreation === 'ged'"
     [peutRemplacerArborescence]="peutRemplacerArborescence"
+    [pdfLocalEnregistre]="pdfLocalEnregistre"
     [pdfUrl]="pdfUrl"
     [pdfUrlSecurisee]="pdfUrlSecurisee"
     [pdfNavigationVersion]="pdfNavigationVersion"
     [pdfErreur]="erreurPdf"
-    [pdfPeutOuvrir]="peutOuvrirPdf"
     [fichierSourceExtrait]="fichierSourceExtrait"
     [chargementExtrait]="chargementExtrait"
     [sauvegardeEnCours]="sauvegardeEnCours"
@@ -87,6 +89,7 @@
     [ciblesRognage]="ciblesRognage"
     [plagesSourceFigees]="plagesSourceFigees"
     [modeInitial]="modeWorkspaceInitial"
+    [modeCreationManuelle]="modeCreationManuelle"
     (modulesChange)="recevoirChangementArborescence($event)"
     (modulesGestionChange)="mettreAJourModules($event)"
     (ligneChange)="ligneProduction = $event"
@@ -94,12 +97,13 @@
     (fonctionChange)="fonction = $event"
     (selectionCodeChange)="selectionCode = $event"
     (documentSelectionne)="selectionnerDocument($event)"
+    (supprimerDocument)="supprimerDocumentImporte($event)"
+    (documentApercuSelectionne)="selectionnerDocumentDepuisApercu($event)"
     (documentApercuChange)="recevoirDocumentApercu($event)"
     (planImporte)="importerPlanPdfDansArborescence($event)"
-    (pdfUrlChange)="recevoirPdfUrl($event)"
     (pdfDemandee)="ouvrirPdfCours($event.page, $event.mode)"
-    (pdfApercuGedDemande)="recevoirApercuPdfGed($event)"
-    (pptxApercuGedDemande)="recevoirApercuPptxGed($event)"
+    (pdfApercuDocumentDemandee)="recevoirApercuPdfDocument($event)"
+    (pptxApercuDocumentDemandee)="recevoirApercuPptxDocument($event)"
     (rognageValide)="ajouterRognagePdf($event)"
     (pageEntiereDeposee)="ajouterPagePdfCommeContenu($event)"
     (plagePagesChange)="mettreAJourPlagePagesPdf($event)"
@@ -108,6 +112,8 @@
     (ordreRognagesChange)="reordonnerRognagesPdf($event)"
     (finaliserRognages)="finaliserRognagesPdf()"
     (sauvegardeDemandee)="sauvegarderCours()"
+    (sauvegardeDepuisApercuDemandee)="sauvegarderDepuisApercu()"
+    (sauvegardePdfDirecteDemandee)="sauvegarderPdfDirectement()"
     (structureValidee)="validerArborescence()"
     (preparerRognage)="preparerRognagePdf()"
     (contenuChange)="mettreAJourContenu($event)"

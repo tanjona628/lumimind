@@ -1,12 +1,14 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
+import re
+import unicodedata
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import ValidationError
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.base import obtenir_session
@@ -14,8 +16,17 @@ from app.core.gpao import obtenir_session_gpao_optionnelle
 from app.core.reference import obtenir_session_reference_optionnelle
 from app.dependencies import RoleChecker, decode_access_token, get_roles
 from app.config import settings
-from app.models.entities import Course, CourseModule, Quiz, QuizAssignment, QuizAttempt, User
+from app.models.entities import (
+    Course,
+    CourseModule,
+    Quiz,
+    QuizAssignment,
+    QuizAttempt,
+    QuizAttemptSession,
+    User,
+)
 from app.routers.courses.dependencies import current_user
+from app.routers.courses.cours import require_course_editor, verifier_course_editor
 from app.schemas.entities import (
     AssessmentDraftCreate,
     AssessmentDraftUpdate,
@@ -26,11 +37,20 @@ from app.schemas.entities import (
     QuizRead,
     QuizPublicationScheduleUpdate,
     QuizAttemptRead,
+    QuizAttemptSessionRead,
+    QuizAttemptSubmissionRead,
+    CourseQuizTrackingRead,
+    CourseQuizTrackingParticipantsRead,
+    QuizTrackingQuestionFailureRead,
+    QuizTrackingParticipantRead,
+    QuizTrackingQuestionRead,
 )
 from app.services.assessments.quiz_generation_context import build_module_quiz_context
 from app.services.assessments.quiz_generation import generate_quiz_draft
+from app.services.assessments.quiz_attempt_service import finaliser_tentatives_quiz_expirees
 from app.services.assessments.quiz_publication_service import (
     publish_quiz_now,
+    unpublish_quiz,
     update_quiz_schedule,
 )
 from app.services.courses.course_publication_service import learner_has_course_access
@@ -40,6 +60,7 @@ from app.services.integrations.gpao_groups import (
     list_group_users,
 )
 from sqlalchemy.exc import SQLAlchemyError
+from app.services.identity.user_access_service import manager_course_filter
 
 router = APIRouter(prefix="/api/quizzes", tags=["Quiz"])
 allow_manager = RoleChecker(["manager", "admin", "superadmin"])
@@ -104,6 +125,58 @@ def _validate_quiz_settings(settings: dict[str, Any], questions: list[dict[str, 
         raise HTTPException(status_code=422, detail="La méthode de notation est invalide.")
     if settings.get("scoreMode", "CUSTOM") not in {"CUSTOM", "RANDOM"}:
         raise HTTPException(status_code=422, detail="Le mode de répartition des points est invalide.")
+    max_score = settings.get("maxScore", 20)
+    if isinstance(max_score, bool) or not isinstance(max_score, (int, float)):
+        raise HTTPException(status_code=422, detail="La note maximale est invalide.")
+    try:
+        decimal_max_score = Decimal(str(max_score))
+    except InvalidOperation as error:
+        raise HTTPException(status_code=422, detail="La note maximale est invalide.") from error
+    if (
+        not decimal_max_score.is_finite()
+        or decimal_max_score <= 0
+        or decimal_max_score > Decimal("999.99")
+        or decimal_max_score != decimal_max_score.quantize(Decimal("0.01"))
+    ):
+        raise HTTPException(
+            status_code=422,
+            detail="La note maximale doit être comprise entre 0,01 et 999,99, avec au plus deux décimales.",
+        )
+    if settings.get("scoreMode", "CUSTOM") == "RANDOM" and decimal_max_score * 100 < len(questions):
+        raise HTTPException(
+            status_code=422,
+            detail="La note maximale doit permettre d’attribuer au moins 0,01 point à chaque question.",
+        )
+    score_mode = settings.get("scoreMode", "CUSTOM")
+    if not settings.get("questionBank", False) and score_mode == "RANDOM":
+        question_points = settings.get("questionPoints")
+        if question_points is not None:
+            question_ids = {question["id"] for question in questions}
+            if not isinstance(question_points, dict) or set(question_points) != question_ids:
+                raise HTTPException(status_code=422, detail="La répartition des points par question est invalide.")
+            try:
+                scores = [Decimal(str(value)) for value in question_points.values()]
+            except InvalidOperation as error:
+                raise HTTPException(status_code=422, detail="La répartition des points par question est invalide.") from error
+            if any(not score.is_finite() or score < 0 for score in scores):
+                raise HTTPException(status_code=422, detail="Les points attribués doivent être positifs ou nuls.")
+            if abs(sum(scores, Decimal("0")) - decimal_max_score) > Decimal("0.001"):
+                raise HTTPException(
+                    status_code=422,
+                    detail="Le total attribué aux questions doit être égal à la note maximale configurée.",
+                )
+    elif not settings.get("questionBank", False):
+        try:
+            scores = [Decimal(str(question.get("points", 0))) for question in questions]
+        except InvalidOperation as error:
+            raise HTTPException(status_code=422, detail="Les points attribués aux questions sont invalides.") from error
+        if any(not score.is_finite() or score < 0 for score in scores):
+            raise HTTPException(status_code=422, detail="Les points attribués doivent être positifs ou nuls.")
+        if abs(sum(scores, Decimal("0")) - decimal_max_score) > Decimal("0.001"):
+            raise HTTPException(
+                status_code=422,
+                detail="Le total attribué aux questions doit être égal à la note maximale configurée.",
+            )
     for setting_name in ("assignedUserIds", "assignedGroupIds", "excludedUserIds"):
         values = settings.get(setting_name, [])
         if not isinstance(values, list) or any(not isinstance(value, str) or not value.strip() for value in values):
@@ -156,6 +229,11 @@ def _validate_quiz_settings(settings: dict[str, Any], questions: list[dict[str, 
                 raise HTTPException(
                     status_code=422,
                     detail=f"Indiquez une réponse correcte valide pour la question {index}.",
+                )
+            if question_type == "MULTIPLE_CHOICE" and len(correct_ids) < 2:
+                raise HTTPException(
+                    status_code=422,
+                    detail=f"La question {index} doit avoir au moins deux réponses correctes.",
                 )
             if question_type in {"SINGLE_CHOICE", "TRUE_FALSE", "DROPDOWN"} and len(correct_ids) != 1:
                 raise HTTPException(
@@ -289,6 +367,7 @@ def _public_questions(questions: list[dict[str, Any]], reveal_answers: bool) -> 
                 "feedbackCorrect",
                 "feedbackIncorrect",
                 "reponse_correcte",
+                "points",
             ):
                 item.pop(key, None)
             if "options" in item:
@@ -316,6 +395,8 @@ def _read_quiz(quiz: Quiz, reveal_answers: bool) -> QuizRead:
             "excludedUserIds",
             "allUsers",
             "questionPoints",
+            "maxScore",
+            "passingGrade",
         ):
             settings.pop(key, None)
     return QuizRead.model_validate(
@@ -333,6 +414,7 @@ def _read_quiz(quiz: Quiz, reveal_answers: bool) -> QuizRead:
             "settings": settings,
             "statut": quiz.statut,
             "date_publication_prevue": quiz.date_publication_prevue,
+            "date_fin_publication": quiz.date_fin_publication,
             "publie_le": quiz.publie_le,
             "cree_par": quiz.cree_par,
             "cree_le": quiz.cree_le,
@@ -406,6 +488,16 @@ def _quiz_has_access(db: Session, quiz: Quiz, user: User) -> bool:
 
 def _quiz_currently_available(quiz: Quiz) -> bool:
     now = datetime.now(timezone.utc)
+    if quiz.date_fin_publication is not None:
+        end_date = quiz.date_fin_publication
+        end_date = (
+            end_date.replace(tzinfo=timezone.utc)
+            if end_date.tzinfo is None
+            else end_date.astimezone(timezone.utc)
+        )
+        if now >= end_date:
+            return False
+
     start = (quiz.settings or {}).get("availableFrom")
     end = (quiz.settings or {}).get("availableUntil")
     for value, comparison in ((start, "start"), (end, "end")):
@@ -415,65 +507,224 @@ def _quiz_currently_available(quiz: Quiz) -> bool:
         date = date.replace(tzinfo=timezone.utc) if date.tzinfo is None else date.astimezone(timezone.utc)
         if comparison == "start" and now < date:
             return False
-        if comparison == "end" and now > date:
+        if comparison == "end" and now >= date:
             return False
     return True
 
 
-def _score_quiz(quiz: Quiz, answers: dict[str, Any]) -> float:
+def _ensure_attempts_remaining(db: Session, quiz: Quiz, user: User) -> None:
+    attempts_used = db.scalar(
+        select(func.count(QuizAttempt.id)).where(
+            QuizAttempt.quiz_id == quiz.id,
+            QuizAttempt.utilisateur_id == user.id,
+        )
+    ) or 0
+    attempts_allowed = (quiz.settings or {}).get("attemptsAllowed", 1)
+    if attempts_used >= attempts_allowed:
+        raise HTTPException(
+            status_code=409,
+            detail="Le nombre de tentatives autorisé pour ce QCM est atteint.",
+        )
+
+
+def _question_is_correct(question: dict[str, Any], actual: Any) -> bool:
+    question_type = question.get("type")
+    expected = question.get("correctOptionIds", [])
+    if question_type in {"SINGLE_CHOICE", "TRUE_FALSE", "DROPDOWN"}:
+        return isinstance(actual, str) and actual in expected
+    if question_type == "MULTIPLE_CHOICE":
+        return (
+            isinstance(actual, list)
+            and all(isinstance(value, str) for value in actual)
+            and set(actual) == set(expected)
+        )
+    if question_type in {"SHORT_TEXT", "LONG_TEXT", "FILL_IN_THE_BLANK", "DATE"}:
+        return (
+            isinstance(actual, str)
+            and actual.strip().casefold()
+            == str(question.get("correctAnswer", "")).strip().casefold()
+        )
+    if question_type in {"NUMERIC", "RATING", "NPS"}:
+        try:
+            return Decimal(str(actual)) == Decimal(str(question.get("correctAnswer", "")))
+        except (InvalidOperation, TypeError, ValueError):
+            return False
+    if question_type == "RANKING":
+        return isinstance(actual, list) and actual in (
+            [option["id"] for option in question.get("options", [])],
+            [option["label"] for option in question.get("options", [])],
+        )
+    if question_type == "MATRIX":
+        expected_matrix = question.get("correctMatrix", {})
+        return isinstance(actual, dict) and bool(expected_matrix) and actual == expected_matrix
+    return False
+
+
+def _quiz_question_points(quiz: Quiz, answers: dict[str, Any]) -> list[tuple[dict[str, Any], float, bool]]:
     settings = quiz.settings or {}
     random_points = settings.get("questionPoints", {})
-    weighted_points: list[tuple[float, bool]] = []
+    weighted_points: list[tuple[dict[str, Any], float, bool]] = []
     for question in quiz.questions:
         question_id = question["id"]
-        question_type = question.get("type")
-        expected = question.get("correctOptionIds", [])
-        actual = answers.get(question_id)
-        correct = False
-        if question_type in {"SINGLE_CHOICE", "TRUE_FALSE", "DROPDOWN"}:
-            correct = isinstance(actual, str) and actual in expected
-        elif question_type == "MULTIPLE_CHOICE":
-            correct = (
-                isinstance(actual, list)
-                and all(isinstance(value, str) for value in actual)
-                and set(actual) == set(expected)
-            )
-        elif question_type in {"SHORT_TEXT", "LONG_TEXT", "FILL_IN_THE_BLANK", "DATE"}:
-            correct = (
-                isinstance(actual, str)
-                and actual.strip().casefold() == str(question.get("correctAnswer", "")).strip().casefold()
-            )
-        elif question_type in {"NUMERIC", "RATING", "NPS"}:
-            try:
-                correct = Decimal(str(actual)) == Decimal(str(question.get("correctAnswer", "")))
-            except (InvalidOperation, TypeError, ValueError):
-                correct = False
-        elif question_type == "RANKING":
-            correct = isinstance(actual, list) and actual in (
-                [option["id"] for option in question.get("options", [])],
-                [option["label"] for option in question.get("options", [])],
-            )
-        elif question_type == "MATRIX":
-            expected_matrix = question.get("correctMatrix", {})
-            correct = (
-                isinstance(actual, dict)
-                and bool(expected_matrix)
-                and actual == expected_matrix
-            )
-
+        correct = _question_is_correct(question, answers.get(question_id))
         points = (
             float(random_points.get(question_id, 0))
             if settings.get("scoreMode") == "RANDOM"
             else float(question.get("points", 0))
         )
-        weighted_points.append((max(points, 0.0), correct))
+        weighted_points.append((question, max(points, 0.0), correct))
 
-    total_points = sum(points for points, _ in weighted_points)
+    total_points = sum(points for _, points, _ in weighted_points)
     if total_points <= 0 and weighted_points:
         total_points = float(len(weighted_points))
-        weighted_points = [(1.0, correct) for _, correct in weighted_points]
-    earned = sum(points for points, correct in weighted_points if correct)
-    return round(20 * earned / total_points, 2) if total_points else 0.0
+        weighted_points = [(question, 1.0, correct) for question, _, correct in weighted_points]
+    return weighted_points
+
+
+def _score_quiz(quiz: Quiz, answers: dict[str, Any]) -> float:
+    weighted_points = _quiz_question_points(quiz, answers)
+    total_points = sum(points for _, points, _ in weighted_points)
+    earned = sum(points for _, points, correct in weighted_points if correct)
+    settings = quiz.settings or {}
+    max_score = float(settings.get("maxScore", 20))
+    return round(max_score * earned / total_points, 2) if total_points else 0.0
+
+
+def _quiz_question_tracking(quiz: Quiz, answers: dict[str, Any]) -> list[dict[str, Any]]:
+    result = []
+    for question in quiz.questions or []:
+        prompt = question.get("title") or question.get("enonce") or question.get("question") or ""
+        answer = answers.get(str(question["id"]))
+        result.append(
+            {
+                "id": str(question["id"]),
+                "enonce": str(prompt),
+                "reussie": _question_is_correct(
+                    question,
+                    answer,
+                ),
+                "reponse": _format_tracking_answer(question, answer),
+                "reponse_correcte": _format_tracking_correct_answer(question),
+            }
+        )
+    return result
+
+
+def _format_tracking_correct_answer(question: dict[str, Any]) -> str:
+    options = question.get("options") or []
+    option_labels = {
+        str(option.get("id")): str(option.get("label") or option.get("texte") or option.get("id"))
+        for option in options
+        if isinstance(option, dict) and option.get("id") is not None
+    }
+
+    question_type = question.get("type")
+    if question_type == "MATRIX":
+        rows = {
+            str(row.get("id")): str(row.get("label") or row.get("texte") or row.get("id"))
+            for row in question.get("matrixRows") or []
+            if isinstance(row, dict) and row.get("id") is not None
+        }
+        columns = {
+            str(column.get("id")): str(column.get("label") or column.get("texte") or column.get("id"))
+            for column in question.get("matrixColumns") or []
+            if isinstance(column, dict) and column.get("id") is not None
+        }
+        correct_matrix = question.get("correctMatrix") or {}
+        return "; ".join(
+            f"{rows.get(str(row_id), str(row_id))} : {columns.get(str(column_id), str(column_id))}"
+            for row_id, column_id in correct_matrix.items()
+        ) or "Aucune réponse"
+
+    if question_type in {"SINGLE_CHOICE", "TRUE_FALSE", "DROPDOWN", "MULTIPLE_CHOICE"}:
+        correct_ids = question.get("correctOptionIds") or []
+        labels = [option_labels[str(option_id)] for option_id in correct_ids if str(option_id) in option_labels]
+        if labels:
+            return ", ".join(labels)
+
+    correct_answer = question.get("correctAnswer")
+    if correct_answer not in (None, ""):
+        if isinstance(correct_answer, list):
+            return ", ".join(str(value) for value in correct_answer)
+        return str(correct_answer)
+
+    reponse_correcte = question.get("reponse_correcte")
+    if isinstance(reponse_correcte, list):
+        return ", ".join(str(value) for value in reponse_correcte)
+    return str(reponse_correcte or "")
+
+
+def _format_tracking_answer(question: dict[str, Any], answer: Any) -> str:
+    if answer is None:
+        return "Aucune réponse"
+
+    options = question.get("options") or []
+    option_labels = {
+        str(option.get("id")): str(option.get("label") or option.get("texte") or option.get("id"))
+        for option in options
+        if isinstance(option, dict) and option.get("id") is not None
+    }
+
+    def label(value: Any) -> str:
+        key = str(value)
+        return option_labels.get(key, key)
+
+    if isinstance(answer, list):
+        return ", ".join(label(value) for value in answer) or "Aucune réponse"
+    if isinstance(answer, dict):
+        rows = {
+            str(row.get("id")): str(row.get("label") or row.get("texte") or row.get("id"))
+            for row in question.get("matrixRows") or []
+            if isinstance(row, dict) and row.get("id") is not None
+        }
+        columns = {
+            str(column.get("id")): str(column.get("label") or column.get("texte") or column.get("id"))
+            for column in question.get("matrixColumns") or []
+            if isinstance(column, dict) and column.get("id") is not None
+        }
+        return "; ".join(
+            f"{rows.get(str(row_id), str(row_id))} : {columns.get(str(column_id), str(column_id))}"
+            for row_id, column_id in answer.items()
+        ) or "Aucune réponse"
+    return label(answer)
+
+
+def _utc_naive_datetime(value: datetime | None) -> datetime:
+    if value is None:
+        raise ValueError("Une date de tentative est requise pour le suivi.")
+    return (
+        value.astimezone(timezone.utc).replace(tzinfo=None)
+        if value.tzinfo
+        else value
+    )
+
+
+def _effective_quiz_grade(
+    attempts: list[QuizAttempt], grading_method: str
+) -> tuple[float, QuizAttempt]:
+    if grading_method == "HIGHEST":
+        attempt = max(attempts, key=lambda item: (float(item.note_sur_20), item.soumise_le))
+        return float(attempt.note_sur_20), attempt
+    if grading_method == "FIRST":
+        attempt = min(attempts, key=lambda item: item.soumise_le)
+        return float(attempt.note_sur_20), attempt
+    if grading_method == "AVERAGE":
+        latest = max(attempts, key=lambda item: item.soumise_le)
+        average = sum(float(item.note_sur_20) for item in attempts) / len(attempts)
+        return round(average, 2), latest
+    attempt = max(attempts, key=lambda item: item.soumise_le)
+    return float(attempt.note_sur_20), attempt
+
+
+def _effective_question_tracking(
+    quiz: Quiz,
+    attempts: list[QuizAttempt],
+    grading_method: str,
+) -> list[dict[str, Any]]:
+    if not attempts:
+        return []
+    _, selected_attempt = _effective_quiz_grade(attempts, grading_method)
+    return _quiz_question_tracking(quiz, selected_attempt.reponses)
 
 
 def _canonical_request(
@@ -535,7 +786,7 @@ def _create_quiz(settings: dict[str, Any], questions: list[dict[str, Any]], crea
         settings=settings,
         questions=questions,
         cree_par=creator,
-        statut="BROUILLON",
+        statut="BROUILLON" if settings.get("questionBank") is True else "VALIDE_N1",
     )
 
 
@@ -547,11 +798,41 @@ def _validate_module(db: Session, course_id: str | None, module_id: str | None) 
         raise HTTPException(status_code=422, detail="Le module sélectionné n'appartient pas à ce cours.")
 
 
+def _verifier_editeur_quiz(
+    quiz: Quiz,
+    db: Session,
+    user: User,
+    roles: list[str],
+) -> None:
+    if "admin" in roles or "superadmin" in roles:
+        return
+    if quiz.cours_id:
+        verifier_course_editor(quiz.cours_id, db, user, roles)
+    elif quiz.cree_par != user.id:
+        raise HTTPException(status_code=403, detail="Vous n’êtes pas autorisé à modifier ce QCM.")
+
+
 @router.get("", dependencies=[Depends(allow_assessment_reader)])
-def list_quizzes(db: Session = Depends(obtenir_session)) -> list[QuizRead]:
+def list_quizzes(
+    db: Session = Depends(obtenir_session),
+    user: User = Depends(current_user),
+    roles: list[str] = Depends(get_roles),
+) -> list[QuizRead]:
+    statement = select(Quiz)
+    if "admin" not in roles and "superadmin" not in roles:
+        statement = statement.where(
+            or_(
+                Quiz.cours_id.in_(
+                    select(Course.id).where(
+                        manager_course_filter(db, user.matricule)
+                    )
+                ),
+                (Quiz.cours_id.is_(None)) & (Quiz.cree_par == user.id),
+            )
+        )
     return [
         _read_quiz(quiz, reveal_answers=True)
-        for quiz in db.scalars(select(Quiz).order_by(Quiz.cree_le.desc())).all()
+        for quiz in db.scalars(statement.order_by(Quiz.cree_le.desc())).all()
     ]
 
 
@@ -559,10 +840,21 @@ def list_quizzes(db: Session = Depends(obtenir_session)) -> list[QuizRead]:
 def list_my_quizzes(
     db: Session = Depends(obtenir_session),
     user: User = Depends(current_user),
+    roles: list[str] = Depends(get_roles),
 ) -> list[QuizRead]:
-    quizzes = db.scalars(
-        select(Quiz).where(Quiz.cree_par == user.id).order_by(Quiz.cree_le.desc())
-    ).all()
+    statement = select(Quiz)
+    if "admin" not in roles and "superadmin" not in roles:
+        statement = statement.where(
+            or_(
+                Quiz.cours_id.in_(
+                    select(Course.id).where(
+                        manager_course_filter(db, user.matricule)
+                    )
+                ),
+                (Quiz.cours_id.is_(None)) & (Quiz.cree_par == user.id),
+            )
+        )
+    quizzes = db.scalars(statement.order_by(Quiz.cree_le.desc())).all()
     return [_read_quiz(quiz, reveal_answers=True) for quiz in quizzes]
 
 
@@ -575,17 +867,17 @@ def quiz_generation_config() -> dict[str, str]:
 def list_published_quizzes(
     db: Session = Depends(obtenir_session),
     user: User = Depends(current_user),
-    roles: list[str] = Depends(get_roles),
 ) -> list[QuizRead]:
-    manager = bool({"manager", "admin", "superadmin"} & set(roles))
     quizzes = db.scalars(
         select(Quiz).where(Quiz.statut == "PUBLIE").order_by(Quiz.cree_le.desc())
     ).all()
     accessible_quizzes = [
-        quiz for quiz in quizzes if manager or _quiz_has_access(db, quiz, user)
+        quiz
+        for quiz in quizzes
+        if _quiz_has_access(db, quiz, user) and _quiz_currently_available(quiz)
     ]
     attempts_by_quiz: dict[str, list[QuizAttempt]] = {}
-    if not manager and accessible_quizzes:
+    if accessible_quizzes:
         attempts = db.scalars(
             select(QuizAttempt)
             .where(
@@ -599,16 +891,270 @@ def list_published_quizzes(
 
     visible: list[QuizRead] = []
     for quiz in accessible_quizzes:
-        read = _read_quiz(quiz, reveal_answers=manager)
-        if not manager:
-            attempts = attempts_by_quiz.get(quiz.id, [])
-            read.settings["attemptsUsed"] = len(attempts)
-            if attempts:
-                read.settings["lastAttempt"] = QuizAttemptRead.model_validate(
-                    attempts[0]
-                ).model_dump(mode="json")
+        read = _read_quiz(quiz, reveal_answers=False)
+        attempts = attempts_by_quiz.get(quiz.id, [])
+        read.settings["attemptsUsed"] = len(attempts)
+        if attempts:
+            read.settings["lastAttempt"] = QuizAttemptSubmissionRead.model_validate(
+                attempts[0]
+            ).model_dump(mode="json")
         visible.append(read)
     return visible
+
+
+@router.get(
+    "/cours/{course_id}/suivi",
+    response_model=list[CourseQuizTrackingRead],
+    dependencies=[Depends(allow_manager), Depends(require_course_editor)],
+)
+def get_course_quiz_tracking(
+    course_id: str,
+    db: Session = Depends(obtenir_session),
+) -> list[CourseQuizTrackingRead]:
+    quizzes = [
+        quiz
+        for quiz in db.scalars(
+            select(Quiz).where(Quiz.cours_id == course_id).order_by(Quiz.titre, Quiz.id)
+        ).all()
+        if (quiz.settings or {}).get("questionBank") is not True
+    ]
+    if not quizzes:
+        return []
+
+    quiz_ids = [quiz.id for quiz in quizzes]
+    course = db.get(Course, course_id)
+    course_assignee_ids = (
+        {assignment.utilisateur_id for assignment in course.assignations}
+        if course is not None
+        else set()
+    )
+    audience_counts: dict[str, int] = {}
+    for quiz_id, user_id in db.execute(
+        select(QuizAssignment.quiz_id, QuizAssignment.utilisateur_id).where(
+            QuizAssignment.quiz_id.in_(quiz_ids)
+        )
+    ):
+        if course_assignee_ids and user_id not in course_assignee_ids:
+            continue
+        audience_counts[quiz_id] = audience_counts.get(quiz_id, 0) + 1
+    attempt_rows = db.scalars(
+        select(QuizAttempt)
+        .where(QuizAttempt.quiz_id.in_(quiz_ids))
+        .order_by(QuizAttempt.soumise_le)
+    ).all()
+    attempts_by_quiz_user: dict[str, dict[str, list[QuizAttempt]]] = {}
+    for attempt in attempt_rows:
+        attempts_by_quiz_user.setdefault(attempt.quiz_id, {}).setdefault(
+            attempt.utilisateur_id, []
+        ).append(attempt)
+
+    tracking = []
+    for quiz in quizzes:
+        grading_method = (quiz.settings or {}).get("gradingMethod", "HIGHEST")
+        learner_grades = [
+            _effective_quiz_grade(attempts, grading_method)[0]
+            for attempts in attempts_by_quiz_user.get(quiz.id, {}).values()
+        ]
+        learner_count = len(learner_grades)
+        audience_count = audience_counts.get(quiz.id, 0)
+        tracking.append(
+            CourseQuizTrackingRead(
+                quiz_id=quiz.id,
+                titre=quiz.titre,
+                nombre_questions=len(quiz.questions or []),
+                nombre_apprenants=audience_count,
+                participation=learner_count,
+                en_attente=max(0, audience_count - learner_count),
+                note_min=round(min(learner_grades), 2) if learner_count else None,
+                note_max=round(max(learner_grades), 2) if learner_count else None,
+                note_moyenne=round(sum(learner_grades) / learner_count, 2)
+                if learner_count
+                else None,
+            )
+        )
+    return tracking
+
+
+@router.get(
+    "/cours/{course_id}/quiz/{quiz_id}/questions",
+    response_model=list[QuizTrackingQuestionFailureRead],
+    dependencies=[Depends(allow_manager), Depends(require_course_editor)],
+)
+def get_course_quiz_question_failures(
+    course_id: str,
+    quiz_id: str,
+    db: Session = Depends(obtenir_session),
+) -> list[QuizTrackingQuestionFailureRead]:
+    quiz = db.get(Quiz, quiz_id)
+    if quiz is None or quiz.cours_id != course_id or (quiz.settings or {}).get("questionBank") is True:
+        raise HTTPException(status_code=404, detail="Quiz introuvable pour ce cours.")
+
+    attempt_rows = db.execute(
+        select(QuizAttempt, User)
+        .join(User, User.id == QuizAttempt.utilisateur_id)
+        .where(QuizAttempt.quiz_id == quiz_id)
+        .order_by(QuizAttempt.soumise_le)
+    ).all()
+    attempts_by_user: dict[str, tuple[User, list[QuizAttempt]]] = {}
+    for attempt, user in attempt_rows:
+        attempts_by_user.setdefault(user.id, (user, []))[1].append(attempt)
+    assignments = db.scalars(
+        select(QuizAssignment).where(QuizAssignment.quiz_id == quiz_id)
+    ).all()
+    assignment_by_user = {assignment.utilisateur_id: assignment for assignment in assignments}
+
+    grading_method = (quiz.settings or {}).get("gradingMethod", "HIGHEST")
+    failures_by_question = {str(question["id"]): 0 for question in quiz.questions or []}
+    failed_participants_by_question: dict[str, list[dict[str, str]]] = {
+        question_id: [] for question_id in failures_by_question
+    }
+    for user, user_attempts in attempts_by_user.values():
+        if grading_method == "AVERAGE":
+            effective_attempts = user_attempts
+        else:
+            effective_attempts = [_effective_quiz_grade(user_attempts, grading_method)[1]]
+        for question in quiz.questions or []:
+            question_id = str(question["id"])
+            if any(
+                not _question_is_correct(
+                    question,
+                    attempt.reponses.get(question_id),
+                )
+                for attempt in effective_attempts
+            ):
+                failures_by_question[question_id] += 1
+                assignment = assignment_by_user.get(user.id)
+                nom_complet = " ".join(
+                    part for part in (user.prenom, user.nom) if part
+                ).strip()
+                failed_participants_by_question[question_id].append(
+                    {
+                        "matricule": user.matricule
+                        or (assignment.matricule if assignment else None)
+                        or "",
+                        "nom_complet": nom_complet or user.nom,
+                    }
+                )
+
+    participant_count = len(attempts_by_user)
+    return [
+        QuizTrackingQuestionFailureRead(
+            id=str(question["id"]),
+            enonce=str(question.get("title") or question.get("enonce") or question.get("question") or ""),
+            echecs=failures_by_question[str(question["id"])],
+            total_participants=participant_count,
+            taux_echec=round(
+                failures_by_question[str(question["id"])] * 100 / participant_count,
+                1,
+            )
+            if participant_count
+            else 0.0,
+            apprenants_en_echec=failed_participants_by_question[str(question["id"])],
+        )
+        for question in quiz.questions or []
+    ]
+
+
+@router.get(
+    "/cours/{course_id}/quiz/{quiz_id}/participants",
+    response_model=CourseQuizTrackingParticipantsRead,
+    dependencies=[Depends(allow_manager), Depends(require_course_editor)],
+)
+def get_course_quiz_tracking_participants(
+    course_id: str,
+    quiz_id: str,
+    db: Session = Depends(obtenir_session),
+) -> CourseQuizTrackingParticipantsRead:
+    quiz = db.get(Quiz, quiz_id)
+    if quiz is None or quiz.cours_id != course_id or (quiz.settings or {}).get("questionBank") is True:
+        raise HTTPException(status_code=404, detail="Quiz introuvable pour ce cours.")
+
+    attempt_rows = db.execute(
+        select(QuizAttempt, User)
+        .join(User, User.id == QuizAttempt.utilisateur_id)
+        .where(QuizAttempt.quiz_id == quiz_id)
+        .order_by(QuizAttempt.soumise_le)
+    ).all()
+    attempts_by_user: dict[str, tuple[User, list[QuizAttempt]]] = {}
+    for attempt, user in attempt_rows:
+        attempts_by_user.setdefault(user.id, (user, []))[1].append(attempt)
+
+    assignments = db.scalars(
+        select(QuizAssignment).where(QuizAssignment.quiz_id == quiz_id)
+    ).all()
+    assignment_by_user = {assignment.utilisateur_id: assignment for assignment in assignments}
+    sessions_by_user: dict[str, list[QuizAttemptSession]] = {}
+    for attempt_session in db.scalars(
+        select(QuizAttemptSession)
+        .where(
+            QuizAttemptSession.quiz_id == quiz_id,
+            QuizAttemptSession.soumise_le.is_not(None),
+        )
+        .order_by(QuizAttemptSession.demarree_le)
+    ).all():
+        sessions_by_user.setdefault(attempt_session.utilisateur_id, []).append(
+            attempt_session
+        )
+    grading_method = (quiz.settings or {}).get("gradingMethod", "HIGHEST")
+    participants = []
+    for user, attempts in attempts_by_user.values():
+        grade, selected_attempt = _effective_quiz_grade(attempts, grading_method)
+        learner_sessions = sessions_by_user.get(user.id, [])
+        attempt_session = (
+            min(
+                learner_sessions,
+                key=lambda item: abs(
+                    (
+                        _utc_naive_datetime(item.soumise_le)
+                        - _utc_naive_datetime(selected_attempt.soumise_le)
+                    ).total_seconds()
+                ),
+            )
+            if learner_sessions
+            else None
+        )
+        started_at = attempt_session.demarree_le if attempt_session else None
+        submitted_at = selected_attempt.soumise_le
+        elapsed_seconds = (
+            max(
+                0,
+                int(
+                    (
+                        _utc_naive_datetime(attempt_session.soumise_le)
+                        - _utc_naive_datetime(started_at)
+                    ).total_seconds()
+                ),
+            )
+            if attempt_session and attempt_session.soumise_le and started_at
+            else None
+        )
+        assignment = assignment_by_user.get(user.id)
+        nom_complet = " ".join(part for part in (user.prenom, user.nom) if part).strip()
+        participants.append(
+            QuizTrackingParticipantRead(
+                matricule=user.matricule or (assignment.matricule if assignment else None) or "",
+                nom_complet=nom_complet or user.nom,
+                note_sur_20=grade,
+                demarree_le=started_at,
+                soumise_le=submitted_at,
+                temps_utilise_secondes=elapsed_seconds,
+                questions=[
+                    QuizTrackingQuestionRead.model_validate(question)
+                    for question in _effective_question_tracking(
+                        quiz,
+                        attempts,
+                        grading_method,
+                    )
+                ],
+            )
+        )
+    participants.sort(
+        key=lambda participant: (
+            participant.nom_complet.casefold(),
+            participant.matricule,
+        )
+    )
+    return CourseQuizTrackingParticipantsRead(participants=participants)
 
 
 @router.get("/{quiz_id}", dependencies=[Depends(allow_user)])
@@ -616,24 +1162,23 @@ def get_quiz(
     quiz_id: str,
     db: Session = Depends(obtenir_session),
     user: User = Depends(current_user),
-    roles: list[str] = Depends(get_roles),
 ) -> QuizRead:
     quiz = db.get(Quiz, quiz_id)
     if quiz is None:
         raise HTTPException(status_code=404, detail="Quiz introuvable.")
-    manager = bool({"manager", "admin", "superadmin"} & set(roles))
-    if not manager and quiz.statut != "PUBLIE":
+    if quiz.statut != "PUBLIE":
         raise HTTPException(status_code=404, detail="Quiz introuvable.")
-    if not manager and not _quiz_has_access(db, quiz, user):
+    if not _quiz_has_access(db, quiz, user):
         raise HTTPException(status_code=404, detail="Quiz introuvable.")
-    read = _read_quiz(quiz, reveal_answers=manager)
-    if not manager:
-        read.settings["attemptsUsed"] = db.scalar(
-            select(func.count(QuizAttempt.id)).where(
-                QuizAttempt.quiz_id == quiz.id,
-                QuizAttempt.utilisateur_id == user.id,
-            )
-        ) or 0
+    if not _quiz_currently_available(quiz):
+        raise HTTPException(status_code=404, detail="Quiz introuvable.")
+    read = _read_quiz(quiz, reveal_answers=False)
+    read.settings["attemptsUsed"] = db.scalar(
+        select(func.count(QuizAttempt.id)).where(
+            QuizAttempt.quiz_id == quiz.id,
+            QuizAttempt.utilisateur_id == user.id,
+        )
+    ) or 0
     return read
 
 
@@ -642,13 +1187,18 @@ def create_quiz(
     payload: dict[str, Any],
     db: Session = Depends(obtenir_session),
     token: dict[str, Any] = Depends(decode_access_token),
+    user: User = Depends(current_user),
+    roles: list[str] = Depends(get_roles),
     gpao: Session | None = Depends(obtenir_session_gpao_optionnelle),
     reference: Session | None = Depends(obtenir_session_reference_optionnelle),
 ) -> QuizRead:
     settings, questions = _canonical_request(payload)
     course_id = settings.get("courseId")
-    if course_id and db.get(Course, course_id) is None:
+    course = db.get(Course, course_id) if course_id else None
+    if course_id and course is None:
         raise HTTPException(status_code=422, detail="Le cours associé est introuvable.")
+    if course_id:
+        verifier_course_editor(course_id, db, user, roles)
     _validate_module(db, course_id, settings.get("moduleId"))
     quiz = _create_quiz(settings, questions, _user_id(token, db))
     quiz.assignations = [
@@ -665,23 +1215,126 @@ def create_quiz(
     return _read_quiz(quiz, reveal_answers=True)
 
 
+@router.post(
+    "/{quiz_id}/dupliquer-vers/{course_id}",
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(allow_manager), Depends(require_course_editor)],
+)
+def duplicate_quiz_to_course(
+    quiz_id: str,
+    course_id: str,
+    db: Session = Depends(obtenir_session),
+    token: dict[str, Any] = Depends(decode_access_token),
+    user: User = Depends(current_user),
+    roles: list[str] = Depends(get_roles),
+) -> QuizRead:
+    source_quiz = db.get(Quiz, quiz_id)
+    if source_quiz is None:
+        raise HTTPException(status_code=404, detail="Quiz introuvable.")
+    _verifier_editeur_quiz(source_quiz, db, user, roles)
+    if (source_quiz.settings or {}).get("questionBank") is True:
+        raise HTTPException(status_code=422, detail="Une banque de questions ne peut pas être dupliquée comme quiz.")
+    if not source_quiz.cours_id:
+        raise HTTPException(status_code=422, detail="Le quiz doit être associé à un cours pour être dupliqué.")
+
+    source_course = db.get(Course, source_quiz.cours_id)
+    target_course = db.get(Course, course_id)
+    if source_course is None or target_course is None:
+        raise HTTPException(status_code=404, detail="Cours source ou cible introuvable.")
+    perimeter = ("processus_id", "ligne_id", "plan_id", "fonction_id")
+    if any(getattr(source_course, field) != getattr(target_course, field) for field in perimeter):
+        raise HTTPException(
+            status_code=422,
+            detail="Le cours cible doit avoir le même processus, la même ligne, le même plan et la même fonction.",
+        )
+    if target_course.statut == "ARCHIVE":
+        raise HTTPException(status_code=409, detail="Un cours archivé ne peut pas recevoir de quiz.")
+
+    settings = dict(source_quiz.settings or {})
+    source_module = db.get(CourseModule, source_quiz.module_id) if source_quiz.module_id else None
+    target_module_id = None
+    if source_module is not None:
+        target_modules = db.scalars(
+            select(CourseModule).where(CourseModule.cours_id == target_course.id)
+        ).all()
+        matching_module = next(
+            (
+                module
+                for module in target_modules
+                if module.titre.strip().casefold() == source_module.titre.strip().casefold()
+            ),
+            None,
+        )
+        target_module_id = matching_module.id if matching_module else None
+
+    target_quizzes = db.scalars(
+        select(Quiz).where(Quiz.cours_id == target_course.id)
+    ).all()
+    target_quiz_count = sum(
+        1
+        for target_quiz in target_quizzes
+        if not (target_quiz.settings or {}).get("questionBank")
+    )
+    target_position = target_quiz_count + 1
+    target_course_slug = (
+        unicodedata.normalize("NFKD", target_course.titre)
+        .encode("ascii", "ignore")
+        .decode("ascii")
+        .lower()
+    )
+    target_course_slug = re.sub(r"[^a-z0-9]+", "-", target_course_slug).strip("-") or "cours"
+    suffix = f"quiz--{target_position}"
+    target_course_slug = target_course_slug[: 255 - len(suffix)].rstrip("-")
+    settings["title"] = f"quiz-{target_course_slug}-{target_position}"
+    settings["courseId"] = target_course.id
+    settings["moduleId"] = target_module_id or ""
+    settings["assignedUserIds"] = []
+    settings["assignedGroupIds"] = []
+    settings["allUsers"] = False
+    settings["excludedUserIds"] = []
+    settings["availableFrom"] = ""
+    settings["availableUntil"] = ""
+    questions = [dict(question) for question in source_quiz.questions]
+    _validate_module(db, target_course.id, target_module_id)
+    _validate_quiz_settings(settings, questions)
+    quiz = _create_quiz(settings, questions, _user_id(token, db))
+    db.add(quiz)
+    db.commit()
+    db.refresh(quiz)
+    return _read_quiz(quiz, reveal_answers=True)
+
+
 @router.put("/{quiz_id}", dependencies=[Depends(allow_manager)])
 def update_quiz(
     quiz_id: str,
     payload: dict[str, Any],
     db: Session = Depends(obtenir_session),
+    user: User = Depends(current_user),
+    roles: list[str] = Depends(get_roles),
     gpao: Session | None = Depends(obtenir_session_gpao_optionnelle),
     reference: Session | None = Depends(obtenir_session_reference_optionnelle),
 ) -> QuizRead:
     quiz = db.get(Quiz, quiz_id)
     if quiz is None:
         raise HTTPException(status_code=404, detail="Quiz introuvable.")
-    if quiz.statut != "BROUILLON":
-        raise HTTPException(status_code=409, detail="Seuls les brouillons peuvent être modifiés.")
+    _verifier_editeur_quiz(quiz, db, user, roles)
+    if quiz.statut not in {"BROUILLON", "VALIDE_N1", "PLANIFIE"}:
+        raise HTTPException(
+            status_code=409,
+            detail="Seuls les brouillons, quiz validés ou planifiés peuvent être modifiés.",
+        )
     settings, questions = _canonical_request(payload, allow_empty_questions=True)
     course_id = settings.get("courseId")
-    if course_id and db.get(Course, course_id) is None:
+    course = db.get(Course, course_id) if course_id else None
+    if course_id and course is None:
         raise HTTPException(status_code=422, detail="Le cours associé est introuvable.")
+    if course_id:
+        verifier_course_editor(course_id, db, user, roles)
+    elif "admin" not in roles and "superadmin" not in roles and quiz.cree_par != user.id:
+        raise HTTPException(
+            status_code=403,
+            detail="Un QCM sans cours ne peut être modifié que par son créateur.",
+        )
     _validate_module(db, course_id, settings.get("moduleId"))
     assignees = _resolve_quiz_assignments(settings, gpao, reference)
     quiz.titre = str(settings["title"]).strip()
@@ -693,6 +1346,9 @@ def update_quiz(
     quiz.niveau = str(settings.get("difficulty") or "INTERMEDIAIRE")
     quiz.langue = str(settings.get("language") or "fr")
     quiz.duree_minutes = settings.get("durationMinutes")
+    if quiz.statut == "PLANIFIE":
+        quiz.statut = "VALIDE_N1"
+        quiz.date_publication_prevue = None
     quiz.settings = settings
     quiz.questions = questions
     quiz.assignations.clear()
@@ -711,12 +1367,21 @@ def update_quiz(
 
 
 @router.delete("/{quiz_id}", status_code=status.HTTP_204_NO_CONTENT, dependencies=[Depends(allow_manager)])
-def delete_quiz(quiz_id: str, db: Session = Depends(obtenir_session)) -> None:
+def delete_quiz(
+    quiz_id: str,
+    db: Session = Depends(obtenir_session),
+    user: User = Depends(current_user),
+    roles: list[str] = Depends(get_roles),
+) -> None:
     quiz = db.get(Quiz, quiz_id)
     if quiz is None:
         raise HTTPException(status_code=404, detail="Quiz introuvable.")
-    if quiz.statut != "BROUILLON":
-        raise HTTPException(status_code=409, detail="Seuls les brouillons peuvent être supprimés.")
+    _verifier_editeur_quiz(quiz, db, user, roles)
+    if quiz.statut not in {"BROUILLON", "VALIDE_N1", "PLANIFIE"}:
+        raise HTTPException(
+            status_code=409,
+            detail="Seuls les brouillons, quiz validés ou planifiés peuvent être supprimés.",
+        )
     db.delete(quiz)
     db.commit()
 
@@ -731,11 +1396,30 @@ def publish_quiz(
     quiz = db.get(Quiz, quiz_id)
     if quiz is None:
         raise HTTPException(status_code=404, detail="Quiz introuvable.")
-    if quiz.cree_par != user.id and not {"admin", "superadmin"} & set(roles):
-        raise HTTPException(status_code=403, detail="Vous ne pouvez pas publier ce quiz.")
+    _verifier_editeur_quiz(quiz, db, user, roles)
     try:
         quiz = publish_quiz_now(db, quiz_id)
     except ValueError as error:
+        raise HTTPException(status_code=409, detail=str(error)) from error
+    return _read_quiz(quiz, reveal_answers=True)
+
+
+@router.post("/{quiz_id}/depublier", dependencies=[Depends(allow_manager)])
+def unpublish_quiz_route(
+    quiz_id: str,
+    db: Session = Depends(obtenir_session),
+    user: User = Depends(current_user),
+    roles: list[str] = Depends(get_roles),
+) -> QuizRead:
+    quiz = db.get(Quiz, quiz_id)
+    if quiz is None:
+        raise HTTPException(status_code=404, detail="Quiz introuvable.")
+    _verifier_editeur_quiz(quiz, db, user, roles)
+    try:
+        quiz = unpublish_quiz(db, quiz_id)
+    except ValueError as error:
+        if db.get(Quiz, quiz_id) is None:
+            raise HTTPException(status_code=404, detail=str(error)) from error
         raise HTTPException(status_code=409, detail=str(error)) from error
     return _read_quiz(quiz, reveal_answers=True)
 
@@ -748,21 +1432,39 @@ def update_quiz_publication_schedule(
     user: User = Depends(current_user),
     gpao: Session | None = Depends(obtenir_session_gpao_optionnelle),
     reference: Session | None = Depends(obtenir_session_reference_optionnelle),
+    roles: list[str] = Depends(get_roles),
 ) -> QuizRead:
+    quiz = db.get(Quiz, quiz_id)
+    if quiz is None:
+        raise HTTPException(status_code=404, detail="Quiz introuvable.")
+    _verifier_editeur_quiz(quiz, db, user, roles)
+    allow_override = bool({"manager", "admin", "superadmin"} & set(roles))
+    is_published = quiz is not None and quiz.statut == "PUBLIE"
     audience = {
         "assignedUserIds": schedule.assignedUserIds,
         "assignedGroupIds": schedule.assignedGroupIds,
         "allUsers": schedule.allUsers,
         "excludedUserIds": schedule.excludedUserIds,
     }
-    assignees = _resolve_quiz_assignments(audience, gpao, reference)
-    if schedule.date_publication_prevue is not None and not assignees:
+    assignees = (
+        []
+        if is_published
+        else _resolve_quiz_assignments(audience, gpao, reference)
+    )
+    if schedule.date_publication_prevue is not None and not assignees and not is_published:
         raise HTTPException(
             status_code=422,
             detail="Assignez au moins un destinataire avant la publication.",
         )
     try:
-        quiz = update_quiz_schedule(db, quiz_id, user.id, schedule, assignees)
+        quiz = update_quiz_schedule(
+            db,
+            quiz_id,
+            user.id,
+            schedule,
+            assignees,
+            allow_override=allow_override,
+        )
     except ValueError as error:
         if db.get(Quiz, quiz_id) is None:
             raise HTTPException(status_code=404, detail=str(error)) from error
@@ -775,12 +1477,12 @@ def submit_quiz_for_validation(
     quiz_id: str,
     db: Session = Depends(obtenir_session),
     user: User = Depends(current_user),
+    roles: list[str] = Depends(get_roles),
 ) -> QuizRead:
     quiz = db.get(Quiz, quiz_id)
     if quiz is None:
         raise HTTPException(status_code=404, detail="Quiz introuvable.")
-    if quiz.cree_par != user.id:
-        raise HTTPException(status_code=403, detail="Seul le créateur du quiz peut le soumettre.")
+    _verifier_editeur_quiz(quiz, db, user, roles)
     if quiz.statut != "BROUILLON":
         raise HTTPException(status_code=409, detail="Seuls les brouillons peuvent être soumis à validation.")
     if not quiz.questions:
@@ -809,33 +1511,117 @@ def validate_quiz(
     return _read_quiz(quiz, reveal_answers=True)
 
 
+@router.post("/{quiz_id}/tentatives/demarrer", dependencies=[Depends(allow_user)])
+def start_quiz_attempt(
+    quiz_id: str,
+    db: Session = Depends(obtenir_session),
+    user: User = Depends(current_user),
+) -> QuizAttemptSessionRead:
+    quiz = db.get(Quiz, quiz_id)
+    if quiz is None or quiz.statut != "PUBLIE":
+        raise HTTPException(status_code=404, detail="Quiz introuvable.")
+    if not _quiz_has_access(db, quiz, user):
+        raise HTTPException(status_code=404, detail="Quiz introuvable.")
+    if not _quiz_currently_available(quiz):
+        raise HTTPException(status_code=404, detail="Quiz introuvable.")
+    _ensure_attempts_remaining(db, quiz, user)
+    if quiz.duree_minutes and quiz.duree_minutes >= 1:
+        finaliser_tentatives_quiz_expirees(db)
+    if not quiz.duree_minutes or quiz.duree_minutes < 1:
+        raise HTTPException(status_code=409, detail="Ce quiz n’a pas de durée limitée.")
+
+    session = db.scalar(
+        select(QuizAttemptSession)
+        .where(
+            QuizAttemptSession.quiz_id == quiz.id,
+            QuizAttemptSession.utilisateur_id == user.id,
+            QuizAttemptSession.soumise_le.is_(None),
+        )
+        .order_by(QuizAttemptSession.demarree_le.desc())
+    )
+    if session is None:
+        session = QuizAttemptSession(
+            quiz_id=quiz.id,
+            utilisateur_id=user.id,
+            demarree_le=datetime.now(timezone.utc),
+        )
+        db.add(session)
+        db.commit()
+        db.refresh(session)
+    started_at = session.demarree_le
+    started_at = (
+        started_at.replace(tzinfo=timezone.utc)
+        if started_at.tzinfo is None
+        else started_at.astimezone(timezone.utc)
+    )
+    return QuizAttemptSessionRead(
+        session_id=session.id,
+        demarree_le=started_at,
+        duree_minutes=quiz.duree_minutes,
+    )
+
+
 @router.post("/{quiz_id}/tentatives", dependencies=[Depends(allow_user)])
 def submit_quiz_attempt(
     quiz_id: str,
     payload: dict[str, Any],
     db: Session = Depends(obtenir_session),
     user: User = Depends(current_user),
-    roles: list[str] = Depends(get_roles),
-) -> QuizAttemptRead:
+) -> QuizAttemptRead | QuizAttemptSubmissionRead:
     quiz = db.get(Quiz, quiz_id)
     if quiz is None or quiz.statut != "PUBLIE":
         raise HTTPException(status_code=404, detail="Quiz introuvable.")
-    manager = bool({"manager", "admin", "superadmin"} & set(roles))
-    if not manager and not _quiz_has_access(db, quiz, user):
+    if not _quiz_has_access(db, quiz, user):
         raise HTTPException(status_code=404, detail="Quiz introuvable.")
     if not _quiz_currently_available(quiz):
         raise HTTPException(status_code=409, detail="Ce quiz n’est pas disponible à cette date.")
+    if quiz.duree_minutes:
+        finaliser_tentatives_quiz_expirees(db)
+    _ensure_attempts_remaining(db, quiz, user)
 
     answers = payload.get("answers")
     if not isinstance(answers, dict):
         raise HTTPException(status_code=422, detail="Les réponses doivent être transmises sous forme d’objet.")
+    skipped_question_ids = payload.get("skippedQuestionIds", [])
+    if not isinstance(skipped_question_ids, list) or any(
+        not isinstance(question_id, str) for question_id in skipped_question_ids
+    ):
+        raise HTTPException(status_code=422, detail="Les questions passées doivent être transmises sous forme de liste.")
+    attempt_session: QuizAttemptSession | None = None
+    if quiz.duree_minutes:
+        attempt_session = db.scalar(
+            select(QuizAttemptSession)
+            .where(
+                QuizAttemptSession.quiz_id == quiz.id,
+                QuizAttemptSession.utilisateur_id == user.id,
+                QuizAttemptSession.soumise_le.is_(None),
+            )
+            .order_by(QuizAttemptSession.demarree_le.desc())
+        )
+        if attempt_session is None:
+            raise HTTPException(status_code=409, detail="Démarrez une tentative avant de soumettre.")
+        started_at = attempt_session.demarree_le
+        started_at = (
+            started_at.replace(tzinfo=timezone.utc)
+            if started_at.tzinfo is None
+            else started_at.astimezone(timezone.utc)
+        )
+        deadline = started_at + timedelta(minutes=quiz.duree_minutes)
+        now = datetime.now(timezone.utc)
+        if now > deadline + timedelta(seconds=15):
+            finaliser_tentatives_quiz_expirees(db, now, grace=timedelta(0))
+            raise HTTPException(status_code=409, detail="Le temps imparti est écoulé.")
     question_ids = {question["id"] for question in quiz.questions}
     if any(question_id not in question_ids for question_id in answers):
         raise HTTPException(status_code=422, detail="Une réponse cible une question inconnue.")
+    if any(question_id not in question_ids for question_id in skipped_question_ids):
+        raise HTTPException(status_code=422, detail="Une question passée est inconnue.")
+    if set(answers).intersection(skipped_question_ids):
+        raise HTTPException(status_code=422, detail="Une question ne peut pas être répondue et passée.")
     missing_required = []
     for question in quiz.questions:
         question_id = question["id"]
-        if not question.get("required"):
+        if not question.get("required") or question_id in skipped_question_ids:
             continue
         answer = answers.get(question_id)
         if question_id not in answers or (
@@ -846,7 +1632,10 @@ def submit_quiz_attempt(
             )
         ):
             missing_required.append(question_id)
-    if missing_required:
+    if missing_required and not (
+        attempt_session is not None
+        and datetime.now(timezone.utc) >= deadline
+    ):
         raise HTTPException(status_code=422, detail="Répondez à toutes les questions obligatoires.")
     attempt = QuizAttempt(
         quiz_id=quiz.id,
@@ -855,9 +1644,26 @@ def submit_quiz_attempt(
         note_sur_20=_score_quiz(quiz, answers),
     )
     db.add(attempt)
+    if attempt_session is not None:
+        attempt_session.soumise_le = datetime.now(timezone.utc)
     db.commit()
     db.refresh(attempt)
-    return QuizAttemptRead.model_validate(attempt)
+    submission = QuizAttemptSubmissionRead.model_validate(attempt)
+    for question in quiz.questions or []:
+        correct = _question_is_correct(
+            question,
+            answers.get(str(question["id"])),
+        )
+        submission.resultats.append(
+            {
+                "id": str(question["id"]),
+                "reussie": correct,
+                "feedback": str(
+                    question.get("feedbackCorrect" if correct else "feedbackIncorrect") or ""
+                ),
+            }
+        )
+    return submission
 
 
 @router.post(
@@ -868,11 +1674,14 @@ def submit_quiz_attempt(
 def generate_quiz(
     request: QuizGenerationRequest,
     db: Session = Depends(obtenir_session),
+    user: User = Depends(current_user),
+    roles: list[str] = Depends(get_roles),
 ) -> QuizGenerationDraft:
     course = db.get(Course, request.cours_id)
     module = db.get(CourseModule, request.module_id)
     if course is None or module is None or module.cours_id != course.id:
         raise HTTPException(status_code=404, detail="Module introuvable dans ce cours.")
+    verifier_course_editor(course.id, db, user, roles)
 
     context = build_module_quiz_context(
         course,

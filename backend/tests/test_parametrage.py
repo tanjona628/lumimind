@@ -1,4 +1,5 @@
 from datetime import date, timedelta
+from unittest.mock import patch
 
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import Session
@@ -160,6 +161,11 @@ def test_options_plpf_ignorent_activites_expirees():
     parametrage.VIEW_CACHE = None
     try:
         with Session(engine) as session:
+            with patch.object(parametrage, "Table", wraps=parametrage.Table) as table_factory:
+                cached_table = parametrage._process_table(session)
+                assert parametrage._process_table(session) is cached_table
+                assert table_factory.call_count == 1
+
             assert parametrage._read_processes(session) == [
                 {"id": "1", "label": "Production"},
                 {"id": "2", "label": "Ressources humaines"},

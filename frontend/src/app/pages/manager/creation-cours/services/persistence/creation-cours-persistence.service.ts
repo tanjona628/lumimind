@@ -14,10 +14,6 @@ export interface CreationCoursSauvegardeContext {
   ligneProduction: string;
   plan: string;
   fonction: string;
-  assignationIds: string[];
-  assignationGroupIds: string[];
-  assignerTousUtilisateurs: boolean;
-  assignationExclueIds: string[];
   titre: string;
   description: string;
   objectifs: string;
@@ -27,9 +23,11 @@ export interface CreationCoursSauvegardeContext {
   pdfUrl: string;
   modules: ModuleCours[];
   modulesGestion: ModuleCours[];
+  modeCreationManuelle?: boolean;
   documentSelectionPeutExtraire: boolean;
+  pdfEnregistrementDirect?: boolean;
+  documentEnregistrementDirect?: boolean;
   documentSourceOffice: boolean;
-  modeLienGed: boolean;
   processusEstProduction: boolean;
   processusEstAdministration: boolean;
 }
@@ -54,23 +52,45 @@ export class CreationCoursPersistenceService {
       return 'Le titre du cours est obligatoire.';
     }
 
-    const structureModules = ctx.documentSourceOffice
-      ? ctx.modules
-      : ctx.modulesGestion.length
-        ? ctx.modulesGestion
-        : ctx.documentSelectionPeutExtraire || ctx.pdfUrl.trim()
-          ? []
-          : ctx.modules;
+    let structureModules: ModuleCours[];
+    if (ctx.documentSourceOffice) {
+      structureModules = ctx.modules;
+    } else if (ctx.modulesGestion.length) {
+      structureModules = ctx.modulesGestion;
+    } else if (ctx.pdfEnregistrementDirect) {
+      structureModules = ctx.modules;
+    } else if (ctx.documentEnregistrementDirect) {
+      structureModules = ctx.modulesGestion.length ? ctx.modulesGestion : ctx.modules;
+    } else if (ctx.documentSelectionPeutExtraire || ctx.pdfUrl.trim()) {
+      structureModules = [];
+    } else {
+      structureModules = ctx.modules;
+    }
     const toutesLesLecons = structureModules.flatMap((module) => this.aplatir(module.lecons));
     const leconsAvecContenuRequis = structureModules.flatMap((module) =>
       leconsTerminales(module.lecons),
     );
+    const contenusManuelsRequis: Array<{ contenu?: string }> = [];
+    if (ctx.modeCreationManuelle) {
+      for (const module of structureModules) {
+        if (module.lecons.length) {
+          contenusManuelsRequis.push(...leconsTerminales(module.lecons));
+        } else {
+          contenusManuelsRequis.push(module);
+        }
+      }
+    } else {
+      contenusManuelsRequis.push(...leconsAvecContenuRequis);
+    }
     const documentAssocie =
       ctx.documentSelectionPeutExtraire || !!ctx.pdfUrl.trim() || ctx.documentSourceOffice;
 
+    const pdfSansStructure = !!ctx.pdfEnregistrementDirect && structureModules.length === 0;
+    const moduleManuelSansChapitre = ctx.modeCreationManuelle && structureModules.length > 0;
     if (
       !structureContientModuleEtChapitre(structureModules) &&
-      !(ctx.modeLienGed && !!ctx.pdfUrl.trim())
+      !pdfSansStructure &&
+      !moduleManuelSansChapitre
     ) {
       return 'Ajoutez au moins un module et un chapitre avant de sauvegarder.';
     }
@@ -78,7 +98,7 @@ export class CreationCoursPersistenceService {
     if (
       structureModules.some((module) => !module.titre.trim()) ||
       toutesLesLecons.some((lecon) => !lecon.titre.trim()) ||
-      (!documentAssocie && leconsAvecContenuRequis.some((lecon) => !lecon.contenu.trim()))
+      (!documentAssocie && contenusManuelsRequis.some((element) => !element.contenu?.trim()))
     ) {
       return 'Ajoutez un document associé ou complétez les leçons avant l’enregistrement.';
     }
@@ -95,9 +115,10 @@ export class CreationCoursPersistenceService {
       : ctx.modulesGestion.length
         ? ctx.modulesGestion
         : ctx.modules;
-    const structureAnalysee = ctx.documentSourceOffice
-      ? { modules: structureInitiale, elementsSupprimes: [] }
-      : this.analyserStructure(structureInitiale);
+    const structureAnalysee =
+      ctx.documentSourceOffice || ctx.pdfEnregistrementDirect || ctx.documentEnregistrementDirect
+        ? { modules: structureInitiale, elementsSupprimes: [] }
+        : this.analyserStructure(structureInitiale);
     const codesConserves = this.codesDeStructure(structureAnalysee.modules);
     const codesSupprimes = new Set(
       [...this.codesDeStructure(structureInitiale)].filter((code) => !codesConserves.has(code)),
@@ -109,11 +130,6 @@ export class CreationCoursPersistenceService {
       ligne_id: ctx.ligneProduction || null,
       plan_id: ctx.plan || null,
       fonction_id: ctx.fonction || null,
-      assignation_ids: ctx.assignationIds,
-      assignation_groupe_ids: ctx.assignationGroupIds,
-      assignation_id: ctx.assignationIds[0] ?? null,
-      assigner_tous_utilisateurs: ctx.assignerTousUtilisateurs,
-      assignation_exclue_ids: ctx.assignationExclueIds,
       titre: ctx.titre,
       description: ctx.description || ctx.objectifs,
       objectifs: ctx.objectifs,

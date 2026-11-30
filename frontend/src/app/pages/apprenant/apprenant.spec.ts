@@ -11,6 +11,7 @@ describe('UserComponent', () => {
   let component: UserComponent;
   let fixture: ComponentFixture<UserComponent>;
   let api: ApiService;
+  let roles: string[];
   const navigate = vi.fn();
   const coursTest: Course = {
     id: 'course-1',
@@ -56,6 +57,7 @@ describe('UserComponent', () => {
 
   beforeEach(async () => {
     navigate.mockReset();
+    roles = [];
     await TestBed.configureTestingModule({
       imports: [UserComponent],
       providers: [
@@ -69,6 +71,7 @@ describe('UserComponent', () => {
             getDisplayName: () => 'Utilisateur test',
             getFirstName: () => 'Utilisateur',
             getMatricule: () => '40060',
+            hasRole: (role: string) => roles.includes(role),
             logout: vi.fn(),
           },
         },
@@ -78,13 +81,21 @@ describe('UserComponent', () => {
             getAssignedCourses: () => of([coursTest]),
             getPublishedQuizzes: () => of([quizTest]),
             recordCourseConsultation: () => of(undefined),
-            submitQuizAttempt: () =>
+            startQuizAttempt: vi.fn((quizId: string) =>
+              of({
+                session_id: `session-${quizId}`,
+                demarree_le: '2026-11-23T12:00:00+00:00',
+                duree_minutes: 7,
+              }),
+            ),
+            submitQuizAttempt: vi.fn(() =>
               of({
                 id: 'attempt-1',
                 quiz_id: 'quiz-1',
-                note_sur_20: 20,
+                reponses: { 'question-1': 'option-a' },
                 soumise_le: '2026-10-28T00:00:00Z',
               }),
+            ),
           },
         },
       ],
@@ -121,14 +132,23 @@ describe('UserComponent', () => {
     expect(logout).toHaveBeenCalledOnce();
   });
 
-  it('displays the same three navigation menus as the manager', () => {
+  it('offers no separate quiz menu to learners', () => {
     fixture.detectChanges();
 
-    const text = fixture.nativeElement.textContent;
-    expect(text).toContain('Cours & Formations');
-    expect(text).toContain('Sondages');
-    expect(text).toContain('Tests');
-    expect(text).toContain('Apprenant');
+    expect(component.menus.map(({ label }) => label)).toEqual([
+      'Cours_QCM',
+      'Sondages',
+      'Tests',
+    ]);
+    expect(fixture.nativeElement.textContent).not.toContain('Quiz sécurité');
+  });
+
+  it('shows managers their assigned-course menu while preserving the learner view', () => {
+    roles = ['manager'];
+
+    expect(component.menus[0].label).toBe('Mes Cours_QCM');
+    expect(component.menuActifSidebar).toBe('Mes Cours_QCM');
+    expect(component.userRoleLabel).toBe('Manager / apprenant');
   });
 
   it('updates the active section when a learner selects a menu', () => {
@@ -142,6 +162,7 @@ describe('UserComponent', () => {
   it('displays assigned courses and navigates to the dedicated reader', () => {
     fixture.detectChanges();
 
+    expect(fixture.nativeElement.querySelector('h1')?.textContent.trim()).toBe('Mes QCM');
     expect(component.coursFiltres.map((cours) => cours.titre)).toEqual(['Formation sécurité']);
 
     component.ouvrirCours(coursTest);
@@ -150,13 +171,68 @@ describe('UserComponent', () => {
     expect(navigate).toHaveBeenCalledWith(['/apprenant', 'cours', 'course-1']);
   });
 
-  it('displays published quizzes after loading completes', () => {
-    component.selectionnerMenu('Quiz');
+  it('opens a course quiz selector from the course card', () => {
     fixture.detectChanges();
 
-    expect(component.quizEnChargement).toBe(false);
-    expect(component.quizs.map((quiz) => quiz.titre)).toEqual(['Quiz sécurité']);
-    expect(fixture.nativeElement.textContent).toContain('Quiz sécurité');
+    const quizButton = Array.from(
+      fixture.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>,
+    ).find((button) => button.textContent?.trim() === 'Passer au QCM');
+
+    expect(quizButton).toBeTruthy();
+    quizButton?.click();
+    fixture.detectChanges();
+
+    expect(component.courseQuizId).toBe('course-1');
+    expect(fixture.nativeElement.textContent).toContain('Évaluations du cours');
+  });
+
+  it('starts the timed session as soon as the learner selects a quiz', () => {
+    component.selectionnerQuizCours({ ...quizTest, duree_minutes: 7 });
+
+    expect(api.startQuizAttempt).toHaveBeenCalledWith(quizTest.id);
+    expect(component.sessionQuiz?.duree_minutes).toBe(7);
+    expect(component.sessionQuiz?.session_id).toBe(`session-${quizTest.id}`);
+  });
+
+  it('shows multiple-choice guidance and thanks before submitted answers', () => {
+    const question = {
+      id: 'question-1',
+      title: 'Question à choix multiples',
+      enonce: 'Question à choix multiples',
+      type: 'MULTIPLE_CHOICE' as const,
+      type_question: 'MULTIPLE_CHOICE',
+      propositions: [],
+      points: 1,
+      options: [
+        { id: 'option-a', label: 'Option A', score: 0 },
+        { id: 'option-b', label: 'Option B', score: 0 },
+      ],
+      correctOptionIds: ['option-a', 'option-b'],
+    };
+    component.quizSelectionne = { ...quizTest, questions: [question] };
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.textContent).toContain('Plusieurs choix sont possibles.');
+
+    component.quizSelectionne = {
+      ...quizTest,
+      questions: [{ ...question, type: 'SINGLE_CHOICE', type_question: 'SINGLE_CHOICE' }],
+    };
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).not.toContain('Plusieurs choix sont possibles.');
+
+    component.tentative = {
+      id: 'attempt-1',
+      quiz_id: quizTest.id,
+      reponses: {},
+      soumise_le: '2026-10-28T00:00:00Z',
+      resultats: [{ id: question.id, reussie: false, feedback: '' }],
+    };
+    fixture.detectChanges();
+    const content = fixture.nativeElement.textContent as string;
+    expect(content.indexOf('Merci d’avoir répondu à ce QCM !')).toBeLessThan(
+      content.indexOf('Vos réponses ont été enregistrées'),
+    );
   });
 
   it('clears the saving state and displays the server error when quiz submission fails', () => {
@@ -165,7 +241,7 @@ describe('UserComponent', () => {
       throwError(() => ({ error: { detail: 'Le quiz a expiré.' } })),
     );
 
-    component.soumettreQuiz();
+    component.soumettreQuiz({ answers: {}, skippedQuestionIds: [] });
     fixture.detectChanges();
 
     expect(component.tentativeEnCours).toBe(false);
@@ -178,7 +254,7 @@ describe('UserComponent', () => {
       component.quizSelectionne = quizTest;
       vi.spyOn(api, 'submitQuizAttempt').mockReturnValue(NEVER);
 
-      component.soumettreQuiz();
+      component.soumettreQuiz({ answers: {}, skippedQuestionIds: [] });
       expect(component.tentativeEnCours).toBe(true);
 
       await vi.advanceTimersByTimeAsync(30_000);
@@ -190,41 +266,24 @@ describe('UserComponent', () => {
     }
   });
 
-  it('shows the saved score and clears the saving state after quiz submission', () => {
+  it('saves submitted answers without displaying a score', () => {
     component.quizSelectionne = quizTest;
 
-    component.soumettreQuiz();
+    component.soumettreQuiz({
+      answers: { 'question-1': 'option-a' },
+      skippedQuestionIds: ['question-2'],
+    });
     fixture.detectChanges();
 
     expect(component.tentativeEnCours).toBe(false);
-    expect(component.tentative?.note_sur_20).toBe(20);
-  });
-
-  it('lets learners retake a quiz after a previous attempt', () => {
-    const lastAttempt = {
-      id: 'attempt-1',
-      quiz_id: 'quiz-1',
-      note_sur_20: 20,
-      soumise_le: '2026-10-28T00:00:00Z',
-    };
-    const completedQuiz: Quiz = {
-      ...quizTest,
-      settings: { attemptsAllowed: 1, attemptsUsed: 1, lastAttempt },
-    };
-    component.menuActif = 'Quiz';
-    component.quizs = [completedQuiz];
-    fixture.detectChanges();
-
-    const resultButton = Array.from(
-      fixture.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>,
-    ).find((button) => button.textContent?.trim() === 'Retenter');
-
-    expect(resultButton?.disabled).toBe(false);
-    expect(fixture.nativeElement.textContent).toContain('Dernier résultat : 20 / 20');
-    resultButton?.click();
-    fixture.detectChanges();
-
-    expect(component.tentative).toBe(null);
-    expect(fixture.nativeElement.textContent).toContain('Soumettre le quiz');
+    expect(component.tentative?.note_sur_20).toBeUndefined();
+    expect(api.submitQuizAttempt).toHaveBeenCalledWith(
+      quizTest.id,
+      { 'question-1': 'option-a' },
+      ['question-2'],
+    );
+    expect(component.reponsesSoumises).toEqual({ 'question-1': 'option-a' });
+    expect(fixture.nativeElement.textContent).not.toContain('Note sur');
+    expect(fixture.nativeElement.textContent).not.toContain('Dernier résultat');
   });
 });

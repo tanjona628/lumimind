@@ -57,7 +57,7 @@
 
 .explorer-title {
   margin: 0;
-  font-size: 11px;
+  font-size: var(--font-size-caption);
   font-weight: 800;
   letter-spacing: 0.12em;
   text-transform: uppercase;
@@ -65,7 +65,7 @@
 }
 
 .explorer-badge {
-  font-size: 9px;
+  font-size: var(--font-size-caption);
   color: #64748b;
   font-weight: 700;
 }
@@ -81,7 +81,7 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
-  font-size: 12px;
+  font-size: var(--font-size-caption);
 }
 
 .tree-row {
@@ -140,7 +140,7 @@
 .tree-chevron {
   width: 12px;
   flex: 0 0 12px;
-  font-size: 10px;
+  font-size: var(--font-size-caption);
   color: #64748b;
   text-align: center;
 }
@@ -151,7 +151,7 @@
   justify-content: center;
   width: 14px;
   height: 14px;
-  font-size: 11px;
+  font-size: var(--font-size-caption);
   color: #64748b;
 }
 
@@ -163,7 +163,7 @@
   flex: 0 0 12px;
   color: #9aaa9e;
   cursor: grab;
-  font-size: 11px;
+  font-size: var(--font-size-caption);
   opacity: 0.65;
   user-select: none;
 }
@@ -181,7 +181,7 @@
 }
 
 .tree-count {
-  font-size: 10px;
+  font-size: var(--font-size-caption);
   color: #64748b;
   flex: 0 0 auto;
 }
@@ -194,7 +194,7 @@
   border-radius: 4px;
   background: #fff;
   color: #475569;
-  font-size: 9px;
+  font-size: var(--font-size-caption);
   font-weight: 700;
   cursor: pointer;
 }
@@ -226,7 +226,7 @@
   padding: 3px 8px;
   background: transparent;
   color: #53615c;
-  font-size: 10px;
+  font-size: var(--font-size-caption);
   text-align: left;
   cursor: pointer;
 }
@@ -255,7 +255,7 @@
   border-radius: 4px;
   background: transparent;
   color: #64748b;
-  font-size: 13px;
+  font-size: var(--font-size-body-sm);
   opacity: 1;
 }
 
@@ -352,7 +352,7 @@
   border-radius: 8px;
   background: transparent;
   color: #475569;
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   font-weight: 600;
 }
 

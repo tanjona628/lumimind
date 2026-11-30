@@ -14,6 +14,8 @@
 }
 
 .brand-wordmark {
+  font-size: 7rem;
+  line-height: 1.1;
   letter-spacing: 0.2em;
   text-shadow: 0 1px 0 rgba(255, 255, 255, 0.3);
 }
@@ -67,5 +69,11 @@
     overflow: hidden;
     border: 0;
     box-shadow: none;
+  }
+}
+
+@media (max-width: 639px) {
+  .brand-wordmark {
+    font-size: 2rem;
   }
 }

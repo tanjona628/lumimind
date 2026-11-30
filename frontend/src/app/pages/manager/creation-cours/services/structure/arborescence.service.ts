@@ -147,12 +147,12 @@ export class ArborescenceService {
     );
   }
 
-  ajouterModule(modules: ModuleCours[], ordre: number): ModuleCours[] {
+  ajouterModule(modules: ModuleCours[], ordre: number, typeTitre = 'Cours'): ModuleCours[] {
     return [
       ...modules,
       {
         code: this.formaterCode(ordre),
-        titre: `Cours ${ordre}`,
+        titre: `${typeTitre} ${ordre}`,
         lecons: [],
       },
     ];

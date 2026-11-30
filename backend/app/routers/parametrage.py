@@ -78,13 +78,15 @@ def precharger_tables() -> None:
 
 
 def _process_table(session: Session) -> Table:
+    cached_table = TABLE_METADATA.tables.get(f"{PROCESS_SCHEMA}.{PROCESS_TABLE}")
+    if cached_table is not None:
+        return cached_table
     try:
         return Table(
             PROCESS_TABLE,
             TABLE_METADATA,
             schema=PROCESS_SCHEMA,
             autoload_with=session.bind,
-            extend_existing=True,
         )
     except SQLAlchemyError as error:
         logger.exception("Impossible d'inspecter la table GPAO %s.%s", PROCESS_SCHEMA, PROCESS_TABLE)

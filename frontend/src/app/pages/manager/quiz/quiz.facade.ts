@@ -9,6 +9,7 @@ import {
   Course,
   ParametrageOption,
   Quiz,
+  QuizAudienceSettings,
   QuizEditorSettings,
   QuizGenerationDraft,
   QuizGenerationRequest,
@@ -46,8 +47,20 @@ export class QuizFacade {
     return this.api.publishQuiz(id);
   }
 
-  submitForValidation(id: string): Observable<Quiz> {
-    return this.api.submitQuizForValidation(id);
+  unpublish(id: string): Observable<Quiz> {
+    return this.api.unpublishQuiz(id);
+  }
+
+  planifier(
+    id: string,
+    datePublicationPrevue: string | null,
+    audience: QuizAudienceSettings,
+  ): Observable<Quiz> {
+    return this.api.updateQuizSchedule(id, datePublicationPrevue, audience);
+  }
+
+  dupliquerVers(quizId: string, courseId: string): Observable<Quiz> {
+    return this.api.duplicateQuizToCourse(quizId, courseId);
   }
 
   delete(id: string): Observable<void> {

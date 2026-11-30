@@ -1,9 +1,15 @@
 import { Injectable } from '@angular/core';
 import { LeconCours, ModuleCours } from '../../../creation-cours.models';
 
+export interface CreationCoursPdfOutlineResultat {
+  modules: ModuleCours[] | null;
+  erreur: string | null;
+  lectureSeule: boolean;
+}
+
 @Injectable({ providedIn: 'root' })
 export class CreationCoursPdfOutlineService {
-  async extrairePlanPdf(file: File): Promise<{ modules: ModuleCours[] | null; erreur: string | null }> {
+  async extrairePlanPdf(file: File): Promise<CreationCoursPdfOutlineResultat> {
     try {
       const pdfjs = await import('pdfjs-dist');
       pdfjs.GlobalWorkerOptions.workerSrc = new URL(
@@ -15,7 +21,44 @@ export class CreationCoursPdfOutlineService {
       try {
         const signets = await pdf.getOutline();
         if (!signets?.length) {
-          return { modules: [], erreur: 'Ce PDF ne contient pas de table des matières intégrée.' };
+          const libellesPages = await pdf.getPageLabels();
+          const nombrePages = pdf.numPages;
+          const tailleModule = 100;
+          const nombreModules = Math.ceil(nombrePages / tailleModule);
+          if (nombreModules > 100) {
+            return {
+              modules: null,
+              erreur: 'La pagination de ce PDF dépasse la limite de pages importable.',
+              lectureSeule: false,
+            };
+          }
+
+          const modules = Array.from({ length: nombreModules }, (_, moduleIndex) => {
+            const debut = moduleIndex * tailleModule;
+            const fin = Math.min(debut + tailleModule, nombrePages);
+            const code = String(moduleIndex + 1).padStart(2, '0');
+            return {
+              code,
+              titre: `Pagination — pages ${debut + 1} à ${fin}`,
+              pagePdf: debut + 1,
+              pagePdfFin: fin,
+              lecons: Array.from({ length: fin - debut }, (_, pageIndex) => {
+                const indexPage = debut + pageIndex;
+                const numeroPage = indexPage + 1;
+                const libelle = libellesPages?.[indexPage]?.trim() || String(numeroPage);
+                return {
+                  code: `${code}.${pageIndex + 1}`,
+                  titre: `Page ${libelle}`,
+                  complete: false,
+                  contenu: '',
+                  pagePdf: numeroPage,
+                  pagePdfFin: numeroPage,
+                  sousChapitres: [],
+                };
+              }),
+            };
+          });
+          return { modules, erreur: null, lectureSeule: false };
         }
 
         type SignetPdf = NonNullable<Awaited<ReturnType<typeof pdf.getOutline>>>[number];
@@ -61,12 +104,16 @@ export class CreationCoursPdfOutlineService {
             ),
           };
         }));
-        return { modules, erreur: null };
+        return { modules, erreur: null, lectureSeule: false };
       } finally {
         await task.destroy();
       }
     } catch {
-      return { modules: null, erreur: 'Impossible de lire la table des matières de ce PDF.' };
+      return {
+        modules: null,
+        erreur: 'Impossible de lire la table des matières ou la pagination de ce PDF.',
+        lectureSeule: false,
+      };
     }
   }
 }

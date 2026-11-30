@@ -1,8 +1,13 @@
 import { Injectable } from '@angular/core';
-import { Observable, of, throwError } from 'rxjs';
-import { catchError, map, switchMap } from 'rxjs/operators';
+import { Observable, forkJoin, from, of, throwError } from 'rxjs';
+import { catchError, concatMap, map, switchMap, toArray } from 'rxjs/operators';
 import { CoursApiService } from '../../../../../core/api/cours-api.service';
-import { Course } from '../../../../../core/models/cours.model';
+import {
+  Course,
+  CourseDocument,
+  CourseDocumentFormat,
+  CourseModuleCreate,
+} from '../../../../../core/models/cours.model';
 import { ModuleCours } from '../../creation-cours.models';
 import { CreationCoursHelpersService } from '../structure/creation-cours-helpers.service';
 import {
@@ -19,10 +24,12 @@ export interface CoursCoordonne {
   modules: ModuleCours[];
   modulesGestion: ModuleCours[];
   documentSource: File | null;
+  documents: Array<{ fichier: File; modules: ModuleCours[]; documentId?: string }>;
 }
 
 export interface ResultatSauvegardeCours extends CoursCoordonne {
   documentTeleverse: DocumentCoursTeleverse;
+  documentsTeleverses?: Array<{ fichier: File; documentId: string }>;
 }
 
 export class CreationCoursCoordinatorError extends Error {
@@ -47,6 +54,26 @@ export class CreationCoursCoordinatorService {
   chargerCours(courseId: string, helpers: CreationCoursHelpersService): Observable<CoursCoordonne> {
     return this.api.getCourse(courseId).pipe(
       switchMap((cours) => {
+        if (cours.documents?.length) {
+          return forkJoin(
+            cours.documents.map((document) =>
+              this.coursSaving.chargerDocument(cours.id, document.id).pipe(
+                map((blob) => ({
+                  fichier: this.creerFichierDocument(document.nom, document.format, blob),
+                  modules: document.source_modules.map((module, index) =>
+                    helpers.adapterSourceModuleCours(module, index),
+                  ),
+                  documentId: document.id,
+                })),
+              ),
+            ),
+          ).pipe(
+            map((documents) => ({
+              ...this.assemblerCours(cours, helpers),
+              documents,
+            })),
+          );
+        }
         if (cours.docx_url) {
           return this.coursSaving.chargerDocx(courseId).pipe(
             map((document) => ({
@@ -84,6 +111,10 @@ export class CreationCoursCoordinatorService {
     return this.api.extractCoursePdfPagesHtml(file, pageNumbers);
   }
 
+  supprimerDocumentCours(courseId: string, documentId: string) {
+    return this.coursSaving.supprimerDocumentCours(courseId, documentId);
+  }
+
   analyserStructure(modules: ModuleCours[]): AnalyseStructureCours {
     return this.persistence.analyserStructure(modules);
   }
@@ -97,6 +128,8 @@ export class CreationCoursCoordinatorService {
     docxLocalEnregistre: boolean,
     pptxLocalEnregistre = false,
     xlsxLocalEnregistre = false,
+    documents: Array<{ file: File; sourceModules: CourseModuleCreate[] }> = [],
+    modeDocumentsMultiples = false,
   ): Observable<ResultatSauvegardeCours> {
     const payload = this.persistence.construireCoursePayload(ctx, helpers);
     const sauvegarde = courseId
@@ -104,14 +137,16 @@ export class CreationCoursCoordinatorService {
       : this.coursSaving.sauvegarder(payload);
     return sauvegarde.pipe(
       switchMap(({ cours }) => {
-        const documentTeleverse = this.documentAteleverser(
-          documentSelection,
-          ctx.documentSelectionPeutExtraire,
-          pdfLocalEnregistre,
-          docxLocalEnregistre,
-          pptxLocalEnregistre,
-          xlsxLocalEnregistre,
-        );
+        const documentTeleverse = modeDocumentsMultiples
+          ? null
+          : this.documentAteleverser(
+              documentSelection,
+              ctx.documentSelectionPeutExtraire,
+              pdfLocalEnregistre,
+              docxLocalEnregistre,
+              pptxLocalEnregistre,
+              xlsxLocalEnregistre,
+            );
         let televersement: Observable<Course> = of(cours);
         if (documentSelection) {
           switch (documentTeleverse) {
@@ -136,9 +171,36 @@ export class CreationCoursCoordinatorService {
             error,
             documentTeleverse ?? undefined,
           ))),
-          map((coursFinal) => ({
+          switchMap((coursFinal) =>
+            from(documents).pipe(
+              concatMap(({ file, sourceModules }) =>
+                this.coursSaving.sauvegarderDocument(cours.id, file, sourceModules).pipe(
+                  map((document) => ({ file, document })),
+                  catchError((error: unknown) =>
+                    throwError(() => new CreationCoursCoordinatorError(cours.id, error)),
+                  ),
+                ),
+              ),
+              toArray(),
+              map((documentsTeleverses) => ({
+                cours: {
+                  ...coursFinal,
+                  documents: [
+                    ...(coursFinal.documents ?? []),
+                    ...documentsTeleverses.map(({ document }) => document),
+                  ],
+                },
+                documentsTeleverses,
+              })),
+            ),
+          ),
+          map(({ cours: coursFinal, documentsTeleverses }) => ({
             ...this.assemblerCours(coursFinal, helpers),
             documentTeleverse,
+            documentsTeleverses: documentsTeleverses.map(({ file, document }) => ({
+              fichier: file,
+              documentId: document.id,
+            })),
           })),
         );
       }),
@@ -150,7 +212,22 @@ export class CreationCoursCoordinatorService {
       cours,
       ...this.persistence.recupererModulesDepuisCours(cours, helpers),
       documentSource: null,
+      documents: [],
     };
+  }
+
+  private creerFichierDocument(
+    nom: string,
+    format: CourseDocumentFormat,
+    contenu: Blob,
+  ): File {
+    const types: Record<CourseDocumentFormat, string> = {
+      pdf: 'application/pdf',
+      docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+      xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    };
+    return new File([contenu], nom, { type: types[format] });
   }
 
   private creerFichierSource(

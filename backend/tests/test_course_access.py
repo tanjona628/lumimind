@@ -20,6 +20,7 @@ from app.models.entities import (
     Quiz,
     Role,
     User,
+    UserRoleAssignment,
     UserRole,
 )
 
@@ -102,6 +103,11 @@ def access_client() -> Generator[TestClient, None, None]:
                     source_gpao_id="access-process",
                     code="ACCESS_PROCESS",
                     libelle="Qualité",
+                ),
+                UserRoleAssignment(
+                    matricule="M100",
+                    role_code="manager",
+                    processus_id="ACCESS_PROCESS",
                 ),
             ]
         )

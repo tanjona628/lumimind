@@ -4,6 +4,22 @@
       <p class="course-reader-eyebrow">Support de formation</p>
       <h3>{{ course.titre }}</h3>
     </div>
+    @if ((course.documents?.length ?? 0) > 1) {
+      <label class="course-document-selector">
+        <span>Document à afficher</span>
+        <select
+          [value]="documentSelectionne?.id ?? ''"
+          aria-label="Choisir le document à afficher"
+          (change)="selectionnerDocumentParId($any($event.target).value)"
+        >
+        @for (document of course.documents; track document.id) {
+          <option [value]="document.id">
+            {{ document.nom }} ({{ document.format.toUpperCase() }})
+          </option>
+        }
+        </select>
+      </label>
+    }
     @if (format) {
       <span class="course-reader-format">{{ format.toUpperCase() }}</span>
     }
@@ -13,10 +29,55 @@
     <aside class="course-outline" aria-label="Structure du cours">
       <div class="course-outline-heading">
         <p>Dans ce cours</p>
-        <h4>Sommaire</h4>
+        <h4>Table des matières</h4>
+        @if (documentSelectionne) {
+          <span class="course-outline-document">{{ documentSelectionne.nom }}</span>
+        }
       </div>
 
-      @if (course.modules?.length) {
+      @if (documentSelectionne) {
+        @if (documentSelectionne.source_modules?.length) {
+          <nav class="course-outline-list">
+            @for (module of modulesDocument(documentSelectionne); track module.id) {
+              <section class="course-outline-module">
+                <button
+                  type="button"
+                  class="course-outline-item module-item"
+                  [class.selected]="elementSelectionneId === module.id"
+                  [attr.aria-current]="elementSelectionneId === module.id ? 'location' : null"
+                  (click)="selectionnerModule(module)"
+                >
+                  <span class="outline-number">{{ module.ordre }}</span>
+                  <span>{{ module.titre }}</span>
+                  @if (module.page_pdf) {
+                    <span class="outline-page">p. {{ module.page_pdf }}</span>
+                  }
+                </button>
+                @for (lecon of lecons(module); track lecon.id) {
+                  <button
+                    type="button"
+                    class="course-outline-item lesson-item"
+                    [class.selected]="elementSelectionneId === lecon.id"
+                    [style.padding-left.px]="14 + lecon.niveau * 14"
+                    [attr.aria-current]="elementSelectionneId === lecon.id ? 'location' : null"
+                    (click)="selectionnerLecon(lecon)"
+                  >
+                    <span class="outline-dot" aria-hidden="true"></span>
+                    <span>{{ lecon.titre }}</span>
+                    @if (lecon.page) {
+                      <span class="outline-page">p. {{ lecon.page }}</span>
+                    }
+                  </button>
+                }
+              </section>
+            }
+          </nav>
+        } @else {
+          <p class="course-outline-empty">
+            Aucune table des matières n’a été définie pour ce document.
+          </p>
+        }
+      } @else if (course.modules?.length) {
         <nav class="course-outline-list">
           @for (module of course.modules; track module.id) {
             <section class="course-outline-module">
@@ -114,16 +175,10 @@
       } @else if (format === 'pptx' && contenuPptx) {
         <div class="course-reader-viewer">
           @if (pptxViewerVisible) {
-            <pptx-viewer
-              [content]="contenuPptx"
-              [initialSlide]="pptxInitialSlide"
-              [canEdit]="false"
-              [readOnly]="true"
-              [showToolbar]="false"
-              [showThumbnails]="false"
-              [defaultLocale]="'fr'"
-              [allowExternalContent]="false"
-              [googleFonts]="false"
+            <app-pptx-viewer-host
+                [content]="contenuPptx"
+                [initialSlide]="pptxInitialSlide"
+                [showThumbnails]="false"
             />
           } @else {
             <p class="course-reader-message" role="status">

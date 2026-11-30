@@ -47,8 +47,9 @@ export function creerConfigTinyMce(
     height: 880,
     min_height: 600,
     menubar: true,
-    language: 'fr_FR',
+    language: 'fr',
     language_url: '/tinymce/langs/fr_FR.js',
+    content_language: 'fr',
     base_url: '/tinymce',
     suffix: '.min',
     plugins: [
@@ -307,26 +308,33 @@ export function creerConfigTinyMce(
       input.click();
     },
     extended_valid_elements:
-      'div[class|id|style|data-rognage-id],figure[class|style],figcaption[class|style],p[style],span[class|style|draggable|data-rognage-image|data-rognage-x|data-rognage-y|data-rognage-largeur|data-rognage-hauteur|data-image-largeur|data-image-hauteur]',
+      'div[class|id|style|data-rognage-id],figure[class|style],figcaption[class|style],p[style],span[class|style|draggable|data-rognage-image|data-rognage-x|data-rognage-y|data-rognage-largeur|data-rognage-hauteur|data-image-largeur|data-image-hauteur],table[style],thead,tbody,tfoot,tr,th[colspan|rowspan|style],td[colspan|rowspan|style]',
     valid_styles: {
       '*': 'color,font-size,font-family,font-weight,font-style,text-decoration,text-align,line-height,' +
-        'position,left,top,width,height,box-sizing,overflow,margin,background,display,transform,float,' +
-        'shape-outside,shape-margin,vertical-align,max-width,z-index,cursor',
+        'text-decoration-style,text-transform,font-variant,text-indent,position,left,top,width,height,' +
+        'box-sizing,overflow,margin,background,background-color,padding,border,border-width,border-style,' +
+        'border-color,display,transform,float,shape-outside,shape-margin,vertical-align,max-width,z-index,cursor',
     },
-    font_size_formats: '8pt 9pt 10pt 11pt 12pt 14pt 16pt 18pt 24pt 36pt',
+    font_size_formats: '0.75rem 0.875rem 1rem 1.125rem 1.25rem 1.5rem 2rem 3rem',
     content_security_policy:
       "default-src 'self'; img-src 'self' data: blob: http: https:; media-src 'self' data: blob: http://localhost:8000 http://192.168.12.170; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self' data:;",
     content_style:
       'html { min-height:100%; background:#fff; } ' +
+      '@font-face { font-family:Poppins; font-style:normal; font-weight:400; font-display:swap; ' +
+        'src:url("/assets/fonts/poppins/poppins-latin-400-normal.woff2") format("woff2"); } ' +
+      '@font-face { font-family:Poppins; font-style:normal; font-weight:500; font-display:swap; ' +
+        'src:url("/assets/fonts/poppins/poppins-latin-500-normal.woff2") format("woff2"); } ' +
+      '@font-face { font-family:Poppins; font-style:normal; font-weight:600; font-display:swap; ' +
+        'src:url("/assets/fonts/poppins/poppins-latin-600-normal.woff2") format("woff2"); } ' +
       'body { position:relative; box-sizing:border-box; min-height:100%; max-width:1100px; margin:0 auto; padding:24px 32px; ' +
-        'background:#fff; color:#252a27; font-family:Helvetica,Arial,sans-serif; font-size:12pt; line-height:1.7; } ' +
-      'h2,h3,h4 { color:#202622; font-family:inherit; font-weight:700; line-height:1.25; } ' +
-      'h2 { margin:1.8em 0 .6em; padding-bottom:.3em; border-bottom:1px solid #dfe9e1; font-size:1.6em; } ' +
-      'h3 { margin:1.6em 0 .5em; font-size:1.3em; } ' +
-      'h4 { margin:1.4em 0 .4em; font-size:1.1em; } ' +
+        'background:#fff; color:#252a27; font-family:Poppins,sans-serif; font-size:1rem; line-height:1.6; } ' +
+      'h2,h3,h4 { color:#202622; font-family:inherit; font-weight:600; } ' +
+      'h2 { margin:1.8em 0 .6em; padding-bottom:.3em; border-bottom:1px solid #dfe9e1; font-size:1.5rem; line-height:1.3; } ' +
+      'h3 { margin:1.6em 0 .5em; font-size:1.25rem; line-height:1.3; } ' +
+      'h4 { margin:1.4em 0 .4em; font-size:1.125rem; line-height:1.4; font-weight:500; } ' +
       'p,ul,ol { margin:0 0 1em; } ul,ol { padding-left:1.6em; } li { margin-bottom:.3em; } ' +
       'pre { margin:1em 0; padding:12px 16px; border-radius:6px; background:#202622; color:#f4f7f4; ' +
-        'font-family:Consolas,ui-monospace,monospace; font-size:.9em; line-height:1.5; ' +
+        'font-family:Consolas,ui-monospace,monospace; font-size:.875rem; line-height:1.5; ' +
         'white-space:pre-wrap; overflow-wrap:anywhere; } ' +
       '.token.comment,.token.prolog,.token.doctype,.token.cdata { color:#8b949e; } ' +
       '.token.punctuation { color:#c9d1d9; } .token.property,.token.tag,.token.boolean,.token.number,' +
@@ -336,18 +344,18 @@ export function creerConfigTinyMce(
       '.token.atrule,.token.attr-value,.token.keyword { color:#ff7b72; } ' +
       '.token.function,.token.class-name { color:#d2a8ff; } .token.regex,.token.important,.token.variable { color:#ffa657; } ' +
       'code { padding:.1em .35em; border-radius:3px; background:#edf2ee; ' +
-        'font-family:Consolas,ui-monospace,monospace; font-size:.9em; } pre code { padding:0; background:none; } ' +
+        'font-family:Consolas,ui-monospace,monospace; font-size:.875rem; } pre code { padding:0; background:none; } ' +
       'table { width:100%; max-width:100%; margin:1.25em 0; border:1px solid #cbd5ce; ' +
         'border-collapse:separate; border-spacing:0; table-layout:auto; } ' +
       'th,td { min-width:7rem; padding:10px 12px; border-right:1px solid #cbd5ce; ' +
         'border-bottom:1px solid #cbd5ce; text-align:left; vertical-align:top; ' +
-        'font-size:0.95em; line-height:1.55; white-space:normal; overflow-wrap:anywhere; } ' +
+        'font-size:0.875rem; line-height:1.5; white-space:normal; overflow-wrap:anywhere; } ' +
       'tr > :last-child { border-right:0; } tbody tr:last-child > * { border-bottom:0; } ' +
       'th { background:#edf5ef; font-weight:bold; } ' +
       'td p,th p { margin:0 0 0.65em; line-height:inherit; } ' +
       'td p:last-child,th p:last-child { margin-bottom:0; } ' +
       'td ul,td ol,th ul,th ol { margin:0.35em 0; padding-left:1.4em; } ' +
-      'figure { max-width:100%; margin:1em 0; } figcaption { margin-top:.4em; color:#59645e; font-size:.9em; } ' +
+      'figure { max-width:100%; margin:1em 0; } figcaption { margin-top:.4em; color:#59645e; font-size:.75rem; line-height:1.4; } ' +
       'img { max-width:100%; height:auto; cursor:grab; touch-action:none; } ' +
       'span[data-rognage-image="true"] { display:inline-block; overflow:hidden; line-height:0; cursor:grab; touch-action:none; } ' +
       'span[data-rognage-image="true"] img { max-width:none; }',

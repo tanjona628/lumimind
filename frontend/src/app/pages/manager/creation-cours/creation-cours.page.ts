@@ -1,8 +1,16 @@
-import { ChangeDetectorRef, Component, Input, OnDestroy, OnInit } from '@angular/core';
+import {
+  ChangeDetectorRef,
+  Component,
+  EventEmitter,
+  Input,
+  OnDestroy,
+  OnInit,
+  Output,
+} from '@angular/core';
 import { SafeResourceUrl } from '@angular/platform-browser';
 import { firstValueFrom } from 'rxjs';
 import DOMPurify from 'dompurify';
-import { CourseMetadata } from '../../../core/models/cours.model';
+import { CourseMetadata, CourseModuleCreate } from '../../../core/models/cours.model';
 import { ChangementArborescence } from './components/arborescence/arborescence.component';
 import {
   CreationCoursWorkspaceComponent,
@@ -35,12 +43,10 @@ import { CreationCoursSauvegardeContext } from './services/persistence/creation-
   styleUrl: './creation-cours.page.css',
 })
 export class CreationCoursPage implements OnInit, OnDestroy {
+  @Output() banqueQuestionsDemandee = new EventEmitter<string>();
+
   @Input() classificationPlpf = { processus: '', ligne: '', plan: '', fonction: '' };
   @Input() classificationIds = { processus: '', ligne: '', plan: '', fonction: '' };
-  @Input() assignationIdsInitial: string[] = [];
-  @Input() assignationGroupIdsInitial: string[] = [];
-  @Input() assignerTousUtilisateursInitial = false;
-  @Input() assignationExclueIdsInitial: string[] = [];
   @Input() metadonnees: CourseMetadata | null = null;
   @Input() courseId: string | null = null;
   titre = '';
@@ -55,14 +61,23 @@ export class CreationCoursPage implements OnInit, OnDestroy {
   selectionCode = '';
   arborescenceGeneree = false;
   documentSelection: File | null = null;
-  private pdfLocalEnregistre = false;
+  documentsSelectionnes: File[] = [];
+  sourcesDocuments: Array<{ fichier: File; modules: ModuleCours[]; documentId?: string }> = [];
+  private readonly modulesSourceParDocument = new Map<string, ModuleCours[]>();
+  private readonly documentsTeleverses = new Set<string>();
+  private readonly documentIdsParFichier = new Map<string, string>();
+  documentSuppressionEnCours: File | null = null;
+  modeDocumentsMultiples = false;
+  pdfLocalEnregistre = false;
+  private pdfEnregistrementDirect = false;
+  private documentEnregistrementDirect = false;
   private docxLocalEnregistre = false;
   private pptxLocalEnregistre = false;
   private xlsxLocalEnregistre = false;
   peutRemplacerArborescence = true;
   documentApercu: File | null = null;
-  pdfApercuGed: File | null = null;
-  contenuPptxGed: ArrayBuffer | null = null;
+  pdfApercuDocument: File | null = null;
+  contenuPptxDocument: ArrayBuffer | null = null;
   pdfUrl = '';
   pdfUrlSecurisee: SafeResourceUrl | null = null;
   pdfNavigationVersion = 0;
@@ -79,10 +94,6 @@ export class CreationCoursPage implements OnInit, OnDestroy {
   ligneProduction = '';
   plan = '';
   fonction = '';
-  assignationIds: string[] = [];
-  assignationGroupIds: string[] = [];
-  assignerTousUtilisateurs = false;
-  assignationExclueIds: string[] = [];
   sauvegardeEnCours = false;
   versionOuvertureEditeur = 0;
   afficherConfirmationSuppression = false;
@@ -153,11 +164,6 @@ export class CreationCoursPage implements OnInit, OnDestroy {
   ) {}
 
   ngOnInit(): void {
-    this.assignationIds = [...this.assignationIdsInitial];
-    this.assignationGroupIds = [...this.assignationGroupIdsInitial];
-    this.assignerTousUtilisateurs = this.assignerTousUtilisateursInitial;
-    this.assignationExclueIds = [...this.assignationExclueIdsInitial];
-
     if (this.metadonnees) {
       this.titre = this.metadonnees.titre;
       this.description = this.metadonnees.description;
@@ -181,7 +187,7 @@ export class CreationCoursPage implements OnInit, OnDestroy {
 
   private chargerCoursExistant(courseId: string): void {
     this.creationCoursCoordinator.chargerCours(courseId, this.creationCoursHelpers).subscribe({
-      next: ({ cours: course, modulesGestion, modules, documentSource }) => {
+      next: ({ cours: course, modulesGestion, modules, documentSource, documents }) => {
         this.coursEnregistreId = course.id;
         this.titre = course.titre;
         this.description = course.description ?? '';
@@ -200,18 +206,63 @@ export class CreationCoursPage implements OnInit, OnDestroy {
         this.pdfUrl = course.pdf_url ?? '';
         this.documentSelection = documentSource;
         this.documentApercu = documentSource;
+        if (documents.length) {
+          this.modeDocumentsMultiples = true;
+          this.documentsSelectionnes = documents.map(({ fichier }) => fichier);
+          for (const { fichier, modules: documentModules, documentId } of documents) {
+            const cle = this.cleDocument(fichier);
+            this.enregistrerModulesSourceDocument(fichier, documentModules);
+            this.documentsTeleverses.add(cle);
+            if (documentId) this.documentIdsParFichier.set(cle, documentId);
+          }
+          const documentPdf =
+            documents.find(({ fichier }) =>
+              fichier.type.toLowerCase() === 'application/pdf' ||
+              fichier.name.toLowerCase().endsWith('.pdf'),
+            ) ??
+            documents[0];
+          this.documentSelection = documentPdf.fichier;
+          this.documentApercu = documentPdf.fichier;
+          this.pdfApercuDocument =
+            documentPdf.fichier.type.toLowerCase() === 'application/pdf' ||
+            documentPdf.fichier.name.toLowerCase().endsWith('.pdf')
+            ? documentPdf.fichier
+            : null;
+          this.modules = this.copierModulesPourTableDesMatieres(
+            this.modulesSourceParDocument.get(this.cleDocument(documentPdf.fichier)) ?? [],
+          );
+          this.sourcesDocuments = documents.map(({ fichier, documentId }) => ({
+            fichier,
+            modules: this.copierModulesPourTableDesMatieres(
+              this.modulesSourceParDocument.get(this.cleDocument(fichier)) ?? [],
+            ),
+            ...(documentId ? { documentId } : {}),
+          }));
+          this.modeWorkspaceInitial =
+            documentPdf.fichier.type.toLowerCase() === 'application/pdf' ||
+            documentPdf.fichier.name.toLowerCase().endsWith('.pdf')
+            ? 'pdf'
+            : documentPdf.fichier.name.toLowerCase().endsWith('.pptx')
+              ? 'pptx'
+              : documentPdf.fichier.name.toLowerCase().endsWith('.xlsx')
+                ? 'xlsx'
+                : 'docx';
+        }
         this.peutRemplacerArborescence = modules.length === 0;
         this.docxLocalEnregistre = documentSource?.name.toLowerCase().endsWith('.docx') === true;
         this.pptxLocalEnregistre = documentSource?.name.toLowerCase().endsWith('.pptx') === true;
         this.xlsxLocalEnregistre = documentSource?.name.toLowerCase().endsWith('.xlsx') === true;
-        this.assignationIds =
-          course.assignation_ids ??
-          course.assignations?.map((assignee) => assignee.id) ??
-          (course.assignation_id ? [course.assignation_id] : []);
-        this.assignationGroupIds = course.assignation_groupe_ids ?? [];
-        this.assignerTousUtilisateurs = course.assigner_tous_utilisateurs ?? false;
-        this.assignationExclueIds = course.assignation_exclue_ids ?? [];
         this.modules = this.avecIdentitesSource(modules);
+        if (documents.length && this.documentSelection) {
+          const documentCourant = documents.find(
+            ({ fichier }) => fichier === this.documentSelection,
+          );
+          this.modules = this.avecIdentitesSource(
+            this.modulesSourceParDocument.get(
+              this.cleDocument(documentCourant?.fichier ?? this.documentSelection),
+            ) ?? [],
+          );
+        }
         this.modulesGestion = this.lierIdentitesSource(modulesGestion, this.modules);
         this.modulesTableDesMatieres = this.copierModulesPourTableDesMatieres(this.modules);
         this.modulesTableDesMatieres = this.lierIdentitesSource(
@@ -220,7 +271,18 @@ export class CreationCoursPage implements OnInit, OnDestroy {
         );
         this.plagesSourceFigees = false;
         this.selectionCode = this.arborescenceService.premiereLecon(this.modules);
-        if (course.docx_url) {
+        if (
+          documents.length &&
+          (this.documentSelection?.type.toLowerCase() === 'application/pdf' ||
+            this.documentSelection?.name.toLowerCase().endsWith('.pdf'))
+        ) {
+          this.modeEditionModulesPdf = false;
+          this.modeEditionDocx = false;
+          this.modeWorkspaceInitial = 'pdf';
+        } else if (documents.length) {
+          this.modeEditionModulesPdf = false;
+          this.modeEditionDocx = false;
+        } else if (course.docx_url) {
           this.modeEditionModulesPdf = false;
           this.modeEditionDocx = true;
           this.modeWorkspaceInitial = 'editeur';
@@ -248,7 +310,6 @@ export class CreationCoursPage implements OnInit, OnDestroy {
             .find((lecon) => !!lecon.contenu.trim());
           this.selectionCode = leconAvecContenu?.code ?? premierModule?.code ?? '';
         } else if (/\.(pptx|xlsx)(?:$|[?#])/i.test(this.pdfUrl)) {
-          this.modeCreation = 'ged';
           this.modeEditionDocx = false;
           this.modeWorkspaceInitial = 'source';
         } else if (this.pdfUrl) {
@@ -301,21 +362,12 @@ export class CreationCoursPage implements OnInit, OnDestroy {
     this.creationCoursPdfPreviewService.invaliderApercus();
   }
 
-  recevoirApercuPdfGed(fichier: File): void {
-    this.pdfApercuGed = fichier;
+  recevoirApercuPdfDocument(fichier: File): void {
+    this.pdfApercuDocument = fichier;
   }
 
-  recevoirApercuPptxGed(contenu: ArrayBuffer): void {
-    this.contenuPptxGed = contenu;
-  }
-
-  recevoirPdfUrl(pdfUrl: string): void {
-    if (this.pdfUrl !== pdfUrl) {
-      this.pdfUrl = pdfUrl;
-      this.pdfApercuGed = null;
-      this.contenuPptxGed = null;
-      this.creationCoursPdfPreviewService.invaliderApercus();
-    }
+  recevoirApercuPptxDocument(contenu: ArrayBuffer): void {
+    this.contenuPptxDocument = contenu;
   }
 
   get peutOuvrirPdf(): boolean {
@@ -331,8 +383,9 @@ export class CreationCoursPage implements OnInit, OnDestroy {
   }
 
   ouvrirPdfCours(page?: number, mode: 'pages' | 'document' = 'document'): void {
-    this.pdfApercuGed = null;
-    this.contenuPptxGed = null;
+    this.pdfApercuDocument = null;
+    this.contenuPptxDocument = null;
+    this.pdfUrlSecurisee = null;
     const url = this.pdfUrl.trim();
     if (!this.peutOuvrirPdf) {
       this.erreurPdf = 'Saisissez un lien PDF commençant par http:// ou https://.';
@@ -361,25 +414,113 @@ export class CreationCoursPage implements OnInit, OnDestroy {
   }
 
   selectionnerDocument(file: File | null): void {
-    if (!file) {
-      return;
-    }
+    this.activerDocumentSelectionne(file, true);
+  }
 
+  selectionnerDocumentDepuisApercu(file: File): void {
+    this.activerDocumentSelectionne(file, false);
+  }
+
+  private activerDocumentSelectionne(file: File | null, retournerAImport: boolean): void {
+    if (!file) return;
+    const cleDocument = this.cleDocument(file);
+    if (!this.documentsSelectionnes.some((document) => this.cleDocument(document) === cleDocument)) {
+      this.documentsSelectionnes = [...this.documentsSelectionnes, file];
+      if (this.documentsSelectionnes.length > 1) this.modeDocumentsMultiples = true;
+    }
+    if (this.documentSelection && this.documentSelection !== file) {
+      this.enregistrerModulesSourceDocument(this.documentSelection, this.modules);
+    }
+    if (this.documentSelection === file) return;
+
+    const tableDesMatieresDejaConnue = this.modulesSourceParDocument.has(cleDocument);
     this.documentSelection = file;
+    this.modules = this.copierModulesPourTableDesMatieres(
+      this.modulesSourceParDocument.get(cleDocument) ?? [],
+    );
+    this.actualiserSourcesDocuments();
     this.modulesTableDesMatieres = [];
     this.plagesSourceFigees = false;
-    this.peutRemplacerArborescence = true;
+    this.peutRemplacerArborescence = !tableDesMatieresDejaConnue;
     this.modeEditionDocx = false;
     this.modeEditionModulesPdf = false;
-    this.modeWorkspaceInitial = 'source';
+    if (retournerAImport) this.modeWorkspaceInitial = 'source';
     this.creationCoursPdfPreviewService.invaliderApercus();
     this.pdfLocalEnregistre = false;
     this.docxLocalEnregistre = false;
     this.pptxLocalEnregistre = false;
     this.xlsxLocalEnregistre = false;
     this.documentApercu = null;
-    this.pdfApercuGed = null;
-    this.contenuPptxGed = null;
+    this.pdfApercuDocument = null;
+    this.contenuPptxDocument = null;
+    this.erreurSauvegarde = '';
+    this.changeDetectorRef.markForCheck();
+  }
+
+  supprimerDocumentImporte(file: File): void {
+    if (this.sauvegardeEnCours || this.documentSuppressionEnCours) return;
+    const cleDocument = this.cleDocument(file);
+    if (!this.documentsSelectionnes.some((document) => this.cleDocument(document) === cleDocument)) {
+      return;
+    }
+
+    const documentId = this.documentIdsParFichier.get(cleDocument);
+    if (this.coursEnregistreId && documentId) {
+      this.documentSuppressionEnCours = file;
+      this.erreurSauvegarde = '';
+      this.creationCoursCoordinator
+        .supprimerDocumentCours(this.coursEnregistreId, documentId)
+        .subscribe({
+          next: () => this.retirerDocumentImporteLocalement(file),
+          error: (error) => {
+            this.documentSuppressionEnCours = null;
+            this.erreurSauvegarde =
+              error.error?.detail ?? 'Impossible de supprimer ce document du cours.';
+            this.changeDetectorRef.markForCheck();
+          },
+        });
+      return;
+    }
+
+    this.retirerDocumentImporteLocalement(file);
+  }
+
+  private retirerDocumentImporteLocalement(file: File): void {
+    const cleDocument = this.cleDocument(file);
+    this.documentsSelectionnes = this.documentsSelectionnes.filter(
+      (document) => this.cleDocument(document) !== cleDocument,
+    );
+    this.documentsTeleverses.delete(cleDocument);
+    this.documentIdsParFichier.delete(cleDocument);
+    this.modulesSourceParDocument.delete(cleDocument);
+
+    if (this.documentSelection === file) {
+      this.documentSelection = null;
+      this.modules = [];
+      this.modulesGestion = [];
+      this.modulesTableDesMatieres = [];
+      this.documentApercu = null;
+      this.pdfApercuDocument = null;
+      this.contenuPptxDocument = null;
+      this.fichierSourceExtrait = null;
+      this.rognagesPdf = [];
+      this.pdfUrlSecurisee = null;
+      this.modeEditionModulesPdf = false;
+      this.modeEditionDocx = false;
+      this.modeWorkspaceInitial = 'source';
+      this.selectionCode = '';
+      const documentSuivant = this.documentsSelectionnes[0];
+      if (documentSuivant) {
+        this.activerDocumentSelectionne(documentSuivant, true);
+      } else {
+        this.pdfUrl = '';
+        this.actualiserSourcesDocuments();
+      }
+    } else {
+      this.actualiserSourcesDocuments();
+    }
+
+    this.documentSuppressionEnCours = null;
     this.erreurSauvegarde = '';
     this.changeDetectorRef.markForCheck();
   }
@@ -387,7 +528,11 @@ export class CreationCoursPage implements OnInit, OnDestroy {
   importerPlanPdfDansArborescence(modulesExtraits: ModuleCours[]): void {
     if (!modulesExtraits.length) return;
     this.plagesSourceFigees = false;
-    this.modules = this.avecIdentitesSource(modulesExtraits);
+    this.modules = this.avecIdentitesSource(
+      this.documentsSelectionnes.length > 1
+        ? this.retirerContenuDesModules(modulesExtraits)
+        : modulesExtraits,
+    );
     this.modulesTableDesMatieres = this.copierModulesPourTableDesMatieres(this.modules);
     this.modulesGestion = [];
     this.selectionCode = this.arborescenceService.premiereLecon(this.modules);
@@ -397,6 +542,7 @@ export class CreationCoursPage implements OnInit, OnDestroy {
     this.modeEditionModulesPdf = false;
     this.modeEditionDocx = false;
     this.modeWorkspaceInitial = 'source';
+    this.actualiserSourcesDocuments();
   }
 
   private copierModulesPourTableDesMatieres(modules: ModuleCours[]): ModuleCours[] {
@@ -417,6 +563,32 @@ export class CreationCoursPage implements OnInit, OnDestroy {
           }
         : {}),
     };
+  }
+
+  private retirerContenuDesModules(modules: ModuleCours[]): ModuleCours[] {
+    const retirerContenuLecon = (lecon: LeconCours): LeconCours => ({
+      ...lecon,
+      contenu: '',
+      ...(lecon.sousChapitres
+        ? { sousChapitres: lecon.sousChapitres.map(retirerContenuLecon) }
+        : {}),
+    });
+
+    return modules.map((module) => ({
+      ...module,
+      contenu: '',
+      lecons: module.lecons.map(retirerContenuLecon),
+    }));
+  }
+
+  private enregistrerModulesSourceDocument(file: File, modules: ModuleCours[]): void {
+    const modulesCopies = this.copierModulesPourTableDesMatieres(modules);
+    this.modulesSourceParDocument.set(
+      this.cleDocument(file),
+      this.documentsSelectionnes.length > 1
+        ? this.retirerContenuDesModules(modulesCopies)
+        : modulesCopies,
+    );
   }
 
   get documentSelectionEstPdf(): boolean {
@@ -449,10 +621,38 @@ export class CreationCoursPage implements OnInit, OnDestroy {
   }
 
   get leconSelectionnee(): LeconCours | undefined {
-    const modules = this.modeEditionDocx ? this.modulesGestion : this.modules;
+    const modules =
+      this.modeEditionDocx || (this.modeCreationManuelle && this.modulesGestion.length)
+        ? this.modulesGestion
+        : this.modules;
+    if (this.modeCreationManuelle) {
+      const module = modules.find(
+        (item) => item.code === this.selectionCode && item.lecons.length === 0,
+      );
+      if (module) {
+        return {
+          code: module.code,
+          titre: module.titre,
+          contenu: module.contenu ?? '',
+          complete: !!module.contenu?.trim(),
+        };
+      }
+      const lecon = this.arborescenceService
+        .aplatirLecons(modules.flatMap((item) => item.lecons))
+        .find((item) => item.code === this.selectionCode);
+      return lecon && !lecon.sousChapitres?.length ? lecon : undefined;
+    }
     return modules
       .flatMap((module) => leconsTerminales(module.lecons))
       .find((lecon) => lecon.code === this.selectionCode);
+  }
+
+  get modeCreationManuelle(): boolean {
+    return (
+      this.modeCreation === 'manuelle' &&
+      !this.documentSelection &&
+      this.documentsSelectionnes.length === 0
+    );
   }
   selectionnerLeconDepuisApercu(code: string): void {
     this.selectionCode = code;
@@ -527,6 +727,15 @@ export class CreationCoursPage implements OnInit, OnDestroy {
     }
   }
   mettreAJourContenu(contenu: string): void {
+    const modules =
+      this.modeCreationManuelle && this.modulesGestion.length ? this.modulesGestion : this.modules;
+    const module = modules.find(
+      (item) => item.code === this.selectionCode && item.lecons.length === 0,
+    );
+    if (module) {
+      module.contenu = contenu;
+      return;
+    }
     const lecon = this.leconSelectionnee;
     if (lecon) {
       lecon.contenu = contenu;
@@ -537,14 +746,14 @@ export class CreationCoursPage implements OnInit, OnDestroy {
   recevoirModulesPdf(changement: { modules: ModuleCours[]; modulesGestion: ModuleCours[] }): void {
     this.modules = this.lierIdentitesSource(changement.modules, this.modules);
     this.modulesGestion = this.lierIdentitesSource(changement.modulesGestion, this.modulesGestion);
+    this.actualiserSourcesDocuments();
   }
   genererLecon(): void {
+    this.mettreAJourContenu(
+      '<p>Contenu généré à partir des sources sélectionnées.</p><p>Relisez et ajustez cette leçon avant validation N1.</p>',
+    );
     const lecon = this.leconSelectionnee;
-    if (lecon) {
-      lecon.contenu =
-        '<p>Contenu généré à partir des sources sélectionnées.</p><p>Relisez et ajustez cette leçon avant validation N1.</p>';
-      lecon.complete = true;
-    }
+    if (lecon) lecon.complete = true;
   }
   sauvegarderCours(confirmerSuppression = false, apresSauvegarde?: () => void): void {
     if (apresSauvegarde) this.actionApresSauvegarde = apresSauvegarde;
@@ -553,35 +762,42 @@ export class CreationCoursPage implements OnInit, OnDestroy {
       ligneProduction: this.ligneProduction,
       plan: this.plan,
       fonction: this.fonction,
-      assignationIds: this.assignationIds,
-      assignationGroupIds: this.assignationGroupIds,
-      assignerTousUtilisateurs: this.assignerTousUtilisateurs,
-      assignationExclueIds: this.assignationExclueIds,
       titre: this.titre,
       description: this.description,
       objectifs: this.objectifs,
       publicCible: this.publicCible,
       niveau: this.niveau,
       ton: this.ton,
-      pdfUrl: this.pdfUrl,
+      pdfUrl:
+        this.pdfEnregistrementDirect && !this.pdfLocalEnregistre ? '' : this.pdfUrl,
       modules: this.modules,
-      modulesGestion: this.modulesGestion,
+      modulesGestion:
+        this.pdfEnregistrementDirect || this.documentEnregistrementDirect
+          ? this.modules
+          : this.modulesGestion,
+      modeCreationManuelle: this.modeCreationManuelle,
       documentSelectionPeutExtraire: this.documentSelectionPeutExtraire,
+      pdfEnregistrementDirect: this.pdfEnregistrementDirect,
+      documentEnregistrementDirect: this.documentEnregistrementDirect,
       documentSourceOffice: this.documentSourceOffice,
-      modeLienGed: this.modeCreation === 'ged',
       processusEstProduction: this.processusEstProduction,
       processusEstAdministration: this.processusEstAdministration,
     };
     const validationErreur = this.creationCoursCoordinator.verifierAvantSauvegarde(contexte);
 
     if (validationErreur) {
+      this.pdfEnregistrementDirect = false;
+      this.documentEnregistrementDirect = false;
       this.actionApresSauvegarde = undefined;
       this.erreurSauvegarde = validationErreur;
       return;
     }
 
     const structure = contexte.modulesGestion.length ? contexte.modulesGestion : contexte.modules;
-    const elementsVides = this.documentSourceOffice
+    const elementsVides =
+      this.documentSourceOffice ||
+      this.pdfEnregistrementDirect ||
+      this.documentEnregistrementDirect
       ? []
       : this.creationCoursCoordinator.analyserStructure(structure).elementsSupprimes;
     if (elementsVides.length && !confirmerSuppression) {
@@ -593,6 +809,23 @@ export class CreationCoursPage implements OnInit, OnDestroy {
     this.afficherConfirmationSuppression = false;
     this.sauvegardeEnCours = true;
     this.erreurSauvegarde = '';
+    if (this.documentSelection) {
+      this.enregistrerModulesSourceDocument(this.documentSelection, this.modules);
+    }
+    this.actualiserSourcesDocuments();
+    const modeDocumentsMultiples =
+      this.modeDocumentsMultiples || this.documentsSelectionnes.length > 1;
+    this.modeDocumentsMultiples = modeDocumentsMultiples;
+    const documentsASauvegarder = modeDocumentsMultiples
+      ? this.documentsSelectionnes
+      .filter((document) => !this.documentsTeleverses.has(this.cleDocument(document)))
+      .map((file) => ({
+        file,
+        sourceModules: this.modulesSourceVersPayload(
+          this.modulesSourceParDocument.get(this.cleDocument(file)) ?? [],
+        ),
+      }))
+      : [];
 
     this.creationCoursCoordinator
       .sauvegarderCours(
@@ -604,20 +837,30 @@ export class CreationCoursPage implements OnInit, OnDestroy {
         this.docxLocalEnregistre,
         this.pptxLocalEnregistre,
         this.xlsxLocalEnregistre,
+        documentsASauvegarder,
+        modeDocumentsMultiples,
       )
       .subscribe({
         next: (resultat) => {
+          documentsASauvegarder.forEach(({ file }) =>
+            this.documentsTeleverses.add(this.cleDocument(file)),
+          );
+          for (const { fichier, documentId } of resultat.documentsTeleverses ?? []) {
+            this.documentIdsParFichier.set(this.cleDocument(fichier), documentId);
+          }
+          this.actualiserSourcesDocuments();
+          const pdfEnregistrementDirect = this.pdfEnregistrementDirect;
+          this.pdfEnregistrementDirect = false;
+          this.documentEnregistrementDirect = false;
           this.coursEnregistreId = resultat.cours.id;
           if (resultat.documentTeleverse === 'docx') {
             this.pdfUrl = resultat.cours.pdf_url ?? '';
             this.docxLocalEnregistre = true;
             this.modeEditionModulesPdf = false;
-            this.modeEditionDocx = true;
-            this.modeWorkspaceInitial = 'editeur';
           } else if (resultat.documentTeleverse === 'pdf') {
             this.pdfUrl = resultat.cours.pdf_url ?? '';
             this.pdfLocalEnregistre = true;
-            this.modeEditionModulesPdf = true;
+            this.modeEditionModulesPdf = !pdfEnregistrementDirect;
             this.modeEditionDocx = false;
           } else if (resultat.documentTeleverse === 'pptx' && this.documentSelection) {
             this.pptxLocalEnregistre = true;
@@ -632,16 +875,26 @@ export class CreationCoursPage implements OnInit, OnDestroy {
             this.documentApercu = this.documentSelection;
             this.modeWorkspaceInitial = 'xlsx';
           }
+          if (pdfEnregistrementDirect) {
+            this.modeEditionModulesPdf = false;
+            this.modeEditionDocx = false;
+            this.modeWorkspaceInitial = 'pdf';
+          }
           this.terminerSauvegardeCours(resultat);
-          if (resultat.documentTeleverse === 'pdf' || resultat.documentTeleverse === 'docx') {
+          if (pdfEnregistrementDirect) {
+            this.ouvrirPdfCours();
+          } else if (resultat.documentTeleverse === 'pdf') {
             this.ouvrirPremierModuleDansEditeur();
           }
 
           const action = this.actionApresSauvegarde;
           this.actionApresSauvegarde = undefined;
           action?.();
+          this.banqueQuestionsDemandee.emit(resultat.cours.id);
         },
         error: (error: unknown) => {
+          this.pdfEnregistrementDirect = false;
+          this.documentEnregistrementDirect = false;
           console.error('Erreur lors de la sauvegarde du cours:', error);
           this.actionApresSauvegarde = undefined;
           if (error instanceof CreationCoursCoordinatorError && error.courseId) {
@@ -656,6 +909,19 @@ export class CreationCoursPage implements OnInit, OnDestroy {
       });
   }
 
+  sauvegarderPdfDirectement(): void {
+    this.pdfEnregistrementDirect = true;
+    this.sauvegarderCours();
+  }
+
+  sauvegarderDepuisApercu(): void {
+    this.documentEnregistrementDirect = true;
+    if (this.documentSelectionEstPdf) {
+      this.pdfEnregistrementDirect = true;
+    }
+    this.sauvegarderCours();
+  }
+
   get documentSourceOffice(): boolean {
     const source = this.documentSelection?.name ?? this.pdfUrl;
     return /\.(pptx|xlsx)(?:$|[?#])/i.test(source);
@@ -665,13 +931,44 @@ export class CreationCoursPage implements OnInit, OnDestroy {
     try {
       const contenu = await document.arrayBuffer();
       if (this.documentSelection !== document) return;
-      this.contenuPptxGed = contenu;
+      this.contenuPptxDocument = contenu;
       this.changeDetectorRef.markForCheck();
     } catch (error) {
       console.error('Erreur lors du chargement de l’aperçu PowerPoint :', error);
       this.erreurSauvegarde = 'Impossible de préparer l’aperçu PowerPoint.';
       this.changeDetectorRef.markForCheck();
     }
+  }
+
+  private cleDocument(file: File): string {
+    return `${file.name}\u0000${file.size}\u0000${file.lastModified}`;
+  }
+
+  private actualiserSourcesDocuments(): void {
+    if (this.documentSelection) {
+      this.enregistrerModulesSourceDocument(this.documentSelection, this.modules);
+    }
+    this.sourcesDocuments = this.documentsSelectionnes.map((fichier) => ({
+      fichier,
+      modules: this.copierModulesPourTableDesMatieres(
+        this.modulesSourceParDocument.get(this.cleDocument(fichier)) ?? [],
+      ),
+      ...(this.documentIdsParFichier.has(this.cleDocument(fichier))
+        ? { documentId: this.documentIdsParFichier.get(this.cleDocument(fichier)) }
+        : {}),
+    }));
+  }
+
+  private modulesSourceVersPayload(modules: ModuleCours[]): CourseModuleCreate[] {
+    return modules.map((module, index) => ({
+      id: module.id,
+      titre: module.titre.trim(),
+      ordre: index + 1,
+      page_pdf: module.pagePdf ?? null,
+      page_pdf_fin: module.pagePdfFin ?? null,
+      contenu_texte: module.contenu ?? null,
+      lecons: module.lecons.map((lecon) => this.creationCoursHelpers.versPayloadLecon(lecon)),
+    }));
   }
 
   confirmerSuppressionEtSauvegarder(): void {
@@ -695,7 +992,10 @@ export class CreationCoursPage implements OnInit, OnDestroy {
       this.modulesTableDesMatieres,
     );
     this.coursEnregistreId = cours.id;
-    const modulesSelectionnes = this.modeEditionDocx ? this.modulesGestion : this.modules;
+    const modulesSelectionnes =
+      this.modeEditionDocx || (this.modeCreationManuelle && this.modulesGestion.length)
+        ? this.modulesGestion
+        : this.modules;
     const selectionValide = modulesSelectionnes
       .flatMap((module) => leconsTerminales(module.lecons))
       .some((lecon) => lecon.code === selectionCode);

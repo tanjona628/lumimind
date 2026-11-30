@@ -1,6 +1,6 @@
 import { Routes } from '@angular/router';
 
-import { roleGuard } from './core/guards/role.guards';
+import { roleGuard, roleRedirectGuard } from './core/guards/role.guards';
 
 export const routes: Routes = [
   { path: '', pathMatch: 'full', redirectTo: 'redirect' },
@@ -13,6 +13,8 @@ export const routes: Routes = [
   },
   {
     path: 'redirect',
+    pathMatch: 'full',
+    canActivate: [roleRedirectGuard],
     loadComponent: () =>
       import('./pages/redirect/redirect.component').then((module) => module.RedirectComponent),
   },

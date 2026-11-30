@@ -15,6 +15,17 @@ export interface CourseAssignment {
   nom: string;
 }
 
+export type CourseDocumentFormat = 'pdf' | 'docx' | 'pptx' | 'xlsx';
+
+export interface CourseDocument {
+  id: string;
+  nom: string;
+  format: CourseDocumentFormat;
+  ordre: number;
+  url: string;
+  source_modules: CourseModuleCreate[];
+}
+
 export interface Course {
   id: string;
   titre: string;
@@ -48,6 +59,7 @@ export interface Course {
   lecons?: Lesson[];
   modules?: CourseModule[];
   source_modules?: CourseModuleCreate[];
+  documents?: CourseDocument[];
 }
 
 /** `cree_par` est renseigné par le backend à partir du jeton, pas par le client. */
@@ -91,7 +103,7 @@ export interface CourseMetadata {
   titre: string;
   description: string;
   objectifs: string;
-  modeCreation: 'manuelle' | 'pdf' | 'ged';
+  modeCreation: 'manuelle' | 'pdf';
 }
 
 export interface Lesson {

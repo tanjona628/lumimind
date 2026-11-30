@@ -10,7 +10,11 @@ from app.config import settings
 from app.core.base import sessionLocale
 from app.routers import courses, manager, parametrage, quizzes, surveys, tests_evaluation, user
 from app.services.assessments.assessment_publication_service import publish_due_assessments
-from app.services.assessments.quiz_publication_service import publish_due_quizzes
+from app.services.assessments.quiz_attempt_service import finaliser_tentatives_quiz_expirees
+from app.services.assessments.quiz_publication_service import (
+    publish_due_quizzes,
+    unpublish_expired_quizzes,
+)
 from app.services.courses.course_publication_service import publish_due_courses
 
 logger = logging.getLogger(__name__)
@@ -34,6 +38,8 @@ async def _publier_cours_programmes() -> None:
                 publish_due_courses(db)
                 publish_due_assessments(db)
                 publish_due_quizzes(db)
+                unpublish_expired_quizzes(db)
+                finaliser_tentatives_quiz_expirees(db)
             avertissement_migration_emis = False
         except (OperationalError, ProgrammingError) as error:
             if _migration_schema_missing(error):

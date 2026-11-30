@@ -9,10 +9,10 @@ import { ApiService, ParametrageOption } from '../../../../../services/api/api.s
   template: `
     @if (estProduction || estAdministration) {
       <div class="mt-[18px] border-t border-line pt-[16px]">
-        <p class="m-0 text-[0.7rem] font-bold uppercase tracking-[0.08em] text-[#5d8f6d]">
+        <p class="m-0 text-caption font-bold uppercase tracking-[0.08em] text-[#5d8f6d]">
           {{ estAdministration ? 'Ligne d’administration' : 'Classification PLPF' }}
         </p>
-        <p class="mt-[5px] text-[0.76rem] text-[#53615c]">
+        <p class="mt-[5px] text-body-sm text-[#53615c]">
           Processus :
           <strong>{{ processusSelectionne?.label ?? processusFallback }}</strong>.
           @if (estProduction) {
@@ -22,7 +22,7 @@ import { ApiService, ParametrageOption } from '../../../../../services/api/api.s
           }
         </p>
         <div class="mt-[12px] grid gap-[10px]" [class.sm:grid-cols-3]="estProduction">
-          <label class="text-[0.62rem] font-bold uppercase tracking-[0.08em] text-[#44524c]">
+          <label class="text-caption font-bold uppercase tracking-[0.08em] text-[#44524c]">
             {{ estAdministration ? 'Ligne' : 'Ligne de production' }}
             <app-plpf-select
               class="mt-[6px]"
@@ -35,7 +35,7 @@ import { ApiService, ParametrageOption } from '../../../../../services/api/api.s
             />
           </label>
           @if (estProduction) {
-            <label class="text-[0.62rem] font-bold uppercase tracking-[0.08em] text-[#44524c]">
+            <label class="text-caption font-bold uppercase tracking-[0.08em] text-[#44524c]">
               Plan
               <app-plpf-select
                 class="mt-[6px]"
@@ -47,7 +47,7 @@ import { ApiService, ParametrageOption } from '../../../../../services/api/api.s
                 (valueChange)="choisirPlan($event)"
               />
             </label>
-            <label class="text-[0.62rem] font-bold uppercase tracking-[0.08em] text-[#44524c]">
+            <label class="text-caption font-bold uppercase tracking-[0.08em] text-[#44524c]">
               Fonction
               <app-plpf-select
                 class="mt-[6px]"
@@ -62,7 +62,7 @@ import { ApiService, ParametrageOption } from '../../../../../services/api/api.s
           }
         </div>
         @if (erreurChargement) {
-          <p class="mt-[8px] text-[0.72rem] text-red-700" role="alert">{{ erreurChargement }}</p>
+          <p class="mt-[8px] text-caption text-red-700" role="alert">{{ erreurChargement }}</p>
         }
       </div>
     }

@@ -72,6 +72,15 @@ class CourseModuleCreate(ApiModel):
         return _validate_page_pdf_fin(value, info)
 
 
+class CourseDocumentRead(ApiModel):
+    id: str
+    nom: str
+    format: str
+    ordre: int
+    url: str = ""
+    source_modules: list[CourseModuleCreate] = Field(default_factory=list)
+
+
 class CourseModuleLessonRead(ApiModel):
     id: str
     cours_id: str
@@ -196,20 +205,27 @@ class CourseRead(CourseCreate):
     xlsx_url: str | None = None
     statut: str
     date_publication_prevue: datetime | None = None
+    date_fin_acces: datetime | None = None
+    duree_quiz_minutes: int | None = Field(default=None, ge=1, le=600)
     publie_le: datetime | None = None
     numero_version: int = 0
     commentaire_correction: str | None = None
     cree_le: datetime
     cree_par: str
     assignation_ids: list[str] = Field(default_factory=list)
+    assignation_utilisateur_ids: list[str] = Field(default_factory=list)
+    assignation_groupe_ids: list[str] = Field(default_factory=list)
+    assigner_tous_utilisateurs: bool = False
+    assignation_exclue_ids: list[str] = Field(default_factory=list)
     assignation_matricule: str | None = None
     assignation_nom: str | None = None
     assignations: list[CourseAssignmentRead] = Field(default_factory=list)
     lecons: list[LessonRead] = Field(default_factory=list)
     modules: list[CourseModuleRead] = Field(default_factory=list)
     source_modules: list[CourseModuleCreate] = Field(default_factory=list)
+    documents: list[CourseDocumentRead] = Field(default_factory=list)
 
-    @field_validator("date_publication_prevue", "publie_le", mode="before")
+    @field_validator("date_publication_prevue", "date_fin_acces", "publie_le", mode="before")
     @classmethod
     def normaliser_dates_publication(cls, value: datetime | None) -> datetime | None:
         return _normalize_schedule_datetime(value)
@@ -260,15 +276,20 @@ class CourseScheduleModule(ApiModel):
 
 class CourseScheduleUpdate(ApiModel):
     date_publication_prevue: datetime | None = None
+    date_fin_acces: datetime | None = None
     modules: list[CourseScheduleModule] = Field(default_factory=list, max_length=100)
+    assignation_ids: list[str] | None = Field(default=None, max_length=10000)
+    assignation_groupe_ids: list[str] | None = Field(default=None, max_length=1000)
+    assigner_tous_utilisateurs: bool | None = None
+    assignation_exclue_ids: list[str] | None = Field(default=None, max_length=10000)
 
-    @field_validator("date_publication_prevue")
+    @field_validator("date_publication_prevue", "date_fin_acces")
     @classmethod
     def publication_avec_fuseau(
         cls, value: datetime | None
     ) -> datetime | None:
         if value is not None and value.tzinfo is None:
-            raise ValueError("La date de publication doit inclure un fuseau horaire.")
+            raise ValueError("Les dates de planification doivent inclure un fuseau horaire.")
         return value
 
     @field_validator("modules")

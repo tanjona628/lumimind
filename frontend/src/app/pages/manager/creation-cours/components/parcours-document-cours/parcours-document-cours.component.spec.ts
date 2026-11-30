@@ -1,14 +1,13 @@
 import '@angular/compiler';
 import { SimpleChange } from '@angular/core';
-import { TranslateService } from '@ngx-translate/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ParcoursDocumentCoursComponent } from './parcours-document-cours.component';
 import { CreationCoursDocxPreviewService } from '../../services/documents/docx/creation-cours-docx-preview.service';
 import { CreationCoursHelpersService } from '../../services/structure/creation-cours-helpers.service';
 import { CreationCoursPdfOutlineService } from '../../services/documents/pdf/creation-cours-pdf-outline.service';
 import { CreationCoursSelectionService } from '../../services/structure/creation-cours-selection.service';
-import { CreationCoursLienGedService } from '../../services/documents/creation-cours-lien-ged.service';
-import { ApiService } from '../../../../../services/api/api.services';
+import { CreationCoursDocumentService } from '../../services/documents/creation-cours-document.service';
+import { PptxViewerLoaderService } from '../../../../../shared/pptx-viewer-loader.service';
 
 const creerParcours = (
   docxPreview: Partial<CreationCoursDocxPreviewService> = {},
@@ -19,8 +18,8 @@ const creerParcours = (
     pdfOutline as CreationCoursPdfOutlineService,
     new CreationCoursHelpersService(),
     new CreationCoursSelectionService(),
-    new CreationCoursLienGedService({} as unknown as ApiService),
-    { setTranslation: vi.fn(), use: vi.fn() } as unknown as TranslateService,
+    new CreationCoursDocumentService(),
+    { preload: vi.fn() } as unknown as PptxViewerLoaderService,
   );
 
 afterEach(() => {
@@ -53,7 +52,7 @@ describe('ParcoursDocumentCoursComponent', () => {
     expect(component.notificationFlottante).toBe('');
   });
 
-  it('sélectionne un PDF, extrait son plan et émet la structure à importer', async () => {
+  it('importe automatiquement le plan extrait du PDF sélectionné', async () => {
     const modules = [
       {
         code: '01',
@@ -79,12 +78,33 @@ describe('ParcoursDocumentCoursComponent', () => {
 
     component.selectionnerDocument(fichier);
     await vi.waitFor(() => expect(component.chargementPlanPdf).toBe(false));
-    component.importerPlan();
 
     expect(documentSelectionne).toHaveBeenCalledWith(fichier);
     expect(extrairePlanPdf).toHaveBeenCalledWith(fichier);
     expect(component.nombreElementsPlanPdf).toBe(1);
     expect(planImporte).toHaveBeenCalledWith(modules);
+  });
+
+  it('propose les documents importés et signale le choix depuis le lecteur', () => {
+    const component = creerParcours();
+    const firstFile = new File(['pdf-a'], 'cours-a.pdf');
+    const secondFile = new File(['pdf-b'], 'cours-b.pdf');
+    const selection = vi.fn();
+    vi.spyOn(component, 'ouvrirFichierLocal').mockResolvedValue();
+    component.sourcesDocuments = [
+      { fichier: firstFile, modules: [] },
+      { fichier: secondFile, modules: [] },
+    ];
+    component.documentSelection = firstFile;
+    component.documentApercuSelectionne.subscribe(selection);
+
+    expect(component.indexDocumentSelectionne).toBe('0');
+    component.selectionnerDocumentApercu({
+      target: { value: '1' },
+    } as unknown as Event);
+
+    expect(component.documentSelection).toBe(secondFile);
+    expect(selection).toHaveBeenCalledWith(secondFile);
   });
 
   it('importe toute la table des matières DOCX sans créer de leçons à partir des pages', () => {
@@ -124,95 +144,44 @@ describe('ParcoursDocumentCoursComponent', () => {
     ).toBe(true);
   });
 
-  it('signale un DOCX sans structure hiérarchisée au lieu de créer des leçons de pages', () => {
+  it('importe les pages DOCX sans ouvrir automatiquement leur édition', () => {
+    const plan = [
+      {
+        code: '01',
+        titre: 'Document DOCX',
+        lecons: [
+          {
+            code: '01.1',
+            titre: 'Page 1',
+            complete: false,
+            contenu: '<p>Contenu de la page</p>',
+            pagePdf: 1,
+          },
+        ],
+      },
+    ];
     const preparerApercu = vi.fn(
       (_file: File, onSuccess: Parameters<CreationCoursDocxPreviewService['preparerApercu']>[1]) =>
         onSuccess({
-          planPdfExtrait: [],
-          modeExtractionDocx: 'headings' as const,
-          nombrePagesDocx: 4,
+          planPdfExtrait: plan,
+          modeExtractionDocx: 'pages' as const,
+          nombrePagesDocx: 1,
           sourceNumerosPagesDocx: 'page_breaks' as const,
           documentApercu: new File(['docx'], 'cours.docx'),
         }),
     );
     const component = creerParcours({ preparerApercu });
+    const planImporte = vi.fn();
+    const modifierDocument = vi.fn();
+    component.planImporte.subscribe(planImporte);
+    component.modifierDocument.subscribe(modifierDocument);
 
     component.selectionnerDocument(new File(['docx'], 'cours.docx'));
 
-    expect(component.planPdfExtrait).toEqual([]);
-    expect(component.erreurPlanPdf).toContain('Aucune table des matières hiérarchisée');
-  });
-
-  it('ouvre le DOCX GED avec docx-preview sans conversion PDF', async () => {
-    const component = creerParcours();
-    const fichierDocx = new File(['docx'], 'document.docx');
-    const obtenirApercuPdf = vi.spyOn((component as any).lienGed, 'obtenirApercuPdf');
-    component.modeLienGed = true;
-    component.pdfUrl = 'https://ged.example/document.docx';
-    (component as any).documentGedAnalyse = {
-      file: fichierDocx,
-      format: 'docx',
-    };
-    const documentApercuChange = vi.fn();
-    const docxApercuDemande = vi.fn();
-    component.documentApercuChange.subscribe(documentApercuChange);
-    component.docxApercuGedDemande.subscribe(docxApercuDemande);
-
-    await component.afficherApercuDocumentGed();
-
-    expect(obtenirApercuPdf).not.toHaveBeenCalled();
-    expect(documentApercuChange).toHaveBeenCalledWith(fichierDocx);
-    expect(docxApercuDemande).toHaveBeenCalledOnce();
-    expect(component.chargementApercuDocument).toBe(false);
-  });
-
-  it('ouvre un PDF GED chargé depuis un lien avec chemin encodé', async () => {
-    const component = creerParcours();
-    const fichierPdf = new File(['%PDF-1.7'], 'document.pdf', {
-      type: 'application/pdf',
-    });
-    component.modeLienGed = true;
-    component.pdfUrl =
-      'http://192.168.12.172:3000/ged/open-files/uploads%2FDOCUMENTS%2FEXTERNE%2Fcours.pdf';
-    (component as any).documentGedAnalyse = {
-      file: fichierPdf,
-      format: 'pdf',
-    };
-    const apercuDemande = vi.fn();
-    component.pdfApercuGedDemande.subscribe(apercuDemande);
-
-    await component.afficherApercuDocumentGed();
-
-    expect(apercuDemande).toHaveBeenCalledWith(fichierPdf);
-    expect(component.chargementApercuDocument).toBe(false);
-  });
-
-  it('permet d’enregistrer un lien GED PDF depuis son aperçu sans structure', () => {
-    const component = creerParcours();
-    component.vue = 'pdf';
-    component.modeLienGed = true;
-    component.formatDocumentGed = 'pdf';
-    component.pdfUrl = 'https://ged.example/cours.pdf';
-
-    expect(component.peutEnregistrerLienPdf).toBe(true);
-
-    component.modeLienGed = false;
-    expect(component.peutEnregistrerLienPdf).toBe(false);
-  });
-
-  it('ouvre le PPTX GED avec ses octets d’origine plutôt qu’une conversion PDF', async () => {
-    const component = creerParcours();
-    const fichierPptx = new File(['pptx-bytes'], 'presentation.pptx');
-    component.modeLienGed = true;
-    component.pdfUrl = 'https://ged.example/presentation.pptx';
-    (component as any).documentGedAnalyse = { file: fichierPptx, format: 'pptx' };
-    const apercuDemande = vi.fn();
-    component.pptxApercuGedDemande.subscribe(apercuDemande);
-
-    await component.afficherApercuDocumentGed();
-
-    expect(apercuDemande).toHaveBeenCalledWith(await fichierPptx.arrayBuffer());
-    expect(component.chargementApercuDocument).toBe(false);
+    expect(component.planPdfExtrait).toEqual(plan);
+    expect(planImporte).toHaveBeenCalledOnce();
+    expect(modifierDocument).not.toHaveBeenCalled();
+    expect(component.erreurPlanPdf).toBe('');
   });
 
   it('importe automatiquement les onglets d’un classeur Excel local', async () => {
@@ -227,7 +196,7 @@ describe('ParcoursDocumentCoursComponent', () => {
         ],
       },
     ];
-    vi.spyOn((component as any).lienGed, 'extrairePlanExcel').mockResolvedValue(modules);
+    vi.spyOn((component as any).documentService, 'extrairePlanExcel').mockResolvedValue(modules);
     const planImporte = vi.fn();
     component.planImporte.subscribe(planImporte);
 
@@ -241,58 +210,41 @@ describe('ParcoursDocumentCoursComponent', () => {
     expect(component.documentSelectionPeutExtraire).toBe(false);
   });
 
-  it('importe automatiquement le plan PowerPoint GED avec des numéros de diapositives', async () => {
-    const component = creerParcours();
-    const fichier = new File(['pptx'], 'cours.pptx');
-    const modules = [
+  it('n’ouvre pas automatiquement l’éditeur DOCX après analyse', () => {
+    const plan = [
       {
         code: '01',
-        titre: 'Cours',
-        lecons: [{ code: '01.1', titre: 'Diapositive 1', complete: false, contenu: '' }],
+        titre: 'Document DOCX',
+        lecons: [{ code: '01.1', titre: 'Chapitre', complete: false, contenu: '' }],
       },
     ];
-    vi.spyOn((component as any).lienGed, 'chargerDocument').mockResolvedValue({
-      file: fichier,
-      format: 'pptx',
-    });
-    vi.spyOn((component as any).lienGed, 'extrairePlanPowerPoint').mockResolvedValue(modules);
-    const planImporte = vi.fn();
-    component.planImporte.subscribe(planImporte);
-    component.modeLienGed = true;
-    component.pdfUrl = 'https://ged.example/cours.pptx';
+    const preparerApercu = vi.fn(
+      (_file: File, onSuccess: Parameters<CreationCoursDocxPreviewService['preparerApercu']>[1]) =>
+        onSuccess({
+          planPdfExtrait: plan,
+          modeExtractionDocx: 'headings' as const,
+          nombrePagesDocx: 1,
+          sourceNumerosPagesDocx: 'table_of_contents' as const,
+          documentApercu: new File(['docx'], 'cours-a.docx'),
+        }),
+    );
+    const component = creerParcours({ preparerApercu });
+    const fichierA = new File(['docx-a'], 'cours-a.docx');
+    const modifierDocument = vi.fn();
+    component.modifierDocument.subscribe(modifierDocument);
 
-    await component.analyserLienGed();
+    component.selectionnerDocument(fichierA);
 
-    expect(planImporte).toHaveBeenCalledOnce();
-    expect(planImporte.mock.calls[0][0][0].lecons[0].titre).toBe('Diapositive 1');
-    expect(component.formatDocumentGed).toBe('pptx');
-    expect(component.chargementPlanPdf).toBe(false);
-  });
-
-  it('ouvre un XLSX GED dans le lecteur Excel sans conversion PDF', async () => {
-    const component = creerParcours();
-    const fichierXlsx = new File(['xlsx-bytes'], 'tableur.xlsx');
-    const obtenirApercuPdf = vi.spyOn((component as any).lienGed, 'obtenirApercuPdf');
-    component.modeLienGed = true;
-    component.pdfUrl = 'https://ged.example/tableur.xlsx';
-    (component as any).documentGedAnalyse = { file: fichierXlsx, format: 'xlsx' };
-    const apercuDemande = vi.fn();
-    component.xlsxApercuGedDemande.subscribe(apercuDemande);
-
-    await component.afficherApercuDocumentGed();
-
-    expect(obtenirApercuPdf).not.toHaveBeenCalled();
-    expect(apercuDemande).toHaveBeenCalledWith(fichierXlsx);
-    expect(component.chargementApercuDocument).toBe(false);
+    expect(component.planPdfExtrait).toEqual(plan);
+    expect(modifierDocument).not.toHaveBeenCalled();
   });
 
   it('ouvre un PPTX local dans le lecteur PowerPoint', async () => {
     const component = creerParcours();
     const fichier = new File(['pptx-bytes'], 'presentation-locale.pptx');
-    component.modeLienGed = true;
     component.documentSelection = fichier;
     const apercuDemande = vi.fn();
-    component.pptxApercuGedDemande.subscribe(apercuDemande);
+    component.pptxApercuDocumentDemandee.subscribe(apercuDemande);
 
     await component.ouvrirFichierLocal();
 
@@ -304,10 +256,9 @@ describe('ParcoursDocumentCoursComponent', () => {
   it('ouvre un PDF local dans le lecteur PDF', async () => {
     const component = creerParcours();
     const fichier = new File(['%PDF'], 'document-local.pdf', { type: 'application/pdf' });
-    component.modeLienGed = true;
     component.documentSelection = fichier;
     const apercuDemande = vi.fn();
-    component.pdfApercuGedDemande.subscribe(apercuDemande);
+    component.pdfApercuDocumentDemandee.subscribe(apercuDemande);
 
     await component.ouvrirFichierLocal();
 
@@ -316,10 +267,9 @@ describe('ParcoursDocumentCoursComponent', () => {
 
   it('ouvre un DOCX local dans son aperçu', async () => {
     const component = creerParcours();
-    component.modeLienGed = true;
     component.documentSelection = new File(['docx-bytes'], 'document-local.docx');
     const apercuDemande = vi.fn();
-    component.docxApercuGedDemande.subscribe(apercuDemande);
+    component.docxApercuDemandee.subscribe(apercuDemande);
 
     await component.ouvrirFichierLocal();
 
@@ -328,11 +278,10 @@ describe('ParcoursDocumentCoursComponent', () => {
 
   it('ouvre un XLSX local dans son aperçu', async () => {
     const component = creerParcours();
-    component.modeLienGed = true;
     const fichier = new File(['xlsx-bytes'], 'tableur-local.xlsx');
     component.documentSelection = fichier;
     const apercuDemande = vi.fn();
-    component.xlsxApercuGedDemande.subscribe(apercuDemande);
+    component.xlsxApercuDemandee.subscribe(apercuDemande);
 
     await component.ouvrirFichierLocal();
 
@@ -340,21 +289,8 @@ describe('ParcoursDocumentCoursComponent', () => {
     expect(component.erreurApercuDocument).toBe('');
   });
 
-  it('ouvre un XLSX local sans activer le mode GED', async () => {
-    const component = creerParcours();
-    const fichier = new File(['xlsx-bytes'], 'tableur-local.xlsx');
-    component.documentSelection = fichier;
-    const apercuDemande = vi.fn();
-    component.xlsxApercuGedDemande.subscribe(apercuDemande);
-
-    await component.ouvrirFichierLocal();
-
-    expect(apercuDemande).toHaveBeenCalledWith(fichier);
-  });
-
   it('signale les formats locaux non pris en charge', async () => {
     const component = creerParcours();
-    component.modeLienGed = true;
     component.documentSelection = new File(['csv-bytes'], 'tableur.csv');
 
     await component.ouvrirFichierLocal();

@@ -1,0 +1,217 @@
+import { CommonModule } from '@angular/common';
+import { HttpErrorResponse } from '@angular/common/http';
+import { Component, EventEmitter, Input, OnDestroy, OnInit, Output, signal } from '@angular/core';
+import { Subscription, finalize, take, timeout } from 'rxjs';
+
+import {
+  ApiService,
+  CourseQuizQuestionFailure,
+  CourseQuizTrackingParticipant,
+  CourseQuizTrackingRow,
+} from '../../../services/api/api.services';
+
+@Component({
+  selector: 'app-manager-course-tracking',
+  standalone: true,
+  imports: [CommonModule],
+  templateUrl: './course-tracking.page.html',
+})
+export class CourseTrackingPage implements OnInit, OnDestroy {
+  @Input() courseId = '';
+  @Input() courseTitle = '';
+  @Output() back = new EventEmitter<void>();
+
+  readonly quizzes = signal<CourseQuizTrackingRow[]>([]);
+  readonly loading = signal(true);
+  readonly error = signal('');
+  readonly selectedQuiz = signal<CourseQuizTrackingRow | null>(null);
+  readonly participants = signal<CourseQuizTrackingParticipant[]>([]);
+  readonly participantsLoading = signal(false);
+  readonly participantsError = signal('');
+  readonly selectedParticipant = signal<CourseQuizTrackingParticipant | null>(null);
+  readonly questionFailuresQuiz = signal<CourseQuizTrackingRow | null>(null);
+  readonly questionFailures = signal<CourseQuizQuestionFailure[]>([]);
+  readonly questionFailuresLoading = signal(false);
+  readonly questionFailuresError = signal('');
+  readonly failedParticipantsQuestionId = signal<string | null>(null);
+
+  private participantsRequest: Subscription | null = null;
+  private questionFailuresRequest: Subscription | null = null;
+
+  constructor(private readonly api: ApiService) {}
+
+  ngOnInit(): void {
+    this.loadTracking();
+  }
+
+  ngOnDestroy(): void {
+    this.participantsRequest?.unsubscribe();
+    this.questionFailuresRequest?.unsubscribe();
+  }
+
+  loadTracking(): void {
+    this.loading.set(true);
+    this.error.set('');
+    this.api
+      .getCourseQuizTracking(this.courseId)
+      .pipe(
+        timeout({ first: 20_000 }),
+        take(1),
+        finalize(() => this.loading.set(false)),
+      )
+      .subscribe({
+        next: (quizzes) => this.quizzes.set(quizzes),
+        error: (error: unknown) =>
+        this.error.set(this.errorMessage(error, 'Impossible de charger le suivi des QCM.')),
+      });
+  }
+
+  openParticipants(quiz: CourseQuizTrackingRow): void {
+    this.participantsRequest?.unsubscribe();
+    this.selectedQuiz.set(quiz);
+    this.participants.set([]);
+    this.participantsError.set('');
+    this.participantsLoading.set(true);
+    this.selectedParticipant.set(null);
+    this.participantsRequest = this.api
+      .getCourseQuizTrackingParticipants(this.courseId, quiz.quiz_id)
+      .pipe(
+        timeout({ first: 20_000 }),
+        take(1),
+        finalize(() => this.participantsLoading.set(false)),
+      )
+      .subscribe({
+        next: (participants) => this.participants.set(participants),
+        error: (error: unknown) =>
+          this.participantsError.set(
+            this.errorMessage(error, 'Impossible de charger les participants du QCM.'),
+          ),
+      });
+  }
+
+  openQuestionFailures(quiz: CourseQuizTrackingRow): void {
+    this.questionFailuresRequest?.unsubscribe();
+    this.questionFailuresQuiz.set(quiz);
+    this.questionFailures.set([]);
+    this.failedParticipantsQuestionId.set(null);
+    this.questionFailuresError.set('');
+    this.questionFailuresLoading.set(true);
+    this.questionFailuresRequest = this.api
+      .getCourseQuizQuestionFailures(this.courseId, quiz.quiz_id)
+      .pipe(
+        timeout({ first: 20_000 }),
+        take(1),
+        finalize(() => this.questionFailuresLoading.set(false)),
+      )
+      .subscribe({
+        next: (questions) => this.questionFailures.set(questions),
+        error: (error: unknown) =>
+          this.questionFailuresError.set(
+            this.errorMessage(error, 'Impossible de charger les résultats par question.'),
+          ),
+      });
+  }
+
+  closeQuestionFailures(): void {
+    this.questionFailuresRequest?.unsubscribe();
+    this.questionFailuresRequest = null;
+    this.questionFailuresQuiz.set(null);
+    this.failedParticipantsQuestionId.set(null);
+  }
+
+  toggleFailedParticipants(questionId: string): void {
+    this.failedParticipantsQuestionId.update((current) =>
+      current === questionId ? null : questionId,
+    );
+  }
+
+  failedParticipantsQuestion(): CourseQuizQuestionFailure | null {
+    const questionId = this.failedParticipantsQuestionId();
+    return this.questionFailures().find((question) => question.id === questionId) ?? null;
+  }
+
+  closeFailedParticipants(): void {
+    this.failedParticipantsQuestionId.set(null);
+  }
+
+  questionFailureSeverity(
+    question: CourseQuizQuestionFailure,
+  ): 'neutral' | 'green' | 'yellow' | 'orange' | 'red' {
+    if (question.total_participants === 0) return 'neutral';
+    if (question.taux_echec === 0) return 'green';
+    if (question.taux_echec > 75) return 'red';
+    if (question.taux_echec > 50) return 'orange';
+    return 'yellow';
+  }
+
+  questionFailureBarColor(question: CourseQuizQuestionFailure): string {
+    switch (this.questionFailureSeverity(question)) {
+      case 'green':
+        return '#238a50';
+      case 'yellow':
+        return '#e6c229';
+      case 'orange':
+        return '#f28c28';
+      case 'red':
+        return '#c34438';
+      default:
+        return '#aeb9b1';
+    }
+  }
+
+  questionFailureTrackColor(question: CourseQuizQuestionFailure): string {
+    switch (this.questionFailureSeverity(question)) {
+      case 'green':
+        return '#d5ebdc';
+      case 'yellow':
+        return '#f8f0c7';
+      case 'orange':
+        return '#fde8d3';
+      case 'red':
+        return '#f0d8d5';
+      default:
+        return '#e8ece8';
+    }
+  }
+
+  isMostFailedQuestion(question: CourseQuizQuestionFailure): boolean {
+    const highestFailureCount = Math.max(
+      0,
+      ...this.questionFailures().map((item) => item.echecs),
+    );
+    return highestFailureCount > 0 && question.echecs === highestFailureCount;
+  }
+
+  orderedQuestionFailures(): CourseQuizQuestionFailure[] {
+    return [...this.questionFailures()].sort(
+      (first, second) =>
+        second.echecs - first.echecs ||
+        second.taux_echec - first.taux_echec,
+    );
+  }
+
+  closeParticipants(): void {
+    this.participantsRequest?.unsubscribe();
+    this.participantsRequest = null;
+    this.selectedQuiz.set(null);
+    this.selectedParticipant.set(null);
+  }
+
+  openParticipantQuestions(participant: CourseQuizTrackingParticipant): void {
+    this.selectedParticipant.set(participant);
+  }
+
+  closeParticipantQuestions(): void {
+    this.selectedParticipant.set(null);
+  }
+
+  private errorMessage(error: unknown, fallback: string): string {
+    if (error instanceof Error && error.name === 'TimeoutError') {
+      return 'Le chargement prend trop de temps. Vérifiez la connexion puis réessayez.';
+    }
+    if (error instanceof HttpErrorResponse && typeof error.error?.detail === 'string') {
+      return error.error.detail;
+    }
+    return fallback;
+  }
+}

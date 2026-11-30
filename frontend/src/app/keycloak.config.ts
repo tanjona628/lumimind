@@ -66,7 +66,6 @@ export const provideKeycloakAngular = () => {
           initOptions: {
             onLoad: 'check-sso' as const,
             checkLoginIframe: false,
-            silentCheckSsoFallback: false,
             redirectUri: `${window.location.origin}/redirect`,
           },
         }),

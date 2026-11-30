@@ -1,11 +1,21 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable } from '@angular/core';
 import Keycloak from 'keycloak-js';
-import { firstValueFrom } from 'rxjs';
+import { firstValueFrom, timeout } from 'rxjs';
 
 import { environment } from '../../../environments/env.dev';
 
 const CLE_DEMO = 'lumimind_demo_mode';
+const CLE_CACHE_ROLES_SESSION = 'lumimind_effective_roles';
+const DUREE_CACHE_ROLES_MS = 5 * 60 * 1000;
+const DELAI_CHARGEMENT_ROLES_MS = 2_500;
+const ROLES_RECONNUS = new Set(['admin', 'superadmin', 'manager', 'apprenant']);
+
+interface CacheRolesSession {
+  sujet: string;
+  expireLe: number;
+  roles: string[];
+}
 
 /** Repli de développement : `?demo=1` simule un manager sans passer par Keycloak. */
 @Injectable({ providedIn: 'root' })
@@ -51,20 +61,20 @@ export class AuthService {
     try {
       if (this.isDemoMode()) {
         this.utilisateur = this.demoUser();
-        this.rolesSession = ['manager'];
+        this.rolesSession = ['manager', 'apprenant'];
       } else if (!this.keycloak.authenticated) {
         this.utilisateur = null;
         this.rolesSession = [];
       } else {
-        this.utilisateur = (await this.keycloak.loadUserProfile()) as unknown as Record<
-          string,
-          any
-        >;
-        this.rolesSession = this.rolesFromKeycloak();
-
+        this.utilisateur = this.keycloak.tokenParsed ?? {};
+        const rolesKeycloak = this.rolesFromKeycloak();
+        const sujet = this.keycloak.tokenParsed?.sub;
+        const rolesEnCache = sujet ? this.lireRolesEnCache(sujet) : null;
         try {
           const session = await firstValueFrom(
-            this.http.get<{ roles: string[] }>(`${environment.apiUrl}/user/session`),
+            this.http
+              .get<{ roles: string[] }>(`${environment.apiUrl}/user/session`)
+              .pipe(timeout({ first: DELAI_CHARGEMENT_ROLES_MS })),
           );
           if (
             !Array.isArray(session.roles) ||
@@ -72,12 +82,15 @@ export class AuthService {
           ) {
             throw new Error('Réponse invalide pour les rôles de session.');
           }
-          this.rolesSession = [...new Set(session.roles)];
-        } catch (error) {
+          this.rolesSession = this.rolesAvecApprenant(session.roles);
+          if (sujet) this.ecrireRolesEnCache(sujet, this.rolesSession);
+        } catch (error: unknown) {
           console.error('Impossible de récupérer les rôles effectifs de la session.', error);
+          this.rolesSession = this.rolesAvecApprenant(rolesEnCache ?? rolesKeycloak);
         }
       }
-    } catch {
+    } catch (error: unknown) {
+      console.error("Impossible d'initialiser la session utilisateur.", error);
       this.utilisateur = null;
       this.rolesSession = [];
     } finally {
@@ -85,8 +98,75 @@ export class AuthService {
     }
   }
 
+  private lireRolesEnCache(sujet: string): string[] | null {
+    if (typeof window === 'undefined') return null;
+
+    try {
+      const valeur = window.sessionStorage.getItem(CLE_CACHE_ROLES_SESSION);
+      if (!valeur) return null;
+
+      const cache: unknown = JSON.parse(valeur);
+      if (!this.estCacheRolesValide(cache, sujet)) {
+        window.sessionStorage.removeItem(CLE_CACHE_ROLES_SESSION);
+        return null;
+      }
+
+      if (cache.expireLe <= Date.now()) {
+        window.sessionStorage.removeItem(CLE_CACHE_ROLES_SESSION);
+        return null;
+      }
+
+      return [...new Set(cache.roles)];
+    } catch (error: unknown) {
+      console.warn('Impossible de lire le cache local des rôles.', error);
+      return null;
+    }
+  }
+
+  private ecrireRolesEnCache(sujet: string, roles: string[]): void {
+    if (typeof window === 'undefined') return;
+
+    const expirationJeton = this.keycloak.tokenParsed?.exp;
+    if (typeof expirationJeton !== 'number') return;
+
+    const expireLe = Math.min(Date.now() + DUREE_CACHE_ROLES_MS, expirationJeton * 1000);
+    if (expireLe <= Date.now()) return;
+
+    const cache: CacheRolesSession = { sujet, expireLe, roles };
+    try {
+      window.sessionStorage.setItem(CLE_CACHE_ROLES_SESSION, JSON.stringify(cache));
+    } catch (error: unknown) {
+      console.warn("Impossible d'enregistrer le cache local des rôles.", error);
+    }
+  }
+
+  private estCacheRolesValide(value: unknown, sujet: string): value is CacheRolesSession {
+    if (typeof value !== 'object' || value === null) return false;
+
+    const cache = value as Partial<CacheRolesSession>;
+    return (
+      cache.sujet === sujet &&
+      typeof cache.expireLe === 'number' &&
+      Array.isArray(cache.roles) &&
+      cache.roles.every((role) => typeof role === 'string')
+    );
+  }
+
   getClientRoles(): string[] {
-    return this.rolesSession ?? this.rolesFromKeycloak();
+    const roles = this.rolesSession ?? this.rolesFromKeycloak();
+    return roles.length ? this.rolesAvecApprenant(roles) : roles;
+  }
+
+  private rolesAvecApprenant(roles: string[]): string[] {
+    const resultat = [...new Set(roles)];
+    const rolesPrivilegies = ['admin', 'superadmin', 'manager'];
+    if (
+      rolesPrivilegies.some((role) => resultat.includes(role)) ||
+      !resultat.some((role) => ROLES_RECONNUS.has(role))
+    ) {
+      resultat.push('apprenant');
+    }
+    return [...new Set(resultat)];
   }
 
   private rolesFromKeycloak(): string[] {

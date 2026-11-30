@@ -2,8 +2,107 @@
 @tailwind components;
 @tailwind utilities;
 
+@layer base {
+  body {
+    @apply font-sans text-role-body;
+  }
+
+  h1 {
+    @apply text-role-h1;
+  }
+
+  h2 {
+    @apply text-role-h2;
+  }
+
+  h3 {
+    @apply text-role-h3;
+  }
+
+  h4 {
+    @apply text-role-h4;
+  }
+
+  p {
+    @apply text-role-body;
+  }
+
+  @media (max-width: 639px) {
+    h1 {
+      font-size: 1.75rem;
+    }
+
+    h2 {
+      font-size: 1.375rem;
+    }
+  }
+}
+
+@layer components {
+  .text-hero {
+    @apply text-role-hero;
+  }
+
+  .text-h1 {
+    @apply text-role-h1;
+  }
+
+  .text-h2 {
+    @apply text-role-h2;
+  }
+
+  .text-h3 {
+    @apply text-role-h3;
+  }
+
+  .text-h4 {
+    @apply text-role-h4;
+  }
+
+  .text-body {
+    @apply text-role-body;
+  }
+
+  .text-body-sm {
+    @apply text-role-body-sm;
+  }
+
+  .text-caption {
+    @apply text-role-caption;
+  }
+
+  .modal-title {
+    @apply text-role-h3;
+  }
+
+  .modal-text {
+    @apply text-role-body-sm;
+  }
+
+  @media (max-width: 639px) {
+    .text-hero {
+      font-size: 2rem;
+    }
+
+    .text-h1 {
+      font-size: 1.75rem;
+    }
+
+    .text-h2 {
+      font-size: 1.375rem;
+    }
+  }
+}
+
 :root {
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Inter, Helvetica, Arial, sans-serif;
+  --font-size-hero: 3rem;
+  --font-size-h1: 2rem;
+  --font-size-h2: 1.5rem;
+  --font-size-h3: 1.25rem;
+  --font-size-h4: 1.125rem;
+  --font-size-body: 1rem;
+  --font-size-body-sm: 0.875rem;
+  --font-size-caption: 0.75rem;
   color: #AFECC8;
   background: #f6f8f7;
   font-synthesis: none;
@@ -20,11 +119,8 @@ body {
 }
 
 body {
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Inter, Helvetica, Arial, sans-serif;
   background: #f6f8f7;
   color: #AFECC8;
-  font-size: 14px;
-  line-height: 1.55;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -148,5 +244,13 @@ button {
   .creation-modal-backdrop,
   .creation-modal-panel {
     animation: none;
+  }
+}
+
+@media (max-width: 639px) {
+  :root {
+    --font-size-hero: 2rem;
+    --font-size-h1: 1.75rem;
+    --font-size-h2: 1.375rem;
   }
 }

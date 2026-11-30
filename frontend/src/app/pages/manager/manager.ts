@@ -1,6 +1,7 @@
 import { ChangeDetectorRef, Component, DestroyRef } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
+import { Router } from '@angular/router';
 import {
   catchError,
   debounceTime,
@@ -10,6 +11,7 @@ import {
   of,
   Subject,
   switchMap,
+  take,
 } from 'rxjs';
 import { AuthService } from '../../core/auth/auth.service';
 import { CourseMetadata } from '../../core/models/cours.model';
@@ -17,6 +19,7 @@ import {
   ApiService,
   AssignableGroup,
   AssignableKeycloakUser,
+  ManagerPlpfScope,
   ParametrageOption,
 } from '../../services/api/api.services';
 import { PlpfSelectComponent } from './components/plpf-select/plpf-select.component';
@@ -33,8 +36,10 @@ import { QuizPage } from './quiz/quiz.page';
 import { SondagePage } from './sondage/sondage.page';
 import { TestsPage } from './tests/tests.page';
 import { AdminComponent } from '../admin/admin.component';
+import { UserComponent } from '../apprenant/apprenant';
 import { ConfirmationDialogComponent } from '../../shared/confirmation-dialog.component';
 import { LearningActivityComponent } from './learning-activity/learning-activity.component';
+import { AdminUsersPageComponent } from './admin-users/admin-users.page';
 
 @Component({
   selector: 'app-manager',
@@ -49,12 +54,13 @@ import { LearningActivityComponent } from './learning-activity/learning-activity
     CoursPage,
     CreationCoursPage,
     PublicationPlanificationPage,
-    // QuizPage,
     SondagePage,
     TestsPage,
     AdminComponent,
+    UserComponent,
     ConfirmationDialogComponent,
     LearningActivityComponent,
+    AdminUsersPageComponent,
   ],
   templateUrl: './manager.html',
   styleUrl: './manager.scss',
@@ -64,6 +70,7 @@ export class ManagerComponent {
   sidebarOuvert = false;
   panneauOuvert = true;
   menusOuverts = new Set([
+    'Cours & QCM',
     'Contenus',
     'Validations (N1 / N2)',
     'Sessions & Diffusion',
@@ -71,8 +78,9 @@ export class ManagerComponent {
   ]);
 
   // Contenu actif affiché dans le dashboard manager.
-  menuActif = 'Cours & Formations';
+  menuActif = 'Créer des cours';
   creationCoursOuverte = false;
+  courseIdBanqueDemandee: string | null = null;
   creationAssessment: 'sondage' | 'test' | null = null;
   contexteCreationSondage: AssessmentCreationContext | null = null;
   contexteCreationTest: AssessmentCreationContext | null = null;
@@ -112,17 +120,29 @@ export class ManagerComponent {
   chargementPlpf: 'processus' | 'ligne' | 'plan' | 'fonction' | null = null;
 
   private readonly menusManager = [
-    { label: 'Cours & Formations', icon: 'book-open' },
-    { label: 'Publication & planification', icon: 'calendar-days' },
+    { label: 'Cours & QCM', icon: 'book-open', children: ['Mes Cours_QCM', 'Créer des cours'] },
     { label: 'Sondages', icon: 'clipboard-list' },
     { label: 'Tests', icon: 'list-checks' },
-    { label: 'Suivi & Rapports', icon: 'layers' },
   ];
 
   get menus(): Array<{ label: string; icon: string; children?: string[] }> {
-    return this.authService.hasRole('admin')
-      ? [...this.menusManager, { label: 'Validation', icon: 'shield-check' }]
-      : this.menusManager;
+    if (this.estAdministrateur) {
+      return [
+        { label: 'Cours & QCM', icon: 'book-open', children: ['Mes Cours_QCM', 'Créer des cours'] },
+        { label: 'Sondages', icon: 'clipboard-list' },
+        { label: 'Tests', icon: 'list-checks' },
+        { label: 'Utilisateurs', icon: 'archive' },
+      ];
+    }
+    return this.menusManager;
+  }
+
+  get estAdministrateur(): boolean {
+    return this.authService.hasRole('admin') || this.authService.hasRole('superadmin');
+  }
+
+  private get menuGestionCours(): string {
+    return 'Créer des cours';
   }
   //#endregion
   constructor(
@@ -130,21 +150,9 @@ export class ManagerComponent {
     private readonly api: ApiService,
     destroyRef: DestroyRef,
     private readonly changeDetectorRef: ChangeDetectorRef,
+    private readonly router: Router,
   ) {
-    this.chargementPlpf = 'processus';
-    this.api.getProcessus().subscribe({
-      next: (options) => {
-        this.processusOptions = options;
-        this.erreurPlpf = '';
-      },
-      error: (error) => {
-        this.erreurPlpf =
-          error.error?.detail ?? 'Impossible de charger les processus depuis la GPAO.';
-        this.chargementPlpf = null;
-      },
-      complete: () => (this.chargementPlpf = null),
-    });
-
+    this.menuActif = 'Créer des cours';
     this.rechercheAssignation$
       .pipe(
         map((search) => search.trim()),
@@ -176,6 +184,15 @@ export class ManagerComponent {
       });
   }
   erreurPlpf = '';
+  private processusCharge = false;
+  private processusEnChargement = false;
+  private perimetresManager: ManagerPlpfScope[] = [];
+  private perimetresManagerCharges = false;
+  private perimetresManagerEnChargement = false;
+
+  private get gestionnaireLimiteAuPerimetre(): boolean {
+    return this.authService.hasRole('manager') && !this.estAdministrateur;
+  }
 
   get etapesCreationAssessment(): string[] | null {
     if (this.creationAssessment === 'sondage') {
@@ -187,7 +204,25 @@ export class ManagerComponent {
     return null;
   }
 
+  get afficherAvancementCreation(): boolean {
+    return (
+      !this.creationAssessment &&
+      (this.popupCreationOuvert || this.popupMetadonneesOuvert || this.creationCoursOuverte)
+    );
+  }
+
+  get etapeAvancementCreation(): number {
+    if (this.popupCreationOuvert) return 1;
+    if (this.popupMetadonneesOuvert) return 2;
+    return 3;
+  }
+
   selectionnerMenu(label: string): void {
+    if (label === 'Mes Cours_QCM' && !this.estAdministrateur) {
+      this.sidebarOuvert = false;
+      void this.router.navigate(['/apprenant']);
+      return;
+    }
     this.menuActif = label;
     this.creationCoursOuverte = false;
     this.creationAssessment = null;
@@ -197,11 +232,17 @@ export class ManagerComponent {
     this.popupMetadonneesOuvert = false;
     this.popupAssignationOuvert = false;
     this.groupesDropdownOuvert = false;
-    this.sidebarOuvert = false;
+    if (
+      !this.estAdministrateur ||
+      (label !== 'Mes Cours_QCM' && label !== 'Créer des cours')
+    ) {
+      this.sidebarOuvert = false;
+    }
   }
 
   commencerCreationCours(): void {
-    this.menuActif = 'Cours & Formations';
+    this.chargerProcessus();
+    this.menuActif = this.menuGestionCours;
     this.creationAssessment = null;
     this.contexteCreationSondage = null;
     this.contexteCreationTest = null;
@@ -231,6 +272,7 @@ export class ManagerComponent {
   }
 
   commencerCreationAssessment(destination: 'sondage' | 'test'): void {
+    this.chargerProcessus();
     this.menuActif = destination === 'sondage' ? 'Sondages' : 'Tests';
     this.creationAssessment = destination;
     this.contexteCreationSondage = null;
@@ -421,12 +463,20 @@ export class ManagerComponent {
   }
 
   selectionnerGroupe(groupId: string): void {
+    if (
+      this.groupeAssignationId === groupId &&
+      (this.utilisateursInitiaux.length > 0 || this.chargementPageAssignation)
+    ) {
+      return;
+    }
+
     this.groupeAssignationId = groupId;
     this.utilisateursAssignables = [];
     this.utilisateursInitiaux = [];
     this.utilisateursSuivantsDisponibles = false;
     this.utilisateursGroupeSuivantsDisponibles = true;
     this.rechercheAssignation = '';
+    this.rechercherAssignation('');
     this.erreurAssignation = '';
     if (groupId) {
       this.chargerPlusUtilisateurs();
@@ -508,7 +558,7 @@ export class ManagerComponent {
   }
 
   ouvrirCours(courseId: string): void {
-    this.menuActif = 'Cours & Formations';
+    this.menuActif = this.menuGestionCours;
     this.courseIdEnCours = courseId;
     this.creationCoursOuverte = true;
     this.popupCreationOuvert = false;
@@ -518,8 +568,36 @@ export class ManagerComponent {
     this.sidebarOuvert = false;
   }
 
+  ouvrirBanqueQuestionsApresEnregistrement(courseId: string): void {
+    this.menuActif = this.menuGestionCours;
+    this.creationCoursOuverte = false;
+    this.courseIdEnCours = null;
+    this.popupCreationOuvert = false;
+    this.popupMetadonneesOuvert = false;
+    this.popupAssignationOuvert = false;
+    this.sidebarOuvert = false;
+    this.courseIdBanqueDemandee = courseId;
+  }
+
+  consommerDemandeBanqueQuestions(courseId: string): void {
+    if (this.courseIdBanqueDemandee === courseId) {
+      this.courseIdBanqueDemandee = null;
+    }
+  }
+
   fermerPopupCreation(): void {
     this.popupCreationOuvert = false;
+  }
+
+  annulerCreationCours(): void {
+    this.popupCreationOuvert = false;
+    this.popupMetadonneesOuvert = false;
+    this.popupAssignationOuvert = false;
+    this.creationCoursOuverte = false;
+    this.metadonneesCours = null;
+    this.selectionPlpf = null;
+    this.courseIdEnCours = null;
+    this.effacerAssignations();
   }
 
   onProcessusChange(processusId: string): void {
@@ -542,12 +620,7 @@ export class ManagerComponent {
   }
 
   soumettreClassification(): void {
-    if (
-      this.processus &&
-      (this.processusEstProduction
-        ? Boolean(this.ligneProduction && this.plan && this.fonction)
-        : !this.processusEstAdministration || Boolean(this.ligneProduction))
-    ) {
+    if (this.classificationValide) {
       this.selectionPlpf = {
         processus_id: this.processus,
         ligne_id: this.ligneProduction,
@@ -574,6 +647,14 @@ export class ManagerComponent {
     this.popupCreationOuvert = true;
   }
 
+  naviguerDepuisMetadonnees(destination: { etape: number; metadonnees?: CourseMetadata }): void {
+    if (destination.etape === 1) {
+      this.revenirAuPlpf();
+    } else if (destination.etape === 3 && destination.metadonnees) {
+      this.validerMetadonnees(destination.metadonnees);
+    }
+  }
+
   validerMetadonnees(metadonnees: CourseMetadata): void {
     this.metadonneesCours = metadonnees;
     this.popupMetadonneesOuvert = false;
@@ -587,10 +668,24 @@ export class ManagerComponent {
       this.creationAssessment = null;
       return;
     }
-    this.popupAssignationOuvert = true;
+    if (this.creationAssessment === 'sondage') {
+      this.popupAssignationOuvert = true;
+      this.preparerEtapeAssignation();
+      return;
+    }
+    this.creationCoursOuverte = true;
+  }
+
+  private preparerEtapeAssignation(): void {
     this.groupesDropdownOuvert = false;
-    this.chargerGroupesAssignables();
-    if (this.utilisateursInitiaux.length === 0) {
+    if (!this.groupesAssignables.length && !this.chargementGroupes) {
+      this.chargerGroupesAssignables();
+    }
+    if (
+      this.utilisateursInitiaux.length === 0 &&
+      !this.chargementAssignation &&
+      !this.chargementPageAssignation
+    ) {
       this.chargerPlusUtilisateurs();
     }
   }
@@ -626,7 +721,30 @@ export class ManagerComponent {
       this.creationAssessment = null;
       return;
     }
-    this.creationCoursOuverte = true;
+  }
+
+  naviguerVersEtapeCreation(etape: number): void {
+    if (this.courseIdEnCours || !this.creationCoursOuverte || !this.metadonneesCours) return;
+
+    this.creationCoursOuverte = false;
+    this.popupCreationOuvert = etape === 1;
+    this.popupMetadonneesOuvert = etape === 2;
+    this.creationCoursOuverte = etape === 3;
+  }
+
+  naviguerDepuisClassification(etape: number): void {
+    if (etape === 2) this.soumettreClassification();
+  }
+
+  naviguerDepuisAssignation(etape: number): void {
+    if (etape === 1) {
+      this.popupAssignationOuvert = false;
+      this.popupCreationOuvert = true;
+    } else if (etape === 2) {
+      this.revenirAuxMetadonnees();
+    } else if (etape === 4) {
+      this.validerAssignation();
+    }
   }
 
   basculerListeGroupes(): void {
@@ -639,6 +757,64 @@ export class ManagerComponent {
   //#endregion
 
   //#region Chargement de la classification PLPF
+  private chargerProcessus(): void {
+    if (this.processusCharge || this.processusEnChargement) return;
+
+    if (this.gestionnaireLimiteAuPerimetre && !this.perimetresManagerCharges) {
+      if (this.perimetresManagerEnChargement) return;
+      this.perimetresManagerEnChargement = true;
+      this.api
+        .getMyManagerScopes()
+        .pipe(take(1))
+        .subscribe({
+          next: (scopes) => {
+            this.perimetresManager = scopes;
+            this.perimetresManagerCharges = true;
+            this.perimetresManagerEnChargement = false;
+            this.chargerProcessus();
+          },
+          error: (error) => {
+            this.perimetresManagerEnChargement = false;
+            this.erreurPlpf =
+              error.error?.detail ?? 'Impossible de charger votre périmètre PLPF.';
+            this.changeDetectorRef.markForCheck();
+          },
+        });
+      return;
+    }
+
+    this.processusEnChargement = true;
+    this.chargementPlpf = 'processus';
+    this.api.getProcessus().subscribe({
+      next: (options) => {
+        const processusAutorises = new Set(
+          this.perimetresManager.map((scope) => scope.processus_id),
+        );
+        this.processusOptions = this.gestionnaireLimiteAuPerimetre
+          ? options.filter((option) => processusAutorises.has(String(option.id)))
+          : options;
+        this.processusCharge = true;
+        this.erreurPlpf =
+          this.gestionnaireLimiteAuPerimetre && !this.processusOptions.length
+            ? 'Aucun processus PLPF ne correspond à votre périmètre manager.'
+            : '';
+        this.changeDetectorRef.markForCheck();
+      },
+      error: (error) => {
+        this.erreurPlpf =
+          error.error?.detail ?? 'Impossible de charger les processus depuis la GPAO.';
+        this.processusEnChargement = false;
+        this.chargementPlpf = null;
+        this.changeDetectorRef.markForCheck();
+      },
+      complete: () => {
+        this.processusEnChargement = false;
+        this.chargementPlpf = null;
+        this.changeDetectorRef.markForCheck();
+      },
+    });
+  }
+
   choisirProcessus(): void {
     this.ligneProduction = '';
     this.plan = '';
@@ -646,12 +822,37 @@ export class ManagerComponent {
     this.lignesProduction = [];
     this.plans = [];
     this.fonctions = [];
+    if (
+      this.gestionnaireLimiteAuPerimetre &&
+      !this.perimetresManager.some((scope) => scope.processus_id === this.processus)
+    ) {
+      this.erreurPlpf = 'Ce processus ne fait pas partie de votre périmètre manager.';
+      return;
+    }
+    this.erreurPlpf = '';
     if (this.processus && (this.processusEstProduction || this.processusEstAdministration)) {
       this.chargementPlpf = 'ligne';
       this.api
         .getLignesProduction(this.processus)
         .subscribe({
-          next: (options) => (this.lignesProduction = options),
+          next: (options) => {
+            if (!this.gestionnaireLimiteAuPerimetre) {
+              this.lignesProduction = options;
+              return;
+            }
+            const lignesAutorisees = new Set(
+              this.perimetresManager
+                .filter((scope) => scope.processus_id === this.processus)
+                .map((scope) => scope.ligne_id)
+                .filter((ligneId): ligneId is string => Boolean(ligneId)),
+            );
+            this.lignesProduction = options.filter((option) =>
+              lignesAutorisees.has(String(option.id)),
+            );
+            if (!this.lignesProduction.length) {
+              this.erreurPlpf = 'Aucune ligne de production autorisée dans votre périmètre.';
+            }
+          },
           complete: () => (this.chargementPlpf = null),
         });
     }
@@ -698,10 +899,33 @@ export class ManagerComponent {
     return this.processusSelectionne?.label.trim().toLocaleLowerCase('fr') === 'administration';
   }
 
+  get classificationValide(): boolean {
+    return Boolean(
+      this.processus &&
+        this.selectionPerimetreManagerValide &&
+        (this.processusEstProduction
+          ? this.ligneProduction && this.plan && this.fonction
+          : !this.processusEstAdministration || this.ligneProduction),
+    );
+  }
+
+  private get selectionPerimetreManagerValide(): boolean {
+    if (!this.gestionnaireLimiteAuPerimetre) return true;
+    return this.perimetresManager.some((scope) => {
+      if (scope.processus_id !== this.processus) return false;
+      if (this.processusEstProduction || this.processusEstAdministration) {
+        return Boolean(scope.ligne_id && scope.ligne_id === this.ligneProduction);
+      }
+      return !scope.ligne_id;
+    });
+  }
+
   get classificationPlpf() {
     return {
-      processus: this.processusSelectionne?.label ?? '',
-      ligne: this.ligneSelectionnee?.label ?? '',
+      processus: this.processusSelectionne?.label.toLocaleUpperCase('fr') ?? '',
+      ligne: this.processusEstAdministration
+        ? this.ligneSelectionnee?.label.toLocaleUpperCase('fr') ?? ''
+        : this.ligneSelectionnee?.label ?? '',
       plan: this.planSelectionne?.label ?? '',
       fonction: this.fonctionSelectionnee?.label ?? '',
     };
@@ -754,7 +978,7 @@ export class ManagerComponent {
       return;
     }
 
-    this.selectionnerMenu('Cours & Formations');
+    this.selectionnerMenu(this.menuGestionCours);
   }
   //#endregion
 
@@ -772,7 +996,8 @@ export class ManagerComponent {
   }
 
   get userRoleLabel(): string {
-    return this.authService.hasRole('admin') ? 'Administrateur' : 'Manager';
+    if (this.estAdministrateur) return 'Administrateur / apprenant';
+    return 'Manager / apprenant';
   }
 
   logout(): void {

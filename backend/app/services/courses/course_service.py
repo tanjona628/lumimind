@@ -275,7 +275,7 @@ class CourseService:
             assignation_nom=primary_assignee["nom"] if primary_assignee else None,
             administrateur_delegue_id=course_data.administrateur_delegue_id,
             cree_par=auteur,
-            statut=CourseService.STATUT_BROUILLON,
+            statut="VALIDE_N1",
             assignations=[
                 CourseAssignment(
                     utilisateur_id=assignee_data["id"],
@@ -474,12 +474,19 @@ class CourseService:
                 module.model_dump(mode="json") for module in course_data.source_modules
             ]
 
-        if (update_values or assignation_demandee or modification_plpf_demandee) and course.statut in {
-            "SOUMIS_N1",
-            "VALIDE_N1",
-            "MODIFICATION_DEMANDEE",
-        }:
-            course.statut = "BROUILLON"
+        modification_demandee = bool(
+            update_values
+            or assignation_demandee
+            or modification_plpf_demandee
+            or ("modules" in course_data.model_fields_set and course_data.modules is not None)
+            or (
+                "source_modules" in course_data.model_fields_set
+                and course_data.source_modules is not None
+            )
+        )
+        if modification_demandee and course.statut not in {"PUBLIE", "ARCHIVE"}:
+            course.statut = "VALIDE_N1"
+            course.date_publication_prevue = None
 
         db.commit()
         db.refresh(course)

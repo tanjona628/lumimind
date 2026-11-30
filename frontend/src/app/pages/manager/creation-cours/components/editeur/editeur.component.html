@@ -1,4 +1,4 @@
-<div class="container-editeur">
+<div class="container-editeur" [class.navigation-fixe-lecture]="navigationFixeLecture">
   @if (erreurRognageImage) {
     <div class="erreur-rognage" role="alert">{{ erreurRognageImage }}</div>
   }
@@ -6,40 +6,42 @@
   <!-- États de lecture et fichier actuellement sélectionné. -->
   @if (chargementDocument) {
     <div
-      class="mb-[14px] rounded-[12px] border border-[#dfe9e1] bg-[#f4faf6] px-[14px] py-[10px] text-[0.74rem] text-[#294d38]"
+      class="mb-[14px] rounded-[12px] border border-[#dfe9e1] bg-[#f4faf6] px-[14px] py-[10px] text-caption text-[#294d38]"
     >
       Chargement du document...
     </div>
   } @else if (erreurLectureDocument) {
     <div
-      class="mb-[14px] rounded-[12px] border border-red-200 bg-red-50 px-[14px] py-[10px] text-[0.74rem] text-red-700"
+      class="mb-[14px] rounded-[12px] border border-red-200 bg-red-50 px-[14px] py-[10px] text-caption text-red-700"
     >
       {{ erreurLectureDocument }}
     </div>
   }
 
   <!-- Bascule entre aperçu du document et édition du contenu. -->
-  <div class="view-switch" role="group" aria-label="Mode du document">
-    <button
-      type="button"
-      [attr.aria-pressed]="modeAffichage === 'apercu'"
-      [class.active]="modeAffichage === 'apercu'"
-      (click)="afficherApercu()"
-    >
-      Aperçu
-    </button>
-    <button
-      type="button"
-      [attr.aria-pressed]="modeAffichage === 'edition'"
-      [class.active]="modeAffichage === 'edition'"
-      (click)="ouvrirOuModifierDocument()"
-    >
-      {{ typeDocument === 'pdf' ? 'Ouvrir' : 'Modifier' }}
-    </button>
-  </div>
+  @if (!lectureSeule) {
+    <div class="view-switch" role="group" aria-label="Mode du document">
+      <button
+        type="button"
+        [attr.aria-pressed]="modeAffichage === 'apercu'"
+        [class.active]="modeAffichage === 'apercu'"
+        (click)="afficherApercu()"
+      >
+        Aperçu
+      </button>
+      <button
+        type="button"
+        [attr.aria-pressed]="modeAffichage === 'edition'"
+        [class.active]="modeAffichage === 'edition'"
+        (click)="ouvrirOuModifierDocument()"
+      >
+        {{ typeDocument === 'pdf' ? 'Ouvrir' : 'Modifier' }}
+      </button>
+    </div>
+  }
 
   <!-- Aperçu selon le format ou éditeur de texte enrichi. -->
-  @if (modeAffichage === 'apercu') {
+  @if (modeAffichage === 'apercu' || lectureSeule) {
     @if (documentSelection && typeDocument === 'pdf') {
       <section
         class="document-preview"
@@ -55,10 +57,14 @@
     } @else if (documentSelection && typeDocument === 'docx') {
       <app-docx-viewer class="document-preview docx-document-preview" [document]="documentSelection" />
     } @else if (leconApercue; as lecon) {
-      <section class="course-reader-preview" aria-label="Aperçu apprenant du cours">
+      <section
+        class="course-reader-preview"
+        [class.navigation-fixe-lecture]="navigationFixeLecture"
+        aria-label="Aperçu apprenant du cours"
+      >
         <header class="reader-topbar">
           <div class="reader-course-heading">
-            <span class="reader-eyebrow">Aperçu du cours</span>
+            <span class="reader-eyebrow">{{ lectureSeule ? 'Cours' : 'Aperçu du cours' }}</span>
             <h2>{{ titreCours || 'Nouveau cours' }}</h2>
           </div>
           <div class="reader-progress-label">
@@ -69,15 +75,19 @@
           <span [style.width.%]="progressionApercue"></span>
         </div>
 
-        <main class="reader-content-area">
-          <article class="reader-content">
+        <main class="reader-content-area" [class.navigation-fixe-lecture]="navigationFixeLecture">
+          <article class="reader-content" [class.navigation-fixe-lecture]="navigationFixeLecture">
             <nav class="reader-breadcrumb" aria-label="Position dans le cours">
               <span>{{ moduleApercu?.titre }}</span>
               <span>{{ lecon.code }}</span>
             </nav>
             <h1>{{ lecon.titre }}</h1>
-            <div class="reader-lesson-body" [innerHTML]="contenuApercuSecurise"></div>
-            <footer class="reader-footer">
+            <div
+              class="reader-lesson-body"
+              [class.navigation-fixe-lecture]="navigationFixeLecture"
+              [innerHTML]="contenuApercuSecurise"
+            ></div>
+            <footer class="reader-footer" [class.navigation-fixe-lecture]="navigationFixeLecture">
               <button type="button" (click)="naviguerApercu(-1)" [disabled]="positionLeconApercue <= 0">
                 ← Leçon précédente
               </button>

@@ -1,31 +1,90 @@
 <section
   class="flex min-h-0 flex-1 flex-col overflow-y-auto bg-[#f6f8f6] px-[18px] py-[26px] sm:px-[30px] lg:px-[38px]">
+  @if (quizPublieConfirmation; as confirmation) {
+    <div
+      class="fixed inset-0 z-[120] flex items-center justify-center bg-[#1e1e1e]/55 px-[16px] py-[24px]"
+      (click)="fermerConfirmationPublication()"
+    >
+      <section
+        class="w-full max-w-[500px] rounded-[18px] border border-[#dfe9e1] bg-white p-[24px] shadow-[0_24px_80px_rgba(0,0,0,0.28)]"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="quiz-published-title"
+        (click)="$event.stopPropagation()"
+      >
+        <div class="flex items-start gap-[12px]">
+          <span class="flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-full bg-[#e7f5eb] text-[20px] font-bold text-[#267342]" aria-hidden="true">
+            ✓
+          </span>
+          <div>
+            <h2 id="quiz-published-title" class="m-0 text-body font-bold text-[#1e1e1e]">
+              QCM publié avec succès
+            </h2>
+            <p class="mb-0 mt-[8px] text-body-sm leading-6 text-[#53615c]">
+              « {{ confirmation.titre }} » est maintenant accessible aux apprenants concernés.
+            </p>
+            @if (confirmation.coursTitre) {
+              <p class="mb-0 mt-[8px] text-body-sm leading-6 text-[#53615c]">
+                Le cours « {{ confirmation.coursTitre }} » est également publié et visible dans leur espace apprenant.
+              </p>
+            }
+          </div>
+        </div>
+        <div class="mt-[22px] flex justify-end">
+          <button
+            type="button"
+            class="rounded-[10px] bg-[#2e6d4d] px-[16px] py-[10px] text-body-sm font-semibold text-white transition hover:bg-[#24583e]"
+            (click)="fermerConfirmationPublication()"
+          >
+            Fermer
+          </button>
+        </div>
+      </section>
+    </div>
+  }
+  @if (quizADepublier; as quiz) {
+    <app-confirmation-dialog
+      titre="Dépublier ce QCM ?"
+      [message]="'Les apprenants ne pourront plus accéder au QCM « ' + quiz.titre + ' ». Le cours restera publié.'"
+      texteConfirmer="Dépublier le QCM"
+      (confirmer)="confirmerDepublicationQuiz()"
+      (annuler)="annulerDepublicationQuiz()"
+    />
+  }
+  <div class="sticky top-0 z-30 mx-auto mb-[14px] w-full max-w-[1500px] border-b border-[#e6ece7] bg-[#f6f8f6]/95 px-[6px] py-[10px] backdrop-blur-sm">
+    <app-creation-progress
+      [etapeActive]="etapeProgressionQuiz"
+      [compact]="true"
+      intituleParcours="du QCM"
+      [etapesPersonnalisees]="etapesProgressionQuiz"
+    />
+  </div>
   @if (quizCreationModuleId || creationQuizCoursOuverte) {
   <div class="w-full">
     <div class="mx-auto flex min-h-full w-full max-w-[1500px] flex-col">
       <header
         class="mb-[16px] flex flex-wrap items-center justify-between gap-[12px] rounded-[16px] border border-[#e6ece7] bg-white px-[18px] py-[14px]">
         <div>
-          <p class="m-0 text-[0.6rem] font-bold uppercase tracking-[0.12em] text-[#2e6d4d]">
-            {{ creationQuizCoursOuverte ? 'Quiz pour tout le cours' : 'Création de questions pour le module' }}
+          <p class="m-0 text-caption font-bold uppercase tracking-[0.12em] text-[#2e6d4d]">
+            {{ creationQuizCoursOuverte ? 'QCM pour tout le cours' : 'Création de questions pour le module' }}
           </p>
-          <h1 class="mt-[4px] text-[1.2rem] font-bold text-[#1e1e1e]">
+          <h1 class="mt-[4px] text-h4 font-bold text-[#1e1e1e]">
             {{ creationQuizCoursOuverte ? coursContextuelTitre : titreModule(quizCreationModuleId || '') }}
           </h1>
         </div>
-        <button type="button" class="rounded-[8px] border border-[#dfe9e1] px-[10px] py-[7px] text-[0.72rem] font-bold"
+        <button type="button" class="rounded-[8px] border border-[#dfe9e1] px-[10px] py-[7px] text-caption font-bold"
           (click)="fermerCreationQuizDepuisBanque()">Retour</button>
       </header>
       <div class="grid items-start gap-[16px] lg:grid-cols-[minmax(280px,0.8fr)_minmax(0,1.5fr)]">
         <section
           class="rounded-[16px] border border-[#e6ece7] bg-white p-[16px] shadow-[0_12px_24px_-20px_rgba(30,30,30,0.2)]"
-          aria-label="Banques de questions des modules">
+          [attr.aria-label]="banqueQuestionsParModule ? 'Banques de questions des modules' : 'Banque de questions du cours'">
           <div class="mb-[12px] border-b border-[#edf1ef] pb-[12px]">
-            <p class="m-0 text-[0.58rem] font-bold uppercase tracking-[0.12em] text-[#2e6d4d]">
-              {{ creationQuizCoursOuverte ? 'Banques des modules' : 'Questions associées' }}
+            <p class="m-0 text-caption font-bold uppercase tracking-[0.12em] text-[#2e6d4d]">
+              {{ creationQuizCoursOuverte ? (banqueQuestionsParModule ? 'Banques des modules' : 'Banque du cours') : 'Questions associées' }}
             </p>
-            <h2 class="mt-[4px] text-[1rem] font-bold text-[#1e1e1e]">Banques de questions</h2>
-            <p class="mt-[4px] text-[0.68rem] text-[#607269]">Cochez les questions à ajouter au quiz du cours.</p>
+            <h2 class="mt-[4px] text-body font-bold text-[#1e1e1e]">Banques de questions</h2>
+            <p class="mt-[4px] text-caption text-[#607269]">Cochez les questions à ajouter au QCM du cours.</p>
           </div>
           <div class="space-y-[8px]">
             @for (entry of questionsDisponiblesPourQuiz(); track entry.key) {
@@ -35,55 +94,110 @@
                 (change)="basculerQuestionBanque(entry, $any($event.target).checked)" />
               <span class="min-w-0">
                 @if (entry.moduleTitle) {
-                <span class="block text-[0.58rem] font-bold uppercase tracking-[0.06em] text-[#607269]">
+                <span class="block text-caption font-bold uppercase tracking-[0.06em] text-[#607269]">
                   {{ entry.moduleTitle }}
                 </span>
                 }
-                <span class="block text-[0.72rem] font-semibold leading-[1.45] text-[#1e1e1e]">{{ entry.question.title
+                <span class="block text-caption font-semibold leading-[1.45] text-[#1e1e1e]">{{ entry.question.title
                   }}</span>
-                <span class="mt-[3px] block text-[0.6rem] text-[#607269]">Réponse : {{
+                <span class="mt-[3px] block text-caption text-[#607269]">Réponse : {{
                   libelleReponseBrouillon(entry.question) }}</span>
               </span>
             </label>
             } @empty {
             <p
-              class="rounded-[10px] border border-dashed border-[#cbdacf] px-[12px] py-[18px] text-center text-[0.68rem] text-[#607269]">
-              Aucune question réutilisable. Créez d’abord des questions dans les banques de modules.</p>
+              class="rounded-[10px] border border-dashed border-[#cbdacf] px-[12px] py-[18px] text-center text-caption text-[#607269]">
+              Aucune question réutilisable. Créez d’abord des questions dans la banque du cours.</p>
             }
           </div>
         </section>
         <section
           class="rounded-[16px] border border-[#e6ece7] bg-white p-[16px] shadow-[0_12px_24px_-20px_rgba(30,30,30,0.2)]"
-          aria-label="Questions du quiz">
+          aria-label="Questions du QCM">
           <div class="mb-[12px] flex items-start justify-between gap-[10px] border-b border-[#edf1ef] pb-[12px]">
             <div>
-              <p class="m-0 text-[0.58rem] font-bold uppercase tracking-[0.12em] text-[#2e6d4d]">Quiz en préparation</p>
-              <h2 class="mt-[4px] text-[1rem] font-bold text-[#1e1e1e]">{{ quizSettings.title }}</h2>
+              <p class="m-0 text-caption font-bold uppercase tracking-[0.12em] text-[#2e6d4d]">QCM en préparation</p>
+              @if (editionTitreQuizOuverte) {
+              <input
+                type="text"
+                [(ngModel)]="quizSettings.title"
+                aria-label="Titre du QCM"
+                class="mt-[4px] w-full rounded-[8px] border border-[#dfe9e1] bg-white px-[9px] py-[6px] text-body font-bold text-[#1e1e1e]"
+                placeholder="Titre du QCM" />
+              } @else {
+              <h2 class="mt-[4px] text-body font-bold text-[#1e1e1e]">{{ quizSettings.title }}</h2>
+              }
             </div>
-            <span class="shrink-0 rounded-full bg-[#dff3e4] px-[9px] py-[5px] text-[0.62rem] font-bold text-[#2e6d4d]">{{ questions.length }} question(s)</span>
+            <div class="flex shrink-0 items-center gap-[8px]">
+              <button
+                type="button"
+                class="rounded-[8px] border border-[#dfe9e1] bg-white px-[9px] py-[6px] text-caption font-bold text-[#2e6d4d]"
+                [attr.aria-expanded]="editionTitreQuizOuverte"
+                (click)="editionTitreQuizOuverte = !editionTitreQuizOuverte">
+                {{ editionTitreQuizOuverte ? 'Terminer' : 'Modifier le titre' }}
+              </button>
+              <span class="rounded-full bg-[#dff3e4] px-[9px] py-[5px] text-caption font-bold text-[#2e6d4d]">{{ questions.length }} question(s)</span>
+            </div>
+          </div>
+          <div class="mb-[12px] grid gap-[10px] rounded-[10px] border border-[#e6ece7] bg-[#f7faf8] p-[11px] sm:grid-cols-2">
+            <label class="text-caption font-bold text-[#44524c]">Note maximale
+              <input type="number" min="0.01" max="999.99" step="0.01"
+                [(ngModel)]="quizSettings.maxScore"
+                (ngModelChange)="mettreAJourNoteMaximale()"
+                class="mt-[4px] w-full rounded-[8px] border border-[#dfe9e1] bg-white px-[9px] py-[7px] font-normal" />
+            </label>
+            <label class="text-caption font-bold text-[#44524c]">
+              Durée du QCM (minutes, vide = illimitée)
+              <input type="number" min="1" step="1" [(ngModel)]="quizSettings.durationMinutes"
+                class="mt-[4px] w-full rounded-[8px] border border-[#dfe9e1] bg-white px-[9px] py-[7px] font-normal" />
+            </label>
+            <p class="m-0 text-caption leading-[1.45] text-[#607269] sm:col-span-2">
+              Note maximale paramétrée : {{ (quizSettings.maxScore || 0) | number:'1.0-2' }} points.
+              Total attribué aux questions : {{ totalPointsAttribues() | number:'1.0-2' }} points.
+            </p>
+            @if (erreurBareme) {
+              <p class="m-0 rounded-[8px] bg-red-50 p-[9px] text-caption text-red-700 sm:col-span-2" role="alert">{{ erreurBareme }}</p>
+            }
           </div>
           @if (questions.length) {
             <ol class="space-y-[8px]">
               @for (question of questions; track question.id; let index = $index) {
                 <li class="rounded-[10px] border border-[#e6ece7] bg-[#fafcfb] p-[11px]">
-                  <p class="m-0 text-[0.6rem] font-bold uppercase tracking-[0.08em] text-[#607269]">Question {{ index + 1 }}</p>
-                  <p class="mt-[4px] text-[0.72rem] font-semibold leading-[1.45] text-[#1e1e1e]">{{ question.title }}</p>
-                  <p class="mt-[5px] text-[0.65rem] text-[#53615c]">Réponse : {{ libelleReponseBrouillon(question) }}</p>
+                  <p class="m-0 text-caption font-bold uppercase tracking-[0.08em] text-[#607269]">Question {{ index + 1 }}</p>
+                  <p class="mt-[4px] text-caption font-semibold leading-[1.45] text-[#1e1e1e]">{{ question.title }}</p>
+                  <p class="mt-[5px] text-caption text-[#53615c]">Réponse : {{ libelleReponseBrouillon(question) }}</p>
+                  <label class="mt-[8px] flex items-center gap-[7px] text-caption font-bold text-[#44524c]">
+                    Points de la question
+                    <input type="number" min="0.01" [max]="maxPointsQuestion(question)" step="0.01"
+                      [ngModel]="pointsAttribuesQuestion(question)"
+                      (ngModelChange)="mettreAJourPointsQuestion(question, $event)"
+                      class="w-[100px] rounded-[7px] border border-[#dfe9e1] bg-white px-[8px] py-[5px] font-normal" />
+                  </label>
                 </li>
               }
             </ol>
           } @else {
-            <p class="rounded-[10px] border border-dashed border-[#cbdacf] px-[12px] py-[20px] text-center text-[0.68rem] text-[#607269]">Cochez les questions dans la banque pour les ajouter au quiz.</p>
+            <p class="rounded-[10px] border border-dashed border-[#cbdacf] px-[12px] py-[20px] text-center text-caption text-[#607269]">Cochez les questions dans la banque pour les ajouter au QCM.</p>
           }
           @if (erreur) {
-            <p class="mt-[12px] rounded-[9px] bg-red-50 p-[10px] text-[0.7rem] text-red-700" role="alert">{{ erreur }}</p>
+            <p class="mt-[12px] rounded-[9px] bg-red-50 p-[10px] text-caption text-red-700" role="alert">{{ erreur }}</p>
           }
           <div class="mt-[16px] flex justify-end border-t border-[#edf1ef] pt-[14px]">
-            <button type="button"
-              class="rounded-[9px] bg-[#2e6d4d] px-[14px] py-[9px] text-[0.68rem] font-bold text-white disabled:cursor-wait disabled:opacity-60"
-              [disabled]="sauvegardeEnCours || questions.length === 0" (click)="preparerBrouillon()">
-              {{ sauvegardeEnCours ? 'Enregistrement...' : 'Enregistrer le brouillon' }}
-            </button>
+            <div class="flex flex-wrap justify-end gap-[8px]">
+              @if (coursContextuelId) {
+                <button type="button"
+                  class="rounded-[9px] border border-[#dfe9e1] bg-white px-[14px] py-[9px] text-caption font-bold text-[#2e6d4d]"
+                  (click)="allerALaBanqueQuestions()">
+                  Créer une nouvelle question
+                </button>
+              }
+              <button type="button"
+                class="rounded-[9px] bg-[#2e6d4d] px-[14px] py-[9px] text-caption font-bold text-white disabled:cursor-wait disabled:opacity-60"
+                [disabled]="sauvegardeEnCours || questions.length === 0 || !baremeValide"
+                (click)="preparerBrouillon()">
+                {{ sauvegardeEnCours ? 'Enregistrement...' : 'Enregistrer' }}
+              </button>
+            </div>
           </div>
         </section>
       </div>
@@ -98,20 +212,30 @@
       role="dialog" aria-modal="true" aria-labelledby="quiz-ai-title" (click)="$event.stopPropagation()">
       <div class="flex items-start justify-between gap-[12px] border-b border-[#edf1ef] pb-[14px]">
         <div>
-          <p class="m-0 text-[0.62rem] font-bold uppercase tracking-[0.12em] text-[#2e6d4d]">Moteur IA · {{
+          <p class="m-0 text-caption font-bold uppercase tracking-[0.12em] text-[#2e6d4d]">Moteur IA · {{
             generationFournisseur }} · {{ generationModele }}</p>
-          <h2 id="quiz-ai-title" class="mt-[5px] text-[1.1rem] font-bold text-[#1e1e1e]">Questions · {{ moduleGenerationTitle
+          <h2 id="quiz-ai-title" class="mt-[5px] text-body font-bold text-[#1e1e1e]">Questions · {{ moduleGenerationTitle
             }}</h2>
         </div>
-        <button type="button" class="rounded-[8px] border border-[#dfe9e1] px-[10px] py-[7px] text-[0.72rem] font-bold"
+        <button type="button" class="rounded-[8px] border border-[#dfe9e1] px-[10px] py-[7px] text-caption font-bold"
           [disabled]="generationEnCours" (click)="fermerGenerationIA()">Fermer</button>
       </div>
       <div class="mt-[16px] grid gap-[12px] sm:grid-cols-2">
-        <label class="text-[0.68rem] font-bold text-[#44524c]">Nombre de questions
+        @if (generationPourBanqueCours) {
+        <label class="text-caption font-bold text-[#44524c] sm:col-span-2">Module source
+          <select [ngModel]="moduleGenerationId" (ngModelChange)="actualiserModuleGeneration($event)"
+            class="mt-[5px] w-full rounded-[8px] border border-[#dfe9e1] bg-white px-[10px] py-[9px] font-normal">
+            @for (module of coursModules; track module.id) {
+            <option [value]="module.id">{{ module.titre }}</option>
+            }
+          </select>
+        </label>
+        }
+        <label class="text-caption font-bold text-[#44524c]">Nombre de questions
           <input type="number" min="1" max="10" [(ngModel)]="generationNombreQuestions"
             class="mt-[5px] w-full rounded-[8px] border border-[#dfe9e1] bg-white px-[10px] py-[9px] font-normal" />
         </label>
-        <label class="text-[0.68rem] font-bold text-[#44524c]">Difficulté
+        <label class="text-caption font-bold text-[#44524c]">Difficulté
           <select [(ngModel)]="generationDifficulte"
             class="mt-[5px] w-full rounded-[8px] border border-[#dfe9e1] bg-white px-[10px] py-[9px] font-normal">
             <option value="FACILE">Facile</option>
@@ -121,11 +245,11 @@
         </label>
       </div>
       <fieldset class="mt-[16px]">
-        <legend class="text-[0.68rem] font-bold text-[#44524c]">Types de questions</legend>
+        <legend class="text-caption font-bold text-[#44524c]">Types de questions</legend>
         <div class="mt-[8px] grid gap-[8px] sm:grid-cols-2">
           @for (type of typesQuestionIA; track type.value) {
           <label
-            class="flex items-center gap-[8px] rounded-[8px] border border-[#e6ece7] px-[10px] py-[8px] text-[0.68rem] text-[#34443b]">
+            class="flex items-center gap-[8px] rounded-[8px] border border-[#e6ece7] px-[10px] py-[8px] text-caption text-[#34443b]">
             <input type="checkbox" [checked]="generationTypesQuestion.includes(type.value)"
               [disabled]="generationEnCours"
               (change)="basculerTypeGeneration(type.value, $any($event.target).checked)" />
@@ -134,17 +258,17 @@
           }
         </div>
       </fieldset>
-      <p class="mt-[14px] text-[0.66rem] text-[#53615c]">Le contenu textuel du module, de ses chapitres et
-        sous-chapitres est transmis au moteur IA configuré pour générer le quiz.</p>
+      <p class="mt-[14px] text-caption text-[#53615c]">Le contenu textuel du module, de ses chapitres et
+        sous-chapitres est transmis au moteur IA configuré pour générer le QCM.</p>
       @if (generationErreur) {
-      <p class="mt-[12px] rounded-[8px] border border-red-200 bg-red-50 px-[11px] py-[9px] text-[0.7rem] text-red-700"
+      <p class="mt-[12px] rounded-[8px] border border-red-200 bg-red-50 px-[11px] py-[9px] text-caption text-red-700"
         role="alert">{{ generationErreur }}</p>
       }
       <div class="mt-[18px] flex justify-end gap-[8px] border-t border-[#edf1ef] pt-[14px]">
-        <button type="button" class="rounded-[8px] border border-[#dfe9e1] px-[12px] py-[9px] text-[0.68rem] font-bold"
+        <button type="button" class="rounded-[8px] border border-[#dfe9e1] px-[12px] py-[9px] text-caption font-bold"
           [disabled]="generationEnCours" (click)="fermerGenerationIA()">Annuler</button>
         <button type="button"
-          class="rounded-[8px] bg-[#2e6d4d] px-[14px] py-[9px] text-[0.68rem] font-bold text-white disabled:opacity-50"
+          class="rounded-[8px] bg-[#2e6d4d] px-[14px] py-[9px] text-caption font-bold text-white disabled:opacity-50"
           [disabled]="generationEnCours || !generationTypesQuestion.length || generationNombreQuestions < 1 || generationNombreQuestions > 10"
           (click)="genererQuizAvecIA()">
           {{ generationEnCours ? 'Génération du brouillon…' : 'Générer le brouillon' }}
@@ -153,34 +277,36 @@
     </section>
   </div>
   }
-  <div class="w-full" [hidden]="!!quizCreationModuleId">
+  <div class="w-full" [hidden]="!!quizCreationModuleId || creationQuizCoursOuverte">
     @if (!quizSelectionne) {
-    <!-- Titre de page et accès à la génération de quiz. -->
+    <!-- Titre de page et accès à la génération de QCM. -->
     <header
       class="mb-[24px] flex flex-col gap-[18px] rounded-[26px] border border-[#e6ece7] bg-gradient-to-br from-white via-[#fbfdfb] to-[#f3faf4] p-[22px] shadow-[0_16px_36px_-28px_rgba(30,30,30,0.33)] sm:flex-row sm:items-end sm:justify-between">
       <div>
-        <h1 class="mt-[8px] text-[clamp(2.2rem,3.2vw,3.8rem)] font-black tracking-[-0.06em] text-[#1E1E1E]">
-          {{ coursContextuelId ? (modePage === 'quiz' ? 'Quiz du cours' : 'Banques de questions') : 'Banque de Quiz' }}
+        <h1 class="mt-[8px] text-hero font-black tracking-[-0.06em] text-[#1E1E1E]">
+          {{ coursContextuelId ? (modePage === 'quiz' ? 'QCM du cours' : 'Banques de questions') : 'Banque de QCM' }}
         </h1>
         @if (coursContextuelTitre) {
-        <p class="mt-[8px] text-[0.8rem] font-semibold text-[#53615c]">{{ coursContextuelTitre }}</p>
+        <p class="mt-[10px] text-h3 font-bold leading-tight text-[#3d5147] sm:text-role-h2">
+          {{ coursContextuelTitre }}
+        </p>
         }
       </div>
 
       <div class="flex flex-wrap gap-[8px]">
         @if (coursContextuelId) {
         <button type="button"
-          class="rounded-[14px] border border-[#dfe9e1] bg-white px-[14px] py-[10px] text-[0.72rem] font-bold text-[#2e6d4d]"
+          class="rounded-[14px] border border-[#dfe9e1] bg-white px-[14px] py-[10px] text-caption font-bold text-[#2e6d4d]"
           (click)="retourCours.emit()">
           Retour au cours
         </button>
         }
         @if (!coursContextuelId) {
         <button type="button"
-          class="inline-flex items-center justify-center gap-[8px] rounded-[14px] border border-[#a7dcb5] bg-[#CFF4D5] px-[18px] py-[11px] text-[0.78rem] font-bold text-[#1E1E1E] shadow-[0_12px_24px_-16px_rgba(45,122,82,0.55)] transition-all duration-200 hover:-translate-y-[1px] hover:shadow-[0_18px_28px_-18px_rgba(45,122,82,0.58)]"
+          class="inline-flex items-center justify-center gap-[8px] rounded-[14px] border border-[#a7dcb5] bg-[#CFF4D5] px-[18px] py-[11px] text-body-sm font-bold text-[#1E1E1E] shadow-[0_12px_24px_-16px_rgba(45,122,82,0.55)] transition-all duration-200 hover:-translate-y-[1px] hover:shadow-[0_18px_28px_-18px_rgba(45,122,82,0.58)]"
           (click)="nouveauQuiz()">
-          <span class="text-[1rem] leading-none">＋</span>
-          Nouveau quiz
+          <span class="text-body leading-none">＋</span>
+          Nouveau QCM
         </button>
         }
       </div>
@@ -188,16 +314,22 @@
     @if (editeurOuvert) {
     <app-quiz-editor [quizIdEnCours]="quizIdEnCours" [quizSettings]="quizSettings" [questions]="questions"
       [typesQuestion]="typesQuestion" [cours]="cours" [coursContextuelId]="coursContextuelId"
-      [coursContextuelTitre]="coursContextuelTitre" [coursModules]="coursModules" [erreur]="erreur"
+      [coursContextuelTitre]="coursContextuelTitre" [coursModules]="coursModules"
+      [banqueQuestionsParModule]="banqueQuestionsParModule" [erreur]="erreur"
+      [erreurBareme]="erreurBareme"
+      [baremeValide]="baremeValide"
+      [modeBanqueQuestions]="editionBanqueQuestions"
       [sauvegardeEnCours]="sauvegardeEnCours" [ongletEditeur]="ongletEditeur"
-      (ongletEditeurChange)="ongletEditeur = $event" (action)="traiterActionEditeur($event)"></app-quiz-editor>
+      (ongletEditeurChange)="ongletEditeur = $event" (action)="traiterActionEditeur($event)"
+      (scoreQuestionChange)="mettreAJourPointsQuestion($event.question, $event.points)"
+      (scoreConfigurationChange)="mettreAJourNoteMaximale()"></app-quiz-editor>
     }
     @if (message) {
-    <p class="mb-[14px] rounded-[10px] border border-[#c8e6d0] bg-[#eff9f1] px-[12px] py-[10px] text-[0.7rem] text-[#267342]"
+    <p class="mb-[14px] rounded-[10px] border border-[#c8e6d0] bg-[#eff9f1] px-[12px] py-[10px] text-caption text-[#267342]"
       role="status">{{ message }}</p>
     }
     @if (erreur && !editeurOuvert) {
-    <p class="mb-[14px] rounded-[10px] border border-red-200 bg-red-50 px-[12px] py-[10px] text-[0.7rem] text-red-700"
+    <p class="mb-[14px] rounded-[10px] border border-red-200 bg-red-50 px-[12px] py-[10px] text-caption text-red-700"
       role="alert">{{ erreur }}</p>
     }
     @if (coursContextuelId && modePage === 'quiz' && !editeurOuvert) {
@@ -205,51 +337,176 @@
       class="mb-[22px] rounded-[18px] border border-[#e6ece7] bg-white p-[16px] shadow-[0_12px_24px_-20px_rgba(30,30,30,0.2)]">
       <div class="mb-[12px] flex flex-wrap items-center justify-between gap-[10px]">
         <div>
-          <p class="m-0 text-[0.58rem] font-bold uppercase tracking-[0.12em] text-[#2e6d4d]">Évaluation du cours complet</p>
-          <h2 class="mt-[4px] text-[1rem] font-bold text-[#1e1e1e]">Quiz du cours</h2>
+          <p class="m-0 text-caption font-bold uppercase tracking-[0.12em] text-[#2e6d4d]">Évaluation du cours complet</p>
+          <h2 class="mt-[4px] text-body font-bold text-[#1e1e1e]">QCM du cours</h2>
         </div>
         <button type="button"
-          class="rounded-[8px] bg-[#2e6d4d] px-[12px] py-[9px] text-[0.7rem] font-bold text-white disabled:cursor-not-allowed disabled:opacity-50"
+          class="rounded-[8px] bg-[#2e6d4d] px-[12px] py-[9px] text-caption font-bold text-white disabled:cursor-not-allowed disabled:opacity-50"
           [disabled]="!questionsDisponiblesDuCours().length"
-          (click)="nouveauQuiz()">Créer un quiz</button>
+          (click)="nouveauQuiz()">Séléctionner des questions</button>
       </div>
       <div class="space-y-[10px]">
         @for (quiz of quizsDuCours(); track quiz.id) {
         <article class="rounded-[12px] border border-[#dfe9e1] bg-[#f8faf8] p-[14px]">
           <div class="flex flex-wrap items-center justify-between gap-[10px]">
             <div>
-              <p class="m-0 text-[0.82rem] font-semibold text-[#1e1e1e]">{{ quiz.titre }}</p>
-              <p class="m-0 mt-[4px] text-[0.68rem] text-[#607269]">
+              <p class="m-0 text-body-sm font-semibold text-[#1e1e1e]">{{ quiz.titre }}</p>
+              <p class="m-0 mt-[4px] text-caption text-[#607269]">
                 {{ quiz.questions.length }} question(s) · {{ libelleStatut(quiz.statut) }}
               </p>
             </div>
-            <div class="flex gap-[8px]">
-              @if (quiz.statut === 'BROUILLON') {
-              <button type="button" class="text-[0.72rem] font-bold text-[#2e6d4d] underline-offset-2 hover:underline"
-                (click)="modifierQuiz(quiz)">Modifier</button>
+            <div class="flex flex-wrap gap-[8px]">
+              <button type="button"
+                class="rounded-[8px] border border-[#dfe9e1] bg-white p-[7px] text-[#2e6d4d] hover:border-[#9fd9b4]"
+                [attr.aria-label]="'Aperçu du QCM ' + quiz.titre" title="Aperçu"
+                (click)="ouvrirQuiz(quiz)">
+                <svg aria-hidden="true" viewBox="0 0 24 24" class="h-[18px] w-[18px]" fill="none"
+                  stroke="currentColor" stroke-width="1.8">
+                  <path d="M2.5 12s3.2-6 9.5-6 9.5 6 9.5 6-3.2 6-9.5 6-9.5-6-9.5-6Z" />
+                  <circle cx="12" cy="12" r="2.5" />
+                </svg>
+              </button>
+              @if (peutGererQuiz(quiz)) {
+              @if (quiz.statut !== 'PUBLIE' && quiz.statut !== 'ARCHIVE') {
+              <button type="button" class="text-caption font-bold text-[#2e6d4d] underline-offset-2 hover:underline"
+                [disabled]="actionQuizEnCours === quiz.id"
+                (click)="demanderPlanificationQuiz(quiz)">Planifier</button>
               }
-              <button type="button" class="text-[0.72rem] font-bold text-[#2e6d4d] underline-offset-2 hover:underline"
-                (click)="ouvrirQuiz(quiz)">Consulter</button>
+              <button type="button" class="text-caption font-bold text-[#2e6d4d] underline-offset-2 hover:underline"
+                [disabled]="actionQuizEnCours === quiz.id" (click)="modifierQuiz(quiz)">Modifier</button>
+              <button type="button"
+                class="text-caption font-bold text-red-700 underline-offset-2 hover:underline disabled:opacity-50"
+                [disabled]="actionQuizEnCours === quiz.id" (click)="supprimerQuiz(quiz)">Supprimer</button>
+              }
+              @if (quiz.statut === 'PUBLIE' && !estBanqueDeQuestions(quiz)) {
+              <button type="button"
+                class="text-caption font-bold text-amber-700 underline-offset-2 hover:underline disabled:opacity-50"
+                [disabled]="actionQuizEnCours === quiz.id"
+                (click)="depublierQuiz(quiz)">
+                {{ actionQuizEnCours === quiz.id ? 'Dépublication…' : 'Dépublier' }}
+              </button>
+              }
+              @if (!estBanqueDeQuestions(quiz)) {
+              <button type="button"
+                class="text-caption font-bold text-[#2e6d4d] underline-offset-2 hover:underline"
+                [disabled]="actionQuizEnCours === quiz.id"
+                (click)="ouvrirDuplicationQuiz(quiz)">Dupliquer vers</button>
+              }
             </div>
           </div>
         </article>
         } @empty {
-        <p class="m-0 rounded-[10px] border border-dashed border-[#cbdacf] px-[12px] py-[18px] text-center text-[0.68rem] text-[#607269]">
-          Aucun quiz n’a encore été créé pour ce cours. Les questions des différents modules restent dans leurs banques respectives.
+        <p class="m-0 rounded-[10px] border border-dashed border-[#cbdacf] px-[12px] py-[18px] text-center text-caption text-[#607269]">
+          Aucun QCM n’a encore été créé pour ce cours.
+          @if (banqueQuestionsParModule) {
+          Les questions des différents modules restent dans leurs banques respectives.
+          } @else {
+          Les questions sont disponibles dans la banque unique du cours.
+          }
         </p>
         }
       </div>
     </section>
     }
-    @if (coursContextuelId && modePage === 'banque' && !editeurOuvert) {
+    @if (coursContextuelId && modePage === 'banque' && !editeurOuvert && !banqueQuestionsParModule) {
+    <section
+      class="mb-[22px] rounded-[18px] border border-[#e6ece7] bg-white p-[16px] shadow-[0_12px_24px_-20px_rgba(30,30,30,0.2)]">
+      <div class="mb-[12px] flex flex-wrap items-center justify-between gap-[10px]">
+        <div>
+          <p class="m-0 text-caption font-bold uppercase tracking-[0.12em] text-[#2e6d4d]">Cours complet</p>
+          <h2 class="mt-[4px] text-body font-bold text-[#1e1e1e]">Banque de questions du cours</h2>
+        </div>
+        <div class="flex items-center gap-[10px]">
+          <span class="rounded-full bg-[#dff3e4] px-[9px] py-[5px] text-caption font-bold text-[#2e6d4d]">
+            {{ nombreQuestionsFiltres }} question(s)
+          </span>
+          <label>
+            <span class="sr-only">Choisir le mode de création des questions du cours</span>
+            <select
+              class="rounded-[8px] border border-[#2e6d4d] bg-[#2e6d4d] px-[12px] py-[9px] text-caption font-bold text-white"
+              aria-label="Choisir le mode de création des questions du cours"
+              (change)="selectionnerModeCreationQuestions(null, $event)"
+            >
+              <option value="" selected disabled>{{ libelleBoutonCreationQuestions() }}</option>
+              <option class="bg-white text-[#1e1e1e]" value="manuelle">Manuelle</option>
+              <option class="bg-white text-[#1e1e1e]" value="ia">Assisté par l’IA</option>
+            </select>
+          </label>
+          <button type="button"
+            class="rounded-[8px] border border-[#2e6d4d] bg-white px-[12px] py-[9px] text-caption font-bold text-[#2e6d4d]"
+            (click)="demanderCreationQuiz()">Créer un QCM</button>
+        </div>
+      </div>
+      @for (quiz of quizsBanqueDuCours(); track quiz.id) {
+      <article class="mb-[12px] rounded-[12px] border border-[#dfe9e1] bg-[#f8faf8] p-[14px] last:mb-0">
+        <div class="mb-[10px] flex flex-wrap items-center justify-between gap-[10px]">
+          <div class="min-w-0">
+            <p class="m-0 truncate text-body-sm font-semibold text-[#1e1e1e]">{{ quiz.titre }}</p>
+            <p class="m-0 mt-[4px] text-caption text-[#607269]">
+              {{ quiz.questions.length }} question(s) · Banque du cours
+            </p>
+          </div>
+          <div class="flex shrink-0 flex-wrap justify-end gap-[8px]">
+            @if (estBanqueDeQuestions(quiz) && quiz.statut === 'BROUILLON') {
+            <button type="button"
+              class="text-caption font-bold text-[#2e6d4d] underline-offset-2 hover:underline"
+              [disabled]="actionQuizEnCours === quiz.id"
+              (click)="modifierQuiz(quiz)">Modifier</button>
+            } @else if (!estBanqueDeQuestions(quiz) && peutGererQuiz(quiz)) {
+            <button type="button"
+              class="text-caption font-bold text-[#2e6d4d] underline-offset-2 hover:underline"
+              [disabled]="actionQuizEnCours === quiz.id"
+              (click)="modifierQuiz(quiz)">Modifier</button>
+            <button type="button"
+              class="text-caption font-bold text-red-700 underline-offset-2 hover:underline disabled:opacity-50"
+              [disabled]="actionQuizEnCours === quiz.id"
+              (click)="supprimerQuiz(quiz)">Supprimer</button>
+            }
+            <button type="button"
+              class="rounded-[8px] border border-[#dfe9e1] bg-white p-[7px] text-[#2e6d4d] hover:border-[#9fd9b4]"
+              [attr.aria-label]="'Aperçu du QCM ' + quiz.titre" title="Aperçu"
+              (click)="ouvrirQuiz(quiz)">
+              <svg aria-hidden="true" viewBox="0 0 24 24" class="h-[18px] w-[18px]" fill="none"
+                stroke="currentColor" stroke-width="1.8">
+                <path d="M2.5 12s3.2-6 9.5-6 9.5 6 9.5 6-3.2 6-9.5 6-9.5-6-9.5-6Z" />
+                <circle cx="12" cy="12" r="2.5" />
+              </svg>
+            </button>
+          </div>
+        </div>
+        <ol class="space-y-[10px]">
+          @for (question of quiz.questions; track $index; let questionIndex = $index) {
+          <li data-quiz-question class="rounded-[10px] border border-[#edf1ef] bg-white px-[14px] py-[12px]">
+            <p class="m-0 text-body-sm font-semibold leading-[1.55] text-[#1e1e1e]">
+              {{ questionIndex + 1 }}. {{ question.title || question.enonce }}
+            </p>
+            @if (question.propositions.length) {
+            <ul class="mt-[8px] list-disc space-y-[5px] pl-[22px] text-body-sm leading-[1.5] text-[#53615c]">
+              @for (proposition of question.propositions; track proposition) {
+              <li>{{ proposition }}</li>
+              }
+            </ul>
+            }
+          </li>
+          }
+        </ol>
+      </article>
+      } @empty {
+      <p class="m-0 rounded-[10px] border border-dashed border-[#cbdacf] px-[12px] py-[18px] text-center text-caption text-[#607269]">
+        Aucune question pour ce cours. Créez la première question dans la banque unique du cours.
+      </p>
+      }
+    </section>
+    }
+    @if (coursContextuelId && modePage === 'banque' && !editeurOuvert && banqueQuestionsParModule) {
     <section
       class="mb-[22px] rounded-[18px] border border-[#e6ece7] bg-white p-[16px] shadow-[0_12px_24px_-20px_rgba(30,30,30,0.2)]">
       <div class="mb-[12px] flex items-center justify-between gap-[10px]">
         <div>
-          <p class="m-0 text-[0.58rem] font-bold uppercase tracking-[0.12em] text-[#2e6d4d]">Structure du cours</p>
-          <h2 class="mt-[4px] text-[1rem] font-bold text-[#1e1e1e]">Banque de questions par module</h2>
+          <p class="m-0 text-caption font-bold uppercase tracking-[0.12em] text-[#2e6d4d]">Structure du cours</p>
+          <h2 class="mt-[4px] text-body font-bold text-[#1e1e1e]">Banque de questions par module</h2>
         </div>
-        <span class="rounded-full bg-[#dff3e4] px-[9px] py-[5px] text-[0.62rem] font-bold text-[#2e6d4d]">{{
+        <span class="rounded-full bg-[#dff3e4] px-[9px] py-[5px] text-caption font-bold text-[#2e6d4d]">{{
           nombreQuestionsFiltres }} question(s)</span>
       </div>
       <div class="space-y-[12px]">
@@ -258,18 +515,27 @@
           <div class="flex items-center justify-between gap-[12px] px-[16px] py-[13px]">
             <button type="button" class="flex min-w-0 flex-1 items-center gap-[10px] text-left"
               (click)="basculerModule(module.id)">
-              <span class="text-[0.85rem] text-[#2e6d4d]">{{ moduleEstOuvert(module.id) ? '▾' : '▸' }}</span>
-              <strong class="truncate text-[0.9rem] text-[#1e1e1e]">{{ module.titre }}</strong>
-              <span class="shrink-0 rounded-full bg-white px-[9px] py-[4px] text-[0.68rem] font-bold text-[#607269]">{{
+              <span class="text-body-sm text-[#2e6d4d]">{{ moduleEstOuvert(module.id) ? '▾' : '▸' }}</span>
+              <strong class="truncate text-body-sm text-[#1e1e1e]">{{ module.titre }}</strong>
+              <span class="shrink-0 rounded-full bg-white px-[9px] py-[4px] text-caption font-bold text-[#607269]">{{
                 nombreQuestionsDuModule(module.id) }} question(s)</span>
             </button>
-            <div class="flex shrink-0 flex-wrap justify-end gap-[8px]">
+            <div class="flex shrink-0 flex-wrap items-center justify-end gap-[8px]">
+              <label>
+                <span class="sr-only">Choisir le mode de création des questions pour {{ module.titre }}</span>
+                <select
+                  class="rounded-[8px] border border-[#2e6d4d] bg-[#2e6d4d] px-[12px] py-[9px] text-caption font-bold text-white"
+                  [attr.aria-label]="'Choisir le mode de création des questions pour ' + module.titre"
+                  (change)="selectionnerModeCreationQuestions(module, $event)"
+                >
+                  <option value="" selected disabled>{{ libelleBoutonCreationQuestions(module) }}</option>
+                  <option class="bg-white text-[#1e1e1e]" value="manuelle">Manuelle</option>
+                  <option class="bg-white text-[#1e1e1e]" value="ia">Assisté par l’IA</option>
+                </select>
+              </label>
               <button type="button"
-                class="rounded-[8px] border border-[#2e6d4d] bg-[#eef7f0] px-[12px] py-[9px] text-[0.7rem] font-bold text-[#2e6d4d]"
-                (click)="ouvrirGenerationIA(module)">Générer des questions avec l’IA</button>
-              <button type="button"
-                class="rounded-[8px] bg-[#2e6d4d] px-[12px] py-[9px] text-[0.7rem] font-bold text-white"
-                (click)="nouveauQuiz(module.id)">Créer des questions</button>
+                class="rounded-[8px] border border-[#2e6d4d] bg-white px-[12px] py-[9px] text-caption font-bold text-[#2e6d4d]"
+                (click)="demanderCreationQuiz()">Créer un QCM</button>
             </div>
           </div>
           @if (moduleEstOuvert(module.id)) {
@@ -278,28 +544,47 @@
             <div class="border-b border-[#edf1ef] py-[13px] last:border-b-0">
               <div class="mb-[10px] flex items-center justify-between gap-[10px]">
                 <div class="min-w-0">
-                  <p class="m-0 truncate text-[0.82rem] font-semibold text-[#1e1e1e]">{{ quiz.titre }}</p>
-                  <p class="m-0 mt-[4px] text-[0.68rem] text-[#607269]">
+                  <p class="m-0 truncate text-body-sm font-semibold text-[#1e1e1e]">{{ quiz.titre }}</p>
+                  <p class="m-0 mt-[4px] text-caption text-[#607269]">
                     {{ quiz.questions.length }} question(s) · Banque du module
                   </p>
                 </div>
                 <div class="flex shrink-0 flex-wrap justify-end gap-[8px]">
+                  @if (estBanqueDeQuestions(quiz)) {
                   <button type="button"
-                    class="text-[0.72rem] font-bold text-[#2e6d4d] underline-offset-2 hover:underline"
+                    class="text-caption font-bold text-[#2e6d4d] underline-offset-2 hover:underline"
+                    [disabled]="actionQuizEnCours === quiz.id"
+                    (click)="modifierQuiz(quiz)">Modifier</button>
+                  } @else if (peutGererQuiz(quiz)) {
+                  <button type="button"
+                    class="text-caption font-bold text-[#2e6d4d] underline-offset-2 hover:underline"
+                    [disabled]="actionQuizEnCours === quiz.id"
                     (click)="modifierQuiz(quiz)">Modifier</button>
                   <button type="button"
-                    class="text-[0.72rem] font-bold text-[#2e6d4d] underline-offset-2 hover:underline"
-                    (click)="ouvrirQuiz(quiz)">Consulter</button>
+                    class="text-caption font-bold text-red-700 underline-offset-2 hover:underline disabled:opacity-50"
+                    [disabled]="actionQuizEnCours === quiz.id"
+                    (click)="supprimerQuiz(quiz)">Supprimer</button>
+                  }
+                  <button type="button"
+                    class="rounded-[8px] border border-[#dfe9e1] bg-white p-[7px] text-[#2e6d4d] hover:border-[#9fd9b4]"
+                    [attr.aria-label]="'Aperçu du QCM ' + quiz.titre" title="Aperçu"
+                    (click)="ouvrirQuiz(quiz)">
+                    <svg aria-hidden="true" viewBox="0 0 24 24" class="h-[18px] w-[18px]" fill="none"
+                      stroke="currentColor" stroke-width="1.8">
+                      <path d="M2.5 12s3.2-6 9.5-6 9.5 6 9.5 6-3.2 6-9.5 6-9.5-6-9.5-6Z" />
+                      <circle cx="12" cy="12" r="2.5" />
+                    </svg>
+                  </button>
                 </div>
               </div>
               <ol class="space-y-[10px]">
                 @for (question of quiz.questions; track $index; let questionIndex = $index) {
                 <li data-quiz-question class="rounded-[10px] border border-[#edf1ef] bg-[#f8faf8] px-[14px] py-[12px]">
-                  <p class="m-0 text-[0.88rem] font-semibold leading-[1.55] text-[#1e1e1e]">
+                  <p class="m-0 text-body-sm font-semibold leading-[1.55] text-[#1e1e1e]">
                     {{ questionIndex + 1 }}. {{ question.title || question.enonce }}
                   </p>
                   @if (question.propositions.length) {
-                  <ul class="mt-[8px] list-disc space-y-[5px] pl-[22px] text-[0.78rem] leading-[1.5] text-[#53615c]">
+                  <ul class="mt-[8px] list-disc space-y-[5px] pl-[22px] text-body-sm leading-[1.5] text-[#53615c]">
                     @for (proposition of question.propositions; track proposition) {
                     <li>{{ proposition }}</li>
                     }
@@ -310,14 +595,14 @@
               </ol>
             </div>
             } @empty {
-            <p class="m-0 py-[12px] text-[0.78rem] text-[#607269]">Aucun quiz dans ce module.</p>
+            <p class="m-0 py-[12px] text-body-sm text-[#607269]">Aucun QCM dans ce module.</p>
             }
           </div>
           }
         </div>
         } @empty {
         <p
-          class="m-0 rounded-[10px] border border-dashed border-[#cbdacf] px-[12px] py-[18px] text-center text-[0.68rem] text-[#607269]">
+          class="m-0 rounded-[10px] border border-dashed border-[#cbdacf] px-[12px] py-[18px] text-center text-caption text-[#607269]">
           Aucun module dans ce cours.</p>
         }
       </div>
@@ -325,14 +610,14 @@
     }
     @if (!coursContextuelId) {
 
-    <!-- Filtres et recherche dans la banque de quiz. -->
+    <!-- Filtres et recherche dans la banque de QCM. -->
     <div
       class="mb-[22px] flex flex-col gap-[14px] rounded-[20px] border border-[#e6ece7] bg-white p-[16px] shadow-[0_12px_24px_-20px_rgba(30,30,30,0.2)] lg:flex-row lg:items-center lg:justify-between">
       <div class="flex flex-wrap gap-[8px]">
         @if (!coursContextuelId) {
         @for (filtre of filtres; track filtre) {
         <button type="button"
-          class="chip rounded-[12px] border px-[12px] py-[7px] text-[0.66rem] font-bold uppercase tracking-[0.08em]"
+          class="chip rounded-[12px] border px-[12px] py-[7px] text-caption font-bold uppercase tracking-[0.08em]"
           [class.is-active]="filtreActif === filtre" [class.border-[#dfe9e1]]="filtreActif !== filtre"
           [class.bg-white]="filtreActif !== filtre" [class.text-[#4c5d56]]="filtreActif !== filtre"
           (click)="setFiltre(filtre)">
@@ -344,21 +629,21 @@
 
       <label class="relative block w-full max-w-[320px]">
         <span class="sr-only">Recherche</span>
-        <input [(ngModel)]="recherche" type="search" placeholder="Rechercher un quiz"
-          class="w-full rounded-[12px] border border-[#dfe9e1] bg-[#f7faf8] px-[12px] py-[10px] text-[0.74rem] text-[#1E1E1E] placeholder:text-[#607269] focus:border-[#9fd9b4] focus:outline-none focus:ring-4 focus:ring-[#afecc8]/25" />
+        <input [(ngModel)]="recherche" type="search" placeholder="Rechercher un QCM"
+          class="w-full rounded-[12px] border border-[#dfe9e1] bg-[#f7faf8] px-[12px] py-[10px] text-caption text-[#1E1E1E] placeholder:text-[#607269] focus:border-[#9fd9b4] focus:outline-none focus:ring-4 focus:ring-[#afecc8]/25" />
       </label>
     </div>
 
     @if (chargementQuiz) {
-    <p class="rounded-[14px] bg-white p-[18px] text-[0.76rem] text-[#607269]">
-      Chargement des quiz enregistrés...
+    <p class="rounded-[14px] bg-white p-[18px] text-body-sm text-[#607269]">
+      Chargement des QCM enregistrés...
     </p>
     } @else if (erreurChargement) {
-    <p class="rounded-[14px] border border-red-200 bg-red-50 p-[18px] text-[0.76rem] text-red-700" role="alert">
+    <p class="rounded-[14px] border border-red-200 bg-red-50 p-[18px] text-body-sm text-red-700" role="alert">
       {{ erreurChargement }}
     </p>
     } @else {
-    <!-- Résultats : une carte par quiz réellement enregistré. -->
+    <!-- Résultats : une carte par QCM réellement enregistré. -->
     <div class="qa-grid grid gap-[18px]">
       @for (quiz of quizsFiltres; track quiz.id) {
       <article
@@ -367,65 +652,77 @@
           <div class="flex items-start justify-between gap-[12px]">
             <div class="min-w-0 flex-1">
               <div
-                class="mb-[12px] inline-flex items-center gap-[8px] rounded-[10px] border border-[#dfe9e1] bg-[#f8faf8] px-[9px] py-[5px] text-[0.58rem] font-bold uppercase tracking-[0.08em] text-[#435a4b]">
+                class="mb-[12px] inline-flex items-center gap-[8px] rounded-[10px] border border-[#dfe9e1] bg-[#f8faf8] px-[9px] py-[5px] text-caption font-bold uppercase tracking-[0.08em] text-[#435a4b]">
                 <span class="h-[6px] w-[6px] rounded-full bg-[#6bbd8a]"></span>
                 {{ getCategorie(quiz) }}
               </div>
-              <h2 class="m-0 text-[1.15rem] font-bold leading-[1.3] tracking-[-0.04em] text-[#1E1E1E]">
+              <h2 class="m-0 text-h4 font-bold leading-[1.3] tracking-[-0.04em] text-[#1E1E1E]">
                 {{ quiz.titre }}
               </h2>
             </div>
 
-            <span class="rounded-full px-[8px] py-[5px] text-[0.57rem] font-bold uppercase tracking-[0.08em]"
+            <span class="rounded-full px-[8px] py-[5px] text-caption font-bold uppercase tracking-[0.08em]"
               [ngClass]="getStatutClass(quiz.statut)">
               {{ libelleStatut(quiz.statut) }}
             </span>
           </div>
 
           <div class="mt-[16px] flex items-center gap-[10px]">
-            <span class="rounded-[10px] px-[8px] py-[5px] text-[0.58rem] font-bold text-[#1E1E1E]" class="bg-[#DFF7E5]">
+            <span class="rounded-[10px] px-[8px] py-[5px] text-caption font-bold text-[#1E1E1E]" class="bg-[#DFF7E5]">
               {{ libelleNiveau(quiz.niveau) }}
             </span>
-            <span class="text-[0.63rem] font-medium text-[#5d6d68]">{{ quiz.questions.length }} questions</span>
+            <span class="text-caption font-medium text-[#5d6d68]">{{ quiz.questions.length }} questions</span>
           </div>
 
-          <p class="mt-[14px] truncate text-[0.68rem] text-[#607269]">
+          <p class="mt-[14px] truncate text-caption text-[#607269]">
             Source : {{ sourceQuiz(quiz) }}
           </p>
         </div>
 
         <div
           class="flex items-center justify-between gap-[10px] border-t border-[#edf1ef] bg-[#fbfcfb] px-[18px] py-[14px]">
-          <span class="text-[0.61rem] text-[#607269]">Créé le {{ quiz.cree_le | date: 'short' }}</span>
+          <span class="text-caption text-[#607269]">Créé le {{ quiz.cree_le | date: 'dd/MM/yyyy' }}</span>
           <div class="flex flex-wrap gap-[6px]">
-            @if (quiz.statut === 'BROUILLON') {
             <button type="button"
-              class="rounded-[10px] border border-[#dfe9e1] bg-white px-[10px] py-[8px] text-[0.62rem] font-bold text-[#2e6d4d] disabled:opacity-50"
+              class="rounded-[8px] border border-[#dfe9e1] bg-white p-[7px] text-[#2e6d4d] hover:border-[#9fd9b4]"
+              [attr.aria-label]="'Aperçu du QCM ' + quiz.titre" title="Aperçu"
+              (click)="ouvrirQuiz(quiz)">
+              <svg aria-hidden="true" viewBox="0 0 24 24" class="h-[18px] w-[18px]" fill="none"
+                stroke="currentColor" stroke-width="1.8">
+                <path d="M2.5 12s3.2-6 9.5-6 9.5 6 9.5 6-3.2 6-9.5 6-9.5-6-9.5-6Z" />
+                <circle cx="12" cy="12" r="2.5" />
+              </svg>
+            </button>
+            @if (peutGererQuiz(quiz)) {
+            <button type="button"
+              class="rounded-[10px] border border-[#dfe9e1] bg-white px-[10px] py-[8px] text-caption font-bold text-[#2e6d4d] disabled:opacity-50"
               [disabled]="actionQuizEnCours === quiz.id" (click)="modifierQuiz(quiz)">
               Modifier
             </button>
             <button type="button"
-              class="rounded-[10px] border border-red-200 bg-white px-[10px] py-[8px] text-[0.62rem] font-bold text-red-700 disabled:opacity-50"
+              class="rounded-[10px] border border-red-200 bg-white px-[10px] py-[8px] text-caption font-bold text-red-700 disabled:opacity-50"
               [disabled]="actionQuizEnCours === quiz.id" (click)="supprimerQuiz(quiz)">
               Supprimer
             </button>
             }
+            @if (quiz.statut === 'PUBLIE' && !estBanqueDeQuestions(quiz)) {
             <button type="button"
-              class="rounded-[10px] border border-[#dfe9e1] bg-white px-[12px] py-[8px] text-[0.62rem] font-bold uppercase tracking-[0.08em] text-[#1E1E1E] transition hover:border-[#9fd9b4] hover:bg-[#f4faf5]"
-              (click)="ouvrirQuiz(quiz)">
-              Consulter
+              class="rounded-[10px] border border-amber-200 bg-white px-[10px] py-[8px] text-caption font-bold text-amber-800 disabled:opacity-50"
+              [disabled]="actionQuizEnCours === quiz.id" (click)="depublierQuiz(quiz)">
+              {{ actionQuizEnCours === quiz.id ? 'Dépublication…' : 'Dépublier' }}
             </button>
+            }
           </div>
         </div>
       </article>
       }
     </div>
 
-    <!-- Aucun quiz enregistré ou aucun résultat pour les filtres actifs. -->
+    <!-- Aucun QCM enregistré ou aucun résultat pour les filtres actifs. -->
     @if (quizsFiltres.length === 0) {
     <div
-      class="mt-[22px] rounded-[20px] border border-dashed border-[#d7ddd8] bg-white/70 px-[18px] py-[48px] text-center text-[0.75rem] text-[#51615c]">
-      {{ coursContextuelId ? 'Aucun quiz n’est encore associé à ce cours.' : 'Aucun quiz ne correspond à votre
+      class="mt-[22px] rounded-[20px] border border-dashed border-[#d7ddd8] bg-white/70 px-[18px] py-[48px] text-center text-caption text-[#51615c]">
+      {{ coursContextuelId ? 'Aucun QCM n’est encore associé à ce cours.' : 'Aucun QCM ne correspond à votre
       recherche.' }}
     </div>
     }
@@ -433,78 +730,68 @@
     }
     }
 
-    <!-- Fiche de consultation avec les énoncés, choix et réponses enregistrés. -->
     @if (quizSelectionne; as quiz) {
-    <section
-      class="rounded-[20px] border border-[#dfe9e1] bg-white p-[18px] shadow-[0_14px_28px_-22px_rgba(30,30,30,0.24)] sm:p-[22px]"
-      aria-label="Détail du quiz">
-      <div class="mb-[18px] flex flex-wrap items-center justify-between gap-[12px] border-b border-[#edf1ef] pb-[14px]">
-        <div>
-          <p class="m-0 text-[0.6rem] font-bold uppercase tracking-[0.12em] text-[#2e6d4d]">Consultation du quiz</p>
-          <h1 class="mt-[5px] text-[1.25rem] font-bold text-[#1E1E1E]">{{ quiz.titre }}</h1>
-        </div>
-        <div class="flex flex-wrap gap-[8px]">
-          @if (quiz.statut === 'BROUILLON') {
-          <button type="button"
-            class="rounded-[9px] border border-[#a7dcb5] bg-[#CFF4D5] px-[11px] py-[8px] text-[0.68rem] font-bold disabled:opacity-50"
-            [disabled]="actionQuizEnCours === quiz.id" (click)="soumettreQuizPourValidation(quiz)">
-            {{ actionQuizEnCours === quiz.id ? 'Soumission...' : 'Soumettre à validation' }}
-          </button>
-          }
-          <button type="button"
-            class="rounded-[9px] border border-[#dfe9e1] px-[11px] py-[8px] text-[0.68rem] font-bold"
-            (click)="fermerQuiz()">Retour à la banque de quiz</button>
-        </div>
-      </div>
-      @if (message) {
-      <p class="mb-[14px] rounded-[10px] border border-[#c8e6d0] bg-[#eff9f1] px-[12px] py-[10px] text-[0.7rem] text-[#267342]"
-        role="status">{{ message }}</p>
-      }
-      @if (erreur) {
-      <p class="mb-[14px] rounded-[10px] border border-red-200 bg-red-50 px-[12px] py-[10px] text-[0.7rem] text-red-700"
-        role="alert">{{ erreur }}</p>
-      }
-      <div class="flex items-start justify-between gap-[14px] border-b border-[#edf1ef] pb-[14px]">
-        <div>
-          <p class="m-0 text-[0.6rem] font-bold uppercase tracking-[0.12em] text-[#2e6d4d]">
-            {{ libelleStatut(quiz.statut) }} · {{ quiz.questions.length }} question(s)
-          </p>
-          <h2 class="mt-[6px] text-[1.25rem] font-bold text-[#1E1E1E]">{{ quiz.titre }}</h2>
-          @if (quiz.description) {
-          <p class="mt-[6px] text-[0.74rem] leading-6 text-[#607269]">{{ quiz.description }}</p>
-          }
-        </div>
-        <button type="button" class="rounded-[9px] border border-[#dfe9e1] px-[11px] py-[8px] text-[0.68rem] font-bold"
-          (click)="fermerQuiz()">
-          Fermer
-        </button>
-      </div>
+    <app-quiz-preview [quiz]="quiz" (fermer)="fermerQuiz()"></app-quiz-preview>
+    }
 
-      <div class="mt-[14px] grid gap-[10px]">
-        @for (question of quiz.questions; track $index; let index = $index) {
-        <article class="rounded-[12px] border border-[#edf1ef] bg-[#fafcfb] p-[14px]">
-          <div class="flex flex-wrap items-center gap-[8px] text-[0.62rem] font-bold text-[#607269]">
-            <span>Question {{ index + 1 }}</span>
-            <span>{{ libelleTypeQuestion(question.type_question) }}</span>
-            <span>{{ question.points }} point(s)</span>
-          </div>
-          <p class="mt-[8px] text-[0.82rem] font-semibold text-[#1E1E1E]">
-            {{ question.enonce }}
-          </p>
-          @if (question.propositions.length > 0) {
-          <ul class="mt-[8px] list-disc space-y-[4px] pl-[20px] text-[0.74rem] text-[#44524c]">
-            @for (proposition of question.propositions; track proposition) {
-            <li>{{ proposition }}</li>
+    @if (quizADupliquer; as quiz) {
+    <div class="fixed inset-0 z-[110] flex items-center justify-center bg-[#1e1e1e]/55 px-[16px] py-[24px]">
+      <section
+        class="w-full max-w-[500px] rounded-[18px] border border-[#dfe9e1] bg-white p-[22px] shadow-[0_24px_70px_rgba(0,0,0,0.28)]"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="duplication-quiz-title"
+        (click)="$event.stopPropagation()"
+      >
+        <h2 id="duplication-quiz-title" class="m-0 text-body font-bold text-[#1e1e1e]">
+          Dupliquer le QCM « {{ quiz.titre }} »
+        </h2>
+        <p class="mt-[8px] text-caption text-[#607269]">
+          Choisissez le cours de destination dans le même périmètre, y compris le cours source.
+          Les personnes assignées et la planification ne seront pas copiées.
+        </p>
+
+        @if (coursCompatiblesPourDuplication.length) {
+        <label class="mt-[16px] block text-caption font-bold text-[#34443b]">
+          Cours cible
+          <select
+            [(ngModel)]="coursCibleDuplicationId"
+            class="mt-[6px] w-full rounded-[9px] border border-[#dfe9e1] bg-white px-[10px] py-[9px] font-normal text-[#1e1e1e]"
+          >
+            <option value="">Sélectionner un cours</option>
+            @for (course of coursCompatiblesPourDuplication; track course.id) {
+            <option [value]="course.id">{{ course.titre }}</option>
             }
-          </ul>
-          }
-          <p class="mt-[9px] text-[0.7rem] text-[#267342]">
-            Réponse correcte : {{ libelleReponse(question) }}
-          </p>
-        </article>
+          </select>
+        </label>
+        } @else {
+        <p class="mt-[14px] rounded-[9px] border border-[#f0d9a5] bg-[#fffaf0] px-[12px] py-[10px] text-caption text-[#745018]" role="status">
+          Aucun cours du même périmètre n’est disponible.
+        </p>
         }
-      </div>
-    </section>
+
+        @if (erreur) {
+        <p class="mt-[12px] border border-red-200 bg-red-50 px-[12px] py-[10px] text-caption text-red-700" role="alert">
+          {{ erreur }}
+        </p>
+        }
+
+        <footer class="mt-[20px] flex justify-end gap-[8px] border-t border-[#edf1ef] pt-[14px]">
+          <button
+            type="button"
+            class="rounded-[9px] border border-[#dfe5df] bg-white px-[14px] py-[8px] text-caption font-semibold text-[#36433c]"
+            [disabled]="duplicationEnCours"
+            (click)="fermerDuplicationQuiz()"
+          >Annuler</button>
+          <button
+            type="button"
+            class="rounded-[9px] bg-[#2e6d4d] px-[14px] py-[8px] text-caption font-bold text-white disabled:cursor-not-allowed disabled:opacity-50"
+            [disabled]="!coursCibleDuplicationId || duplicationEnCours"
+            (click)="confirmerDuplicationQuiz()"
+          >{{ duplicationEnCours ? 'Duplication…' : 'Dupliquer' }}</button>
+        </footer>
+      </section>
+    </div>
     }
   </div>
 </section>

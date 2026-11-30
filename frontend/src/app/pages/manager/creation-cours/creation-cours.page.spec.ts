@@ -18,13 +18,16 @@ vi.mock('dompurify', () => ({
   default: { sanitize: (value: string) => value },
 }));
 
-const createPage = (coursSavingService: unknown = {}) => {
+const createPage = (
+  coursSavingService: unknown = {},
+  course: Record<string, unknown> = { id: 'course-existing', modules: [] },
+) => {
   const api = {
     getProcessus: vi.fn(() => of([])),
     getCoursePdf: vi.fn(() => of(new Blob(['pdf']))),
   } as any;
   const coordinator = new CreationCoursCoordinatorService(
-    { getCourse: vi.fn(() => of({ id: 'course-existing', modules: [] })) } as any,
+    { getCourse: vi.fn(() => of(course)) } as any,
     coursSavingService as any,
     new CreationCoursPersistenceService(),
   );
@@ -102,6 +105,153 @@ describe('CreationCoursPage', () => {
     expect(page.peutRemplacerArborescence).toBe(false);
   });
 
+  it('résout le chapitre sélectionné dans la structure de création manuelle', () => {
+    page.modeCreation = 'manuelle';
+    page.modulesGestion = [{
+      code: '01',
+      titre: 'Module 1',
+      lecons: [{
+        code: '01.1',
+        titre: 'Chapitre 1',
+        complete: false,
+        contenu: '',
+      }],
+    }];
+    page.selectionCode = '01.1';
+
+    expect(page.modeCreationManuelle).toBe(true);
+    expect(page.leconSelectionnee?.titre).toBe('Chapitre 1');
+  });
+
+  it('enregistre le contenu dans un module manuel sans chapitre', () => {
+    page.modeCreation = 'manuelle';
+    page.modulesGestion = [{ code: '01', titre: 'Module 1', lecons: [] }];
+    page.selectionCode = '01';
+
+    page.mettreAJourContenu('<p>Contenu du module</p>');
+
+    expect(page.modulesGestion[0].contenu).toBe('<p>Contenu du module</p>');
+    expect(page.leconSelectionnee?.contenu).toBe('<p>Contenu du module</p>');
+  });
+
+  it('change le document affiché dans le lecteur en rechargeant sa table des matières', () => {
+    const firstFile = new File(['PDF A'], 'cours-a.pdf');
+    const secondFile = new File(['PDF B'], 'cours-b.pdf');
+    page.selectionnerDocument(firstFile);
+    page.modules = [{
+      code: 'A',
+      titre: 'Module A',
+      contenu: '<p>Contenu du module</p>',
+      lecons: [{
+        code: 'A.1',
+        titre: 'Chapitre A',
+        contenu: '<p>Contenu de la leçon</p>',
+        complete: false,
+        sousChapitres: [{
+          code: 'A.1.1',
+          titre: 'Sous-chapitre',
+          contenu: '<p>Contenu imbriqué</p>',
+          complete: false,
+        }],
+      }],
+    }];
+    page.selectionnerDocument(secondFile);
+    page.modules = [{
+      code: 'B',
+      titre: 'Module B',
+      lecons: [{ code: 'B.1', titre: 'Chapitre B', contenu: '', complete: false }],
+    }];
+    page.modeWorkspaceInitial = 'pdf';
+
+    page.selectionnerDocumentDepuisApercu(firstFile);
+
+    expect(page.documentSelection).toBe(firstFile);
+    expect(page.modules[0].titre).toBe('Module A');
+    expect(page.modules[0].contenu).toBe('');
+    expect(page.modules[0].lecons[0].contenu).toBe('');
+    expect(page.modules[0].lecons[0].sousChapitres?.[0].contenu).toBe('');
+    expect(page.modules[0].lecons[0].sousChapitres?.[0].titre).toBe('Sous-chapitre');
+    expect(page.modeWorkspaceInitial).toBe('pdf');
+    expect(page.sourcesDocuments.map((source) => source.fichier.name)).toEqual([
+      'cours-a.pdf',
+      'cours-b.pdf',
+    ]);
+  });
+
+  it('supprime un document importé et sélectionne le suivant', () => {
+    const firstFile = new File(['PDF A'], 'cours-a.pdf');
+    const secondFile = new File(['PDF B'], 'cours-b.pdf');
+    page.selectionnerDocument(firstFile);
+    page.selectionnerDocument(secondFile);
+
+    page.supprimerDocumentImporte(secondFile);
+
+    expect(page.documentsSelectionnes).toEqual([firstFile]);
+    expect(page.documentSelection).toBe(firstFile);
+    expect(page.sourcesDocuments.map((source) => source.fichier.name)).toEqual(['cours-a.pdf']);
+  });
+
+  it('ouvre le lecteur PDF avec les documents enregistrés du cours', () => {
+    const course = {
+      id: 'course-multi',
+      titre: 'Cours multi-document',
+      modules: [],
+      documents: [
+        {
+          id: 'document-a',
+          nom: 'support-a.pdf',
+          format: 'pdf',
+          source_modules: [],
+        },
+        {
+          id: 'document-b',
+          nom: 'support-b.pdf',
+          format: 'pdf',
+          source_modules: [],
+        },
+      ],
+    };
+    const page = createPage(
+      { chargerDocument: vi.fn((_: string, id: string) => of(new Blob([id]))) },
+      course,
+    );
+    page.courseId = 'course-multi';
+
+    page.ngOnInit();
+
+    expect(page.modeWorkspaceInitial).toBe('pdf');
+    expect(page.pdfApercuDocument?.name).toBe('support-a.pdf');
+    expect(page.sourcesDocuments.map(({ fichier }) => fichier.name)).toEqual([
+      'support-a.pdf',
+      'support-b.pdf',
+    ]);
+  });
+
+  it('ne demande pas de remplacer la structure quand on revient à un document déjà analysé', () => {
+    const fichierA = new File(['A'], 'document-a.pdf', { type: 'application/pdf' });
+    const fichierB = new File(['B'], 'document-b.pdf', { type: 'application/pdf' });
+    const planA = [{
+      code: '01',
+      titre: 'Structure A',
+      lecons: [{ code: '01.1', titre: 'Chapitre A', complete: false, contenu: '' }],
+    }];
+    const planB = [{
+      code: '02',
+      titre: 'Structure B',
+      lecons: [{ code: '02.1', titre: 'Chapitre B', complete: false, contenu: '' }],
+    }];
+
+    page.selectionnerDocument(fichierA);
+    page.importerPlanPdfDansArborescence(planA);
+    page.selectionnerDocument(fichierB);
+    page.importerPlanPdfDansArborescence(planB);
+    page.selectionnerDocument(fichierA);
+
+    expect(page.peutRemplacerArborescence).toBe(false);
+    expect(page.modules[0].titre).toBe('Structure A');
+    expect(page.modulesTableDesMatieres).toEqual([]);
+  });
+
   it('applique les changements de structure émis par le workspace', () => {
     const modules = [{
       code: '01',
@@ -117,6 +267,13 @@ describe('CreationCoursPage', () => {
     expect(page.modules).toEqual(modules);
     expect(page.selectionCode).toBe('01.1');
     expect(page.arborescenceValidee).toBe(false);
+  });
+
+  it('conserve l’import et le rognage des PDF locaux dans le mode Documents', () => {
+    page.modeCreation = 'pdf';
+    page.documentSelection = new File(['PDF'], 'cours.pdf', { type: 'application/pdf' });
+    expect(page.peutRognerPdf).toBe(true);
+    expect(page.documentSelectionPeutExtraire).toBe(true);
   });
 
   it('déplace la sélection vers un sous-chapitre quand le chapitre sélectionné reçoit des enfants', () => {
@@ -149,6 +306,8 @@ describe('CreationCoursPage', () => {
     page = createPage({ sauvegarder, sauvegarderPdf });
     page.processus = 'processus-1';
     page.titre = 'Formation manuelle';
+    const banqueQuestionsDemandee = vi.fn();
+    page.banqueQuestionsDemandee.subscribe(banqueQuestionsDemandee);
     page.modules = [{
       code: '01',
       titre: 'Module manuel',
@@ -176,6 +335,7 @@ describe('CreationCoursPage', () => {
     }));
     expect(sauvegarderPdf).not.toHaveBeenCalled();
     expect(page.sauvegardeEnCours).toBe(false);
+    expect(banqueQuestionsDemandee).toHaveBeenCalledWith('course-manuel');
   });
 
   it('sauvegarde le cours et le document DOCX remis par le parcours documentaire', async () => {
@@ -215,6 +375,7 @@ describe('CreationCoursPage', () => {
       lecons: [{ code: '01.1', titre: 'Chapitre DOCX', complete: true, contenu: '<p>Texte DOCX</p>' }],
     }];
     page.modulesGestion = structuredClone(page.modules);
+    page.selectionCode = '01.1';
     page.sauvegarderCours();
 
     expect(page.documentPourApercu?.name).toBe('formation.docx');
@@ -224,8 +385,8 @@ describe('CreationCoursPage', () => {
     expect(sauvegarderDocx).toHaveBeenCalledWith('course-docx', docx);
     expect(page.pdfUrl).toBe('');
     expect(page.modeEditionModulesPdf).toBe(false);
-    expect(page.modeEditionDocx).toBe(true);
-    expect(page.modeWorkspaceInitial).toBe('editeur');
+    expect(page.modeEditionDocx).toBe(false);
+    expect(page.modeWorkspaceInitial).toBe('source');
     expect(page.leconSelectionnee?.code).toBe('01.1');
     expect(page.modulesGestion[0].lecons[0].contenu).toBe('<p>Contenu DOCX</p>');
     expect(page.sauvegardeEnCours).toBe(false);
@@ -255,6 +416,47 @@ describe('CreationCoursPage', () => {
     expect(sauvegarder).toHaveBeenCalledOnce();
     expect(sauvegarderPdf).toHaveBeenCalledWith('course-123', page.documentSelection);
     expect(page.erreurSauvegarde).toBe('');
+  });
+
+  it('enregistre un PDF directement et ouvre le lecteur PDF sans passer par le rognage', () => {
+    const cours = {
+      id: '123e4567-e89b-12d3-a456-426614174000',
+      pdf_url: '/api/courses/123e4567-e89b-12d3-a456-426614174000/pdf',
+      modules: [],
+    } as any;
+    const sauvegarder = vi.fn(() => of({ cours, lecons: [] }));
+    const sauvegarderPdf = vi.fn(() => of(cours));
+    page = createPage({ sauvegarder, sauvegarderPdf });
+    page.processus = 'processus-1';
+    page.titre = 'Formation PDF';
+    const fichier = new File(['pdf'], 'formation.pdf', { type: 'application/pdf' });
+    page.documentSelection = fichier;
+    page.modules = [
+      {
+        code: '01',
+        titre: 'Module extrait',
+        lecons: [{ code: '01.1', titre: 'Chapitre extrait', complete: false, contenu: '' }],
+      },
+    ];
+    const ouvrirPdf = vi.spyOn(page, 'ouvrirPdfCours').mockImplementation(() => {});
+
+    page.sauvegarderPdfDirectement();
+
+    expect(sauvegarder).toHaveBeenCalledWith(
+      expect.objectContaining({
+        pdf_url: null,
+        modules: [
+          expect.objectContaining({
+            titre: 'Module extrait',
+            lecons: [expect.objectContaining({ titre: 'Chapitre extrait', contenu_texte: '' })],
+          }),
+        ],
+      }),
+    );
+    expect(sauvegarderPdf).toHaveBeenCalledWith(cours.id, fichier);
+    expect(page.modeWorkspaceInitial).toBe('pdf');
+    expect(page.modeEditionModulesPdf).toBe(false);
+    expect(ouvrirPdf).toHaveBeenCalledOnce();
   });
 
   it('met à jour un cours existant avec le contenu manuel modifié', () => {

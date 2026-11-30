@@ -16,10 +16,6 @@ const contexte: CreationCoursSauvegardeContext = {
   ligneProduction: '',
   plan: '',
   fonction: '',
-  assignationIds: [],
-  assignationGroupIds: [],
-  assignerTousUtilisateurs: false,
-  assignationExclueIds: [],
   titre: 'Cours test',
   description: '',
   objectifs: '',
@@ -31,7 +27,6 @@ const contexte: CreationCoursSauvegardeContext = {
   modulesGestion: [],
   documentSelectionPeutExtraire: false,
   documentSourceOffice: false,
-  modeLienGed: false,
   processusEstProduction: false,
   processusEstAdministration: false,
 };
@@ -55,7 +50,63 @@ describe('CreationCoursCoordinatorService', () => {
       modules: [],
       modulesGestion: [],
       documentSource: null,
+      documents: [],
     });
+  });
+
+  it('recharge chaque document enregistré avec sa structure source', async () => {
+    const cours = {
+      id: 'course-1',
+      titre: 'Cours multi-document',
+      modules: [],
+      documents: [
+        {
+          id: 'document-1',
+          nom: 'support-a.pdf',
+          format: 'pdf',
+          source_modules: [
+            {
+              titre: 'Module A',
+              ordre: 1,
+              lecons: [{ titre: 'Chapitre A', ordre: 1, contenu_texte: 'Contenu A' }],
+            },
+          ],
+        },
+        {
+          id: 'document-2',
+          nom: 'support-b.pdf',
+          format: 'pdf',
+          source_modules: [
+            {
+              titre: 'Module B',
+              ordre: 1,
+              lecons: [{ titre: 'Chapitre B', ordre: 1, contenu_texte: 'Contenu B' }],
+            },
+          ],
+        },
+      ],
+    } as Course;
+    const chargerDocument = vi.fn((_: string, documentId: string) =>
+      of(new Blob([documentId])),
+    );
+    const coordinateur = creerCoordinateur(
+      { getCourse: vi.fn(() => of(cours)) },
+      { chargerDocument },
+    );
+
+    const resultat = await firstValueFrom(
+      coordinateur.chargerCours('course-1', new CreationCoursHelpersService()),
+    );
+
+    expect(chargerDocument).toHaveBeenCalledTimes(2);
+    expect(resultat.documents.map(({ fichier, modules }) => ({
+      nom: fichier.name,
+      type: fichier.type,
+      contenu: modules[0]?.titre,
+    }))).toEqual([
+      { nom: 'support-a.pdf', type: 'application/pdf', contenu: 'Module A' },
+      { nom: 'support-b.pdf', type: 'application/pdf', contenu: 'Module B' },
+    ]);
   });
 
   it('recharge le fichier PowerPoint conservé sur le cours', async () => {
@@ -195,5 +246,47 @@ describe('CreationCoursCoordinatorService', () => {
     expect(sauvegarderXlsx).toHaveBeenCalledWith('course-1', fichier);
     expect(resultat.documentTeleverse).toBe('xlsx');
     expect(resultat.cours.xlsx_url).toBe('/api/courses/course-1/xlsx');
+  });
+
+  it('téléverse les documents séparément sans remplacer le fichier unique historique', async () => {
+    const cours: Course = { id: 'course-1', modules: [] } as Course;
+    const fichiers = [
+      new File(['pdf-a'], 'cours-a.pdf', { type: 'application/pdf' }),
+      new File(['pdf-b'], 'cours-b.pdf', { type: 'application/pdf' }),
+    ];
+    const sauvegarderDocument = vi.fn((_courseId: string, file: File) =>
+      of({ id: file.name, nom: file.name }),
+    );
+    const sauvegarderPdf = vi.fn();
+    const coordinateur = creerCoordinateur(
+      {},
+      {
+        sauvegarder: vi.fn(() => of({ cours, lecons: [] })),
+        sauvegarderDocument,
+        sauvegarderPdf,
+      },
+    );
+
+    const resultat = await firstValueFrom(
+      coordinateur.sauvegarderCours(
+        { ...contexte, documentSelectionPeutExtraire: true },
+        new CreationCoursHelpersService(),
+        null,
+        fichiers[0],
+        false,
+        false,
+        false,
+        false,
+        fichiers.map((file) => ({ file, sourceModules: [] })),
+        true,
+      ),
+    );
+
+    expect(sauvegarderDocument.mock.calls.map(([, file]) => file.name)).toEqual([
+      'cours-a.pdf',
+      'cours-b.pdf',
+    ]);
+    expect(sauvegarderPdf).not.toHaveBeenCalled();
+    expect(resultat.documentTeleverse).toBeNull();
   });
 });

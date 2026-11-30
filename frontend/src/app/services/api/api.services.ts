@@ -1,6 +1,6 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable } from '@angular/core';
-import { Observable } from 'rxjs';
+import { Observable, map } from 'rxjs';
 
 import { AdminApiService } from '../../core/api/admin-api.service';
 import { ParametrageApiService } from '../../core/api/parametrage-api.service';
@@ -8,6 +8,45 @@ import { ParametrageOption } from '../../core/models/parametrage.model';
 import { environment } from '../../../environments/env.dev';
 
 export type { ParametrageOption } from '../../core/models/parametrage.model';
+
+export interface ManagerPlpfScope {
+  processus_id: string;
+  processus_label?: string;
+  ligne_id?: string | null;
+  ligne_label?: string | null;
+}
+
+export interface ManagerPlpfScopeAssignment {
+  processus_id: string;
+  ligne_id?: string | null;
+}
+
+export interface GpaoUserAccess {
+  id: string;
+  matricule: string;
+  nom: string;
+  roles: Array<'admin' | 'manager'>;
+  manager_scopes: ManagerPlpfScope[];
+}
+
+export interface UserRoleAssignmentPayload {
+  roles: Array<'admin' | 'manager'>;
+  manager_scopes: ManagerPlpfScopeAssignment[];
+}
+
+export interface GlobalContentExportRow {
+  course_name: string;
+  quiz_name: string;
+  process: string;
+  created_at: string;
+  author: string;
+  question_count: number | '';
+  learner_count: number | '';
+  max_grade: number | string;
+  min_grade: number | '';
+  average_grade: number | '';
+  max_learner_grade: number | '';
+}
 
 @Injectable({ providedIn: 'root' })
 export class ApiService {
@@ -24,12 +63,6 @@ export class ApiService {
     return `${this.API_URL}${normalizedPath}`;
   }
 
-  getAssignableCourseAdministrators(): Observable<AssignableCourseAdministrator[]> {
-    return this.http.get<AssignableCourseAdministrator[]>(
-      this.endpoint('/courses/administrateurs-assignables'),
-    );
-  }
-
   // Administration et utilisateur
   getAdminData(): Observable<any> {
     return this.adminApi.getAdminData();
@@ -37,6 +70,14 @@ export class ApiService {
 
   getUserData(): Observable<any> {
     return this.adminApi.getUserData();
+  }
+
+  getMyManagerScopes(): Observable<ManagerPlpfScope[]> {
+    return this.http.get<ManagerPlpfScope[]>(this.endpoint('/admin/manager-scopes'));
+  }
+
+  getGlobalContentExport(): Observable<GlobalContentExportRow[]> {
+    return this.http.get<GlobalContentExportRow[]>(this.endpoint('/admin/export/contenus'));
   }
 
   // Référentiels de paramétrage PLPF
@@ -122,6 +163,26 @@ export class ApiService {
     );
   }
 
+  getAdminUsers(
+    recherche = '',
+    skip = 0,
+    limit = 100,
+  ): Observable<GpaoUserAccess[]> {
+    return this.http.get<GpaoUserAccess[]>(this.endpoint('/admin/users'), {
+      params: { recherche, skip, limit },
+    });
+  }
+
+  updateAdminUserAccess(
+    matricule: string,
+    access: UserRoleAssignmentPayload,
+  ): Observable<GpaoUserAccess> {
+    return this.http.put<GpaoUserAccess>(
+      this.endpoint(`/admin/users/${encodeURIComponent(matricule)}/access`),
+      access,
+    );
+  }
+
   getModuleContentPreview(
     courseId: string,
     moduleId: string,
@@ -146,16 +207,8 @@ export class ApiService {
     });
   }
 
-  getGedDocument(url: string): Observable<Blob> {
-    return this.http.get(this.endpoint('/courses/ged/document'), {
-      params: { url },
-      responseType: 'blob',
-    });
-  }
-
-  getGedDocumentPdf(url: string): Observable<Blob> {
-    return this.http.get(this.endpoint('/courses/ged/document/pdf'), {
-      params: { url },
+  getCourseDocumentById(courseId: string, documentId: string): Observable<Blob> {
+    return this.http.get(this.endpoint(`/courses/${courseId}/documents/${documentId}`), {
       responseType: 'blob',
     });
   }
@@ -193,10 +246,6 @@ export class ApiService {
     return this.http.delete<{ message: string }>(this.endpoint(`/courses/${courseId}`));
   }
 
-  submitCourseForValidation(courseId: string): Observable<Course> {
-    return this.http.post<Course>(this.endpoint(`/courses/${courseId}/soumettre-validation`), {});
-  }
-
   requestCourseCorrection(courseId: string, commentaire: string): Observable<Course> {
     return this.http.post<Course>(this.endpoint(`/courses/${courseId}/demander-correction`), {
       commentaire,
@@ -232,8 +281,48 @@ export class ApiService {
     return this.http.get<Quiz[]>(this.endpoint('/quizzes/publies'));
   }
 
-  submitQuizAttempt(quizId: string, answers: Record<string, unknown>): Observable<QuizAttempt> {
-    return this.http.post<QuizAttempt>(this.endpoint(`/quizzes/${quizId}/tentatives`), { answers });
+  submitQuizAttempt(
+    quizId: string,
+    answers: Record<string, unknown>,
+    skippedQuestionIds: string[] = [],
+  ): Observable<QuizAttempt> {
+    return this.http.post<QuizAttempt>(this.endpoint(`/quizzes/${quizId}/tentatives`), {
+      answers,
+      skippedQuestionIds,
+    });
+  }
+
+  startQuizAttempt(quizId: string): Observable<QuizAttemptSession> {
+    return this.http.post<QuizAttemptSession>(
+      this.endpoint(`/quizzes/${quizId}/tentatives/demarrer`),
+      {},
+    );
+  }
+
+  getCourseQuizTracking(courseId: string): Observable<CourseQuizTrackingRow[]> {
+    return this.http.get<CourseQuizTrackingRow[]>(
+      this.endpoint(`/quizzes/cours/${courseId}/suivi`),
+    );
+  }
+
+  getCourseQuizTrackingParticipants(
+    courseId: string,
+    quizId: string,
+  ): Observable<CourseQuizTrackingParticipant[]> {
+    return this.http
+      .get<{ participants: CourseQuizTrackingParticipant[] }>(
+        this.endpoint(`/quizzes/cours/${courseId}/quiz/${quizId}/participants`),
+      )
+      .pipe(map((response) => response.participants));
+  }
+
+  getCourseQuizQuestionFailures(
+    courseId: string,
+    quizId: string,
+  ): Observable<CourseQuizQuestionFailure[]> {
+    return this.http.get<CourseQuizQuestionFailure[]>(
+      this.endpoint(`/quizzes/cours/${courseId}/quiz/${quizId}/questions`),
+    );
   }
 
   createQuiz(quiz: QuizCreate): Observable<Quiz> {
@@ -288,15 +377,30 @@ export class ApiService {
     return this.http.post<Quiz>(this.endpoint(`/quizzes/${id}/publier`), {});
   }
 
+  unpublishQuiz(id: string): Observable<Quiz> {
+    return this.http.post<Quiz>(this.endpoint(`/quizzes/${id}/depublier`), {});
+  }
+
   updateQuizSchedule(
     id: string,
     datePublicationPrevue: string | null,
     audience: QuizAudienceSettings,
+    dateFinPublication?: string | null,
   ): Observable<Quiz> {
     return this.http.put<Quiz>(this.endpoint(`/quizzes/${id}/planification`), {
       date_publication_prevue: datePublicationPrevue,
+      ...(dateFinPublication !== undefined
+        ? { date_fin_publication: dateFinPublication }
+        : {}),
       ...audience,
     });
+  }
+
+  duplicateQuizToCourse(quizId: string, courseId: string): Observable<Quiz> {
+    return this.http.post<Quiz>(
+      this.endpoint(`/quizzes/${quizId}/dupliquer-vers/${courseId}`),
+      {},
+    );
   }
 
   submitQuizForValidation(id: string): Observable<Quiz> {
@@ -393,6 +497,10 @@ export interface Course {
   assignation_matricule?: string | null;
   assignation_nom?: string | null;
   assignation_ids?: string[];
+  assignation_utilisateur_ids?: string[];
+  assignation_groupe_ids?: string[];
+  assigner_tous_utilisateurs?: boolean;
+  assignation_exclue_ids?: string[];
   administrateur_delegue_id?: string | null;
   assignations?: Array<{ id: string; matricule: string | null; nom: string }>;
   processus_label?: string;
@@ -405,6 +513,8 @@ export interface Course {
   fonction_source_id?: string;
   statut: string;
   date_publication_prevue?: string | null;
+  date_fin_acces?: string | null;
+  duree_quiz_minutes?: number | null;
   publie_le?: string | null;
   numero_version?: number;
   commentaire_correction?: string | null;
@@ -413,6 +523,16 @@ export interface Course {
   lecons?: Lesson[];
   modules?: CourseModule[];
   source_modules?: CourseModuleCreate[];
+  documents?: CourseDocument[];
+}
+
+export interface CourseDocument {
+  id: string;
+  nom: string;
+  format: 'pdf' | 'docx' | 'pptx' | 'xlsx';
+  ordre: number;
+  url: string;
+  source_modules: CourseModuleCreate[];
 }
 
 export interface CourseCreate {
@@ -452,7 +572,12 @@ export interface CourseModuleCreate {
 
 export interface CourseScheduleUpdate {
   date_publication_prevue: string | null;
+  date_fin_acces: string | null;
   modules: { id: string; date_ouverture: string | null }[];
+  assignation_ids?: string[];
+  assignation_groupe_ids?: string[];
+  assigner_tous_utilisateurs?: boolean;
+  assignation_exclue_ids?: string[];
 }
 
 export interface LearningActivityDashboard {
@@ -609,21 +734,73 @@ export interface Quiz extends QuizCreate {
   cree_le: string;
   settings?: Partial<QuizEditorSettings>;
   date_publication_prevue?: string | null;
+  date_fin_publication?: string | null;
   publie_le?: string | null;
 }
 
 export interface QuizAttempt {
   id: string;
   quiz_id: string;
-  note_sur_20: number;
+  note_sur_20?: number;
+  reponses?: Record<string, unknown>;
   soumise_le: string;
+  resultats?: QuizAttemptQuestionResult[];
 }
 
-export interface AssignableCourseAdministrator {
+export interface QuizAttemptSession {
+  session_id: string;
+  demarree_le: string;
+  duree_minutes: number;
+}
+
+export interface QuizAttemptQuestionResult {
   id: string;
-  nom: string;
-  prenom: string | null;
-  email: string;
+  reussie: boolean;
+  feedback: string;
+}
+
+export interface CourseQuizTrackingQuestion {
+  id: string;
+  enonce: string;
+  reussie: boolean;
+  reponse: string;
+  reponse_correcte: string;
+}
+
+export interface CourseQuizTrackingParticipant {
+  matricule: string;
+  nom_complet: string;
+  note_sur_20: number;
+  demarree_le?: string | null;
+  soumise_le?: string | null;
+  temps_utilise_secondes?: number | null;
+  questions: CourseQuizTrackingQuestion[];
+}
+
+export interface CourseQuizTrackingRow {
+  quiz_id: string;
+  titre: string;
+  nombre_questions: number;
+  nombre_apprenants: number;
+  participation: number;
+  en_attente: number;
+  note_min: number | null;
+  note_max: number | null;
+  note_moyenne: number | null;
+}
+
+export interface CourseQuizQuestionFailure {
+  id: string;
+  enonce: string;
+  echecs: number;
+  total_participants: number;
+  taux_echec: number;
+  apprenants_en_echec: CourseQuizQuestionFailureParticipant[];
+}
+
+export interface CourseQuizQuestionFailureParticipant {
+  matricule: string;
+  nom_complet: string;
 }
 
 export interface QuizGenerationRequest {
@@ -704,6 +881,7 @@ export interface QuizAudienceSettings {
 export interface QuizEditorSettings extends QuizAudienceSettings {
   title: string;
   description: string;
+  questionBank?: boolean;
   courseId: string;
   moduleId: string;
   language: string;
@@ -719,6 +897,7 @@ export interface QuizEditorSettings extends QuizAudienceSettings {
   availableFrom: string;
   availableUntil: string;
   scoreMode: 'CUSTOM' | 'RANDOM';
+  maxScore?: number;
   questionPoints?: Record<string, number>;
   attemptsUsed?: number;
   lastAttempt?: QuizAttempt;

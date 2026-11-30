@@ -1,74 +1,86 @@
 import { Component, EventEmitter, Input, Output } from '@angular/core';
-import { FormsModule } from '@angular/forms';
+import { ConfirmationDialogComponent } from '../../../../../shared/confirmation-dialog.component';
 import { ModuleCours } from '../../creation-cours.models';
-import { FormatDocumentGed } from '../../services/documents/creation-cours-lien-ged.service';
 
 @Component({
   selector: 'app-source-document-cours',
   standalone: true,
-  imports: [FormsModule],
+  imports: [ConfirmationDialogComponent],
   templateUrl: './source-document-cours.component.html',
 })
 export class SourceDocumentCoursComponent {
   @Input() courseId: string | null = null;
   @Input() erreurSauvegarde = '';
   @Input() documentSelection: File | null = null;
+  @Input() sourcesDocuments: Array<{ fichier: File; modules: ModuleCours[]; documentId?: string }> = [];
+  @Input() modeDocumentsMultiples = false;
+  @Input() documentSuppressionEnCours: File | null = null;
   @Input() structureSuffisante = false;
   @Input() sauvegardeEnCours = false;
-  @Input() modeLienGed = false;
-  @Input() formatDocumentGed: FormatDocumentGed | null = null;
   @Input() documentSelectionPeutExtraire = false;
   @Input() peutRemplacerArborescence = true;
   @Input() documentSelectionEstDocx = false;
   @Input() documentSelectionEstPdf = false;
   @Input() documentSelectionEstPowerPoint = false;
   @Input() documentSelectionEstExcel = false;
+  @Input() lectureSeule = false;
   @Input() chargementPlanPdf = false;
   @Input() planPdfExtrait: ModuleCours[] | null = null;
+  @Input() documentPdfSansStructure = false;
   @Input() nombreElementsPlanPdf = 0;
   @Input() nombrePagesDocx = 0;
   @Input() sourceNumerosPagesDocx:
-    'table_of_contents' | 'page_breaks' | 'mixed' | 'document_properties' | 'content_estimate' =
-    'page_breaks';
-  @Input() modeExtractionDocx: 'headings' | 'pages' | null = null;
+    | 'table_of_contents'
+    | 'page_breaks'
+    | 'mixed'
+    | 'document_properties'
+    | 'content_estimate'
+    | 'unavailable' = 'page_breaks';
+  @Input() modeExtractionDocx: 'headings' | 'pages' | 'text' | null = null;
   @Input() erreurPlanPdf = '';
   @Input() modules: ModuleCours[] = [];
-  @Input() pdfUrl = '';
-  @Input() peutOuvrirPdf = false;
   @Input() erreurPdf = '';
   @Input() chargementApercuDocument = false;
   @Input() erreurApercuDocument = '';
 
   @Output() documentSelectionne = new EventEmitter<File | null>();
-  @Output() lienGedAnalyseDemandee = new EventEmitter<void>();
+  @Output() supprimerDocument = new EventEmitter<File>();
   @Output() importerPlan = new EventEmitter<void>();
   @Output() ouvrirFichierLocal = new EventEmitter<void>();
-  @Output() pdfUrlChange = new EventEmitter<string>();
-  @Output() afficherPdf = new EventEmitter<void>();
   @Output() afficherDocument = new EventEmitter<void>();
   @Output() modifierDocument = new EventEmitter<void>();
   @Output() enregistrerCours = new EventEmitter<void>();
 
+  documentSuppressionDemandee: File | null = null;
+
   get documentSourceOffice(): boolean {
     return (
       this.documentSelectionEstPowerPoint ||
-      this.documentSelectionEstExcel ||
-      this.formatDocumentGed === 'pptx' ||
-      this.formatDocumentGed === 'xlsx' ||
-      /\.(pptx|xlsx)(?:$|[?#])/i.test(this.pdfUrl)
+      this.documentSelectionEstExcel
     );
   }
 
   get peutEnregistrerCours(): boolean {
+    const pdfSansStructure =
+      this.documentSelectionEstPdf &&
+      this.documentPdfSansStructure &&
+      !this.chargementPlanPdf;
     return (
-      this.structureSuffisante ||
-      (this.modeLienGed && !!this.formatDocumentGed && !!this.pdfUrl.trim())
+      !this.sauvegardeEnCours &&
+      (pdfSansStructure ||
+        (this.structureSuffisante &&
+          (!this.documentSelectionEstPdf ||
+            (!this.chargementPlanPdf &&
+              !!this.planPdfExtrait?.length &&
+              !this.peutRemplacerArborescence))))
     );
   }
 
   selectionnerFichier(event: Event): void {
     const input = event.target as HTMLInputElement;
-    this.documentSelectionne.emit(input.files?.[0] ?? null);
+    for (const file of Array.from(input.files ?? [])) {
+      this.documentSelectionne.emit(file);
+    }
     input.value = '';
   }
 
@@ -79,5 +91,21 @@ export class SourceDocumentCoursComponent {
     )
       return;
     this.importerPlan.emit();
+  }
+
+  demanderSuppressionDocument(file: File): void {
+    if (this.sauvegardeEnCours || this.documentSuppressionEnCours) return;
+    this.documentSuppressionDemandee = file;
+  }
+
+  confirmerSuppressionDocument(): void {
+    const file = this.documentSuppressionDemandee;
+    if (!file) return;
+    this.documentSuppressionDemandee = null;
+    this.supprimerDocument.emit(file);
+  }
+
+  annulerSuppressionDocument(): void {
+    this.documentSuppressionDemandee = null;
   }
 }

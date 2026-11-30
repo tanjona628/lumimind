@@ -55,6 +55,15 @@ export class EvaluationService {
     return this.resultatQuiz;
   }
 
+  exporterReponses(): Record<string, string | string[] | Record<string, string>> {
+    return Object.fromEntries(
+      Object.entries(this.reponses).map(([questionId, answer]) => [
+        questionId,
+        Array.isArray(answer) ? [...answer] : typeof answer === 'object' ? { ...answer } : answer,
+      ]),
+    );
+  }
+
   // ── Navigation ─────────────────────────────────────────────────────────────
 
   selectionnerQuestion(question: QuizQuestion, index: number): void {
@@ -130,6 +139,10 @@ export class EvaluationService {
 
   repondre(question: QuizQuestion, value: string): void {
     this.reponses[this.idQuestion(question)] = value;
+  }
+
+  effacerReponse(question: QuizQuestion): void {
+    delete this.reponses[this.idQuestion(question)];
   }
 
   selectionnerCelluleMatrice(question: QuizQuestion, rowId: string, columnId: string): void {
