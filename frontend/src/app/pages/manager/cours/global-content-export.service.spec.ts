@@ -1,3 +1,5 @@
+import '@angular/compiler';
+
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 
@@ -8,7 +10,7 @@ describe('buildGlobalContentWorkbook', () => {
   it('replaces template examples and updates the workbook table range', () => {
     const template = zipSync({
       'xl/worksheets/sheet1.xml': strToU8(
-        '<worksheet><dimension ref="A1:K18"/><sheetData><row r="1"><c r="A1"/></row><row r="2"><c r="H2"><v>20</v></c></row><row r="18"><c r="B18">ADMIN</c></row></sheetData></worksheet>',
+        '<worksheet><dimension ref="A1:K18"/><cols><col min="1" max="1" width="10" customWidth="1"/><col min="2" max="16384" width="10" customWidth="1"/></cols><sheetData><row r="1"><c r="A1"/></row><row r="2"><c r="H2"><v>99</v></c></row><row r="18"><c r="B18">ADMIN</c></row></sheetData></worksheet>',
       ),
       'xl/tables/table1.xml': strToU8(
         '<table ref="A1:K18"><autoFilter ref="A1:K18"/></table>',
@@ -38,7 +40,10 @@ describe('buildGlobalContentWorkbook', () => {
     expect(worksheet).toContain('Cours &amp; QCM');
     expect(worksheet).toContain('30/11/2026');
     expect(worksheet).not.toContain('ADMIN');
-    expect(worksheet).not.toContain('<v>20</v>');
+    expect(worksheet).not.toContain('<v>99</v>');
+    expect(worksheet).toContain('<col min="1" max="1" width="13" customWidth="1"/>');
+    expect(worksheet).toContain('<col min="2" max="11" width="16" customWidth="1"/>');
+    expect(worksheet).toContain('<col min="12" max="16384" width="10" customWidth="1"/>');
     expect(table).toContain('ref="A1:K2"');
   });
 });

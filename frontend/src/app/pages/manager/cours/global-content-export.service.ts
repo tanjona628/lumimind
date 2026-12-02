@@ -10,6 +10,8 @@ const GLOBAL_TEMPLATE_URL = 'export/export%20globale.xlsx';
 const GLOBAL_TEMPLATE_PATH = 'xl/worksheets/sheet1.xml';
 const GLOBAL_TEMPLATE_TABLE_PATH = 'xl/tables/table1.xml';
 const COLUMNS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K'];
+const GLOBAL_COLUMN_WIDTH_INCREMENT = 3;
+const GLOBAL_COLUMN_CONTENT_PADDING = 2;
 
 export function buildGlobalContentWorkbook(
   template: Uint8Array,
@@ -30,21 +32,21 @@ export function buildGlobalContentWorkbook(
     throw new Error('La structure du modèle global est invalide.');
   }
 
-  const dataRows = rows.map((row, index) => {
+  const valuesByRow = rows.map((row) => [
+    row.course_name,
+    row.quiz_name,
+    row.process,
+    formatExportDate(row.created_at),
+    row.author,
+    row.question_count,
+    row.learner_count,
+    row.max_grade,
+    row.min_grade,
+    row.average_grade,
+    row.max_learner_grade,
+  ]);
+  const dataRows = valuesByRow.map((values, index) => {
     const rowNumber = index + 2;
-    const values: Array<string | number> = [
-      row.course_name,
-      row.quiz_name,
-      row.process,
-      formatExportDate(row.created_at),
-      row.author,
-      row.question_count,
-      row.learner_count,
-      row.max_grade,
-      row.min_grade,
-      row.average_grade,
-      row.max_learner_grade,
-    ];
     const cells = values
       .map((value, columnIndex) => createCell(COLUMNS[columnIndex], rowNumber, value))
       .join('');
@@ -57,7 +59,9 @@ export function buildGlobalContentWorkbook(
       /<dimension\b[^>]*\bref="[^"]+"[^>]*\/>/,
       `<dimension ref="A1:K${Math.max(2, rows.length + 1)}"/>`,
     );
-  files[GLOBAL_TEMPLATE_PATH] = strToU8(updatedXml);
+  files[GLOBAL_TEMPLATE_PATH] = strToU8(
+    widenExportColumns(updatedXml, valuesByRow),
+  );
 
   const table = files[GLOBAL_TEMPLATE_TABLE_PATH];
   if (table) {
@@ -69,6 +73,71 @@ export function buildGlobalContentWorkbook(
   }
 
   return zipSync(files, { level: 6 });
+}
+
+function widenExportColumns(
+  xml: string,
+  valuesByRow: Array<Array<string | number>>,
+): string {
+  const colsMatch = xml.match(/<cols\b[^>]*>[\s\S]*?<\/cols>/);
+  const opening = colsMatch?.[0].match(/^<cols\b[^>]*>/)?.[0];
+  if (!colsMatch || !opening) {
+    throw new Error('Le modèle global ne définit pas la largeur de ses colonnes.');
+  }
+
+  const columnTags = colsMatch[0].match(/<col\b[^>]*\/>/g) ?? [];
+  const coveredColumns = new Set<number>();
+  const adjustedColumns = columnTags.flatMap((tag) => {
+    const min = Number(tag.match(/\bmin="(\d+)"/)?.[1]);
+    const max = Number(tag.match(/\bmax="(\d+)"/)?.[1]);
+    if (!Number.isInteger(min) || !Number.isInteger(max) || min < 1 || max < min) {
+      throw new Error('Les colonnes du modèle global sont invalides.');
+    }
+    if (min > COLUMNS.length) return [tag];
+
+    const width = Number(tag.match(/\bwidth="([^"]+)"/)?.[1]);
+    if (!Number.isFinite(width)) {
+      throw new Error('Le modèle global ne définit pas la largeur de toutes ses colonnes.');
+    }
+    const adjustedMax = Math.min(max, COLUMNS.length);
+    for (let column = min; column <= adjustedMax; column++) {
+      coveredColumns.add(column);
+    }
+    const longestValue = Math.max(
+      0,
+      ...valuesByRow.map((values) =>
+        Math.max(
+          0,
+          ...values
+            .slice(min - 1, adjustedMax)
+            .map((value) => String(value).length),
+        ),
+      ),
+    );
+    const adjustedWidth = Math.round(
+      Math.max(
+        width + GLOBAL_COLUMN_WIDTH_INCREMENT,
+        longestValue + GLOBAL_COLUMN_CONTENT_PADDING,
+      ) * 100,
+    ) / 100;
+    const adjustedTag = tag
+      .replace(/\bmax="\d+"/, `max="${adjustedMax}"`)
+      .replace(/\bwidth="[^"]+"/, `width="${adjustedWidth}"`);
+    if (max <= COLUMNS.length) return [adjustedTag];
+
+    const remainingTag = tag
+      .replace(/\bmin="\d+"/, `min="${COLUMNS.length + 1}"`);
+    return [adjustedTag, remainingTag];
+  });
+
+  if (coveredColumns.size !== COLUMNS.length) {
+    throw new Error('Le modèle global ne définit pas la largeur de toutes ses colonnes.');
+  }
+
+  return xml.replace(
+    colsMatch[0],
+    `${opening}${adjustedColumns.join('')}</cols>`,
+  );
 }
 
 function createCell(

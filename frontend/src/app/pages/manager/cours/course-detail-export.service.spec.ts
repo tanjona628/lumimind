@@ -1,50 +1,162 @@
+import '@angular/compiler';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 
 import { buildDetailedWorkbook } from './course-detail-export.service';
 
+function createTemplate(): Uint8Array {
+  const detailSheet = [
+    '<worksheet><dimension ref="A1:U22"/><sheetData>',
+    '<row r="1"><c r="A1" s="1"/></row>',
+    '<row r="2"><c r="D2" s="2"/><c r="E2"/><c r="J2" s="3"/><c r="K2" s="3"/><c r="L2" s="3"/></row>',
+    '<row r="22"><c r="D22">old learner</c></row>',
+    '</sheetData></worksheet>',
+  ].join('');
+  const controlSheet = [
+    '<worksheet><dimension ref="A1:U35"/><sheetData>',
+    '<row r="1"><c r="A1" s="1">Old title</c></row>',
+    '<row r="4"><c r="P4" s="4"/></row>',
+    '<row r="5"><c r="A5" s="5"/><c r="B5"/><c r="C5" s="6"/><c r="D5" s="7"/><c r="E5" s="8"/><c r="F5" s="8"/><c r="G5" s="8"/><c r="H5" s="8"/><c r="I5" s="8"/><c r="J5" s="8"/><c r="K5" s="8"/><c r="L5" s="8"/><c r="M5" s="8"/><c r="O5">preserved KPI</c><c r="P5" s="4"/><c r="R5"/><c r="S5"/><c r="T5"/></row>',
+    '<row r="6"><c r="A6" s="9"/><c r="B6"/><c r="C6" s="10"/><c r="D6" s="11"/><c r="E6" s="12"/><c r="F6" s="12"/><c r="G6" s="12"/><c r="H6" s="12"/><c r="I6" s="12"/><c r="J6" s="12"/><c r="K6" s="12"/><c r="L6" s="12"/><c r="M6" s="12"/><c r="P6" s="4"/><c r="S6"/><c r="T6"/></row>',
+    '<row r="7"><c r="P7" s="4"/><c r="S7"/><c r="T7"/></row>',
+    '<row r="8"><c r="S8"/><c r="T8"/></row>',
+    '<row r="12"><c r="O12">Action N°01</c><c r="P12" s="13"/><c r="Q12" s="14"/></row>',
+    '<row r="13"><c r="O13">Action N°02</c><c r="P13" s="13"/><c r="Q13" s="14"/></row>',
+    '<row r="14"><c r="O14">Action N°03</c><c r="P14" s="13"/><c r="Q14" s="14"/></row>',
+    '</sheetData></worksheet>',
+  ].join('');
+  const dashboardSheet = [
+    '<worksheet><dimension ref="A1:U35"/><sheetData><row r="1"><c r="B1"/><c r="U1"/></row>',
+    ...Array.from({ length: 10 }, (_, index) =>
+      `<row r="${index + 20}"><c r="U${index + 20}" s="15"><f>0</f><v>0</v></c></row>`,
+    ),
+    '</sheetData></worksheet>',
+  ].join('');
+  return zipSync({
+    'xl/worksheets/sheet1.xml': strToU8(detailSheet),
+    'xl/worksheets/sheet2.xml': strToU8(controlSheet),
+    'xl/worksheets/sheet3.xml': strToU8(dashboardSheet),
+    'xl/tables/table1.xml': strToU8(
+      '<table ref="A1:U22"><autoFilter ref="A1:U22"/><tableColumn name="Total note"><calculatedColumnFormula>SUM(question results)</calculatedColumnFormula></tableColumn></table>',
+    ),
+    'xl/tables/table2.xml': strToU8(
+      '<table ref="A4:M25"><autoFilter ref="A4:M25"/><tableColumn name="Total note (Xi)"><calculatedColumnFormula>old formula</calculatedColumnFormula></tableColumn></table>',
+    ),
+    'xl/workbook.xml': strToU8('<workbook><calcPr calcId="1"/></workbook>'),
+    'xl/charts/chart1.xml': strToU8(
+      '<chart><c:f>\'Carte de Contrôle\'!$A$5:$A$25</c:f><c:f>\'Carte de Contrôle\'!$D$5:$D$25</c:f><c:valAx><c:scaling><c:orientation val="minMax"/><c:max val="20"/><c:min val="0"/></c:scaling></c:valAx></chart>',
+    ),
+  });
+}
+
+function xmlCell(xml: string, reference: string): string {
+  const row = Number(reference.match(/\d+$/)?.[0]);
+  const rowXml = xml.match(new RegExp(`<row\\b(?=[^>]*\\br="${row}")[^>]*>[\\s\\S]*?<\\/row>`))?.[0];
+  return rowXml?.match(new RegExp(`<c\\b(?=[^>]*\\br="${reference}")[^>]*>[\\s\\S]*?<\\/c>`))?.[0] ?? '';
+}
+
 describe('buildDetailedWorkbook', () => {
-  it('updates the extraction sheet and leaves the control sheet unchanged', () => {
-    const controlSheet = '<worksheet><sheetData><row r="1"><c r="A1"><v>123</v></c></row></sheetData></worksheet>';
-    const template = zipSync({
-      'xl/worksheets/sheet1.xml': strToU8(
-        '<worksheet><dimension ref="A1:U28"/><sheetData><row r="1"><c r="A1"/></row><row r="2"><c r="A2" s="50"><v>sample</v></c><c r="K2" s="53"><v>10</v></c></row><row r="28"><c r="D28">sample learner</c></row></sheetData></worksheet>',
-      ),
-      'xl/worksheets/sheet2.xml': strToU8(controlSheet),
-      'xl/tables/table1.xml': strToU8(
-        '<table ref="A1:U22"><autoFilter ref="A1:U22"/><tableColumn id="10" name="Total note"><calculatedColumnFormula>SUM(values)</calculatedColumnFormula></tableColumn></table>',
-      ),
-    });
-
+  it('fills the current detailed table and recalculates the control card from real learners', () => {
     const result = unzipSync(
-      buildDetailedWorkbook(template, [
-        {
-          course: 'Cours publié',
-          quiz: 'QCM sécurité',
-          process: 'Production',
-          learnerId: '40001',
-          learnerName: 'Apprenant Exemple',
-          startedAt: '2026-11-30T06:00:00Z',
-          submittedAt: '2026-11-30T06:03:00Z',
-          elapsedSeconds: 180,
-          status: 'Terminé',
-          maxGrade: 20,
-          grade: 15,
-          questionResults: [1, 0],
-        },
-      ]),
+      buildDetailedWorkbook(
+        createTemplate(),
+        [
+          {
+            course: 'Cours publié',
+            quiz: 'QCM sécurité',
+            process: 'Production',
+            learnerId: '40001',
+            learnerName: 'Apprenant Exemple',
+            startedAt: '2026-11-30T06:00:00Z',
+            submittedAt: '2026-11-30T06:03:00Z',
+            elapsedSeconds: 180,
+            status: 'Terminé',
+            maxGrade: 10,
+            grade: 6,
+            questionResults: [1, 0],
+          },
+          {
+            course: 'Cours publié',
+            quiz: 'QCM avancé',
+            process: 'Production',
+            learnerId: '40002',
+            learnerName: 'Deuxième Apprenant',
+            startedAt: '',
+            submittedAt: '2026-11-30T07:03:00Z',
+            elapsedSeconds: null,
+            status: 'Terminé',
+            maxGrade: 20,
+            grade: 14,
+            questionResults: [1, 1, 0],
+          },
+        ],
+        'Cours publié',
+      ),
     );
-    const extraction = strFromU8(result['xl/worksheets/sheet1.xml']);
-    const table = strFromU8(result['xl/tables/table1.xml']);
+    const detail = strFromU8(result['xl/worksheets/sheet1.xml']);
+    const control = strFromU8(result['xl/worksheets/sheet2.xml']);
+    const dashboard = strFromU8(result['xl/worksheets/sheet3.xml']);
+    const detailTable = strFromU8(result['xl/tables/table1.xml']);
+    const controlTable = strFromU8(result['xl/tables/table2.xml']);
 
-    expect(extraction).toContain('Cours publié');
-    expect(extraction).toContain('QCM sécurité');
-    expect(extraction).toContain('Apprenant Exemple');
-    expect(extraction).toContain('40001');
-    expect(extraction).not.toContain('sample learner');
-    expect(extraction).toContain('v>15</v>');
-    expect(table).toContain('ref="A1:U22"');
-    expect(table).not.toContain('calculatedColumnFormula');
-    expect(strFromU8(result['xl/worksheets/sheet2.xml'])).toBe(controlSheet);
+    expect(detail).toContain('Cours publié');
+    expect(detail).toContain('QCM avancé');
+    expect(detail).toContain('Apprenant Exemple');
+    expect(xmlCell(detail, 'J2')).toContain('<v>10</v>');
+    expect(xmlCell(detail, 'K2')).toContain('<v>6</v>');
+    expect(xmlCell(detail, 'L2')).toContain('<v>1</v>');
+    expect(xmlCell(detail, 'M2')).toContain('<v>0</v>');
+    expect(detail).not.toContain('old learner');
+    expect(detailTable).toContain('ref="A1:U3"');
+    expect(detailTable).not.toContain('calculatedColumnFormula');
+
+    expect(control).toContain('CARTE DE CONTRÔLE');
+    expect(control).toContain('Cours publié');
+    expect(xmlCell(control, 'A5')).toContain('40001');
+    expect(xmlCell(control, 'B6')).toContain('Deuxième Apprenant');
+    expect(xmlCell(control, 'C6')).toContain('<v>20</v>');
+    expect(xmlCell(control, 'D6')).toContain('<v>14</v>');
+    expect(xmlCell(control, 'L5')).toContain(
+      '<f>MAX(0,30-Tbl_CartedeControle[[#This Row],[LSC  (+3σ)]])</f>',
+    );
+    expect(xmlCell(control, 'L5')).toContain('<v>11.682638447283452</v>');
+    expect(xmlCell(control, 'P4')).toContain('<v>2</v>');
+    expect(xmlCell(control, 'P5')).toContain('<v>13</v>');
+    expect(xmlCell(control, 'P6')).toContain('<v>1.4142135623730951</v>');
+    expect(xmlCell(control, 'P7')).toContain('<v>0.5</v>');
+    expect(xmlCell(control, 'P12')).toContain('ROUND($Q$12,2)');
+    expect(xmlCell(control, 'P12')).toContain('<v>Note ≤ 7,68</v>');
+    expect(xmlCell(control, 'P13')).toContain('<v>7,68 &lt; Note &lt; 18,32</v>');
+    expect(xmlCell(control, 'P14')).toContain('<v>Note ≥ 18,32</v>');
+    expect(xmlCell(control, 'Q12')).toContain('<f>&apos;Tableau de bord&apos;!$U$29</f>');
+    expect(xmlCell(control, 'Q13')).toContain('<f>&apos;Tableau de bord&apos;!$U$22</f>');
+    expect(xmlCell(control, 'Q14')).toContain('<f>&apos;Tableau de bord&apos;!$U$28</f>');
+    expect(xmlCell(control, 'S5')).toContain('<v>0</v>');
+    expect(xmlCell(control, 'S6')).toContain('<v>2</v>');
+    expect(xmlCell(control, 'S7')).toContain('<v>0</v>');
+    expect(control).toContain('preserved KPI');
+    expect(controlTable).toContain('ref="A4:M6"');
+    expect(controlTable).not.toContain('calculatedColumnFormula');
+
+    expect(xmlCell(dashboard, 'U22')).toContain('<v>13</v>');
+    expect(xmlCell(dashboard, 'U28')).toContain('<f>U22+3*U27</f>');
+    const chart = strFromU8(result['xl/charts/chart1.xml']);
+    expect(chart).toContain('$A$5:$A$6');
+    expect(chart).toContain('<c:max val="30"/>');
+    expect(strFromU8(result['xl/worksheets/sheet3.xml'])).toContain('CARTE DE CONTRÔLE');
+    expect(strFromU8(result['xl/workbook.xml'])).toContain('fullCalcOnLoad="1"');
+  });
+
+  it('clears sample learners and shows zero evaluated participants for an empty export', () => {
+    const result = unzipSync(buildDetailedWorkbook(createTemplate(), [], 'Cours vide'));
+    const detail = strFromU8(result['xl/worksheets/sheet1.xml']);
+    const control = strFromU8(result['xl/worksheets/sheet2.xml']);
+
+    expect(detail).not.toContain('old learner');
+    expect(control).toContain('Cours vide');
+    expect(control).not.toContain('40001');
+    expect(xmlCell(control, 'P4')).toContain('<v>0</v>');
+    expect(strFromU8(result['xl/tables/table1.xml'])).toContain('ref="A1:U1"');
+    expect(strFromU8(result['xl/tables/table2.xml'])).toContain('ref="A4:M5"');
   });
 });
