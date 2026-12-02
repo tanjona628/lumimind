@@ -19,11 +19,6 @@ backend/.infisical.json
 .kilo/
 
 #Docs
-*.pdf
-*.docx
-*.xlsx
-*.pptx
-*.svg
 .vscode
 .pytest_cache/
 node_modules/
