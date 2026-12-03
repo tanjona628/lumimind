@@ -1,8 +1,8 @@
 export const environment = {
   production: true,
-  apiUrl: '/api',
+  apiUrl: '/lumimind/api',
   keycloak: {
-    url: 'http://192.168.12.170/keycloak',
+    url: 'https://192.168.12.170/keycloak-tls',
     realm: 'luminess',
     clientId: 'lumimind'
   }
