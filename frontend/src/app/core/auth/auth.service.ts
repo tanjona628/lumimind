@@ -43,7 +43,7 @@ export class AuthService {
       return;
     }
 
-    void this.keycloak.login({ redirectUri: `${window.location.origin}/redirect` });
+    void this.keycloak.login({ redirectUri: `${window.location.origin}${environment.keycloak.redirectUri}` });
   }
 
   logout(): void {
@@ -277,7 +277,7 @@ export class AuthService {
     }
 
     if (this.keycloak?.authenticated) {
-      void this.keycloak.logout({ redirectUri: `${window.location.origin}/redirect` });
+      void this.keycloak.logout({ redirectUri: `${window.location.origin}${environment.keycloak.redirectUri}` });
       return;
     }
 
@@ -288,7 +288,7 @@ export class AuthService {
     const base = `${environment.keycloak.url}/realms/${environment.keycloak.realm}/protocol/openid-connect/auth`;
     const params = new URLSearchParams({
       client_id: environment.keycloak.clientId,
-      redirect_uri: `${window.location.origin}/redirect`,
+      redirect_uri: `${window.location.origin}${environment.keycloak.redirectUri}`,
       response_mode: 'fragment',
       response_type: 'code',
       scope: 'openid',
