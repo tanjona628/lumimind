@@ -12,6 +12,7 @@ WORKDIR /app
 
 COPY --from=builder /install /usr/local
 COPY ./app /app/app
+COPY ./app.py .
 
 ENV PYTHON_ENV=prod
 EXPOSE 8000
