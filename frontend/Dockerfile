@@ -1,5 +1,5 @@
 # Stage 1: Build the Angular application
-FROM node:20-alpine AS build
+FROM node:22.23-alpine AS build
 
 # Set the working directory inside the container
 WORKDIR /app
