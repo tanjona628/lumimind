@@ -33,6 +33,7 @@ RUN rm -rf ./*
 # Copy the built application from the 'build' stage
 # The 'from=build' flag tells Docker to get the files from the named 'build' stage
 COPY --from=build /app/dist/frontend/browser ./
+# Change
 
 # Copy custom NGINX configuration to the container
 # This is essential for routing in a single-page application (SPA)
