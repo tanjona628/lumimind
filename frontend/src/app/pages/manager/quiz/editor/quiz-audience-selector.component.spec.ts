@@ -113,6 +113,32 @@ describe('QuizAudienceSelectorComponent', () => {
     expect(component.personnesSelectionnees).toEqual([member]);
   });
 
+  it('affiche les membres dans l’onglet Utilisateurs sans modifier la sélection du groupe', () => {
+    const group: AssignableGroup = { id: 'group-1', label: 'Équipe maintenance' };
+    const api = {
+      getAssignableCourseUsers: vi.fn(() => of([])),
+      getAssignableGroups: vi.fn(() => of([group])),
+      getAssignableGroupUsers: vi.fn(() => of([])),
+    };
+    const component = new QuizAudienceSelectorComponent(
+      api as unknown as ApiService,
+      { markForCheck: vi.fn() } as unknown as ChangeDetectorRef,
+    );
+    component.settings = {
+      assignedUserIds: [],
+      assignedGroupIds: [group.id],
+      allUsers: false,
+      excludedUserIds: [],
+    };
+    component.ongletAudience = 'groupes';
+
+    component.afficherMembresDuGroupeDansOngletUtilisateurs(group.id);
+
+    expect(component.ongletAudience).toBe('utilisateurs');
+    expect(component.settings.assignedGroupIds).toEqual([group.id]);
+    expect(api.getAssignableGroupUsers).toHaveBeenCalledWith(group.id, '', 0);
+  });
+
   it('conserve les noms des destinataires du cours même hors de la première page de recherche', () => {
     const member = {
       id: 'learner-1',

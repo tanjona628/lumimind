@@ -1,0 +1,22 @@
+Nom cours	Nom QCM	Processus	Matricule	Nom et prénom	Date début	Date fin	Temps utilisé	Statut	Note QCM	Seuil note	Total note	Q1	Q2	Q3	Q4	Q5	Q6	Q7	Q8	Q9	Q10
+Formation Qualité	QCM-Qualite-01	Administration	4001	RAKOTO Aina	03/12/2026 09:00	03/12/2026 09:10	00:10:45	Terminé	20	14	15	2	2	2	2	0	1	2	0	2	2
+Formation Qualité	QCM-Qualite-01	Administration	4002	RANDRIA Bema	03/12/2026 09:06	03/12/2026 09:16	00:10:28	Terminé	20	14	16	1	2	2	2	1	1	2	1	2	2
+Formation Qualité	QCM-Qualite-01	Administration	4003	RASOA Cyrille	03/12/2026 09:12	03/12/2026 09:26	00:14:37	Terminé	20	14	16	0	2	1	2	2	2	1	2	2	2
+Formation Qualité	QCM-Qualite-01	Administration	4004	RABE Dina	03/12/2026 09:18	03/12/2026 09:27	00:09:24	Terminé	20	14	15	2	2	1	0	2	2	1	2	1	2
+Formation Qualité	QCM-Qualite-01	Administration	4005	RAVELO Eliane	03/12/2026 09:24	03/12/2026 09:37	00:13:31	Terminé	20	14	16	2	1	2	2	2	2	1	2	0	2
+Formation Qualité	QCM-Qualite-01	Administration	4006	RAZAFY Fanja	03/12/2026 09:30	03/12/2026 09:41	00:11:23	Terminé	20	14	17	1	2	2	2	2	1	2	2	2	1
+Formation Qualité	QCM-Qualite-01	Administration	4007	ANDRY Gaby	03/12/2026 09:36	03/12/2026 09:45	00:09:33	Terminé	20	14	17	2	1	2	0	2	2	2	2	2	2
+Formation Qualité	QCM-Qualite-01	Administration	4008	RAMANANA Hanta	03/12/2026 09:42	03/12/2026 09:55	00:13:24	Terminé	20	14	16	2	2	2	2	0	2	2	1	1	2
+Formation Qualité	QCM-Qualite-01	Administration	4009	RAHARI Irina	03/12/2026 09:48	03/12/2026 09:57	00:09:16	Terminé	20	14	16	2	2	2	1	2	2	0	2	2	1
+Formation Qualité	QCM-Qualite-01	Administration	4010	RALAY Jean	03/12/2026 09:54	03/12/2026 10:08	00:14:28	Terminé	20	14	16	2	1	1	2	2	2	1	2	2	1
+Formation Qualité	QCM-Qualite-01	Administration	4011	RAFANO Koto	03/12/2026 10:00	03/12/2026 10:10	00:10:12	Terminé	20	14	18	2	2	2	2	0	2	2	2	2	2
+Formation Qualité	QCM-Qualite-01	Administration	4012	RASOLO Lala	03/12/2026 10:06	03/12/2026 10:15	00:09:07	Terminé	20	14	17	2	1	2	2	2	2	2	1	2	1
+Formation Qualité	QCM-Qualite-01	Administration	4013	RAIVO Miora	03/12/2026 10:12	03/12/2026 10:25	00:13:39	Terminé	20	14	18	2	2	2	2	1	2	1	2	2	2
+Formation Qualité	QCM-Qualite-01	Administration	4014	RANAIVO Nirina	03/12/2026 10:18	03/12/2026 10:31	00:13:13	Terminé	20	14	16	0	2	2	2	2	1	2	2	2	1
+Formation Qualité	QCM-Qualite-01	Administration	4015	RATSIMBA Onja	03/12/2026 10:24	03/12/2026 10:38	00:14:06	Terminé	20	14	17	2	2	2	2	1	2	2	2	2	0
+Formation Qualité	QCM-Qualite-01	Administration	4016	RAMIARA Paul	03/12/2026 10:30	03/12/2026 10:41	00:11:16	Terminé	20	14	17	1	2	2	1	2	2	2	1	2	2
+Formation Qualité	QCM-Qualite-01	Administration	4017	RAOELY Rado	03/12/2026 10:36	03/12/2026 10:44	00:08:45	Terminé	20	14	18	2	2	2	2	2	1	2	1	2	2
+Formation Qualité	QCM-Qualite-01	Administration	4018	RAKOTOMALALA Sitraka	03/12/2026 10:42	03/12/2026 10:50	00:08:56	Terminé	20	14	17	2	1	2	2	2	2	2	2	2	0
+Formation Qualité	QCM-Qualite-01	Administration	4019	RANDRIANTSOA Tiana	03/12/2026 10:48	03/12/2026 10:57	00:09:41	Terminé	20	14	18	2	2	2	1	2	2	2	2	2	1
+Formation Qualité	QCM-Qualite-01	Administration	4020	RAMBELO Voahangy	03/12/2026 10:54	03/12/2026 11:04	00:10:45	Terminé	20	14	17	2	2	2	2	2	2	2	1	2	0
+Formation Qualité	QCM-Qualite-01	Administration	4021	RAZANAKA Zo	03/12/2026 11:00	03/12/2026 11:13	00:13:00	Terminé	20	14	18	2	2	2	2	2	1	2	1	2	2

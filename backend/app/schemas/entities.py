@@ -207,6 +207,7 @@ class QuizAttemptQuestionResultRead(ApiModel):
 class QuizAttemptSubmissionRead(ApiModel):
     id: str
     quiz_id: str
+    note_sur_20: float
     reponses: dict[str, Any]
     soumise_le: datetime
     resultats: list[QuizAttemptQuestionResultRead] = Field(default_factory=list)
@@ -216,6 +217,7 @@ class QuizTrackingQuestionRead(ApiModel):
     id: str
     enonce: str
     reussie: bool
+    points_obtenus: float
     reponse: str
     reponse_correcte: str
 
@@ -260,6 +262,15 @@ class QuizTrackingQuestionFailureRead(ApiModel):
 
 class CourseQuizTrackingParticipantsRead(ApiModel):
     participants: list[QuizTrackingParticipantRead]
+
+
+class CourseQuizPendingParticipantRead(ApiModel):
+    matricule: str
+    nom_complet: str
+
+
+class CourseQuizPendingParticipantsRead(ApiModel):
+    participants: list[CourseQuizPendingParticipantRead]
 
 
 class AssessmentOption(ApiModel):

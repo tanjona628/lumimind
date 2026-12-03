@@ -19,6 +19,7 @@ import {
 export class QuizAudienceSelectorComponent implements OnInit {
   @Input({ required: true }) settings!: QuizAudienceSettings;
   @Input() contenu: 'cours' | 'quiz' = 'quiz';
+  @Input() modePlanification = false;
   @Input() personnesConnues: Array<{ id: string; matricule: string | null; nom: string }> = [];
 
   users: AssignableKeycloakUser[] = [];
@@ -26,6 +27,7 @@ export class QuizAudienceSelectorComponent implements OnInit {
   private readonly utilisateursConnus = new Map<string, AssignableKeycloakUser>();
   search = '';
   groupSearch = '';
+  ongletAudience: 'utilisateurs' | 'groupes' = 'utilisateurs';
   loadingUsers = false;
   loadingGroups = false;
   moreUsersAvailable = false;
@@ -70,6 +72,11 @@ export class QuizAudienceSelectorComponent implements OnInit {
     this.search = '';
     this.error = '';
     this.loadUsers('', 0, false);
+  }
+
+  afficherMembresDuGroupeDansOngletUtilisateurs(groupId: string): void {
+    this.ongletAudience = 'utilisateurs';
+    this.afficherMembresDuGroupe(groupId);
   }
 
   afficherTousLesUtilisateurs(): void {
@@ -188,6 +195,7 @@ export class QuizAudienceSelectorComponent implements OnInit {
       this.settings.assignedGroupIds = [];
     }
     this.settings.excludedUserIds = [];
+    this.ongletAudience = 'utilisateurs';
     this.afficherTousLesUtilisateurs();
   }
 

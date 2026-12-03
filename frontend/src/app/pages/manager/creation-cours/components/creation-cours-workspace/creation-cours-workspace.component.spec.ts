@@ -389,6 +389,14 @@ describe('CreationCoursWorkspaceComponent', () => {
     expect(workspace.vue).toBe('source');
   });
 
+  it('conserve l’aperçu ouvert quand le plan du document est importé', () => {
+    workspace.vue = 'pdf';
+
+    workspace.selectionnerPlan([]);
+
+    expect(workspace.vue).toBe('pdf');
+  });
+
   it('ouvre l’import du contenu DOCX après la validation de la structure retenue', () => {
     workspace.peutImporterContenusDocx = true;
     workspace.modulesGestion = [

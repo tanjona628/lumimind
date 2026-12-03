@@ -178,6 +178,30 @@ describe('CreationCoursPage', () => {
     ]);
   });
 
+  it('adapte la vue au format choisi dans la liste du lecteur', () => {
+    const excel = new File(['XLSX'], 'cours.xlsx');
+    const pdf = new File(['PDF'], 'cours.pdf');
+    page.selectionnerDocument(excel);
+    page.modeWorkspaceInitial = 'xlsx';
+
+    page.selectionnerDocumentDepuisApercu(pdf);
+
+    expect(page.documentSelection).toBe(pdf);
+    expect(page.modeWorkspaceInitial).toBe('pdf');
+  });
+
+  it('conserve le mode aperçu lors de l’import automatique du plan du document', () => {
+    page.modeWorkspaceInitial = 'pdf';
+
+    page.importerPlanPdfDansArborescence([{
+      code: '01',
+      titre: 'Module PDF',
+      lecons: [],
+    }]);
+
+    expect(page.modeWorkspaceInitial).toBe('pdf');
+  });
+
   it('supprime un document importé et sélectionne le suivant', () => {
     const firstFile = new File(['PDF A'], 'cours-a.pdf');
     const secondFile = new File(['PDF B'], 'cours-b.pdf');

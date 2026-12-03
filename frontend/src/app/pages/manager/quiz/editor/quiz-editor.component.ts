@@ -50,6 +50,7 @@ export class QuizEditorComponent {
   @Output() action = new EventEmitter<QuizEditorAction>();
   @Output() ongletEditeurChange = new EventEmitter<'questions' | 'parametres'>();
   @Output() scoreConfigurationChange = new EventEmitter<void>();
+  @Output() noteSeuilAccepteChange = new EventEmitter<void>();
   @Output() scoreQuestionChange = new EventEmitter<{
     question: AssessmentQuestionDraft;
     points: number;

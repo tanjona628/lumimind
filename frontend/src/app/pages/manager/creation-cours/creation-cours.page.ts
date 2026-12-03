@@ -419,6 +419,26 @@ export class CreationCoursPage implements OnInit, OnDestroy {
 
   selectionnerDocumentDepuisApercu(file: File): void {
     this.activerDocumentSelectionne(file, false);
+    const nom = file.name.toLowerCase();
+    const type = file.type.toLowerCase();
+    if (nom.endsWith('.pdf') || type === 'application/pdf') {
+      this.modeWorkspaceInitial = 'pdf';
+    } else if (
+      nom.endsWith('.pptx') ||
+      type === 'application/vnd.openxmlformats-officedocument.presentationml.presentation'
+    ) {
+      this.modeWorkspaceInitial = 'pptx';
+    } else if (
+      nom.endsWith('.xlsx') ||
+      type === 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    ) {
+      this.modeWorkspaceInitial = 'xlsx';
+    } else if (
+      nom.endsWith('.docx') ||
+      type === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+    ) {
+      this.modeWorkspaceInitial = 'docx';
+    }
   }
 
   private activerDocumentSelectionne(file: File | null, retournerAImport: boolean): void {
@@ -541,7 +561,9 @@ export class CreationCoursPage implements OnInit, OnDestroy {
     this.peutRemplacerArborescence = false;
     this.modeEditionModulesPdf = false;
     this.modeEditionDocx = false;
-    this.modeWorkspaceInitial = 'source';
+    if (this.modeWorkspaceInitial === 'editeur' || this.modeWorkspaceInitial === 'ia') {
+      this.modeWorkspaceInitial = 'source';
+    }
     this.actualiserSourcesDocuments();
   }
 

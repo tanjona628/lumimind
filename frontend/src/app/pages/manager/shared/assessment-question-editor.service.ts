@@ -7,6 +7,64 @@ import {
 
 export type AssessmentQuestionContext = 'QUIZ' | 'SURVEY';
 
+const FEEDBACK_PAR_TYPE: Record<
+  AssessmentQuestionType,
+  { correct: string; incorrect: string }
+> = {
+  SINGLE_CHOICE: {
+    correct: 'Votre réponse est correcte.',
+    incorrect: 'Votre réponse est incorrecte. Vérifiez l’option attendue.',
+  },
+  MULTIPLE_CHOICE: {
+    correct: 'Les réponses sélectionnées sont correctes.',
+    incorrect: 'Certaines réponses sont incorrectes ou manquantes.',
+  },
+  TRUE_FALSE: {
+    correct: 'Votre réponse est correcte : vous avez bien évalué l’affirmation.',
+    incorrect: 'Votre réponse est incorrecte. Vérifiez si l’affirmation est vraie ou fausse.',
+  },
+  FILL_IN_THE_BLANK: {
+    correct: 'Les mots saisis complètent correctement la phrase.',
+    incorrect: 'Les mots saisis ne correspondent pas aux éléments attendus.',
+  },
+  SHORT_TEXT: {
+    correct: 'Votre réponse est correcte.',
+    incorrect: 'Votre réponse ne correspond pas à la réponse attendue.',
+  },
+  LONG_TEXT: {
+    correct: 'Votre réponse contient les éléments attendus.',
+    incorrect: 'Votre réponse ne contient pas encore tous les éléments attendus.',
+  },
+  NUMERIC: {
+    correct: 'La valeur numérique saisie est correcte.',
+    incorrect: 'La valeur numérique saisie est incorrecte. Vérifiez votre calcul.',
+  },
+  RATING: {
+    correct: 'Votre évaluation est correcte.',
+    incorrect: 'Votre évaluation ne correspond pas à la valeur attendue.',
+  },
+  NPS: {
+    correct: 'Votre note est correcte.',
+    incorrect: 'Votre note ne correspond pas à la valeur attendue.',
+  },
+  DATE: {
+    correct: 'La date saisie est correcte.',
+    incorrect: 'La date saisie est incorrecte. Vérifiez la date attendue.',
+  },
+  DROPDOWN: {
+    correct: 'L’option choisie est correcte.',
+    incorrect: 'L’option choisie est incorrecte. Sélectionnez l’option attendue.',
+  },
+  RANKING: {
+    correct: 'Votre classement est correct.',
+    incorrect: 'Votre classement ne correspond pas à l’ordre attendu.',
+  },
+  MATRIX: {
+    correct: 'Les associations sont correctes.',
+    incorrect: 'Certaines associations sont incorrectes. Revoyez les correspondances.',
+  },
+};
+
 @Injectable({ providedIn: 'root' })
 export class AssessmentQuestionEditorService {
   createQuestion(
@@ -54,8 +112,8 @@ export class AssessmentQuestionEditorService {
           : [],
       correctOptionIds: [],
       correctAnswer: '',
-      feedbackCorrect: '',
-      feedbackIncorrect: '',
+      feedbackCorrect: context === 'QUIZ' ? FEEDBACK_PAR_TYPE[type].correct : '',
+      feedbackIncorrect: context === 'QUIZ' ? FEEDBACK_PAR_TYPE[type].incorrect : '',
       minimum:
         type === 'RATING'
           ? 1
@@ -76,6 +134,8 @@ export class AssessmentQuestionEditorService {
   }
 
   changeQuestionType(question: AssessmentQuestionDraft, context: AssessmentQuestionContext): void {
+    const feedbackCorrectPersonnalise = this.estRetourPersonnalise(question.feedbackCorrect);
+    const feedbackIncorrectPersonnalise = this.estRetourPersonnalise(question.feedbackIncorrect);
     const replacement = this.createQuestion(question.type, context);
     question.options = replacement.options;
     question.matrixRows = replacement.matrixRows;
@@ -86,6 +146,25 @@ export class AssessmentQuestionEditorService {
       question.correctOptionIds = [];
       question.correctAnswer = '';
     }
+    if (!feedbackCorrectPersonnalise) question.feedbackCorrect = replacement.feedbackCorrect;
+    if (!feedbackIncorrectPersonnalise) question.feedbackIncorrect = replacement.feedbackIncorrect;
+  }
+
+  applyDefaultFeedback(question: AssessmentQuestionDraft, context: AssessmentQuestionContext): void {
+    if (context !== 'QUIZ') return;
+    const feedback = FEEDBACK_PAR_TYPE[question.type];
+    if (!question.feedbackCorrect.trim()) question.feedbackCorrect = feedback.correct;
+    if (!question.feedbackIncorrect.trim()) question.feedbackIncorrect = feedback.incorrect;
+  }
+
+  private estRetourPersonnalise(retour: string): boolean {
+    const valeur = retour.trim();
+    return (
+      valeur !== '' &&
+      Object.values(FEEDBACK_PAR_TYPE).every(
+        ({ correct, incorrect }) => valeur !== correct && valeur !== incorrect,
+      )
+    );
   }
 
   addQuestion(

@@ -82,6 +82,15 @@ describe('QuizPage', () => {
     expect(demandePlanification).toHaveBeenCalledWith(quiz);
   });
 
+  it('émet une demande d’export détaillé pour le QCM sélectionné', () => {
+    const demandeExport = vi.fn();
+    component.exportDetailQcmDemandee.subscribe(demandeExport);
+
+    component.demanderExportDetailQcm(quiz);
+
+    expect(demandeExport).toHaveBeenCalledWith(quiz);
+  });
+
   it('inclut la création du cours dans la progression du QCM', () => {
     expect(component.etapesProgressionQuiz).toEqual([
       'Créer un cours',
@@ -276,6 +285,73 @@ describe('QuizPage', () => {
 
     expect(save).toHaveBeenCalledTimes(2);
     expect(save.mock.calls.map(([id]) => id)).toEqual([targetQuiz.id, targetQuiz.id]);
+  });
+
+  it('préremplit les retours manquants quand une banque de questions est modifiée', () => {
+    const banque = {
+      ...quiz,
+      id: 'bank-quiz',
+      titre: 'Banque · Cours',
+      cours_id: 'course-1',
+      module_id: null,
+      statut: 'BROUILLON',
+      settings: { questionBank: true, courseId: 'course-1' },
+      questions: [{
+        id: 'question-short-text',
+        type: 'SHORT_TEXT',
+        type_question: 'REPONSE_COURTE',
+        title: 'Question courte',
+        enonce: 'Question courte',
+        propositions: [],
+        points: 1,
+        feedbackCorrect: '',
+        feedbackIncorrect: '',
+      }],
+    } as Quiz;
+    component.coursContextuelId = 'course-1';
+    component.banqueQuestionsParModule = false;
+    component.quizs = [banque];
+
+    component.modifierQuiz(banque);
+
+    expect(component.questions[0].feedbackCorrect).toBe('Votre réponse est correcte.');
+    expect(component.questions[0].feedbackIncorrect).toBe(
+      'Votre réponse ne correspond pas à la réponse attendue.',
+    );
+  });
+
+  it('convertit le seuil historique en points lors de la modification d’un quiz', () => {
+    const existingQuiz = {
+      ...quiz,
+      settings: {
+        questionBank: false,
+        maxScore: 12,
+        passingGrade: 50,
+      },
+      questions: [
+        {
+          id: 'legacy-question',
+          type: 'SHORT_TEXT',
+          title: 'Question courte',
+          description: '',
+          required: true,
+          points: 12,
+          options: [],
+          matrixRows: [],
+          matrixColumns: [],
+          correctOptionIds: [],
+          correctAnswer: 'Réponse',
+          feedbackCorrect: '',
+          feedbackIncorrect: '',
+          showIfQuestionId: '',
+          showIfValue: '',
+        },
+      ],
+    } as Quiz;
+
+    component.modifierQuiz(existingQuiz);
+
+    expect(component.quizSettings.passingScore).toBe(6);
   });
 
   it('ouvre et focalise le formulaire de nouvelle question depuis la préparation du quiz', async () => {
@@ -473,6 +549,7 @@ describe('QuizPage', () => {
   it('refuse une saisie qui ferait dépasser le total de la note maximale et affiche une alerte', () => {
     component.quizSettings.scoreMode = 'CUSTOM';
     component.quizSettings.maxScore = 5;
+    component.quizSettings.passingScore = 5;
     component.questions = [
       { id: 'q1', points: 2 } as AssessmentQuestionDraft,
       { id: 'q2', points: 2 } as AssessmentQuestionDraft,
@@ -779,6 +856,20 @@ describe('QuizPage', () => {
     expect(component.questionsDisponiblesDuCours()[0].moduleTitle).toBeUndefined();
   });
 
+  it('change le bouton de sélection quand un QCM de cours existe déjà', () => {
+    component.coursContextuelId = 'course-1';
+    expect(component.libelleBoutonSelectionQuestions()).toBe('Sélectionner des questions');
+
+    component.quizs = [{
+      ...quiz,
+      id: 'course-quiz',
+      titre: 'QCM du cours',
+      module_id: null,
+    }];
+
+    expect(component.libelleBoutonSelectionQuestions()).toBe('Créer un QCM');
+  });
+
   it('enregistre une banque de cours sans module pour les cours non rognés', () => {
     const api = {
       getCourses: vi.fn(() => of([])),
@@ -1062,7 +1153,7 @@ describe('QuizPage', () => {
         courseId: 'course-1',
         moduleId: '',
         scoreMode: 'CUSTOM' as const,
-        maxScore: 2,
+        maxScore: 20,
         questionPoints: {},
       },
       editionTitre: false,
@@ -1080,6 +1171,12 @@ describe('QuizPage', () => {
       oldQuestion.title,
       newQuestion.title,
     ]);
+    expect(component.quizSettings.scoreMode).toBe('RANDOM');
+    expect(component.totalPointsAttribues()).toBeCloseTo(20, 2);
+    expect(
+      Math.max(...component.questions.map((question) => component.pointsAttribuesQuestion(question))) -
+      Math.min(...component.questions.map((question) => component.pointsAttribuesQuestion(question))),
+    ).toBeLessThanOrEqual(0.01);
     const questionsSelectionnees = component.questions.map((question) => question.id);
 
     const save = vi

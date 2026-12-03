@@ -42,6 +42,21 @@ from app.services.assessments.quiz_attempt_service import finaliser_tentatives_q
 from app.services.assessments.quiz_publication_service import publish_due_quizzes
 
 
+def test_quiz_acceptance_threshold_is_an_absolute_score():
+    payload = _quiz_payload()
+    settings = {**payload["settings"], "maxScore": 20, "passingScore": 12.5}
+
+    quizzes_router._validate_quiz_settings(settings, payload["questions"])
+
+    with pytest.raises(HTTPException) as error:
+        quizzes_router._validate_quiz_settings(
+            {**settings, "passingScore": 20.01},
+            payload["questions"],
+        )
+    assert error.value.status_code == 422
+    assert "note seuil accepté" in error.value.detail.lower()
+
+
 @pytest.fixture
 def assessment_client(
     monkeypatch: pytest.MonkeyPatch,
@@ -693,7 +708,7 @@ def test_unpublishing_quiz_keeps_its_course_published(assessment_client: TestCli
     assert course_after_unpublish.json()["statut"] == "PUBLIE"
 
 
-def test_random_quiz_points_are_shared_and_learners_receive_responses_without_scores(
+def test_random_quiz_points_are_shared_and_learners_receive_their_score(
     assessment_client: TestClient,
 ):
     payload = _quiz_payload()
@@ -732,7 +747,7 @@ def test_random_quiz_points_are_shared_and_learners_receive_responses_without_sc
         json={"answers": answers},
     )
     assert attempt.status_code == 200
-    assert "note_sur_20" not in attempt.json()
+    assert attempt.json()["note_sur_20"] == pytest.approx(20)
     assert attempt.json()["resultats"] == [
         {"id": "q-1", "reussie": True, "feedback": "Exact."},
         {"id": "q-2", "reussie": True, "feedback": "Exact."},
@@ -746,7 +761,7 @@ def test_random_quiz_points_are_shared_and_learners_receive_responses_without_sc
         json={"answers": answers},
     )
     assert retry.status_code == 200
-    assert "note_sur_20" not in retry.json()
+    assert retry.json()["note_sur_20"] == pytest.approx(20)
     assert retry.json()["reponses"] == answers
 
     exhausted_start = assessment_client.post(
@@ -788,7 +803,7 @@ def test_quiz_score_uses_configurable_maximum(assessment_client: TestClient):
         json={"answers": {"q-1": "o-1"}},
     )
     assert attempt.status_code == 200
-    assert "note_sur_20" not in attempt.json()
+    assert attempt.json()["note_sur_20"] == pytest.approx(12.5)
 
 
 def test_learner_can_skip_a_required_question_and_receives_zero_for_it(
@@ -930,6 +945,16 @@ def test_course_quiz_tracking_reports_participation_grades_and_question_extremes
     session_generator = app.dependency_overrides[obtenir_session]()
     db = next(session_generator)
     db.add(
+        User(
+            id="waiting-user-id",
+            keycloak_subject="learner-waiting-subject",
+            nom="Waiting",
+            prenom="Learner",
+            email="waiting@example.test",
+            matricule="MAT-02",
+        )
+    )
+    db.add(
         Course(
             id="tracking-course",
             titre="Cours de suivi",
@@ -937,10 +962,15 @@ def test_course_quiz_tracking_reports_participation_grades_and_question_extremes
             cree_par="test-manager",
             assignations=[
                 CourseAssignment(
-                    utilisateur_id="test-learner",
+                    utilisateur_id="test-matricule",
                     matricule="test-matricule",
                     nom="Learner",
-                )
+                ),
+                CourseAssignment(
+                    utilisateur_id="MAT-02",
+                    matricule="MAT-02",
+                    nom="Learner Waiting",
+                ),
             ],
         )
     )
@@ -963,22 +993,24 @@ def test_course_quiz_tracking_reports_participation_grades_and_question_extremes
 
     session_generator = app.dependency_overrides[obtenir_session]()
     db = next(session_generator)
-    db.add_all(
-        [
-            QuizAssignment(
-                quiz_id=quiz_id,
-                utilisateur_id="test-learner",
-                matricule="MAT-01",
-                nom="Learner Test",
-            ),
-            QuizAssignment(
-                quiz_id=quiz_id,
-                utilisateur_id="learner-waiting",
-                matricule="MAT-02",
-                nom="Learner Waiting",
-            ),
-        ]
-    )
+    quiz = db.get(Quiz, quiz_id)
+    assert quiz is not None
+    quiz.assignations.clear()
+    db.flush()
+    quiz.assignations = [
+        QuizAssignment(
+            quiz_id=quiz_id,
+            utilisateur_id="test-matricule",
+            matricule="test-matricule",
+            nom="Learner Test",
+        ),
+        QuizAssignment(
+            quiz_id=quiz_id,
+            utilisateur_id="MAT-02",
+            matricule="MAT-02",
+            nom="Learner Waiting",
+        ),
+    ]
     db.commit()
     session_generator.close()
 
@@ -993,7 +1025,7 @@ def test_course_quiz_tracking_reports_participation_grades_and_question_extremes
         json={"answers": {"q-1": "o-1", "q-2": "o-2"}},
     )
     assert attempt.status_code == 200
-    assert "note_sur_20" not in attempt.json()
+    assert attempt.json()["note_sur_20"] == pytest.approx(20)
 
     app.dependency_overrides[dependencies.decode_access_token] = lambda: _roles("manager")
     summary = assessment_client.get("/api/quizzes/cours/tracking-course/suivi")
@@ -1003,14 +1035,22 @@ def test_course_quiz_tracking_reports_participation_grades_and_question_extremes
             "quiz_id": quiz_id,
             "titre": "Sécurité machine — vérification des acquis",
             "nombre_questions": 2,
-            "nombre_apprenants": 1,
+            "nombre_apprenants": 2,
             "participation": 1,
-            "en_attente": 0,
+            "en_attente": 1,
             "note_min": 10.0,
             "note_max": 10.0,
             "note_moyenne": 10.0,
         }
     ]
+
+    pending = assessment_client.get(
+        f"/api/quizzes/cours/tracking-course/quiz/{quiz_id}/pending"
+    )
+    assert pending.status_code == 200
+    assert pending.json() == {
+        "participants": [{"matricule": "MAT-02", "nom_complet": "Learner Waiting"}]
+    }
 
     participants = assessment_client.get(
         f"/api/quizzes/cours/tracking-course/quiz/{quiz_id}/participants"
@@ -1028,13 +1068,14 @@ def test_course_quiz_tracking_reports_participation_grades_and_question_extremes
         (
             question["enonce"],
             question["reussie"],
+            question["points_obtenus"],
             question["reponse"],
             question["reponse_correcte"],
         )
         for question in participant["questions"]
     ] == [
-        ("Quelle est la première étape ?", True, "Consigner les énergies", "Consigner les énergies"),
-        ("Quelle étape faut-il éviter ?", False, "Retirer le carter", "Consigner les énergies"),
+        ("Quelle est la première étape ?", True, 10.0, "Consigner les énergies", "Consigner les énergies"),
+        ("Quelle étape faut-il éviter ?", False, 0.0, "Retirer le carter", "Consigner les énergies"),
     ]
 
     question_failures = assessment_client.get(
@@ -1245,7 +1286,7 @@ def test_matrix_quiz_is_graded_and_its_answer_key_is_hidden_from_learners(
         json={"answers": {"q-matrix": {"row-a": "column-a", "row-b": "column-b"}}},
     )
     assert attempt.status_code == 200
-    assert "note_sur_20" not in attempt.json()
+    assert attempt.json()["note_sur_20"] == pytest.approx(20)
     assert attempt.json()["reponses"] == {
         "q-matrix": {"row-a": "column-a", "row-b": "column-b"}
     }

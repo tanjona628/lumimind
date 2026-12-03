@@ -16,9 +16,30 @@ describe('AssessmentQuestionEditorService', () => {
     expect(quizQuestion.options.map((option) => option.label)).toEqual(['Vrai', 'Faux']);
     expect(quizQuestion.required).toBe(true);
     expect(quizQuestion.points).toBe(1);
+    expect(quizQuestion.feedbackCorrect).toContain('correcte');
+    expect(quizQuestion.feedbackIncorrect).toContain('incorrecte');
     expect(surveyQuestion.options.every((option) => option.score === undefined)).toBe(true);
     expect(surveyQuestion.required).toBe(false);
     expect(surveyQuestion.points).toBe(0);
+    expect(surveyQuestion.feedbackCorrect).toBe('');
+    expect(surveyQuestion.feedbackIncorrect).toBe('');
+  });
+
+  it('adapte les retours par défaut au type et préserve les retours personnalisés', () => {
+    const question = editor.createQuestion('SINGLE_CHOICE', 'QUIZ');
+    question.type = 'MULTIPLE_CHOICE';
+
+    editor.changeQuestionType(question, 'QUIZ');
+
+    expect(question.feedbackCorrect).toBe('Les réponses sélectionnées sont correctes.');
+    expect(question.feedbackIncorrect).toBe('Certaines réponses sont incorrectes ou manquantes.');
+
+    question.feedbackCorrect = 'Bravo, détail personnalisé.';
+    question.type = 'NUMERIC';
+    editor.changeQuestionType(question, 'QUIZ');
+
+    expect(question.feedbackCorrect).toBe('Bravo, détail personnalisé.');
+    expect(question.feedbackIncorrect).toBe('La valeur numérique saisie est incorrecte. Vérifiez votre calcul.');
   });
 
   it('removes a deleted option from the quiz correct-answer selection', () => {

@@ -109,6 +109,7 @@
         @defer {
           <app-manager-cours
             [courseIdBanqueDemandee]="courseIdBanqueDemandee"
+            [homeNavigationRequest]="homeNavigationRequest"
             [peutExporter]="estAdministrateur"
             (banqueQuestionsDemandeeConsommee)="consommerDemandeBanqueQuestions($event)"
             (creationDemandee)="commencerCreationCours()"

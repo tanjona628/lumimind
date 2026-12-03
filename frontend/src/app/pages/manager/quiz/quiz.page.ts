@@ -114,6 +114,7 @@ export class QuizPage implements OnChanges {
   @Output() retourCours = new EventEmitter<void>();
   @Output() quizsModifies = new EventEmitter<void>();
   @Output() planificationQuizDemandee = new EventEmitter<Quiz>();
+  @Output() exportDetailQcmDemandee = new EventEmitter<Quiz>();
   @Output() demandeCreationQuizDepuisBanque = new EventEmitter<void>();
   @Output() banqueQuestionsDemandee = new EventEmitter<void>();
   @Input() coursContextuelId: string | null = null;
@@ -121,6 +122,9 @@ export class QuizPage implements OnChanges {
   @Input() coursModules: CourseModule[] = [];
   @Input() banqueQuestionsParModule = true;
   @Input() modePage: 'banque' | 'quiz' = 'banque';
+  @Input() peutExporterDetailQcm = false;
+  @Input() exportDetailQcmId: string | null = null;
+  @Input() erreurExportDetail = '';
   @Input() demarrerCreationQuizInitiale = false;
   @Input() titreQuizInitial = '';
   @Input() titreIntroductionQuizInitial = '';
@@ -342,6 +346,7 @@ export class QuizPage implements OnChanges {
       difficulty: 'INTERMEDIAIRE',
       durationMinutes: null,
       attemptsAllowed: 1,
+      passingScore: 10,
       passingGrade: 50,
       gradingMethod: 'HIGHEST',
       scoreMode: 'RANDOM',
@@ -508,6 +513,10 @@ export class QuizPage implements OnChanges {
     );
   }
 
+  libelleBoutonSelectionQuestions(): string {
+    return this.quizsDuCours().length > 0 ? 'Créer un QCM' : 'Sélectionner des questions';
+  }
+
   quizsBanqueDuCours(): Quiz[] {
     return this.quizs.filter(
       (quiz) =>
@@ -666,6 +675,7 @@ export class QuizPage implements OnChanges {
         entryNouvelle.key,
         this.copierQuestionPourQuiz(entryNouvelle.question),
       );
+      this.quizSettings.scoreMode = 'RANDOM';
     }
 
     const availableEntries = this.creationQuizCoursOuverte
@@ -911,13 +921,31 @@ export class QuizPage implements OnChanges {
     if (!this.questions.length) return false;
     const maxScore = Number(this.quizSettings.maxScore ?? 20);
     if (!Number.isFinite(maxScore) || maxScore <= 0) return false;
+    if (!this.noteSeuilAccepteValide) return false;
     if (Math.abs(this.totalPointsAttribues() - maxScore) > 0.001) return false;
     return this.quizSettings.scoreMode !== 'RANDOM' || this.repartitionAleatoireValide();
+  }
+
+  private get noteSeuilAccepteValide(): boolean {
+    const passingScore = this.quizSettings.passingScore;
+    const maxScore = Number(this.quizSettings.maxScore ?? 20);
+    return (
+      typeof passingScore === 'number' &&
+      Number.isFinite(passingScore) &&
+      passingScore >= 0 &&
+      passingScore <= maxScore &&
+      Math.abs(passingScore * 100 - Math.round(passingScore * 100)) <= 0.000001
+    );
   }
 
   mettreAJourNoteMaximale(): void {
     this.erreurBareme = '';
     this.recalculerRepartitionAleatoire();
+    this.verifierTotalBareme();
+  }
+
+  mettreAJourNoteSeuilAccepte(): void {
+    this.erreur = '';
     this.verifierTotalBareme();
   }
 
@@ -949,6 +977,11 @@ export class QuizPage implements OnChanges {
   }
 
   private verifierTotalBareme(): void {
+    if (!this.noteSeuilAccepteValide) {
+      this.erreurBareme =
+        'La note seuil accepté doit être comprise entre 0 et la note maximale, avec au plus deux décimales.';
+      return;
+    }
     if (!this.questions.length) {
       this.erreurBareme = '';
       return;
@@ -1167,14 +1200,19 @@ export class QuizPage implements OnChanges {
       this.erreur = 'Ce QCM contient un ancien type de question qui ne peut pas être modifié ici.';
       return;
     }
+    questions.forEach((question) => this.questionEditor.applyDefaultFeedback(question, 'QUIZ'));
 
     const settings = quiz.settings ?? {};
+    const maxScore = Number(settings.maxScore ?? 20);
     this.questionsHorsBanqueSelectionnees = [];
     this.quizIdEnCours = quiz.id;
     this.quizSettings = {
       ...this.nouveauxParametresQuiz(),
       ...settings,
       maxScore: settings.maxScore ?? 20,
+      passingScore:
+        settings.passingScore ??
+        (maxScore * Number(settings.passingGrade ?? 50)) / 100,
       title: settings.title ?? quiz.titre,
       description: settings.description ?? quiz.description ?? '',
       courseId: this.coursContextuelId ?? settings.courseId ?? quiz.cours_id ?? '',
@@ -1259,6 +1297,7 @@ export class QuizPage implements OnChanges {
       moduleId: this.quizSettings.moduleId || this.coursModules[0]?.id || '',
       durationMinutes: 8,
       attemptsAllowed: 2,
+      passingScore: 14,
       passingGrade: 70,
       gradingMethod: 'HIGHEST',
       shuffleQuestions: false,
@@ -1431,6 +1470,20 @@ export class QuizPage implements OnChanges {
       this.ongletEditeur = 'parametres';
       return;
     }
+    const passingScore = this.quizSettings.passingScore;
+    if (
+      typeof passingScore !== 'number' ||
+      !Number.isFinite(passingScore) ||
+      passingScore < 0 ||
+      passingScore > maxScore ||
+      Math.abs(passingScore * 100 - Math.round(passingScore * 100)) > 0.000001
+    ) {
+      this.erreur =
+        'La note seuil accepté doit être comprise entre 0 et la note maximale, avec au plus deux décimales.';
+      this.erreurBareme = this.erreur;
+      this.ongletEditeur = 'questions';
+      return;
+    }
     if (
       this.quizSettings.scoreMode === 'RANDOM' &&
       maxScore * 100 < this.questions.length
@@ -1440,6 +1493,7 @@ export class QuizPage implements OnChanges {
       return;
     }
     this.quizSettings.maxScore = maxScore;
+    this.quizSettings.passingScore = passingScore;
     if (
       this.quizSettings.scoreMode === 'CUSTOM' &&
       this.questions.some((question) => !Number.isFinite(question.points) || question.points < 0.01)
@@ -1638,6 +1692,10 @@ export class QuizPage implements OnChanges {
     this.planificationQuizDemandee.emit(quiz);
     this.erreur = '';
     this.message = '';
+  }
+
+  demanderExportDetailQcm(quiz: Quiz): void {
+    this.exportDetailQcmDemandee.emit(quiz);
   }
 
   get coursCompatiblesPourDuplication(): Course[] {

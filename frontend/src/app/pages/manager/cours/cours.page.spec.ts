@@ -98,18 +98,43 @@ describe('CoursPage', () => {
     expect(exportGlobal).toHaveBeenCalledOnce();
   });
 
-  it('exports detailed data only for published courses', () => {
+  it('returns from a nested course view to the course catalog', () => {
+    component.selectedCourse = { id: 'course-1', titre: 'Cours test' } as CoursCatalogue;
+    component.ouvrirSuiviCours();
+    component.quizsDuCoursOuverts = true;
+    component.popupCreationQuizOuvert = true;
+    component.audiencePlanificationOuverte = true;
+
+    component.retourAccueil();
+    fixture.detectChanges();
+
+    expect(component.selectedCourse).toBeNull();
+    expect(component.suiviCoursOuvert).toBe(false);
+    expect(component.quizsDuCoursOuverts).toBe(false);
+    expect(component.popupCreationQuizOuvert).toBe(false);
+    expect(component.audiencePlanificationOuverte).toBe(false);
+    expect(fixture.nativeElement.textContent).toContain('Cours & QCM');
+  });
+
+  it('exports detailed data for the selected published QCM', () => {
     const course = {
       id: 'course-published',
       titre: 'Cours publié',
       statut: 'PUBLIE',
     } as CoursCatalogue;
-    component.exporterDetailCours({ ...course, statut: 'BROUILLON' });
+    const quiz = {
+      id: 'quiz-published',
+      titre: 'QCM publié',
+      statut: 'PUBLIE',
+    } as Quiz;
+    component.selectedCourse = course;
+
+    component.exporterDetailQuiz({ ...quiz, statut: 'BROUILLON' });
     expect(exportDetail).not.toHaveBeenCalled();
 
-    component.exporterDetailCours(course);
+    component.exporterDetailQuiz(quiz);
 
-    expect(exportDetail).toHaveBeenCalledWith(course);
+    expect(exportDetail).toHaveBeenCalledWith(course, quiz);
   });
 
   it('enregistre l’audience avant d’ouvrir le planificateur du cours', () => {

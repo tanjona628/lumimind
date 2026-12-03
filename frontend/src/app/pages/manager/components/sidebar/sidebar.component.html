@@ -22,7 +22,7 @@
         type="button"
         class="nav-item group relative flex w-full items-center gap-[12px] rounded-[12px] px-[10px] py-[9px] text-left text-body-sm font-semibold text-[#1E1E1E]/72 transition-all duration-200 hover:-translate-y-[1px] hover:bg-white/25 hover:text-[#1E1E1E] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E1E1E]"
         [attr.aria-expanded]="
-          menu.children ? menusOuverts.has(menu.label) || menu.children.includes(menuActif) : null
+          menu.children ? menusOuverts.has(menu.label) : null
         "
         [style.color]="
           menuActif === menu.label || menu.children?.includes(menuActif) ? '#1E1E1E' : null
@@ -117,16 +117,14 @@
               [style.borderColor]="
                 menuActif === menu.label || menu.children?.includes(menuActif) ? '#1E1E1E' : null
               "
-              [class.rotate-[225deg]]="
-                menusOuverts.has(menu.label) || menu.children?.includes(menuActif)
-              "
+              [class.rotate-[225deg]]="menusOuverts.has(menu.label)"
             >
             </span>
           </span>
         }
       </button>
 
-      @if (menu.children && (menusOuverts.has(menu.label) || menu.children.includes(menuActif))) {
+      @if (menu.children && menusOuverts.has(menu.label)) {
         <div class="submenu ml-[42px] grid gap-[4px] border-l border-[#edf5ef] pl-[11px]">
           @for (child of menu.children; track child) {
             <button

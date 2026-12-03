@@ -316,6 +316,17 @@ export class ApiService {
       .pipe(map((response) => response.participants));
   }
 
+  getCourseQuizPendingParticipants(
+    courseId: string,
+    quizId: string,
+  ): Observable<CourseQuizPendingParticipant[]> {
+    return this.http
+      .get<{ participants: CourseQuizPendingParticipant[] }>(
+        this.endpoint(`/quizzes/cours/${courseId}/quiz/${quizId}/pending`),
+      )
+      .pipe(map((response) => response.participants));
+  }
+
   getCourseQuizQuestionFailures(
     courseId: string,
     quizId: string,
@@ -763,6 +774,7 @@ export interface CourseQuizTrackingQuestion {
   id: string;
   enonce: string;
   reussie: boolean;
+  points_obtenus?: number;
   reponse: string;
   reponse_correcte: string;
 }
@@ -775,6 +787,11 @@ export interface CourseQuizTrackingParticipant {
   soumise_le?: string | null;
   temps_utilise_secondes?: number | null;
   questions: CourseQuizTrackingQuestion[];
+}
+
+export interface CourseQuizPendingParticipant {
+  matricule: string;
+  nom_complet: string;
 }
 
 export interface CourseQuizTrackingRow {
@@ -888,6 +905,7 @@ export interface QuizEditorSettings extends QuizAudienceSettings {
   difficulty: string;
   durationMinutes: number | null;
   attemptsAllowed: number;
+  passingScore: number;
   passingGrade: number;
   gradingMethod: 'HIGHEST' | 'AVERAGE' | 'FIRST' | 'LAST';
   shuffleQuestions: boolean;

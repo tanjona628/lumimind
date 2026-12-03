@@ -2,7 +2,26 @@ import '@angular/compiler';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 
-import { buildDetailedWorkbook } from './course-detail-export.service';
+import {
+  acceptedThresholdForQuiz,
+  buildDetailedWorkbook,
+} from './course-detail-export.service';
+import { Quiz } from '../../../services/api/api.services';
+
+function createQuiz(settings: Quiz['settings']): Quiz {
+  return {
+    id: 'quiz-1',
+    titre: 'QCM de test',
+    cours_id: 'course-1',
+    questions: [],
+    niveau: 'INTERMEDIAIRE',
+    langue: 'fr',
+    statut: 'PUBLIE',
+    cree_par: 'manager-1',
+    cree_le: '2026-12-01T08:00:00Z',
+    settings,
+  };
+}
 
 function createTemplate(): Uint8Array {
   const detailSheet = [
@@ -49,6 +68,51 @@ function createTemplate(): Uint8Array {
   });
 }
 
+function createApplicationTemplate(): Uint8Array {
+  const detailSheet = [
+    '<worksheet><dimension ref="A1:V4"/><sheetData>',
+    '<row r="1"><c r="A1"/></row>',
+    '<row r="2"><c r="A2" s="1"/><c r="K2" s="2"/></row>',
+    '<row r="4"><c r="A4">old example</c></row>',
+    '</sheetData></worksheet>',
+  ].join('');
+  const synthesisSheet = [
+    '<worksheet><dimension ref="A1:M25"/><sheetData>',
+    '<row r="1"><c r="A1"/><c r="G1"/></row>',
+    '<row r="2"><c r="A2" s="1"/><c r="B2"/><c r="C2"/><c r="D2"/><c r="E2"/><c r="F2"/><c r="G2"/><c r="I2">Action N°01</c><c r="K2"><f>COUNTIF(G:G,I2)</f><v>99</v></c></row>',
+    '<row r="3"><c r="A3" s="2"/><c r="B3"/><c r="C3"/><c r="D3"/><c r="E3"/><c r="F3"/><c r="G3"/><c r="I3">Action N°02</c></row>',
+    '</sheetData></worksheet>',
+  ].join('');
+  const controlSheet = [
+    '<worksheet><dimension ref="B1:U36"/><sheetData>',
+    '<row r="1"><c r="B1"><f>Données!A1</f><v>old title</v></c></row>',
+    '<row r="4"><c r="T4"><f>COUNT(Synthèse!A:A)</f><v>99</v></c></row>',
+    '</sheetData></worksheet>',
+  ].join('');
+  const dataSheet = [
+    '<worksheet><dimension ref="A1:U24"/><sheetData>',
+    '<row r="1"><c r="A1" s="1" t="inlineStr"><is><t>Old title</t></is></c></row>',
+    '<row r="2"></row>',
+    '<row r="3"><c r="A3">Matricule</c></row>',
+    '<row r="4"><c r="A4" s="2"><f>\'Extraction détaillée\'!D2</f><v>old</v></c><c r="I4"/></row>',
+    '<row r="5"><c r="A5" s="2"><f>\'Extraction détaillée\'!D3</f><v>old</v></c><c r="I5"><f>ABS(E5-E4)</f><v>99</v></c></row>',
+    '</sheetData></worksheet>',
+  ].join('');
+  return zipSync({
+    'xl/worksheets/sheet1.xml': strToU8(detailSheet),
+    'xl/worksheets/sheet2.xml': strToU8(synthesisSheet),
+    'xl/worksheets/sheet3.xml': strToU8(controlSheet),
+    'xl/worksheets/sheet4.xml': strToU8(dataSheet),
+    'xl/tables/table1.xml': strToU8('<table ref="A1:V4"><autoFilter ref="A1:V4"/></table>'),
+    'xl/tables/table2.xml': strToU8('<table ref="A1:G3"><autoFilter ref="A1:G3"/></table>'),
+    'xl/tables/table4.xml': strToU8('<table ref="A3:U5"><autoFilter ref="A3:U5"/></table>'),
+    'xl/workbook.xml': strToU8('<workbook><calcPr calcId="1"/></workbook>'),
+    'xl/charts/chart1.xml': strToU8(
+      '<chart><c:f>\'Données\'!$A$4:$A$24</c:f><c:numCache><c:ptCount val="21"/></c:numCache></chart>',
+    ),
+  });
+}
+
 function xmlCell(xml: string, reference: string): string {
   const row = Number(reference.match(/\d+$/)?.[0]);
   const rowXml = xml.match(new RegExp(`<row\\b(?=[^>]*\\br="${row}")[^>]*>[\\s\\S]*?<\\/row>`))?.[0];
@@ -56,6 +120,100 @@ function xmlCell(xml: string, reference: string): string {
 }
 
 describe('buildDetailedWorkbook', () => {
+  it('uses the configured accepted score directly and converts legacy percentages', () => {
+    expect(
+      acceptedThresholdForQuiz(
+        createQuiz({ maxScore: 12, passingScore: 7.5, passingGrade: 50 }),
+      ),
+    ).toBe(7.5);
+    expect(
+      acceptedThresholdForQuiz(createQuiz({ maxScore: 12, passingGrade: 50 })),
+    ).toBe(6);
+  });
+
+  it('uses the detailed application template and writes only the selected quiz data', () => {
+    const result = unzipSync(
+      buildDetailedWorkbook(
+        createApplicationTemplate(),
+        [
+          {
+            course: 'Cours publié',
+            quiz: 'QCM choisi',
+            process: 'Production',
+            learnerId: '40001',
+            learnerName: 'Apprenant Exemple',
+            startedAt: '2026-11-30T06:00:00Z',
+            submittedAt: '2026-11-30T06:03:00Z',
+            elapsedSeconds: 180,
+            status: 'Terminé',
+            maxGrade: 10,
+            passingScore: 7.5,
+            grade: 6,
+            hasAttempt: true,
+            questionResults: [2, 1, 0],
+            questionHeaders: [
+              'Q1 - Quel est le risque principal ?',
+              'Q2 - Quelle protection faut-il porter ?',
+              'Q3 - Où se trouve le bouton d’arrêt ?',
+            ],
+          },
+          {
+            course: 'Cours publié',
+            quiz: 'QCM choisi',
+            process: 'Production',
+            learnerId: '40002',
+            learnerName: 'Apprenant en attente',
+            startedAt: '',
+            submittedAt: '',
+            elapsedSeconds: null,
+            status: 'En attente',
+            maxGrade: 10,
+            passingScore: 7.5,
+            grade: 0,
+            hasAttempt: false,
+            questionResults: [],
+          },
+        ],
+        'Cours publié',
+        'QCM choisi',
+      ),
+    );
+    const detail = strFromU8(result['xl/worksheets/sheet1.xml']);
+    const synthesis = strFromU8(result['xl/worksheets/sheet2.xml']);
+    const control = strFromU8(result['xl/worksheets/sheet3.xml']);
+    const data = strFromU8(result['xl/worksheets/sheet4.xml']);
+
+    expect(detail).toContain('QCM choisi');
+    expect(detail).toContain('Apprenant Exemple');
+    expect(detail).toContain('Apprenant en attente');
+    expect(detail).not.toContain('old example');
+    expect(xmlCell(detail, 'D2')).toContain('t="n"><v>40001</v>');
+    expect(xmlCell(detail, 'J2')).toContain('t="n"><v>10</v>');
+    expect(xmlCell(detail, 'K2')).toContain('t="n"><v>7.5</v>');
+    expect(xmlCell(detail, 'L2')).toContain('<v>6</v>');
+    expect(xmlCell(detail, 'M1')).toContain('Q1 - Quel est le risque principal ?');
+    expect(xmlCell(detail, 'N1')).toContain('Q2 - Quelle protection faut-il porter ?');
+    expect(xmlCell(detail, 'O1')).toContain('Q3 - Où se trouve le bouton d’arrêt ?');
+    expect(xmlCell(detail, 'M2')).toContain('<v>2</v>');
+    expect(xmlCell(detail, 'N2')).toContain('<v>1</v>');
+    expect(xmlCell(detail, 'O2')).toContain('<v>0</v>');
+    expect(xmlCell(detail, 'I3')).toContain('En attente');
+    expect(xmlCell(detail, 'L3')).not.toContain('<v>0</v>');
+    expect(xmlCell(synthesis, 'A2')).toContain('<v>40001</v>');
+    expect(xmlCell(synthesis, 'E2')).toContain('&apos;Extraction détaillée&apos;!L2');
+    expect(xmlCell(synthesis, 'E3')).toContain('IF(');
+    expect(synthesis).not.toContain('<v>99</v>');
+    expect(xmlCell(control, 'T4')).toContain('<f>COUNT(Synthèse!A:A)</f>');
+    expect(data).toContain('CARTE DE CONTRÔLE — QCM choisi');
+    expect(xmlCell(data, 'A4')).toContain("'Extraction détaillée'!D2");
+    expect(xmlCell(data, 'A5')).toBe('');
+    expect(strFromU8(result['xl/tables/table1.xml'])).toContain('ref="A1:V3"');
+    expect(strFromU8(result['xl/tables/table2.xml'])).toContain('ref="A1:G3"');
+    expect(strFromU8(result['xl/tables/table4.xml'])).toContain('ref="A3:U4"');
+    expect(strFromU8(result['xl/charts/chart1.xml'])).toContain('$A$4:$A$4');
+    expect(strFromU8(result['xl/charts/chart1.xml'])).not.toContain('numCache');
+  });
+
   it('fills the current detailed table and recalculates the control card from real learners', () => {
     const result = unzipSync(
       buildDetailedWorkbook(

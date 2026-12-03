@@ -1,9 +1,12 @@
 import '@angular/compiler';
-import { describe, expect, it } from 'vitest';
+import { of } from 'rxjs';
+import { describe, expect, it, vi } from 'vitest';
 
 import type {
   ApiService,
+  CourseQuizPendingParticipant,
   CourseQuizQuestionFailure,
+  CourseQuizTrackingRow,
 } from '../../../services/api/api.services';
 import { CourseTrackingPage } from './course-tracking.page';
 
@@ -46,5 +49,34 @@ describe('CourseTrackingPage', () => {
     component.closeFailedParticipants();
     expect(component.failedParticipantsQuestionId()).toBeNull();
     expect(component.failedParticipantsQuestion()).toBeNull();
+  });
+
+  it('loads the learners who have not completed the selected quiz', () => {
+    const participants: CourseQuizPendingParticipant[] = [
+      { matricule: 'MAT-02', nom_complet: 'Learner Waiting' },
+    ];
+    const getCourseQuizPendingParticipants = vi.fn(() => of(participants));
+    const component = new CourseTrackingPage({
+      getCourseQuizPendingParticipants,
+    } as unknown as ApiService);
+    component.courseId = 'course-1';
+    const quiz: CourseQuizTrackingRow = {
+      quiz_id: 'quiz-1',
+      titre: 'QCM test',
+      nombre_questions: 2,
+      nombre_apprenants: 2,
+      participation: 1,
+      en_attente: 1,
+      note_min: 5,
+      note_max: 10,
+      note_moyenne: 7.5,
+    };
+
+    component.openPendingParticipants(quiz);
+
+    expect(getCourseQuizPendingParticipants).toHaveBeenCalledWith('course-1', 'quiz-1');
+    expect(component.pendingQuiz()).toBe(quiz);
+    expect(component.pendingParticipants()).toEqual(participants);
+    expect(component.pendingParticipantsLoading()).toBe(false);
   });
 });

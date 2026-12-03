@@ -5,6 +5,7 @@ import { Subscription, finalize, take, timeout } from 'rxjs';
 
 import {
   ApiService,
+  CourseQuizPendingParticipant,
   CourseQuizQuestionFailure,
   CourseQuizTrackingParticipant,
   CourseQuizTrackingRow,
@@ -29,6 +30,10 @@ export class CourseTrackingPage implements OnInit, OnDestroy {
   readonly participantsLoading = signal(false);
   readonly participantsError = signal('');
   readonly selectedParticipant = signal<CourseQuizTrackingParticipant | null>(null);
+  readonly pendingQuiz = signal<CourseQuizTrackingRow | null>(null);
+  readonly pendingParticipants = signal<CourseQuizPendingParticipant[]>([]);
+  readonly pendingParticipantsLoading = signal(false);
+  readonly pendingParticipantsError = signal('');
   readonly questionFailuresQuiz = signal<CourseQuizTrackingRow | null>(null);
   readonly questionFailures = signal<CourseQuizQuestionFailure[]>([]);
   readonly questionFailuresLoading = signal(false);
@@ -36,6 +41,7 @@ export class CourseTrackingPage implements OnInit, OnDestroy {
   readonly failedParticipantsQuestionId = signal<string | null>(null);
 
   private participantsRequest: Subscription | null = null;
+  private pendingParticipantsRequest: Subscription | null = null;
   private questionFailuresRequest: Subscription | null = null;
 
   constructor(private readonly api: ApiService) {}
@@ -46,6 +52,7 @@ export class CourseTrackingPage implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.participantsRequest?.unsubscribe();
+    this.pendingParticipantsRequest?.unsubscribe();
     this.questionFailuresRequest?.unsubscribe();
   }
 
@@ -87,6 +94,34 @@ export class CourseTrackingPage implements OnInit, OnDestroy {
             this.errorMessage(error, 'Impossible de charger les participants du QCM.'),
           ),
       });
+  }
+
+  openPendingParticipants(quiz: CourseQuizTrackingRow): void {
+    this.pendingParticipantsRequest?.unsubscribe();
+    this.pendingQuiz.set(quiz);
+    this.pendingParticipants.set([]);
+    this.pendingParticipantsError.set('');
+    this.pendingParticipantsLoading.set(true);
+    this.pendingParticipantsRequest = this.api
+      .getCourseQuizPendingParticipants(this.courseId, quiz.quiz_id)
+      .pipe(
+        timeout({ first: 20_000 }),
+        take(1),
+        finalize(() => this.pendingParticipantsLoading.set(false)),
+      )
+      .subscribe({
+        next: (participants) => this.pendingParticipants.set(participants),
+        error: (error: unknown) =>
+          this.pendingParticipantsError.set(
+            this.errorMessage(error, 'Impossible de charger les apprenants en attente.'),
+          ),
+      });
+  }
+
+  closePendingParticipants(): void {
+    this.pendingParticipantsRequest?.unsubscribe();
+    this.pendingParticipantsRequest = null;
+    this.pendingQuiz.set(null);
   }
 
   openQuestionFailures(quiz: CourseQuizTrackingRow): void {

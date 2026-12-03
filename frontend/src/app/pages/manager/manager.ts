@@ -67,6 +67,7 @@ import { AdminUsersPageComponent } from './admin-users/admin-users.page';
 })
 export class ManagerComponent {
   //#region État de navigation
+  homeNavigationRequest = 0;
   sidebarOuvert = false;
   panneauOuvert = true;
   menusOuverts = new Set([
@@ -224,6 +225,10 @@ export class ManagerComponent {
       return;
     }
     this.menuActif = label;
+    const parentMenu = this.menus.find((menu) => menu.children?.includes(label));
+    if (parentMenu) {
+      this.menusOuverts.add(parentMenu.label);
+    }
     this.creationCoursOuverte = false;
     this.creationAssessment = null;
     this.contexteCreationSondage = null;
@@ -973,11 +978,7 @@ export class ManagerComponent {
   }
 
   retour(): void {
-    if (window.history.length > 1) {
-      window.history.back();
-      return;
-    }
-
+    this.homeNavigationRequest += 1;
     this.selectionnerMenu(this.menuGestionCours);
   }
   //#endregion

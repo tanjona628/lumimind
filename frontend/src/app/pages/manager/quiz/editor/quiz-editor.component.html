@@ -260,8 +260,9 @@
         Illimitées pour les apprenants
       </span>
     </p>
-    <label class="text-caption font-bold text-[#44524c]">Note minimale de réussite (%)<input type="number" min="0"
-        max="100" [(ngModel)]="quizSettings.passingGrade"
+    <label class="text-caption font-bold text-[#44524c]">Note seuil accepté (points)<input type="number" min="0"
+        [max]="quizSettings.maxScore || 999.99" step="0.01" required
+        [(ngModel)]="quizSettings.passingScore" (ngModelChange)="noteSeuilAccepteChange.emit()"
         class="mt-[5px] w-full rounded-[8px] border border-[#dfe9e1] px-[10px] py-[8px] font-normal" /></label>
     <label class="text-caption font-bold text-[#44524c]">Note maximale
       <input type="number" min="0.01" max="999.99" step="0.01"

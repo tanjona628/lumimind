@@ -1,4 +1,193 @@
 
+@if (modePlanification) {
+<section class="mt-[18px] rounded-[12px] border border-[#dfe9e1] bg-[#f8faf8] p-[14px]">
+  <div class="flex flex-wrap items-center justify-between gap-[10px]">
+    <label class="flex cursor-pointer items-center gap-[9px] text-caption font-bold text-[#34443b]">
+      <input
+        type="checkbox"
+        [checked]="settings.allUsers"
+        (change)="setAllUsers($any($event.target).checked)"
+      />
+      <span>Tous</span>
+      <span class="font-normal text-[#718078]">les utilisateurs GPAO</span>
+    </label>
+    <div class="flex min-w-[210px] gap-[5px] rounded-[9px] bg-[#edf4ef] p-[4px]" role="group" aria-label="Type de destinataires">
+      <button
+        type="button"
+        class="flex-1 rounded-[7px] px-[12px] py-[8px] text-caption font-bold transition"
+        [class.bg-white]="ongletAudience === 'utilisateurs'"
+        [class.text-[#2e6d4d]]="ongletAudience === 'utilisateurs'"
+        [class.shadow-sm]="ongletAudience === 'utilisateurs'"
+        [class.text-[#607269]]="ongletAudience !== 'utilisateurs'"
+        [attr.aria-pressed]="ongletAudience === 'utilisateurs'"
+        (click)="ongletAudience = 'utilisateurs'"
+      >Utilisateurs</button>
+      <button
+        type="button"
+        class="flex-1 rounded-[7px] px-[12px] py-[8px] text-caption font-bold transition"
+        [class.bg-white]="ongletAudience === 'groupes'"
+        [class.text-[#2e6d4d]]="ongletAudience === 'groupes'"
+        [class.shadow-sm]="ongletAudience === 'groupes'"
+        [class.text-[#607269]]="ongletAudience !== 'groupes'"
+        [attr.aria-pressed]="ongletAudience === 'groupes'"
+        (click)="ongletAudience = 'groupes'"
+      >Groupes</button>
+    </div>
+  </div>
+
+  <div class="mt-[12px] grid gap-[12px] lg:grid-cols-2">
+    <section class="min-w-0 rounded-[10px] border border-[#e2e9e3] bg-white p-[12px]" aria-label="Rechercher des destinataires">
+      @if (ongletAudience === 'utilisateurs') {
+        <label class="block text-caption font-bold text-[#44524c]">
+          Rechercher un utilisateur
+          <span class="mt-[5px] flex gap-[7px]">
+            <input
+              [(ngModel)]="search"
+              (keydown.enter)="searchUsers(); $event.preventDefault()"
+              class="min-w-0 flex-1 rounded-[8px] border border-[#dfe9e1] bg-white px-[10px] py-[8px] font-normal"
+              placeholder="Nom ou matricule"
+            />
+            <button
+              type="button"
+              class="rounded-[8px] border border-[#dfe9e1] bg-white px-[10px] py-[7px] font-bold"
+              [disabled]="loadingUsers || (search.trim().length > 0 && search.trim().length < 2)"
+              (click)="searchUsers()"
+            >Rechercher</button>
+          </span>
+        </label>
+        <div class="mt-[10px] max-h-[310px] min-h-[220px] overflow-y-auto rounded-[8px] border border-[#e6ece7] p-[5px]">
+          @for (user of users; track user.id) {
+            <label class="flex cursor-pointer items-start justify-between gap-[10px] rounded-[7px] px-[8px] py-[8px] hover:bg-[#f4faf5]">
+              <span class="min-w-0 flex-1">
+                <span class="block break-words text-caption">{{ user.nom }}</span>
+                <span class="block text-caption text-[#718078]">{{ user.matricule }}</span>
+              </span>
+              <input
+                type="checkbox"
+                class="mt-[2px] shrink-0"
+                [checked]="userSelected(user.id)"
+                (change)="toggleUser(user.id, $any($event.target).checked)"
+              />
+            </label>
+          } @empty {
+            <p class="m-0 px-[7px] py-[10px] text-caption text-[#718078]" role="status">
+              {{ loadingUsers ? 'Chargement des utilisateurs…' : (usersFromGroup ? 'Aucun utilisateur dans ce groupe.' : 'Aucun utilisateur trouvé.') }}
+            </p>
+          }
+        </div>
+        @if (moreUsersAvailable && !search.trim()) {
+          <button
+            type="button"
+            class="mt-[7px] text-caption font-semibold text-[#2e6d4d] underline-offset-2 hover:underline"
+            [disabled]="loadingUsers"
+            (click)="chargerPlusUtilisateurs()"
+          >Charger plus d’utilisateurs</button>
+        }
+      } @else {
+        <label class="block text-caption font-bold text-[#44524c]">
+          Rechercher un groupe
+          <span class="mt-[5px] flex gap-[7px]">
+            <input
+              [(ngModel)]="groupSearch"
+              (keydown.enter)="searchGroups(); $event.preventDefault()"
+              class="min-w-0 flex-1 rounded-[8px] border border-[#dfe9e1] bg-white px-[10px] py-[8px] font-normal"
+              placeholder="Nom du groupe"
+            />
+            <button
+              type="button"
+              class="rounded-[8px] border border-[#dfe9e1] bg-white px-[10px] py-[7px] font-bold"
+              [disabled]="loadingGroups"
+              (click)="searchGroups()"
+            >Rechercher</button>
+          </span>
+        </label>
+        <div class="mt-[10px] max-h-[310px] min-h-[220px] overflow-y-auto rounded-[8px] border border-[#e6ece7] p-[5px]">
+          @for (group of groups; track group.id) {
+            <div class="flex items-center gap-[8px] rounded-[7px] px-[8px] py-[8px] hover:bg-[#f4faf5]">
+              <label class="flex min-w-0 flex-1 cursor-pointer items-center gap-[8px]">
+                <input
+                  type="checkbox"
+                  [checked]="settings.assignedGroupIds.includes(group.id)"
+                  (change)="toggleGroup(group.id, $any($event.target).checked)"
+                />
+                <span class="truncate text-caption">{{ group.label }}</span>
+              </label>
+              <button
+                type="button"
+                class="shrink-0 text-caption font-semibold text-[#2e6d4d] underline-offset-2 hover:underline"
+                [attr.aria-expanded]="groupeAfficheId === group.id"
+                (click)="afficherMembresDuGroupeDansOngletUtilisateurs(group.id)"
+              >Voir les membres</button>
+            </div>
+          } @empty {
+            <p class="m-0 px-[7px] py-[10px] text-caption text-[#718078]" role="status">
+              {{ loadingGroups ? 'Chargement des groupes…' : 'Aucun groupe disponible.' }}
+            </p>
+          }
+        </div>
+      }
+    </section>
+
+    <section class="min-w-0 rounded-[10px] border border-[#e2e9e3] bg-white p-[12px]" aria-label="Destinataires sélectionnés">
+      <div class="flex items-center justify-between gap-[8px]">
+        <h3 class="m-0 text-caption font-bold text-[#34443b]">Destinataires sélectionnés</h3>
+        <span class="shrink-0 text-caption font-semibold text-[#2e6d4d]">{{ audienceCountLabel }}</span>
+      </div>
+      @if (settings.allUsers) {
+        <p class="mb-0 mt-[12px] rounded-[8px] bg-[#eff9f1] px-[10px] py-[9px] text-caption font-semibold text-[#2e6d4d]">
+          Tous les utilisateurs GPAO
+        </p>
+        @if (settings.excludedUserIds.length) {
+          <p class="mb-0 mt-[7px] text-caption text-[#718078]">
+            {{ settings.excludedUserIds.length }} utilisateur{{ settings.excludedUserIds.length === 1 ? '' : 's' }} exclu{{ settings.excludedUserIds.length === 1 ? '' : 's' }}
+          </p>
+        }
+      } @else if (groupesSelectionnes.length || personnesSelectionnees.length) {
+        <div class="mt-[8px] max-h-[320px] min-h-[220px] space-y-[6px] overflow-y-auto">
+          @for (group of groupesSelectionnes; track group.id) {
+            <div class="flex items-center justify-between gap-[8px] rounded-[8px] bg-[#eff9f1] px-[10px] py-[8px] text-caption text-[#2e6d4d]">
+              <button
+                type="button"
+                class="min-w-0 flex-1 truncate text-left font-semibold"
+                [attr.aria-pressed]="groupeAfficheId === group.id"
+                (click)="afficherMembresDuGroupeDansOngletUtilisateurs(group.id)"
+              >{{ group.label }}</button>
+              <button
+                type="button"
+                class="shrink-0 rounded px-[5px] font-bold text-red-700 hover:bg-red-50"
+                [attr.aria-label]="'Retirer le groupe ' + group.label"
+                (click)="toggleGroup(group.id, false)"
+              >Retirer</button>
+            </div>
+          }
+          @for (user of personnesSelectionnees; track user.id) {
+            <div class="flex items-center justify-between gap-[8px] rounded-[8px] bg-[#eff9f1] px-[10px] py-[8px] text-caption text-[#2e6d4d]">
+              <span class="min-w-0 flex-1">
+                <span class="block break-words font-semibold">{{ user.nom }}</span>
+                <span class="block text-[#718078]">{{ user.matricule }}</span>
+              </span>
+              <button
+                type="button"
+                class="shrink-0 rounded px-[5px] font-bold text-red-700 hover:bg-red-50"
+                [attr.aria-label]="'Retirer ' + user.nom"
+                (click)="toggleUser(user.id, false)"
+              >Retirer</button>
+            </div>
+          }
+        </div>
+      } @else {
+        <p class="mb-0 mt-[12px] rounded-[8px] bg-[#f7f9f7] px-[10px] py-[12px] text-caption text-[#718078]">
+          Aucun destinataire sélectionné.
+        </p>
+      }
+    </section>
+  </div>
+
+  @if (error) {
+    <p class="mb-0 mt-[8px] text-caption text-red-700" role="alert">{{ error }}</p>
+  }
+</section>
+} @else {
 <section class="mt-[18px] rounded-[10px] border border-[#dfe9e1] bg-[#f8faf8] p-[12px]">
   <div class="flex flex-wrap items-start justify-between gap-[8px]">
     <div>
@@ -28,7 +217,7 @@
           <span class="inline-flex items-center overflow-hidden rounded-full border border-[#c8e6d0] bg-[#eff9f1] text-caption font-semibold text-[#2e6d4d]">
             <button type="button" class="px-[9px] py-[4px] hover:bg-[#dff3e4]"
               [attr.aria-pressed]="groupeAfficheId === group.id"
-              (click)="afficherMembresDuGroupe(group.id)">{{ group.label }}</button>
+              (click)="afficherMembresDuGroupeDansOngletUtilisateurs(group.id)">{{ group.label }}</button>
             <button type="button" class="border-l border-[#c8e6d0] px-[7px] py-[4px] text-red-700 hover:bg-red-50"
               [attr.aria-label]="'Retirer le groupe ' + group.label"
               (click)="toggleGroup(group.id, false)">×</button>
@@ -43,8 +232,31 @@
     </div>
   }
 
-  <div class="mt-[12px] grid gap-[12px] lg:grid-cols-2">
-    <section class="min-w-0">
+  <div class="mt-[12px] flex gap-[6px] rounded-[8px] bg-[#edf4ef] p-[4px]" role="group" aria-label="Type de destinataires">
+    <button
+      type="button"
+      class="flex-1 rounded-[6px] px-[10px] py-[7px] text-caption font-bold transition"
+      [class.bg-white]="ongletAudience === 'utilisateurs'"
+      [class.text-[#2e6d4d]]="ongletAudience === 'utilisateurs'"
+      [class.shadow-sm]="ongletAudience === 'utilisateurs'"
+      [class.text-[#607269]]="ongletAudience !== 'utilisateurs'"
+      [attr.aria-pressed]="ongletAudience === 'utilisateurs'"
+      (click)="ongletAudience = 'utilisateurs'"
+    >Utilisateurs</button>
+    <button
+      type="button"
+      class="flex-1 rounded-[6px] px-[10px] py-[7px] text-caption font-bold transition"
+      [class.bg-white]="ongletAudience === 'groupes'"
+      [class.text-[#2e6d4d]]="ongletAudience === 'groupes'"
+      [class.shadow-sm]="ongletAudience === 'groupes'"
+      [class.text-[#607269]]="ongletAudience !== 'groupes'"
+      [attr.aria-pressed]="ongletAudience === 'groupes'"
+      (click)="ongletAudience = 'groupes'"
+    >Groupes</button>
+  </div>
+
+  @if (ongletAudience === 'groupes') {
+    <section class="mt-[10px] min-w-0">
       <label class="block text-caption font-bold text-[#44524c]">
         Rechercher un groupe GPAO
         <span class="mt-[5px] flex gap-[6px]">
@@ -71,13 +283,13 @@
                 [checked]="settings.assignedGroupIds.includes(group.id)"
                 (change)="toggleGroup(group.id, $any($event.target).checked)"
               />
-              <span class="truncate">{{ group.label }}</span>
+              <span class="truncate text-caption">{{ group.label }}</span>
             </label>
             <button
               type="button"
               class="shrink-0 text-caption font-bold text-[#2e6d4d] underline-offset-2 hover:underline"
               [attr.aria-expanded]="groupeAfficheId === group.id"
-              (click)="afficherMembresDuGroupe(group.id)"
+              (click)="afficherMembresDuGroupeDansOngletUtilisateurs(group.id)"
             >
               {{ groupeAfficheId === group.id ? 'Membres affichés' : 'Afficher les membres' }}
             </button>
@@ -88,9 +300,19 @@
           </p>
         }
       </div>
+      @if (moreUsersAvailable && !search.trim()) {
+        <button
+          type="button"
+          class="mt-[6px] text-caption font-semibold text-[#2e6d4d] underline-offset-2 hover:underline"
+          [disabled]="loadingUsers"
+          (click)="chargerPlusUtilisateurs()"
+        >Charger plus d’utilisateurs</button>
+      }
     </section>
+  }
 
-    <section class="min-w-0">
+  @if (ongletAudience === 'utilisateurs') {
+    <section class="mt-[10px] min-w-0">
       <div class="flex items-end justify-between gap-[6px]">
         <label class="min-w-0 flex-1 text-caption font-bold text-[#44524c]">
           Rechercher un matricule (tous groupes confondus)
@@ -108,19 +330,19 @@
           (click)="searchUsers()"
         >Rechercher</button>
       </div>
-      <div class="mt-[7px] max-h-[220px] overflow-y-auto rounded-[7px] border border-[#e6ece7] bg-white p-[5px]">
+      <div class="mt-[7px] max-h-[400px] overflow-y-auto rounded-[7px] border border-[#e6ece7] bg-white p-[5px]">
         @for (user of users; track user.id) {
-          <label class="flex cursor-pointer items-start gap-[6px] rounded px-[5px] py-[5px] hover:bg-[#f4faf5]">
+          <label class="flex cursor-pointer items-start justify-between gap-[10px] rounded px-[7px] py-[7px] hover:bg-[#f4faf5]">
+            <span class="min-w-0 flex-1">
+              <span class="block break-words text-caption">{{ user.nom }}</span>
+              <span class="block text-caption text-[#718078]">{{ user.matricule }}</span>
+            </span>
             <input
               type="checkbox"
-              class="mt-[2px]"
+              class="mt-[2px] shrink-0"
               [checked]="userSelected(user.id)"
               (change)="toggleUser(user.id, $any($event.target).checked)"
             />
-            <span class="min-w-0">
-              <span class="block break-words">{{ user.nom }}</span>
-              <span class="block text-caption text-[#718078]">{{ user.matricule }}</span>
-            </span>
           </label>
         } @empty {
           <p class="m-0 px-[5px] py-[8px] text-caption text-[#718078]" role="status">
@@ -128,18 +350,11 @@
           </p>
         }
       </div>
-      @if (moreUsersAvailable && !search.trim()) {
-        <button
-          type="button"
-          class="mt-[6px] text-caption font-semibold text-[#2e6d4d] underline-offset-2 hover:underline"
-          [disabled]="loadingUsers"
-          (click)="chargerPlusUtilisateurs()"
-        >Charger plus d’utilisateurs</button>
-      }
     </section>
-  </div>
+  }
 
   @if (error) {
     <p class="mb-0 mt-[8px] text-caption text-red-700" role="alert">{{ error }}</p>
   }
 </section>
+}

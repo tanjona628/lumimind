@@ -1,0 +1,95 @@
+SEED DE TEST — 3 jeux de 21 participants (QCM sur 20, seuil 14)
+Colonnes séparées par des tabulations (copier-coller direct dans Excel). Q1..Q10 valent 0, 1 ou 2 points (total = Total note).
+
+==============================================================================================================
+JEU 1 — CATASTROPHE (6 participants consécutifs, positions 8 à 13, sous le LCI)
+==============================================================================================================
+Nom cours	Nom QCM	Processus	Matricule	Nom et prénom	Date début	Date fin	Temps utilisé	Statut	Note QCM	Seuil note	Total note	Q1	Q2	Q3	Q4	Q5	Q6	Q7	Q8	Q9	Q10
+Formation Qualité	QCM-Qualite-01	Administration	1001	RAKOTO Aina	03/12/2026 09:00	03/12/2026 09:10	00:10:09	Terminé	20	14	16	2	2	2	2	1	1	2	0	2	2
+Formation Qualité	QCM-Qualite-01	Administration	1002	RANDRIA Bema	03/12/2026 09:06	03/12/2026 09:18	00:12:07	Terminé	20	14	17	1	2	1	2	2	2	1	2	2	2
+Formation Qualité	QCM-Qualite-01	Administration	1003	RASOA Cyrille	03/12/2026 09:12	03/12/2026 09:21	00:09:50	Terminé	20	14	16	0	2	2	1	2	2	1	2	2	2
+Formation Qualité	QCM-Qualite-01	Administration	1004	RABE Dina	03/12/2026 09:18	03/12/2026 09:27	00:09:59	Terminé	20	14	15	2	2	0	0	2	2	2	2	1	2
+Formation Qualité	QCM-Qualite-01	Administration	1005	RAVELO Eliane	03/12/2026 09:24	03/12/2026 09:37	00:13:22	Terminé	20	14	17	2	2	2	2	2	1	2	2	1	1
+Formation Qualité	QCM-Qualite-01	Administration	1006	RAZAFY Fanja	03/12/2026 09:30	03/12/2026 09:39	00:09:52	Terminé	20	14	16	2	1	2	2	2	1	2	1	2	1
+Formation Qualité	QCM-Qualite-01	Administration	1007	ANDRY Gaby	03/12/2026 09:36	03/12/2026 09:46	00:10:39	Terminé	20	14	16	2	2	1	2	0	1	2	2	2	2
+Formation Qualité	QCM-Qualite-01	Administration	1008	RAMANANA Hanta	03/12/2026 09:42	03/12/2026 09:53	00:11:10	Terminé	20	14	5	1	2	0	0	0	1	0	0	0	1
+Formation Qualité	QCM-Qualite-01	Administration	1009	RAHARI Irina	03/12/2026 09:48	03/12/2026 09:56	00:08:36	Terminé	20	14	4	0	1	1	0	0	1	0	0	1	0
+Formation Qualité	QCM-Qualite-01	Administration	1010	RALAY Jean	03/12/2026 09:54	03/12/2026 10:06	00:12:01	Terminé	20	14	5	0	1	1	1	0	0	1	0	0	1
+Formation Qualité	QCM-Qualite-01	Administration	1011	RAFANO Koto	03/12/2026 10:00	03/12/2026 10:13	00:13:16	Terminé	20	14	4	0	0	0	0	0	2	0	1	0	1
+Formation Qualité	QCM-Qualite-01	Administration	1012	RASOLO Lala	03/12/2026 10:06	03/12/2026 10:14	00:08:07	Terminé	20	14	5	0	1	1	0	1	0	0	2	0	0
+Formation Qualité	QCM-Qualite-01	Administration	1013	RAIVO Miora	03/12/2026 10:12	03/12/2026 10:20	00:08:47	Terminé	20	14	4	0	0	1	0	1	1	0	1	0	0
+Formation Qualité	QCM-Qualite-01	Administration	1014	RANAIVO Nirina	03/12/2026 10:18	03/12/2026 10:30	00:12:01	Terminé	20	14	17	2	1	2	2	2	2	1	2	2	1
+Formation Qualité	QCM-Qualite-01	Administration	1015	RATSIMBA Onja	03/12/2026 10:24	03/12/2026 10:34	00:10:12	Terminé	20	14	15	1	2	2	2	0	2	2	2	0	2
+Formation Qualité	QCM-Qualite-01	Administration	1016	RAMIARA Paul	03/12/2026 10:30	03/12/2026 10:39	00:09:08	Terminé	20	14	16	2	1	2	2	1	1	1	2	2	2
+Formation Qualité	QCM-Qualite-01	Administration	1017	RAOELY Rado	03/12/2026 10:36	03/12/2026 10:45	00:09:18	Terminé	20	14	17	2	1	2	1	1	2	2	2	2	2
+Formation Qualité	QCM-Qualite-01	Administration	1018	RAKOTOMALALA Sitraka	03/12/2026 10:42	03/12/2026 10:54	00:12:03	Terminé	20	14	16	2	2	0	2	2	2	0	2	2	2
+Formation Qualité	QCM-Qualite-01	Administration	1019	RANDRIANTSOA Tiana	03/12/2026 10:48	03/12/2026 10:59	00:11:32	Terminé	20	14	16	0	2	2	2	2	2	2	2	2	0
+Formation Qualité	QCM-Qualite-01	Administration	1020	RAMBELO Voahangy	03/12/2026 10:54	03/12/2026 11:03	00:09:16	Terminé	20	14	15	1	2	2	2	0	2	2	2	2	0
+Formation Qualité	QCM-Qualite-01	Administration	1021	RAZANAKA Zo	03/12/2026 11:00	03/12/2026 11:11	00:11:28	Terminé	20	14	17	2	2	2	1	2	1	2	1	2	2
+
+Résultats attendus (vérifiés avec les formules du classeur) :
+  X̄ = 12.81 | MR̄ = 2.15 | σ̂ = 1.91 | LCI = 7.09 | LCS = 18.53 | s = 5.43
+  Cpk = -0.21 | Ppk = -0.07 | Ppk/Cpk = 0.35 | Taux ≥ seuil = 71 %
+  Points hors limites : [(8, 5), (9, 4), (10, 5), (11, 4), (12, 5), (13, 4)]
+
+==============================================================================================================
+JEU 2 — MOYEN (proches du seuil, aucun point hors limites)
+==============================================================================================================
+Nom cours	Nom QCM	Processus	Matricule	Nom et prénom	Date début	Date fin	Temps utilisé	Statut	Note QCM	Seuil note	Total note	Q1	Q2	Q3	Q4	Q5	Q6	Q7	Q8	Q9	Q10
+Formation Qualité	QCM-Qualite-01	Administration	2001	RAKOTO Aina	03/12/2026 09:00	03/12/2026 09:09	00:09:23	Terminé	20	14	13	2	2	2	2	0	0	2	2	0	1
+Formation Qualité	QCM-Qualite-01	Administration	2002	RANDRIA Bema	03/12/2026 09:06	03/12/2026 09:17	00:11:14	Terminé	20	14	15	2	2	0	1	2	1	2	2	2	1
+Formation Qualité	QCM-Qualite-01	Administration	2003	RASOA Cyrille	03/12/2026 09:12	03/12/2026 09:21	00:09:37	Terminé	20	14	13	1	1	2	1	1	1	0	2	2	2
+Formation Qualité	QCM-Qualite-01	Administration	2004	RABE Dina	03/12/2026 09:18	03/12/2026 09:32	00:14:56	Terminé	20	14	16	0	2	2	2	2	2	1	1	2	2
+Formation Qualité	QCM-Qualite-01	Administration	2005	RAVELO Eliane	03/12/2026 09:24	03/12/2026 09:34	00:10:15	Terminé	20	14	14	2	2	2	2	2	2	2	0	0	0
+Formation Qualité	QCM-Qualite-01	Administration	2006	RAZAFY Fanja	03/12/2026 09:30	03/12/2026 09:44	00:14:10	Terminé	20	14	15	1	2	2	1	1	1	2	1	2	2
+Formation Qualité	QCM-Qualite-01	Administration	2007	ANDRY Gaby	03/12/2026 09:36	03/12/2026 09:50	00:14:59	Terminé	20	14	14	1	2	2	1	1	2	1	1	1	2
+Formation Qualité	QCM-Qualite-01	Administration	2008	RAMANANA Hanta	03/12/2026 09:42	03/12/2026 09:52	00:10:23	Terminé	20	14	13	2	2	2	1	0	1	1	2	0	2
+Formation Qualité	QCM-Qualite-01	Administration	2009	RAHARI Irina	03/12/2026 09:48	03/12/2026 09:57	00:09:38	Terminé	20	14	16	2	2	2	2	0	1	2	2	1	2
+Formation Qualité	QCM-Qualite-01	Administration	2010	RALAY Jean	03/12/2026 09:54	03/12/2026 10:05	00:11:07	Terminé	20	14	15	2	2	0	2	1	2	2	0	2	2
+Formation Qualité	QCM-Qualite-01	Administration	2011	RAFANO Koto	03/12/2026 10:00	03/12/2026 10:12	00:12:18	Terminé	20	14	14	0	2	0	2	2	2	2	1	2	1
+Formation Qualité	QCM-Qualite-01	Administration	2012	RASOLO Lala	03/12/2026 10:06	03/12/2026 10:20	00:14:58	Terminé	20	14	15	0	1	1	2	2	2	2	1	2	2
+Formation Qualité	QCM-Qualite-01	Administration	2013	RAIVO Miora	03/12/2026 10:12	03/12/2026 10:20	00:08:31	Terminé	20	14	13	0	1	0	2	2	1	2	1	2	2
+Formation Qualité	QCM-Qualite-01	Administration	2014	RANAIVO Nirina	03/12/2026 10:18	03/12/2026 10:30	00:12:53	Terminé	20	14	14	2	2	2	2	0	1	2	1	0	2
+Formation Qualité	QCM-Qualite-01	Administration	2015	RATSIMBA Onja	03/12/2026 10:24	03/12/2026 10:37	00:13:16	Terminé	20	14	16	2	2	2	2	2	2	0	2	0	2
+Formation Qualité	QCM-Qualite-01	Administration	2016	RAMIARA Paul	03/12/2026 10:30	03/12/2026 10:43	00:13:22	Terminé	20	14	15	0	2	2	2	2	2	2	0	2	1
+Formation Qualité	QCM-Qualite-01	Administration	2017	RAOELY Rado	03/12/2026 10:36	03/12/2026 10:44	00:08:03	Terminé	20	14	14	1	2	2	2	1	2	0	1	2	1
+Formation Qualité	QCM-Qualite-01	Administration	2018	RAKOTOMALALA Sitraka	03/12/2026 10:42	03/12/2026 10:51	00:09:26	Terminé	20	14	13	1	0	2	0	1	2	2	2	1	2
+Formation Qualité	QCM-Qualite-01	Administration	2019	RANDRIANTSOA Tiana	03/12/2026 10:48	03/12/2026 10:57	00:09:19	Terminé	20	14	15	2	1	2	1	2	0	2	2	2	1
+Formation Qualité	QCM-Qualite-01	Administration	2020	RAMBELO Voahangy	03/12/2026 10:54	03/12/2026 11:08	00:14:23	Terminé	20	14	14	2	2	2	0	1	1	2	1	1	2
+Formation Qualité	QCM-Qualite-01	Administration	2021	RAZANAKA Zo	03/12/2026 11:00	03/12/2026 11:10	00:10:32	Terminé	20	14	15	2	2	2	2	0	2	1	2	0	2
+
+Résultats attendus (vérifiés avec les formules du classeur) :
+  X̄ = 14.38 | MR̄ = 1.50 | σ̂ = 1.33 | LCI = 10.39 | LCS = 18.37 | s = 1.02
+  Cpk = 0.10 | Ppk = 0.12 | Ppk/Cpk = 1.30 | Taux ≥ seuil = 76 %
+  Points hors limites : aucun
+
+==============================================================================================================
+JEU 3 — MEILLEUR (proches de la note maximale)
+==============================================================================================================
+Nom cours	Nom QCM	Processus	Matricule	Nom et prénom	Date début	Date fin	Temps utilisé	Statut	Note QCM	Seuil note	Total note	Q1	Q2	Q3	Q4	Q5	Q6	Q7	Q8	Q9	Q10
+Formation Qualité	QCM-Qualite-01	Administration	3001	RAKOTO Aina	03/12/2026 09:00	03/12/2026 09:11	00:11:39	Terminé	20	14	19	2	2	2	1	2	2	2	2	2	2
+Formation Qualité	QCM-Qualite-01	Administration	3002	RANDRIA Bema	03/12/2026 09:06	03/12/2026 09:15	00:09:43	Terminé	20	14	20	2	2	2	2	2	2	2	2	2	2
+Formation Qualité	QCM-Qualite-01	Administration	3003	RASOA Cyrille	03/12/2026 09:12	03/12/2026 09:24	00:12:58	Terminé	20	14	19	2	2	2	2	2	2	2	1	2	2
+Formation Qualité	QCM-Qualite-01	Administration	3004	RABE Dina	03/12/2026 09:18	03/12/2026 09:27	00:09:25	Terminé	20	14	18	2	2	0	2	2	2	2	2	2	2
+Formation Qualité	QCM-Qualite-01	Administration	3005	RAVELO Eliane	03/12/2026 09:24	03/12/2026 09:34	00:10:45	Terminé	20	14	20	2	2	2	2	2	2	2	2	2	2
+Formation Qualité	QCM-Qualite-01	Administration	3006	RAZAFY Fanja	03/12/2026 09:30	03/12/2026 09:42	00:12:17	Terminé	20	14	19	2	2	2	2	2	1	2	2	2	2
+Formation Qualité	QCM-Qualite-01	Administration	3007	ANDRY Gaby	03/12/2026 09:36	03/12/2026 09:45	00:09:30	Terminé	20	14	19	2	2	2	2	2	1	2	2	2	2
+Formation Qualité	QCM-Qualite-01	Administration	3008	RAMANANA Hanta	03/12/2026 09:42	03/12/2026 09:53	00:11:14	Terminé	20	14	20	2	2	2	2	2	2	2	2	2	2
+Formation Qualité	QCM-Qualite-01	Administration	3009	RAHARI Irina	03/12/2026 09:48	03/12/2026 10:00	00:12:01	Terminé	20	14	18	2	2	2	2	2	2	2	2	1	1
+Formation Qualité	QCM-Qualite-01	Administration	3010	RALAY Jean	03/12/2026 09:54	03/12/2026 10:05	00:11:38	Terminé	20	14	19	2	2	2	2	2	2	2	2	1	2
+Formation Qualité	QCM-Qualite-01	Administration	3011	RAFANO Koto	03/12/2026 10:00	03/12/2026 10:09	00:09:45	Terminé	20	14	20	2	2	2	2	2	2	2	2	2	2
+Formation Qualité	QCM-Qualite-01	Administration	3012	RASOLO Lala	03/12/2026 10:06	03/12/2026 10:15	00:09:20	Terminé	20	14	19	2	2	2	1	2	2	2	2	2	2
+Formation Qualité	QCM-Qualite-01	Administration	3013	RAIVO Miora	03/12/2026 10:12	03/12/2026 10:23	00:11:08	Terminé	20	14	19	2	2	2	2	1	2	2	2	2	2
+Formation Qualité	QCM-Qualite-01	Administration	3014	RANAIVO Nirina	03/12/2026 10:18	03/12/2026 10:27	00:09:49	Terminé	20	14	18	2	1	2	2	2	2	2	1	2	2
+Formation Qualité	QCM-Qualite-01	Administration	3015	RATSIMBA Onja	03/12/2026 10:24	03/12/2026 10:38	00:14:49	Terminé	20	14	20	2	2	2	2	2	2	2	2	2	2
+Formation Qualité	QCM-Qualite-01	Administration	3016	RAMIARA Paul	03/12/2026 10:30	03/12/2026 10:39	00:09:55	Terminé	20	14	19	2	2	2	2	2	2	2	2	2	1
+Formation Qualité	QCM-Qualite-01	Administration	3017	RAOELY Rado	03/12/2026 10:36	03/12/2026 10:45	00:09:32	Terminé	20	14	20	2	2	2	2	2	2	2	2	2	2
+Formation Qualité	QCM-Qualite-01	Administration	3018	RAKOTOMALALA Sitraka	03/12/2026 10:42	03/12/2026 10:53	00:11:10	Terminé	20	14	19	2	2	2	2	2	1	2	2	2	2
+Formation Qualité	QCM-Qualite-01	Administration	3019	RANDRIANTSOA Tiana	03/12/2026 10:48	03/12/2026 11:01	00:13:32	Terminé	20	14	19	2	2	2	1	2	2	2	2	2	2
+Formation Qualité	QCM-Qualite-01	Administration	3020	RAMBELO Voahangy	03/12/2026 10:54	03/12/2026 11:05	00:11:18	Terminé	20	14	20	2	2	2	2	2	2	2	2	2	2
+Formation Qualité	QCM-Qualite-01	Administration	3021	RAZANAKA Zo	03/12/2026 11:00	03/12/2026 11:09	00:09:14	Terminé	20	14	19	2	2	2	2	2	2	1	2	2	2
+
+Résultats attendus (vérifiés avec les formules du classeur) :
+  X̄ = 19.19 | MR̄ = 1.00 | σ̂ = 0.89 | LCI = 16.53 | LCS = 21.85 | s = 0.68
+  Cpk = 1.95 | Ppk = 2.55 | Ppk/Cpk = 1.30 | Taux ≥ seuil = 100 %
+  Points hors limites : aucun

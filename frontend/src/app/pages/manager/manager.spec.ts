@@ -1,10 +1,12 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { Router } from '@angular/router';
 import { of, Subject } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiService, ParametrageOption } from '../../services/api/api.services';
 import { AuthService } from '../../core/auth/auth.service';
+import { CoursPage } from './cours/cours.page';
 import { ManagerComponent } from './manager';
 
 describe('Manager', () => {
@@ -103,6 +105,55 @@ describe('Manager', () => {
       'Tests',
     ]);
     expect(component.menus[0].children).toEqual(['Mes Cours_QCM', 'Créer des cours']);
+  });
+
+  it('collapses the active course submenu and allows reopening it', () => {
+    component.selectionnerMenu('Créer des cours');
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.submenu')).not.toBeNull();
+
+    component.toggleMenu('Cours & QCM');
+    fixture.detectChanges();
+
+    expect(component.menuActif).toBe('Créer des cours');
+    expect(component.menusOuverts.has('Cours & QCM')).toBe(false);
+    expect(fixture.nativeElement.querySelector('.submenu')).toBeNull();
+
+    component.toggleMenu('Cours & QCM');
+    fixture.detectChanges();
+
+    expect(component.menusOuverts.has('Cours & QCM')).toBe(true);
+    expect(fixture.nativeElement.querySelector('.submenu')).not.toBeNull();
+  });
+
+  it('returns from course tracking to the course catalog from the header', async () => {
+    const historyBack = vi.spyOn(window.history, 'back');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const coursPage = fixture.debugElement.query(By.directive(CoursPage))?.componentInstance as
+      | CoursPage
+      | undefined;
+    expect(coursPage).toBeDefined();
+    coursPage!.selectedCourse = { id: 'course-1', titre: 'Cours test' } as CoursPage['selectedCourse'];
+    coursPage!.ouvrirSuiviCours();
+    fixture.detectChanges();
+    expect(coursPage!.suiviCoursOuvert).toBe(true);
+
+    const accueil = fixture.nativeElement.querySelector(
+      'app-manager-header button[aria-label="Retour"]',
+    ) as HTMLButtonElement;
+    accueil.click();
+    fixture.detectChanges();
+
+    expect(component.menuActif).toBe('Créer des cours');
+    expect(coursPage!.selectedCourse).toBeNull();
+    expect(coursPage!.suiviCoursOuvert).toBe(false);
+    expect(fixture.nativeElement.textContent).toContain('Cours & QCM');
+    expect(TestBed.inject(Router).navigate).not.toHaveBeenCalled();
+    expect(historyBack).not.toHaveBeenCalled();
+    historyBack.mockRestore();
   });
 
   it('keeps the admin sidebar open when switching between learner and course content', async () => {

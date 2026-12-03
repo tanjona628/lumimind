@@ -532,7 +532,7 @@ export class CreationCoursWorkspaceComponent implements OnChanges {
 
   selectionnerPlan(modules: ModuleCours[]): void {
     this.planImporte.emit(modules);
-    this.vue = 'source';
+    if (this.vue === 'editeur' || this.vue === 'ia') this.vue = 'source';
     this.changeDetectorRef.markForCheck();
   }
 

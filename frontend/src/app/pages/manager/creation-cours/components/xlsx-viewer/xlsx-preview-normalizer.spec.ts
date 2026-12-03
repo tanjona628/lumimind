@@ -63,4 +63,32 @@ describe('normaliserDimensionsXlsx', () => {
     expect(resultat.contenu).toBe(fichier);
     expect(resultat.feuillesTronquees).toEqual([false]);
   });
+
+  it('corrige une dimension trop petite pour inclure une cellule réelle', () => {
+    const contenu = zipSync({
+      'xl/worksheets/sheet1.xml': strToU8(
+        `<worksheet xmlns="${NAMESPACE_SPREADSHEET}">` +
+        '<dimension ref="A1:B3"/><sheetData>' +
+        '<row r="18"><c r="S18"><v>Valeur conservée</v></c></row>' +
+        '</sheetData></worksheet>',
+      ),
+    });
+    const fichier = contenu.buffer.slice(
+      contenu.byteOffset,
+      contenu.byteOffset + contenu.byteLength,
+    );
+
+    const resultat = normaliserDimensionsXlsx(fichier);
+    const archive = unzipSync(new Uint8Array(resultat.contenu));
+    const xml = new DOMParser().parseFromString(
+      strFromU8(archive['xl/worksheets/sheet1.xml']),
+      'application/xml',
+    );
+
+    expect(xml.getElementsByTagNameNS(NAMESPACE_SPREADSHEET, 'dimension')[0].getAttribute('ref'))
+      .toBe('A1:S18');
+    expect(xml.getElementsByTagNameNS(NAMESPACE_SPREADSHEET, 'c')[0].getAttribute('r'))
+      .toBe('S18');
+    expect(resultat.feuillesTronquees).toEqual([false]);
+  });
 });

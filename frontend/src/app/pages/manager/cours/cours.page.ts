@@ -37,6 +37,7 @@ import { CourseDetailExportService } from './course-detail-export.service';
 })
 export class CoursPage implements OnInit, OnChanges {
   @Input() courseIdBanqueDemandee: string | null = null;
+  @Input() homeNavigationRequest = 0;
   @Input() peutExporter = false;
   @Output() creationDemandee = new EventEmitter<void>();
   @Output() coursContinue = new EventEmitter<string>();
@@ -65,7 +66,7 @@ export class CoursPage implements OnInit, OnChanges {
   erreurAction = '';
   exportEnCours = false;
   erreurExport = '';
-  exportDetailCoursId: string | null = null;
+  exportDetailQuizId: string | null = null;
   erreurExportDetail = '';
   audiencePlanificationOuverte = false;
   sauvegardeAudienceEnCours = false;
@@ -112,16 +113,22 @@ export class CoursPage implements OnInit, OnChanges {
       });
   }
 
-  exporterDetailCours(course: CoursCatalogue): void {
-    if (course.statut !== 'PUBLIE' || this.exportDetailCoursId) return;
-    this.exportDetailCoursId = course.id;
+  exporterDetailQuiz(quiz: Quiz): void {
+    const course = this.selectedCourse;
+    if (
+      !course ||
+      course.statut !== 'PUBLIE' ||
+      quiz.statut !== 'PUBLIE' ||
+      this.exportDetailQuizId
+    ) return;
+    this.exportDetailQuizId = quiz.id;
     this.erreurExportDetail = '';
     this.courseDetailExport
-      .export(course)
+      .export(course, quiz)
       .pipe(
         take(1),
         finalize(() => {
-          this.exportDetailCoursId = null;
+          this.exportDetailQuizId = null;
           this.changeDetectorRef.markForCheck();
         }),
       )
@@ -130,12 +137,16 @@ export class CoursPage implements OnInit, OnChanges {
           this.erreurExportDetail =
             error.error?.detail ??
             error.message ??
-            `Impossible d’exporter les résultats détaillés de « ${course.titre} ».`;
+            `Impossible d’exporter les résultats détaillés de « ${quiz.titre} ».`;
         },
       });
   }
 
   ngOnChanges(changes: SimpleChanges): void {
+    if (changes['homeNavigationRequest'] && !changes['homeNavigationRequest'].firstChange) {
+      this.retourAccueil();
+    }
+
     const courseId = changes['courseIdBanqueDemandee']?.currentValue;
     if (typeof courseId === 'string' && courseId) {
       this.courseIdBanqueEnAttente = courseId;
@@ -265,6 +276,18 @@ export class CoursPage implements OnInit, OnChanges {
 
   fermerSuiviCours(): void {
     this.suiviCoursOuvert = false;
+  }
+
+  retourAccueil(): void {
+    this.selectedCourse = null;
+    this.suiviCoursOuvert = false;
+    this.quizsDuCoursOuverts = false;
+    this.popupCreationQuizOuvert = false;
+    this.demarrerCreationQuizInitiale = false;
+    this.modeQuestionsCours = 'banque';
+    this.audiencePlanificationOuverte = false;
+    this.quizPublieConfirmation = null;
+    this.coursASupprimer = null;
   }
 
   chargerCours(): void {

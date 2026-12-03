@@ -701,6 +701,7 @@ def generate_quiz_draft(
         "difficulty": request.difficulte,
         "durationMinutes": None,
         "attemptsAllowed": 1,
+        "passingScore": 10,
         "passingGrade": 50,
         "gradingMethod": "HIGHEST",
         "shuffleQuestions": False,

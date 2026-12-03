@@ -92,6 +92,7 @@ describe('UserComponent', () => {
               of({
                 id: 'attempt-1',
                 quiz_id: 'quiz-1',
+                note_sur_20: 8,
                 reponses: { 'question-1': 'option-a' },
                 soumise_le: '2026-10-28T00:00:00Z',
               }),
@@ -194,7 +195,7 @@ describe('UserComponent', () => {
     expect(component.sessionQuiz?.session_id).toBe(`session-${quizTest.id}`);
   });
 
-  it('shows multiple-choice guidance and thanks before submitted answers', () => {
+  it('shows multiple-choice guidance and the score beside submitted answers', () => {
     const question = {
       id: 'question-1',
       title: 'Question à choix multiples',
@@ -209,13 +210,18 @@ describe('UserComponent', () => {
       ],
       correctOptionIds: ['option-a', 'option-b'],
     };
-    component.quizSelectionne = { ...quizTest, questions: [question] };
+    component.quizSelectionne = {
+      ...quizTest,
+      settings: { maxScore: 12 },
+      questions: [question],
+    };
     fixture.detectChanges();
 
     expect(fixture.nativeElement.textContent).toContain('Plusieurs choix sont possibles.');
 
     component.quizSelectionne = {
       ...quizTest,
+      settings: { maxScore: 12 },
       questions: [{ ...question, type: 'SINGLE_CHOICE', type_question: 'SINGLE_CHOICE' }],
     };
     fixture.detectChanges();
@@ -225,14 +231,17 @@ describe('UserComponent', () => {
       id: 'attempt-1',
       quiz_id: quizTest.id,
       reponses: {},
+      note_sur_20: 9,
       soumise_le: '2026-10-28T00:00:00Z',
       resultats: [{ id: question.id, reussie: false, feedback: '' }],
     };
     fixture.detectChanges();
     const content = fixture.nativeElement.textContent as string;
-    expect(content.indexOf('Merci d’avoir répondu à ce QCM !')).toBeLessThan(
-      content.indexOf('Vos réponses ont été enregistrées'),
+    expect(content.indexOf('Merci d’avoir répondu à ce QCM !')).toBeGreaterThan(
+      content.indexOf('Réponses soumises'),
     );
+    expect(content).toContain('Réponses soumises');
+    expect(content).toContain('9 / 12');
   });
 
   it('clears the saving state and displays the server error when quiz submission fails', () => {
@@ -266,7 +275,7 @@ describe('UserComponent', () => {
     }
   });
 
-  it('saves submitted answers without displaying a score', () => {
+  it('saves submitted answers and displays the score returned by the server', () => {
     component.quizSelectionne = quizTest;
 
     component.soumettreQuiz({
@@ -276,14 +285,14 @@ describe('UserComponent', () => {
     fixture.detectChanges();
 
     expect(component.tentativeEnCours).toBe(false);
-    expect(component.tentative?.note_sur_20).toBeUndefined();
+    expect(component.tentative?.note_sur_20).toBe(8);
     expect(api.submitQuizAttempt).toHaveBeenCalledWith(
       quizTest.id,
       { 'question-1': 'option-a' },
       ['question-2'],
     );
     expect(component.reponsesSoumises).toEqual({ 'question-1': 'option-a' });
-    expect(fixture.nativeElement.textContent).not.toContain('Note sur');
+    expect(fixture.nativeElement.textContent).toContain('8 / 20');
     expect(fixture.nativeElement.textContent).not.toContain('Dernier résultat');
   });
 });

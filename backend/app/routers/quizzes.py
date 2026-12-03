@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 import re
 import unicodedata
 from datetime import datetime, timedelta, timezone
@@ -41,6 +42,7 @@ from app.schemas.entities import (
     QuizAttemptSubmissionRead,
     CourseQuizTrackingRead,
     CourseQuizTrackingParticipantsRead,
+    CourseQuizPendingParticipantsRead,
     QuizTrackingQuestionFailureRead,
     QuizTrackingParticipantRead,
     QuizTrackingQuestionRead,
@@ -142,6 +144,24 @@ def _validate_quiz_settings(settings: dict[str, Any], questions: list[dict[str, 
             status_code=422,
             detail="La note maximale doit être comprise entre 0,01 et 999,99, avec au plus deux décimales.",
         )
+    if "passingScore" in settings:
+        passing_score = settings["passingScore"]
+        if isinstance(passing_score, bool) or not isinstance(passing_score, (int, float)):
+            raise HTTPException(status_code=422, detail="La note seuil accepté est invalide.")
+        try:
+            decimal_passing_score = Decimal(str(passing_score))
+        except InvalidOperation as error:
+            raise HTTPException(status_code=422, detail="La note seuil accepté est invalide.") from error
+        if (
+            not decimal_passing_score.is_finite()
+            or decimal_passing_score < 0
+            or decimal_passing_score > decimal_max_score
+            or decimal_passing_score != decimal_passing_score.quantize(Decimal("0.01"))
+        ):
+            raise HTTPException(
+                status_code=422,
+                detail="La note seuil accepté doit être comprise entre 0 et la note maximale, avec au plus deux décimales.",
+            )
     if settings.get("scoreMode", "CUSTOM") == "RANDOM" and decimal_max_score * 100 < len(questions):
         raise HTTPException(
             status_code=422,
@@ -584,24 +604,62 @@ def _quiz_question_points(quiz: Quiz, answers: dict[str, Any]) -> list[tuple[dic
 def _score_quiz(quiz: Quiz, answers: dict[str, Any]) -> float:
     weighted_points = _quiz_question_points(quiz, answers)
     total_points = sum(points for _, points, _ in weighted_points)
-    earned = sum(points for _, points, correct in weighted_points if correct)
+    earned = sum(
+        _question_earned_points(
+            question,
+            answers.get(str(question["id"])),
+            points,
+            correct,
+        )
+        for question, points, correct in weighted_points
+    )
     settings = quiz.settings or {}
     max_score = float(settings.get("maxScore", 20))
     return round(max_score * earned / total_points, 2) if total_points else 0.0
 
 
+def _question_earned_points(
+    question: dict[str, Any],
+    answer: Any,
+    possible_points: float,
+    correct: bool,
+) -> float:
+    if question.get("type") == "SINGLE_CHOICE" and isinstance(answer, str):
+        for option in question.get("options") or []:
+            if not isinstance(option, dict):
+                continue
+            option_id = str(option.get("id") or "")
+            option_label = str(option.get("label") or option.get("texte") or option_id)
+            if answer not in {option_id, option_label} or "earnedPoints" not in option:
+                continue
+            earned_points = option["earnedPoints"]
+            if (
+                isinstance(earned_points, bool)
+                or not isinstance(earned_points, (int, float))
+                or not math.isfinite(earned_points)
+                or earned_points < 0
+                or earned_points > possible_points
+            ):
+                raise ValueError(f"Points obtenus invalides pour la question {question.get('id')}.")
+            return float(earned_points)
+    return possible_points if correct else 0.0
+
+
 def _quiz_question_tracking(quiz: Quiz, answers: dict[str, Any]) -> list[dict[str, Any]]:
     result = []
-    for question in quiz.questions or []:
+    for question, possible_points, correct in _quiz_question_points(quiz, answers):
         prompt = question.get("title") or question.get("enonce") or question.get("question") or ""
         answer = answers.get(str(question["id"]))
         result.append(
             {
                 "id": str(question["id"]),
                 "enonce": str(prompt),
-                "reussie": _question_is_correct(
+                "reussie": correct,
+                "points_obtenus": _question_earned_points(
                     question,
                     answer,
+                    possible_points,
+                    correct,
                 ),
                 "reponse": _format_tracking_answer(question, answer),
                 "reponse_correcte": _format_tracking_correct_answer(question),
@@ -897,7 +955,7 @@ def list_published_quizzes(
         if attempts:
             read.settings["lastAttempt"] = QuizAttemptSubmissionRead.model_validate(
                 attempts[0]
-            ).model_dump(mode="json")
+            ).model_dump(mode="json", exclude={"note_sur_20"})
         visible.append(read)
     return visible
 
@@ -1155,6 +1213,95 @@ def get_course_quiz_tracking_participants(
         )
     )
     return CourseQuizTrackingParticipantsRead(participants=participants)
+
+
+@router.get(
+    "/cours/{course_id}/quiz/{quiz_id}/pending",
+    response_model=CourseQuizPendingParticipantsRead,
+    dependencies=[Depends(allow_manager), Depends(require_course_editor)],
+)
+def get_course_quiz_pending_participants(
+    course_id: str,
+    quiz_id: str,
+    db: Session = Depends(obtenir_session),
+) -> CourseQuizPendingParticipantsRead:
+    quiz = db.get(Quiz, quiz_id)
+    if quiz is None or quiz.cours_id != course_id or (quiz.settings or {}).get("questionBank") is True:
+        raise HTTPException(status_code=404, detail="Quiz introuvable pour ce cours.")
+
+    course = db.get(Course, course_id)
+    course_assignee_ids = (
+        {assignment.utilisateur_id for assignment in course.assignations}
+        if course is not None
+        else set()
+    )
+    assignments = db.scalars(
+        select(QuizAssignment)
+        .where(QuizAssignment.quiz_id == quiz_id)
+        .order_by(QuizAssignment.nom, QuizAssignment.matricule)
+    ).all()
+    attempt_rows = db.execute(
+        select(QuizAttempt.utilisateur_id, User.matricule)
+        .join(User, User.id == QuizAttempt.utilisateur_id)
+        .where(QuizAttempt.quiz_id == quiz_id)
+    ).all()
+    attempted_user_ids = {user_id for user_id, _ in attempt_rows}
+    attempted_matricules = {
+        matricule for _, matricule in attempt_rows if matricule
+    }
+    pending_assignments = [
+        assignment
+        for assignment in assignments
+        if assignment.utilisateur_id not in attempted_user_ids
+        and (not assignment.matricule or assignment.matricule not in attempted_matricules)
+        and (
+            not course_assignee_ids
+            or assignment.utilisateur_id in course_assignee_ids
+        )
+    ]
+    user_predicates = []
+    assignment_user_ids = [
+        assignment.utilisateur_id for assignment in pending_assignments
+    ]
+    assignment_matricules = [
+        assignment.matricule
+        for assignment in pending_assignments
+        if assignment.matricule
+    ]
+    if assignment_user_ids:
+        user_predicates.append(User.id.in_(assignment_user_ids))
+    if assignment_matricules:
+        user_predicates.append(User.matricule.in_(assignment_matricules))
+    users = (
+        db.scalars(select(User).where(or_(*user_predicates))).all()
+        if user_predicates
+        else []
+    )
+    users_by_id = {user.id: user for user in users}
+    users_by_matricule = {
+        user.matricule: user for user in users if user.matricule
+    }
+
+    pending_participants = []
+    for assignment in pending_assignments:
+        user = users_by_id.get(assignment.utilisateur_id) or users_by_matricule.get(
+            assignment.matricule or ""
+        )
+        nom_complet = (
+            " ".join(part for part in (user.prenom, user.nom) if part).strip()
+            if user is not None
+            else ""
+        )
+        pending_participants.append(
+            {
+                "matricule": (user.matricule if user is not None else None)
+                or assignment.matricule
+                or "",
+                "nom_complet": nom_complet or assignment.nom,
+            }
+        )
+
+    return CourseQuizPendingParticipantsRead(participants=pending_participants)
 
 
 @router.get("/{quiz_id}", dependencies=[Depends(allow_user)])

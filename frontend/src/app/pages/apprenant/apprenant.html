@@ -316,6 +316,7 @@
             [sessionDureeMinutes]="sessionQuiz?.duree_minutes ?? null"
             [erreurSoumission]="erreurQuiz"
             [tentativeSoumise]="!!tentative"
+            [noteObtenue]="tentative?.note_sur_20 ?? null"
             [reponsesSoumises]="reponsesSoumises"
             [resultatsSoumis]="tentative?.resultats ?? []"
             (soumettre)="soumettreQuiz($event)"

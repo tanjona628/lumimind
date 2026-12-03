@@ -31,25 +31,25 @@ export function normaliserDimensionsXlsx(contenu: ArrayBuffer): XlsxNormalise {
     const fin = lireCellule(finReference);
     let derniereLigneSource = fin?.ligne ?? 1;
     let derniereColonneSource = fin?.colonne ?? 1;
-    if (!fin) {
-      for (const cellule of Array.from(xml.getElementsByTagNameNS(NAMESPACE_SPREADSHEET, 'c'))) {
-        const position = lireCellule(cellule.getAttribute('r') ?? '');
-        if (!position) continue;
-        derniereLigneSource = Math.max(derniereLigneSource, position.ligne);
-        derniereColonneSource = Math.max(derniereColonneSource, position.colonne);
+    for (const cellule of Array.from(xml.getElementsByTagNameNS(NAMESPACE_SPREADSHEET, 'c'))) {
+      const position = lireCellule(cellule.getAttribute('r') ?? '');
+      if (!position) continue;
+      derniereLigneSource = Math.max(derniereLigneSource, position.ligne);
+      derniereColonneSource = Math.max(derniereColonneSource, position.colonne);
+    }
+    for (const ligne of Array.from(xml.getElementsByTagNameNS(NAMESPACE_SPREADSHEET, 'row'))) {
+      const numeroLigne = Number(ligne.getAttribute('r'));
+      if (numeroLigne > 0) {
+        derniereLigneSource = Math.max(derniereLigneSource, numeroLigne);
       }
     }
-    if (!fin) {
-      for (const ligne of Array.from(xml.getElementsByTagNameNS(NAMESPACE_SPREADSHEET, 'row'))) {
-        const numeroLigne = Number(ligne.getAttribute('r'));
-        if (numeroLigne > 0) {
-          derniereLigneSource = Math.max(derniereLigneSource, numeroLigne);
-        }
-      }
-    }
+    const dimensionSousEstimee =
+      fin !== null &&
+      (derniereLigneSource > fin.ligne || derniereColonneSource > fin.colonne);
     if (
       derniereLigneSource <= MAX_LIGNES_APERCU &&
-      derniereColonneSource <= MAX_COLONNES_APERCU
+      derniereColonneSource <= MAX_COLONNES_APERCU &&
+      !dimensionSousEstimee
     ) {
       feuillesTronquees.push(false);
       continue;

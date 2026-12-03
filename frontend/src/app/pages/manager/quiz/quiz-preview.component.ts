@@ -55,9 +55,15 @@ export interface QuizAttemptSubmission {
 
       @if (modeApprenant && tentativeSoumise) {
       <section class="m-[16px] rounded-[12px] border border-[#d8ded9] bg-[#f1f3f1] p-[16px] text-[#606860]" role="status">
-        <p class="m-0 text-body-sm font-bold text-[#606860]">Merci d’avoir répondu à ce QCM !</p>
-        <p class="m-0 text-caption font-bold uppercase tracking-[0.1em] text-[#606860]">Vos réponses ont été enregistrées</p>
-        <h2 class="mb-[12px] mt-[5px] text-body font-bold text-[#1e1e1e]">Réponses soumises</h2>
+        <div class="mb-[12px] flex flex-wrap items-center justify-between gap-[10px]">
+          <h2 class="m-0 text-body font-bold text-[#1e1e1e]">Réponses soumises</h2>
+          @if (noteObtenue !== null) {
+          <p class="m-0 rounded-full bg-[#e6f4e9] px-[12px] py-[6px] text-body-sm font-bold text-[#267342]"
+            aria-label="Note obtenue">
+            {{ noteObtenue | number:'1.0-2' }} / {{ (quiz?.settings?.maxScore ?? 20) | number:'1.0-2' }}
+          </p>
+          }
+        </div>
         <div class="space-y-[8px]">
           @for (question of questionsEvaluation; track idQuestion(question); let index = $index) {
           @let result = resultatSoumise(question);
@@ -79,6 +85,9 @@ export interface QuizAttemptSubmission {
           </article>
           }
         </div>
+        <p class="mb-0 mt-[12px] text-right text-caption font-semibold text-[#607269]">
+          Merci d’avoir répondu à ce QCM !
+        </p>
       </section>
       } @else {
       <div class="grid min-h-0 flex-1 lg:grid-cols-[minmax(210px,280px)_minmax(0,1fr)]">
@@ -315,6 +324,7 @@ export class QuizPreviewComponent implements OnChanges, OnDestroy {
   @Input() soumissionEnCours = false;
   @Input() erreurSoumission = '';
   @Input() tentativeSoumise = false;
+  @Input() noteObtenue: number | null = null;
   @Input() reponsesSoumises: Record<string, unknown> = {};
   @Input() resultatsSoumis: QuizAttemptQuestionResult[] = [];
   @Output() fermer = new EventEmitter<void>();
