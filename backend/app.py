@@ -6,6 +6,11 @@ from pathlib import Path
 
 
 def main() -> int:
+    # Evite une boucle si le script est rappelé sous Infisical
+    if os.getenv("INFISICAL_LOADED") == "true" or os.getenv('PYTHON_ENV', 'dev') == 'prod':
+        import uvicorn
+        uvicorn.run("app.main:app", host="0.0.0.0", port=8000, reload=False)
+        return 0
     infisical = shutil.which("infisical")
     if infisical is None:
         print(
@@ -15,12 +20,6 @@ def main() -> int:
         return 1
 
     backend_directory = Path(__file__).resolve().parent
-
-    # Evite une boucle si le script est rappelé sous Infisical
-    if os.getenv("INFISICAL_LOADED") == "true":
-        import uvicorn
-        uvicorn.run("app.main:app", host="0.0.0.0", port=8000, reload=False)
-        return 0
 
     infisical_command = [
         infisical,
