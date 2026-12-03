@@ -4,6 +4,7 @@ export const environment = {
   keycloak: {
     url: 'https://192.168.12.170/keycloak-tls',
     realm: 'luminess',
-    clientId: 'lumimind'
+    clientId: 'lumimind',
+    redirectUri: '/lumimind/redirect'
   }
 } as const;

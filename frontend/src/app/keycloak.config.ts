@@ -40,7 +40,7 @@ export const provideKeycloakAngular = () => {
             sessionStorage.clear();
             localStorage.removeItem('lumimind_demo_mode');
             localStorage.clear();
-            window.location.href = `${window.location.origin}/redirect`;
+            window.location.href = `${window.location.origin}${environment.keycloak.redirectUri}`;
           },
           loadUserProfile: async () => ({
             firstName: 'Demo',
@@ -66,7 +66,7 @@ export const provideKeycloakAngular = () => {
           initOptions: {
             onLoad: 'check-sso' as const,
             checkLoginIframe: false,
-            redirectUri: `${window.location.origin}/redirect`,
+            redirectUri: `${window.location.origin}${environment.keycloak.redirectUri}`,
           },
         }),
     features: [
