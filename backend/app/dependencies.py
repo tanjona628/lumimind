@@ -11,6 +11,13 @@ from app.config import settings
 from app.core.base import obtenir_session
 from app.services.identity.utilisateur_service import matricule_from_payload
 from app.services.identity.user_access_service import assigned_roles
+import logging
+
+logging.basicConfig(
+    level=logging.INFO,  # Use logging.DEBUG during debugging
+    format="%(asctime)s | %(levelname)s | %(name)s | %(message)s",
+)
+logger = logging.getLogger("auth.keycloak")
 
 oauth2_scheme = OAuth2PasswordBearer(
     tokenUrl=f"{settings.keycloak_base_url}/realms/{settings.keycloak_realm}/protocol/openid-connect/token"
@@ -29,6 +36,7 @@ async def _get_jwks() -> list[dict[str, Any]]:
             response.raise_for_status()
             keys = response.json()["keys"]
     except (httpx.HTTPError, KeyError, TypeError, ValueError) as error:
+        logger.exception("Failed to fetch JWKS from %s", settings.keycloak_jwks_url)
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Impossible de récupérer les clés de signature Keycloak.",
