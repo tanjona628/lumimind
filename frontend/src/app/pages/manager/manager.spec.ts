@@ -189,6 +189,30 @@ describe('Manager', () => {
     expect(fixture.nativeElement.querySelector('.submenu')).not.toBeNull();
   });
 
+  it('keeps the manager sidebar available when switching to learner courses and back', async () => {
+    vi.mocked(component.authService.hasRole).mockImplementation((role) => role === 'manager');
+    component.sidebarOuvert = true;
+
+    component.selectionnerMenu('Mes Cours_QCM');
+    expect(TestBed.inject(Router).navigate).not.toHaveBeenCalled();
+    expect(component.menuActif).toBe('Mes Cours_QCM');
+    expect(component.sidebarOuvert).toBe(true);
+
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.textContent).toContain('Votre espace apprenant');
+    expect(fixture.nativeElement.querySelectorAll('app-manager-sidebar')).toHaveLength(1);
+
+    component.selectionnerMenu('Créer des cours');
+    fixture.detectChanges();
+
+    expect(component.menuActif).toBe('Créer des cours');
+    expect(component.sidebarOuvert).toBe(true);
+    expect(fixture.nativeElement.querySelector('.submenu')).not.toBeNull();
+  });
+
   it('navigates through course creation steps and displays the process in uppercase', () => {
     component.commencerCreationCours();
     component.processusOptions = [{ id: 'quality', label: 'Qualité' }];

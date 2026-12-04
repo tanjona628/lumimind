@@ -85,7 +85,7 @@
         } @placeholder {
           <p class="m-0 p-[18px] text-body-sm text-muted" role="status">Chargement du suivi…</p>
         }
-      } @else if (menuActif === 'Mes Cours_QCM' && estAdministrateur) {
+      } @else if (menuActif === 'Mes Cours_QCM' && peutAfficherEspaceApprenant) {
         @defer {
           <app-user class="block h-full w-full" [afficherNavigation]="false" />
         } @placeholder {

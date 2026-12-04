@@ -142,6 +142,10 @@ export class ManagerComponent {
     return this.authService.hasRole('admin') || this.authService.hasRole('superadmin');
   }
 
+  get peutAfficherEspaceApprenant(): boolean {
+    return this.estAdministrateur || this.authService.hasRole('manager');
+  }
+
   private get menuGestionCours(): string {
     return 'Créer des cours';
   }
@@ -219,11 +223,6 @@ export class ManagerComponent {
   }
 
   selectionnerMenu(label: string): void {
-    if (label === 'Mes Cours_QCM' && !this.estAdministrateur) {
-      this.sidebarOuvert = false;
-      void this.router.navigate(['/apprenant']);
-      return;
-    }
     this.menuActif = label;
     const parentMenu = this.menus.find((menu) => menu.children?.includes(label));
     if (parentMenu) {
@@ -238,7 +237,7 @@ export class ManagerComponent {
     this.popupAssignationOuvert = false;
     this.groupesDropdownOuvert = false;
     if (
-      !this.estAdministrateur ||
+      !this.peutAfficherEspaceApprenant ||
       (label !== 'Mes Cours_QCM' && label !== 'Créer des cours')
     ) {
       this.sidebarOuvert = false;
