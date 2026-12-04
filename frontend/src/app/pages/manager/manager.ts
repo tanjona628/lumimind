@@ -219,11 +219,11 @@ export class ManagerComponent {
   }
 
   selectionnerMenu(label: string): void {
-    /*if (label === 'Mes Cours_QCM' && !this.estAdministrateur) {
+    if (label === 'Mes Cours_QCM' && !this.estAdministrateur) {
       this.sidebarOuvert = false;
       void this.router.navigate(['/apprenant']);
       return;
-    }*/
+    }
     this.menuActif = label;
     const parentMenu = this.menus.find((menu) => menu.children?.includes(label));
     if (parentMenu) {
