@@ -467,7 +467,7 @@ describe('QuizPage', () => {
 
     expect(unpublish).toHaveBeenCalledWith(publie.id);
     expect(component.quizs[0].statut).toBe('VALIDE_N1');
-    expect(component.message).toContain('Le cours reste publié');
+    expect(component.message).toContain('s’il ne reste aucun autre QCM publié');
     expect(quizsModifies).toHaveBeenCalledOnce();
   });
 

@@ -17,6 +17,7 @@ import {
   CourseModule,
   QuizEditorSettings,
 } from '../../../../services/api/api.services';
+import { AssessmentQuestionEditorService } from '../../shared/assessment-question-editor.service';
 import { AssessmentEditorAction } from '../../shared/assessment-editor-action';
 import { QuizAudienceSelectorComponent } from './quiz-audience-selector.component';
 
@@ -55,6 +56,8 @@ export class QuizEditorComponent {
     question: AssessmentQuestionDraft;
     points: number;
   }>();
+
+  constructor(private readonly questionEditor: AssessmentQuestionEditorService) {}
 
   @ViewChildren('questionEnonce')
   questionEnonces!: QueryList<ElementRef<Pick<HTMLTextAreaElement, 'focus'>>>;
@@ -96,6 +99,10 @@ export class QuizEditorComponent {
 
   pointsAttribuesQuestion(question: AssessmentQuestionDraft): number {
     return this.quizSettings.questionPoints?.[question.id] ?? question.points;
+  }
+
+  retourIncorrectAvecBonneReponse(question: AssessmentQuestionDraft): string {
+    return this.questionEditor.retourIncorrectAvecBonneReponse(question);
   }
 
   totalPointsAttribues(): number {

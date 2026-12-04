@@ -1825,7 +1825,8 @@ export class QuizPage implements OnChanges {
         next: (unpublished) => {
           this.quizs = this.quizs.map((item) => (item.id === unpublished.id ? unpublished : item));
           if (this.quizSelectionne?.id === unpublished.id) this.quizSelectionne = unpublished;
-          this.message = 'Le QCM a été dépublié. Le cours reste publié.';
+          this.message =
+            'Le QCM a été dépublié. Le cours associé est aussi dépublié s’il ne reste aucun autre QCM publié.';
           this.quizsModifies.emit();
         },
         error: (error) => {

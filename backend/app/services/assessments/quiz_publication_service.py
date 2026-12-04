@@ -68,6 +68,30 @@ def _publish_associated_course(
     course.date_publication_prevue = None
 
 
+def _unpublish_associated_course_if_no_published_quizzes(
+    db: Session,
+    quiz: Quiz,
+) -> None:
+    course_id = quiz.cours_id or (quiz.settings or {}).get("courseId")
+    if not course_id:
+        return
+
+    has_published_quiz = any(
+        str(other.cours_id or (other.settings or {}).get("courseId")) == str(course_id)
+        for other in db.scalars(
+            select(Quiz).where(Quiz.statut == "PUBLIE", Quiz.id != quiz.id)
+        ).all()
+    )
+    if has_published_quiz:
+        return
+
+    course = db.get(Course, str(course_id))
+    if course is not None and course.statut == "PUBLIE":
+        course.statut = "VALIDE_N1"
+        course.publie_le = None
+        course.date_publication_prevue = None
+
+
 def update_quiz_schedule(
     db: Session,
     quiz_id: str,
@@ -177,6 +201,7 @@ def unpublish_quiz(db: Session, quiz_id: str) -> Quiz:
     quiz.publie_le = None
     quiz.date_publication_prevue = None
     quiz.date_fin_publication = None
+    _unpublish_associated_course_if_no_published_quizzes(db, quiz)
     db.commit()
     db.refresh(quiz)
     return quiz
@@ -216,5 +241,7 @@ def unpublish_expired_quizzes(db: Session, now: datetime | None = None) -> int:
         quiz.publie_le = None
         quiz.date_publication_prevue = None
         quiz.date_fin_publication = None
+    for quiz in quizzes:
+        _unpublish_associated_course_if_no_published_quizzes(db, quiz)
     db.commit()
     return len(quizzes)

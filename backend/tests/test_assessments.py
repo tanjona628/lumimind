@@ -665,7 +665,9 @@ def test_scheduled_course_quiz_publication_publishes_its_course(
     session_generator.close()
 
 
-def test_unpublishing_quiz_keeps_its_course_published(assessment_client: TestClient):
+def test_unpublishing_last_published_quiz_unpublishes_its_course(
+    assessment_client: TestClient,
+):
     course_response = assessment_client.post(
         "/api/courses/",
         json={"processus_id": "test-processus", "titre": "Cours toujours publié"},
@@ -681,24 +683,25 @@ def test_unpublishing_quiz_keeps_its_course_published(assessment_client: TestCli
     session.commit()
     session_generator.close()
 
-    payload = _quiz_payload()
-    payload["settings"]["courseId"] = course_id
-    created = assessment_client.post("/api/quizzes", json=payload)
-    assert created.status_code == 201
+    quiz_ids = []
+    for _ in range(2):
+        payload = _quiz_payload()
+        payload["settings"]["courseId"] = course_id
+        created = assessment_client.post("/api/quizzes", json=payload)
+        assert created.status_code == 201
+        quiz_ids.append(created.json()["id"])
 
-    session_generator = app.dependency_overrides[obtenir_session]()
-    session = next(session_generator)
-    quiz = session.get(Quiz, created.json()["id"])
-    assert quiz is not None
-    quiz.statut = "PUBLIE"
-    quiz.publie_le = datetime.now(timezone.utc)
-    session.commit()
-    session_generator.close()
+        session_generator = app.dependency_overrides[obtenir_session]()
+        session = next(session_generator)
+        quiz = session.get(Quiz, created.json()["id"])
+        assert quiz is not None
+        quiz.statut = "PUBLIE"
+        quiz.publie_le = datetime.now(timezone.utc)
+        session.commit()
+        session_generator.close()
 
     app.dependency_overrides[dependencies.decode_access_token] = lambda: _roles("manager")
-    unpublished = assessment_client.post(
-        f"/api/quizzes/{created.json()['id']}/depublier",
-    )
+    unpublished = assessment_client.post(f"/api/quizzes/{quiz_ids[0]}/depublier")
 
     assert unpublished.status_code == 200, unpublished.text
     assert unpublished.json()["statut"] == "VALIDE_N1"
@@ -706,6 +709,12 @@ def test_unpublishing_quiz_keeps_its_course_published(assessment_client: TestCli
     course_after_unpublish = assessment_client.get(f"/api/courses/{course_id}")
     assert course_after_unpublish.status_code == 200
     assert course_after_unpublish.json()["statut"] == "PUBLIE"
+
+    last_unpublished = assessment_client.post(f"/api/quizzes/{quiz_ids[1]}/depublier")
+    assert last_unpublished.status_code == 200, last_unpublished.text
+    course_after_last_unpublish = assessment_client.get(f"/api/courses/{course_id}")
+    assert course_after_last_unpublish.status_code == 200
+    assert course_after_last_unpublish.json()["statut"] == "VALIDE_N1"
 
 
 def test_random_quiz_points_are_shared_and_learners_receive_their_score(
@@ -755,14 +764,20 @@ def test_random_quiz_points_are_shared_and_learners_receive_their_score(
     ]
     assert attempt.json()["reponses"] == answers
 
+    retry_answers = {"q-1": "o-2", "q-2": "o-1", "q-3": "o-1"}
     _start_timed_attempt(assessment_client, quiz_id)
     retry = assessment_client.post(
         f"/api/quizzes/{quiz_id}/tentatives",
-        json={"answers": answers},
+        json={"answers": retry_answers},
     )
     assert retry.status_code == 200
-    assert retry.json()["note_sur_20"] == pytest.approx(20)
-    assert retry.json()["reponses"] == answers
+    assert retry.json()["note_sur_20"] < 20
+    assert retry.json()["resultats"][0] == {
+        "id": "q-1",
+        "reussie": False,
+        "feedback": "Revoyez la procédure. La bonne réponse est « Consigner les énergies ».",
+    }
+    assert retry.json()["reponses"] == retry_answers
 
     exhausted_start = assessment_client.post(
         f"/api/quizzes/{quiz_id}/tentatives/demarrer"
@@ -781,7 +796,7 @@ def test_random_quiz_points_are_shared_and_learners_receive_their_score(
     saved_quiz = next(quiz for quiz in refreshed.json() if quiz["id"] == quiz_id)
     assert saved_quiz["settings"]["attemptsUsed"] == 2
     assert "note_sur_20" not in saved_quiz["settings"]["lastAttempt"]
-    assert saved_quiz["settings"]["lastAttempt"]["reponses"] == answers
+    assert saved_quiz["settings"]["lastAttempt"]["reponses"] == retry_answers
 
 
 def test_quiz_score_uses_configurable_maximum(assessment_client: TestClient):

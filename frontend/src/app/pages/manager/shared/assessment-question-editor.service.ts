@@ -157,6 +157,43 @@ export class AssessmentQuestionEditorService {
     if (!question.feedbackIncorrect.trim()) question.feedbackIncorrect = feedback.incorrect;
   }
 
+  retourIncorrectAvecBonneReponse(question: AssessmentQuestionDraft): string {
+    const feedback = question.feedbackIncorrect.trim();
+    const reponses = this.bonnesReponses(question);
+    if (!reponses.length) return feedback;
+
+    const correction =
+      reponses.length === 1
+        ? `La bonne réponse est « ${reponses[0]} ».`
+        : `Les bonnes réponses sont : ${reponses.map((reponse) => `« ${reponse} »`).join(', ')}.`;
+    return [feedback, correction].filter(Boolean).join(' ');
+  }
+
+  private bonnesReponses(question: AssessmentQuestionDraft): string[] {
+    if (question.type === 'MATRIX') {
+      return question.matrixRows.flatMap((row) => {
+        const columnId = question.correctMatrix?.[row.id];
+        const column = question.matrixColumns.find((item) => item.id === columnId);
+        return column && row.label.trim() && column.label.trim()
+          ? [`${row.label.trim()} → ${column.label.trim()}`]
+          : [];
+      });
+    }
+
+    if (question.type === 'RANKING') {
+      return question.options.map((option) => option.label.trim()).filter(Boolean);
+    }
+
+    if (question.correctOptionIds.length) {
+      return question.options
+        .filter((option) => question.correctOptionIds.includes(option.id))
+        .map((option) => option.label.trim())
+        .filter(Boolean);
+    }
+
+    return question.correctAnswer.trim() ? [question.correctAnswer.trim()] : [];
+  }
+
   private estRetourPersonnalise(retour: string): boolean {
     const valeur = retour.trim();
     return (

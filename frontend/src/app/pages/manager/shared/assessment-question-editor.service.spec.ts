@@ -50,4 +50,40 @@ describe('AssessmentQuestionEditorService', () => {
 
     expect(question.correctOptionIds).toEqual([question.options[0].id]);
   });
+
+  it('adds one or multiple correct options to the incorrect-answer feedback', () => {
+    const question = editor.createQuestion('SINGLE_CHOICE', 'QUIZ');
+    question.feedbackIncorrect = 'Réponse incorrecte.';
+    question.options[0].label = 'Réduire le gaspillage';
+    question.options[1].label = 'Réduire les effectifs';
+    question.correctOptionIds = [question.options[0].id];
+
+    expect(editor.retourIncorrectAvecBonneReponse(question)).toBe(
+      'Réponse incorrecte. La bonne réponse est « Réduire le gaspillage ».',
+    );
+
+    question.type = 'MULTIPLE_CHOICE';
+    question.correctOptionIds = question.options.map((option) => option.id);
+    expect(editor.retourIncorrectAvecBonneReponse(question)).toBe(
+      'Réponse incorrecte. Les bonnes réponses sont : « Réduire le gaspillage », « Réduire les effectifs ».',
+    );
+  });
+
+  it('includes the expected response for text and matrix questions', () => {
+    const textQuestion = editor.createQuestion('SHORT_TEXT', 'QUIZ');
+    textQuestion.correctAnswer = 'Paris';
+    expect(editor.retourIncorrectAvecBonneReponse(textQuestion)).toContain(
+      'La bonne réponse est « Paris ».',
+    );
+
+    const matrixQuestion = editor.createQuestion('MATRIX', 'QUIZ');
+    matrixQuestion.matrixRows[0].label = 'Équipe';
+    matrixQuestion.matrixColumns[0].label = 'Réponse A';
+    matrixQuestion.correctMatrix = {
+      [matrixQuestion.matrixRows[0].id]: matrixQuestion.matrixColumns[0].id,
+    };
+    expect(editor.retourIncorrectAvecBonneReponse(matrixQuestion)).toContain(
+      `La bonne réponse est « Équipe → Réponse A ».`,
+    );
+  });
 });

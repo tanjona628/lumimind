@@ -580,6 +580,46 @@ def _question_is_correct(question: dict[str, Any], actual: Any) -> bool:
     return False
 
 
+def _feedback_incorrect_avec_bonne_reponse(question: dict[str, Any]) -> str:
+    feedback = str(question.get("feedbackIncorrect") or "").strip()
+    question_type = question.get("type")
+    options = question.get("options") or []
+
+    if question_type == "MATRIX":
+        rows = {str(row.get("id")): str(row.get("label") or "").strip()
+                for row in question.get("matrixRows") or []}
+        columns = {str(column.get("id")): str(column.get("label") or "").strip()
+                   for column in question.get("matrixColumns") or []}
+        correct_matrix = question.get("correctMatrix") or {}
+        answers = [
+            f"{rows[row_id]} → {columns[column_id]}"
+            for row_id, column_id in correct_matrix.items()
+            if rows.get(str(row_id)) and columns.get(str(column_id))
+        ]
+    elif question_type == "RANKING":
+        answers = [str(option.get("label") or "").strip() for option in options]
+        answers = [answer for answer in answers if answer]
+    else:
+        correct_ids = set(question.get("correctOptionIds") or [])
+        answers = [
+            str(option.get("label") or "").strip()
+            for option in options
+            if option.get("id") in correct_ids and str(option.get("label") or "").strip()
+        ]
+        if not answers:
+            answer = str(question.get("correctAnswer") or "").strip()
+            answers = [answer] if answer else []
+
+    if not answers:
+        return feedback
+    correction = (
+        f"La bonne réponse est « {answers[0]} »."
+        if len(answers) == 1
+        else f"Les bonnes réponses sont : {', '.join(f'« {answer} »' for answer in answers)}."
+    )
+    return " ".join(part for part in (feedback, correction) if part)
+
+
 def _quiz_question_points(quiz: Quiz, answers: dict[str, Any]) -> list[tuple[dict[str, Any], float, bool]]:
     settings = quiz.settings or {}
     random_points = settings.get("questionPoints", {})
@@ -1806,7 +1846,9 @@ def submit_quiz_attempt(
                 "id": str(question["id"]),
                 "reussie": correct,
                 "feedback": str(
-                    question.get("feedbackCorrect" if correct else "feedbackIncorrect") or ""
+                    question.get("feedbackCorrect") or ""
+                    if correct
+                    else _feedback_incorrect_avec_bonne_reponse(question)
                 ),
             }
         )
