@@ -5,6 +5,7 @@ export interface CreationCoursPdfOutlineResultat {
   modules: ModuleCours[] | null;
   erreur: string | null;
   lectureSeule: boolean;
+  tableDesMatieresDetectee: boolean;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -30,6 +31,7 @@ export class CreationCoursPdfOutlineService {
               modules: null,
               erreur: 'La pagination de ce PDF dépasse la limite de pages importable.',
               lectureSeule: false,
+              tableDesMatieresDetectee: false,
             };
           }
 
@@ -58,7 +60,12 @@ export class CreationCoursPdfOutlineService {
               }),
             };
           });
-          return { modules, erreur: null, lectureSeule: false };
+          return {
+            modules,
+            erreur: null,
+            lectureSeule: false,
+            tableDesMatieresDetectee: false,
+          };
         }
 
         type SignetPdf = NonNullable<Awaited<ReturnType<typeof pdf.getOutline>>>[number];
@@ -91,20 +98,65 @@ export class CreationCoursPdfOutlineService {
           ),
         });
 
+        const pagesDesSignets = await Promise.all(
+          signets.map((signet) => pageDuSignet(signet.dest)),
+        );
+        const libellesPages = signets.some((signet) => !signet.items.length)
+          ? await pdf.getPageLabels()
+          : null;
         const modules = await Promise.all(signets.map(async (signet, index) => {
           const code = String(index + 1).padStart(2, '0');
+          const pageDebut = pagesDesSignets[index];
+          const pageSuivante = pagesDesSignets
+            .slice(index + 1)
+            .find((page): page is number => page !== undefined && (pageDebut === undefined || page > pageDebut));
+          const pageFin = pageDebut === undefined
+            ? undefined
+            : pageSuivante
+              ? pageSuivante - 1
+              : pdf.numPages;
+          const lecons = signet.items.length
+            ? await Promise.all(
+                signet.items.map((enfant, enfantIndex) =>
+                  construireChapitre(enfant, code, [enfantIndex + 1]),
+                ),
+              )
+            : pageDebut !== undefined && pageFin !== undefined
+              ? Array.from({ length: pageFin - pageDebut + 1 }, (_, pageIndex) => {
+                  const numeroPage = pageDebut + pageIndex;
+                  const libelle = libellesPages?.[numeroPage - 1]?.trim() || String(numeroPage);
+                  return {
+                    code: `${code}.${pageIndex + 1}`,
+                    titre: `Page ${libelle}`,
+                    complete: false,
+                    contenu: '',
+                    pagePdf: numeroPage,
+                    pagePdfFin: numeroPage,
+                    sousChapitres: [],
+                  };
+                })
+              : [{
+                  code: `${code}.1`,
+                  titre: 'Contenu',
+                  complete: false,
+                  contenu: '',
+                  pagePdf: pageDebut,
+                  sousChapitres: [],
+                }];
           return {
             code,
             titre: signet.title.replace(/\s+/g, ' ').trim() || `Module ${index + 1}`,
-            pagePdf: await pageDuSignet(signet.dest),
-            lecons: await Promise.all(
-              signet.items.map((enfant, enfantIndex) =>
-                construireChapitre(enfant, code, [enfantIndex + 1]),
-              ),
-            ),
+            pagePdf: pageDebut,
+            pagePdfFin: pageFin,
+            lecons,
           };
         }));
-        return { modules, erreur: null, lectureSeule: false };
+        return {
+          modules,
+          erreur: null,
+          lectureSeule: false,
+          tableDesMatieresDetectee: true,
+        };
       } finally {
         await task.destroy();
       }
@@ -113,6 +165,7 @@ export class CreationCoursPdfOutlineService {
         modules: null,
         erreur: 'Impossible de lire la table des matières ou la pagination de ce PDF.',
         lectureSeule: false,
+        tableDesMatieresDetectee: false,
       };
     }
   }

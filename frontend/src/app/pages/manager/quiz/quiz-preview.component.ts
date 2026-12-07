@@ -30,6 +30,8 @@ export interface QuizAttemptSubmission {
   template: `
     @if (quiz) {
     <section class="flex min-h-[65vh] flex-col overflow-hidden rounded-[18px] border border-[#dfe5de] bg-[#f1f3f1]"
+      [class.h-full]="formulaireActif"
+      [class.rounded-none]="formulaireActif"
       aria-label="Simulation apprenant du QCM">
       <header class="flex flex-wrap items-center justify-between gap-[12px] border-b border-[#dfe5de] bg-white px-[18px] py-[12px]">
         <div>
@@ -91,8 +93,9 @@ export interface QuizAttemptSubmission {
         </p>
       </section>
       } @else {
-      <div class="grid min-h-0 flex-1 lg:grid-cols-[minmax(210px,280px)_minmax(0,1fr)]">
-        <aside class="border-b border-[#dfe5de] bg-[#fbfcfa] p-[14px] lg:border-b-0 lg:border-r"
+      <div class="grid min-h-0 flex-1 lg:grid-cols-[minmax(210px,280px)_minmax(0,1fr)]"
+        [style.grid-template-columns]="formulaireActif ? 'minmax(0, 1fr)' : null">
+        <aside [hidden]="formulaireActif" class="border-b border-[#dfe5de] bg-[#fbfcfa] p-[14px] lg:border-b-0 lg:border-r"
           aria-label="Questions du QCM">
           <div class="mb-[10px] flex items-baseline justify-between gap-[8px] px-[6px] text-caption font-bold text-[#526057]">
             <span>Questions</span>
@@ -181,7 +184,8 @@ export interface QuizAttemptSubmission {
 
             @if (questionType === 'FORM') {
             <div class="mt-[20px] grid gap-[18px] lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-              <div class="flex min-h-[220px] items-center justify-center overflow-hidden rounded-[12px] border border-[#e0e5df] bg-[#f7faf8] p-[12px]">
+              <div class="flex min-h-[220px] items-center justify-center overflow-hidden rounded-[12px] border border-[#e0e5df] bg-[#f7faf8] p-[12px]"
+                [style.min-height]="formulaireActif ? 'calc(100dvh - 280px)' : null">
                 @if (question.imageUrl) {
                 <app-assessment-option-image class="flex h-full w-full items-center justify-center"
                   [imageUrl]="question.imageUrl" [alt]="'Image de référence : ' + title" />
@@ -373,6 +377,7 @@ export class QuizPreviewComponent implements OnChanges, OnDestroy {
   @Input() resultatsSoumis: QuizAttemptQuestionResult[] = [];
   @Output() fermer = new EventEmitter<void>();
   @Output() soumettre = new EventEmitter<QuizAttemptSubmission>();
+  @Output() formulaireActifChange = new EventEmitter<boolean>();
   tempsRestantSecondes = 0;
   private readonly questionsPassees = new Set<string>();
   private compteARebours: ReturnType<typeof setInterval> | null = null;
@@ -404,6 +409,9 @@ export class QuizPreviewComponent implements OnChanges, OnDestroy {
     }
     if (changes['tentativeSoumise'] && this.tentativeSoumise) {
       this.arreterCompteARebours();
+    }
+    if (changes['quiz'] || changes['modeApprenant'] || changes['tentativeSoumise']) {
+      this.emettreFormulaireActif();
     }
   }
 
@@ -464,6 +472,15 @@ export class QuizPreviewComponent implements OnChanges, OnDestroy {
 
   get positionQuestionActive(): number {
     return this.evaluation.positionQuestionActive;
+  }
+
+  get formulaireActif(): boolean {
+    return (
+      this.modeApprenant &&
+      !this.tentativeSoumise &&
+      this.questionActive !== null &&
+      this.typeQuestion(this.questionActive) === 'FORM'
+    );
   }
 
   get peutSoumettre(): boolean {
@@ -550,9 +567,18 @@ export class QuizPreviewComponent implements OnChanges, OnDestroy {
   titreQuestion = (question: QuizQuestion) => this.evaluation.titreQuestion(question);
   idQuestion = (question: QuizQuestion) => this.evaluation.idQuestion(question);
   optionsQuestion = (question: QuizQuestion) => this.evaluation.optionsQuestion(question);
-  selectionnerQuestion = (question: QuizQuestion, index: number) =>
+  selectionnerQuestion = (question: QuizQuestion, index: number) => {
     this.evaluation.selectionnerQuestion(question, index);
-  naviguerQuestion = (decalage: number) => this.evaluation.naviguerQuestion(decalage);
+    this.emettreFormulaireActif();
+  };
+  naviguerQuestion = (decalage: number) => {
+    this.evaluation.naviguerQuestion(decalage);
+    this.emettreFormulaireActif();
+  };
+
+  private emettreFormulaireActif(): void {
+    this.formulaireActifChange.emit(this.formulaireActif);
+  }
   selectionnerOption = (question: QuizQuestion, id: string) => {
     if (this.tentativeSoumise) return;
     this.questionsPassees.delete(this.idQuestion(question));

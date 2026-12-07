@@ -39,6 +39,16 @@ describe('CreationCoursPdfViewerService', () => {
     expect(revokeObjectURL).toHaveBeenCalledWith('blob:pdf-2');
   });
 
+  it('fournit le PDF interne en Blob pour le lecteur intégré', async () => {
+    const pdf = new Blob(['pdf']);
+    const service = new CreationCoursPdfViewerService(
+      { getCoursePdf: vi.fn(() => of(pdf)) } as any,
+      { bypassSecurityTrustResourceUrl: (url: string) => url } as any,
+    );
+
+    await expect(firstValueFrom(service.chargerPdfSourceCours('course-1'))).resolves.toBe(pdf);
+  });
+
   it('ignore la réponse d’un ancien chargement PDF après une navigation externe', async () => {
     const response = new Subject<Blob>();
     const service = new CreationCoursPdfViewerService(

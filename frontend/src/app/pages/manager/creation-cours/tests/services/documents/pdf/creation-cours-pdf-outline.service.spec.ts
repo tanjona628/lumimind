@@ -2,6 +2,7 @@ import '@angular/compiler';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CreationCoursPdfOutlineService } from '../../../../services/documents/pdf/creation-cours-pdf-outline.service';
+import { structureContientModuleEtChapitre } from '../../../../creation-cours.models';
 
 const pdfjsMock = vi.hoisted(() => ({
   GlobalWorkerOptions: { workerSrc: '' },
@@ -108,5 +109,44 @@ describe('CreationCoursPdfOutlineService', () => {
       'Page 2',
       'Page 3',
     ]);
+  });
+
+  it('crée des chapitres par page pour les signets sans sous-chapitres', async () => {
+    const pdf = {
+      numPages: 8,
+      getOutline: vi.fn().mockResolvedValue([
+        { title: 'QCM LUMI-MIND', dest: [0], items: [] },
+        { title: 'Merci pour votre attention', dest: [7], items: [] },
+      ]),
+      getPageLabels: vi.fn().mockResolvedValue(null),
+    };
+    pdfjsMock.getDocument.mockReturnValue({
+      promise: Promise.resolve(pdf),
+      destroy: vi.fn().mockResolvedValue(undefined),
+    });
+
+    const resultat = await service.extrairePlanPdf(new File([], 'Prez-QCM.pdf'));
+
+    expect(resultat).toMatchObject({
+      tableDesMatieresDetectee: true,
+      modules: [
+        {
+          titre: 'QCM LUMI-MIND',
+          pagePdf: 1,
+          pagePdfFin: 7,
+          lecons: Array.from({ length: 7 }, (_, index) => ({
+            titre: `Page ${index + 1}`,
+            pagePdf: index + 1,
+          })),
+        },
+        {
+          titre: 'Merci pour votre attention',
+          pagePdf: 8,
+          pagePdfFin: 8,
+          lecons: [{ titre: 'Page 8', pagePdf: 8 }],
+        },
+      ],
+    });
+    expect(structureContientModuleEtChapitre(resultat.modules ?? [])).toBe(true);
   });
 });

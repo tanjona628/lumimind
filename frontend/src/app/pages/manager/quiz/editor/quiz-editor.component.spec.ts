@@ -33,6 +33,39 @@ describe('QuizEditorComponent', () => {
     expect(component.titreFormulaire).toBe('Nouveau QCM');
   });
 
+  it('keeps a bank save action sticky at the top of the question editor', async () => {
+    await TestBed.configureTestingModule({
+      imports: [QuizEditorComponent],
+      providers: [
+        {
+          provide: ApiService,
+          useValue: { uploadQuizOptionImage: vi.fn() },
+        },
+      ],
+    }).compileComponents();
+
+    const fixture = TestBed.createComponent(QuizEditorComponent);
+    const component = fixture.componentInstance;
+    const actions: string[] = [];
+    component.modeBanqueQuestions = true;
+    component.action.subscribe((action) => actions.push(action.type));
+    fixture.detectChanges();
+
+    const button = Array.from(fixture.nativeElement.querySelectorAll('button')).find(
+      (element) => element.textContent.trim() === 'Enregistrer les questions',
+    ) as HTMLButtonElement | undefined;
+
+    expect(button).toBeDefined();
+    expect(button?.parentElement?.className).toContain('fixed');
+    expect(button?.parentElement?.className).toContain('top-[10px]');
+    expect(button?.parentElement?.className).toContain('right-[150px]');
+    button?.click();
+    expect(actions).toContain('save');
+
+    fixture.destroy();
+    TestBed.resetTestingModule();
+  });
+
   it('focuses the latest question statement after adding a question', async () => {
     const component = createComponent();
     const firstFocus = vi.fn();

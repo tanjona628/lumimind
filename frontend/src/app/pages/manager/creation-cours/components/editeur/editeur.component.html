@@ -29,14 +29,16 @@
       >
         Aperçu
       </button>
-      <button
-        type="button"
-        [attr.aria-pressed]="modeAffichage === 'edition'"
-        [class.active]="modeAffichage === 'edition'"
-        (click)="ouvrirOuModifierDocument()"
-      >
-        {{ typeDocument === 'pdf' ? 'Ouvrir' : 'Modifier' }}
-      </button>
+      @if (typeDocument !== 'pdf') {
+        <button
+          type="button"
+          [attr.aria-pressed]="modeAffichage === 'edition'"
+          [class.active]="modeAffichage === 'edition'"
+          (click)="ouvrirOuModifierDocument()"
+        >
+          Modifier
+        </button>
+      }
     </div>
   }
 
@@ -48,11 +50,18 @@
         [class.pdf-document-preview]="typeDocument === 'pdf'"
         aria-label="Aperçu du document"
       >
-        @if (documentUrl) {
-          @for (version of [pdfNavigationVersion]; track version) {
-            <iframe [src]="documentUrlSecurisee" title="Aperçu PDF" class="pdf-preview"></iframe>
-          }
-        }
+        <ngx-extended-pdf-viewer
+          [src]="documentSelection"
+          [page]="pagePdfSelectionne ?? 1"
+          [height]="'100%'"
+          [language]="'fr'"
+          [textLayer]="true"
+          [showToolbar]="true"
+          [showEditorButtons]="false"
+          [showOpenFileButton]="false"
+          [showPrintButton]="false"
+          [showDownloadButton]="false"
+        />
       </section>
     } @else if (documentSelection && typeDocument === 'docx') {
       <app-docx-viewer class="document-preview docx-document-preview" [document]="documentSelection" />
@@ -106,8 +115,19 @@
       >
         @if (typeDocument === 'texte') {
           <article class="text-preview" [innerHTML]="contenuDocumentSecurise"></article>
-        } @else if (typeDocument === 'pdf' && documentUrl) {
-          <iframe [src]="documentUrlSecurisee" title="Aperçu PDF" class="pdf-preview"></iframe>
+        } @else if (typeDocument === 'pdf' && documentSelection) {
+          <ngx-extended-pdf-viewer
+            [src]="documentSelection"
+            [page]="pagePdfSelectionne ?? 1"
+            [height]="'100%'"
+            [language]="'fr'"
+            [textLayer]="true"
+            [showToolbar]="true"
+            [showEditorButtons]="false"
+            [showOpenFileButton]="false"
+            [showPrintButton]="false"
+            [showDownloadButton]="false"
+          />
         } @else if (typeDocument === 'docx' && documentSelection) {
           <app-docx-viewer class="docx-document-preview" [document]="documentSelection" />
         } @else if (typeDocument === 'video' && documentUrl) {

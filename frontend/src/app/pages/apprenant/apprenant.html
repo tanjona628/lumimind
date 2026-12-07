@@ -292,8 +292,15 @@
   </div>
   @if (courseQuizId || quizSelectionne) {
     <div class="fixed inset-0 z-[90] flex items-center justify-center bg-black/55 p-[12px] sm:p-[24px]"
+      [style.padding]="quizFormulaireActif ? '0' : null"
       (click)="fermerQuiz()">
       <section class="max-h-[96dvh] w-full max-w-[1240px] overflow-y-auto rounded-[20px] bg-[#f1f3f1] shadow-[0_24px_80px_-28px_rgba(0,0,0,0.65)]"
+        [class.rounded-none]="quizFormulaireActif"
+        [style.width]="quizFormulaireActif ? '100vw' : null"
+        [style.height]="quizFormulaireActif ? '100dvh' : null"
+        [style.max-width]="quizFormulaireActif ? 'none' : null"
+        [style.max-height]="quizFormulaireActif ? 'none' : null"
+        [style.overflow-y]="quizFormulaireActif ? 'hidden' : null"
         role="dialog" aria-modal="true" aria-label="QCM des consignes"
         (click)="$event.stopPropagation()">
         @if (courseQuizId) {
@@ -320,6 +327,7 @@
             [reponsesSoumises]="reponsesSoumises"
             [resultatsSoumis]="tentative?.resultats ?? []"
             (soumettre)="soumettreQuiz($event)"
+            (formulaireActifChange)="quizFormulaireActif = $event"
             (fermer)="fermerQuiz()"
           />
         }

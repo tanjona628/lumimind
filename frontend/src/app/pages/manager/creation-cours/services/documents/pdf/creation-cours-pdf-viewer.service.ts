@@ -20,6 +20,14 @@ export class CreationCoursPdfViewerService {
     );
   }
 
+  chargerPdfSourceCours(courseId: string): Observable<Blob | null> {
+    const requete = ++this.requete;
+    this.revoquerUrlObjet();
+    return this.api.getCoursePdf(courseId).pipe(
+      map((pdf) => requete === this.requete ? pdf : null),
+    );
+  }
+
   urlExterne(url: string, page?: number): SafeResourceUrl {
     this.requete++;
     this.revoquerUrlObjet();

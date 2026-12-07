@@ -13,9 +13,10 @@ import {
   inject,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { DomSanitizer, SafeHtml, SafeResourceUrl } from '@angular/platform-browser';
+import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 import { isPlatformBrowser } from '@angular/common';
 import { EditorModule, TINYMCE_SCRIPT_SRC } from '@tinymce/tinymce-angular';
+import { NgxExtendedPdfViewerModule } from 'ngx-extended-pdf-viewer';
 import DOMPurify from 'dompurify';
 import { LeconCours, ModuleCours, leconsTerminales } from '../../creation-cours.models';
 import { DocxViewerComponent } from '../docx-viewer/docx-viewer.component';
@@ -49,7 +50,7 @@ type MouvementRognage = 'deplacer' | 'redimensionner' | null;
 @Component({
   selector: 'app-editeur-cours',
   standalone: true,
-  imports: [FormsModule, EditorModule, DocxViewerComponent],
+  imports: [FormsModule, EditorModule, DocxViewerComponent, NgxExtendedPdfViewerModule],
   providers: [{ provide: TINYMCE_SCRIPT_SRC, useValue: '/tinymce/tinymce.min.js' }],
   templateUrl: './editeur.component.html',
   styleUrls: ['./editeur.component.scss'],
@@ -67,7 +68,6 @@ export class EditeurComponent implements OnChanges, OnDestroy {
   @Input() navigationFixeLecture = false;
   @Output() contenuSauvegarde = new EventEmitter<string>();
   @Output() leconSelectionnee = new EventEmitter<string>();
-  @Output() retourImportDocument = new EventEmitter<void>();
 
   // Variable liée au contenu du cours
   contenuCours: string = '<p>Saisissez le contenu de votre cours ici...</p>';
@@ -76,7 +76,6 @@ export class EditeurComponent implements OnChanges, OnDestroy {
   erreurRognageImage = '';
   modeAffichage: 'apercu' | 'edition' = 'apercu';
   documentUrl: string | null = null;
-  documentUrlSecurisee: SafeResourceUrl | null = null;
   rognageImageOuvert = false;
   sourceImageRognage = '';
   altImageRognage = '';
@@ -99,7 +98,6 @@ export class EditeurComponent implements OnChanges, OnDestroy {
     if (changes['documentSelection']) {
       this.libererApercu();
       this.preparerApercu();
-      this.actualiserDestinationPdf();
       if (this.documentSelection) {
         void this.chargerDocumentSelectionne();
       } else {
@@ -125,9 +123,6 @@ export class EditeurComponent implements OnChanges, OnDestroy {
       this.modeAffichage = 'edition';
     }
 
-    if (changes['selectionCode'] || changes['modulesCours'] || changes['pdfNavigationVersion']) {
-      this.actualiserDestinationPdf();
-    }
   }
 
   get leconsCours(): LeconCours[] {
@@ -282,11 +277,7 @@ export class EditeurComponent implements OnChanges, OnDestroy {
   }
 
   ouvrirOuModifierDocument(): void {
-    if (this.lectureSeule) return;
-    if (this.typeDocument === 'pdf') {
-      this.retourImportDocument.emit();
-      return;
-    }
+    if (this.lectureSeule || this.typeDocument === 'pdf') return;
     this.modifierDocument();
   }
 
@@ -294,20 +285,11 @@ export class EditeurComponent implements OnChanges, OnDestroy {
     if (!this.documentSelection || this.typeDocument === 'texte') return;
 
     this.documentUrl = URL.createObjectURL(this.documentSelection);
-    this.documentUrlSecurisee = this.sanitizer.bypassSecurityTrustResourceUrl(this.documentUrl);
-  }
-
-  private actualiserDestinationPdf(): void {
-    if (!this.documentUrl || this.typeDocument !== 'pdf') return;
-    const page = this.pagePdfSelectionne;
-    const url = page ? `${this.documentUrl}#page=${page}` : this.documentUrl;
-    this.documentUrlSecurisee = this.sanitizer.bypassSecurityTrustResourceUrl(url);
   }
 
   private libererApercu(): void {
     if (this.documentUrl) URL.revokeObjectURL(this.documentUrl);
     this.documentUrl = null;
-    this.documentUrlSecurisee = null;
   }
 
   private async chargerDocumentSelectionne(): Promise<void> {

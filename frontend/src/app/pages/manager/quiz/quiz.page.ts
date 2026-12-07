@@ -533,7 +533,7 @@ export class QuizPage implements OnChanges {
     return (
       quiz.settings?.questionBank === true ||
       (this.idModuleQuiz(quiz) === null &&
-        (quiz.titre === this.nomQuizDuCours || quiz.titre.startsWith('Banque · ')))
+        (this.estNomQuizDuCours(quiz.titre) || quiz.titre.startsWith('Banque · ')))
     );
   }
 
@@ -541,8 +541,13 @@ export class QuizPage implements OnChanges {
     return (
       quiz.settings?.questionBank === true ||
       quiz.titre.startsWith('Banque · ') ||
-      quiz.titre === this.nomQuizDuCours
+      this.estNomQuizDuCours(quiz.titre)
     );
+  }
+
+  private estNomQuizDuCours(titre: string): boolean {
+    const nomCours = this.nomQuizDuCours.slice('qcm-'.length);
+    return titre === `qcm-${nomCours}` || titre === `quiz-${nomCours}`;
   }
 
   private idCoursQuiz(quiz: Quiz): string | null {
@@ -1174,7 +1179,7 @@ export class QuizPage implements OnChanges {
       .toLocaleLowerCase('fr')
       .replace(/[^a-z0-9]+/g, '_')
       .replace(/^_+|_+$/g, '');
-    return `quiz-${nomCours || 'cours'}`;
+    return `qcm-${nomCours || 'cours'}`;
   }
 
   titreQuizParDefautDuCours(): string {
@@ -1184,15 +1189,16 @@ export class QuizPage implements OnChanges {
       .toLocaleLowerCase('fr')
       .replace(/[^a-z0-9]+/g, '-')
       .replace(/^-+|-+$/g, '') || 'cours';
-    const prefixe = `quiz-${nomCours}-`;
+    const prefixes = [`qcm-${nomCours}-`, `quiz-${nomCours}-`];
     const quizs = this.quizsDuCours();
     const numerosExistants = quizs.map((quiz) => {
       const titre = quiz.titre.toLocaleLowerCase('fr');
-      const numero = titre.startsWith(prefixe) ? titre.slice(prefixe.length) : '';
+      const prefixe = prefixes.find((candidate) => titre.startsWith(candidate));
+      const numero = prefixe ? titre.slice(prefixe.length) : '';
       return /^\d+$/.test(numero) ? Number(numero) : 0;
     });
     const prochainNumero = Math.max(quizs.length, ...numerosExistants) + 1;
-    return `${prefixe}${prochainNumero}`;
+    return `${prefixes[0]}${prochainNumero}`;
   }
 
   modifierQuiz(quiz: Quiz): void {

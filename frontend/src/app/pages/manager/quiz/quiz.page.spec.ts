@@ -825,15 +825,16 @@ describe('QuizPage', () => {
     component.quizs = [
       { ...quiz, id: 'existing-quiz-1', titre: 'quiz-management-1', module_id: null },
       { ...quiz, id: 'existing-quiz-3', titre: 'quiz-management-3', module_id: null },
+      { ...quiz, id: 'legacy-course-bank', titre: 'quiz-management', module_id: null },
       { ...quiz, id: 'module-bank', titre: 'Banque module', module_id: 'module-1' },
     ];
 
-    expect(component.titreQuizParDefautDuCours()).toBe('quiz-management-4');
+    expect(component.titreQuizParDefautDuCours()).toBe('qcm-management-4');
 
     component.quizs = [];
     component.coursContextuelTitre = 'Développement - Formation';
 
-    expect(component.titreQuizParDefautDuCours()).toBe('quiz-developpement-formation-1');
+    expect(component.titreQuizParDefautDuCours()).toBe('qcm-developpement-formation-1');
   });
 
   it('regroupe les banques existantes au niveau du cours sans les confondre avec ses quiz', () => {

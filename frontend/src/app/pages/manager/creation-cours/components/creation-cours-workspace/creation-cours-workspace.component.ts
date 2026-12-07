@@ -10,7 +10,6 @@ import {
   ViewChild,
 } from '@angular/core';
 import { CdkDropListGroup } from '@angular/cdk/drag-drop';
-import { SafeResourceUrl } from '@angular/platform-browser';
 import { ClassificationCoursComponent } from '../classification-cours/classification-cours.component';
 import {
   ArborescenceComponent,
@@ -78,7 +77,8 @@ export class CreationCoursWorkspaceComponent implements OnChanges {
   @Input() documentSelectionPeutExtraire = false;
   @Input() peutRemplacerArborescence = true;
   @Input() pdfUrl = '';
-  @Input() pdfUrlSecurisee: SafeResourceUrl | null = null;
+  @Input() pdfSource: Blob | string | null = null;
+  @Input() pdfPage = 1;
   @Input() pdfApercuDocument: File | null = null;
   @Input() contenuPptxDocument: ArrayBuffer | null = null;
   @Input() pdfNavigationVersion = 0;
@@ -216,6 +216,7 @@ export class CreationCoursWorkspaceComponent implements OnChanges {
     return (
       this.modeEditionDocx ||
       this.vue === 'docx' ||
+      this.vue === 'pdf' ||
       (this.vue === 'source' && this.sourcesDocuments.length > 0) ||
       this.sourcesDocuments.length > 1
     );
@@ -312,7 +313,9 @@ export class CreationCoursWorkspaceComponent implements OnChanges {
 
   ngOnChanges(changes: SimpleChanges): void {
     if (changes['modeInitial']) this.vue = this.modeInitial;
-    if (changes['pdfNavigationVersion'] && this.pdfUrlSecurisee) this.vue = 'pdf';
+    if (changes['pdfNavigationVersion'] && (this.pdfSource || this.pdfApercuDocument)) {
+      this.vue = 'pdf';
+    }
     if (changes['versionOuvertureEditeur'] && !changes['versionOuvertureEditeur'].firstChange) {
       this.vue = 'editeur';
     }
@@ -565,6 +568,7 @@ export class CreationCoursWorkspaceComponent implements OnChanges {
   }
 
   selectionnerLecon(code: string): void {
+    if (this.vue === 'pdf') return;
     const sourceDocument = this.codesSourcesDocuments.get(code);
     if (sourceDocument) {
       this.documentSelectionne.emit(sourceDocument.fichier);

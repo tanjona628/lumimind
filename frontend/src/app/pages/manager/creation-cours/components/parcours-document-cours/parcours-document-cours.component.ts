@@ -16,7 +16,6 @@ import {
   CdkDropList,
   moveItemInArray,
 } from '@angular/cdk/drag-drop';
-import { SafeResourceUrl } from '@angular/platform-browser';
 import { NgxExtendedPdfViewerModule } from 'ngx-extended-pdf-viewer';
 import { ConfirmationDialogComponent } from '../../../../../shared/confirmation-dialog.component';
 import { ModuleCours, RognagePdfValide } from '../../creation-cours.models';
@@ -83,7 +82,8 @@ export class ParcoursDocumentCoursComponent implements OnChanges, OnDestroy {
   @Input() chargementExtrait = false;
   @Input() sauvegardeEnCours = false;
   @Input() messageExtractionPdf = '';
-  @Input() pdfUrlSecurisee: SafeResourceUrl | null = null;
+  @Input() pdfSource: Blob | string | null = null;
+  @Input() pdfPage = 1;
   @Input() pdfApercuDocument: File | null = null;
   @Input() contenuPptxDocument: ArrayBuffer | null = null;
   @Input() pdfNavigationVersion = 0;
@@ -124,6 +124,7 @@ export class ParcoursDocumentCoursComponent implements OnChanges, OnDestroy {
   @ViewChild(DocxViewerComponent) private docxViewer?: DocxViewerComponent;
 
   planPdfExtrait: ModuleCours[] | null = null;
+  tableDesMatieresPdfDetectee = false;
   pdfSansStructure = false;
   modeExtractionDocx: 'headings' | 'pages' | 'text' | null = null;
   nombrePagesDocx = 0;
@@ -367,6 +368,7 @@ export class ParcoursDocumentCoursComponent implements OnChanges, OnDestroy {
     if (!file || file === this.fichierEnCours) return;
     this.fichierEnCours = file;
     this.planPdfExtrait = null;
+    this.tableDesMatieresPdfDetectee = false;
     this.pdfSansStructure = false;
     this.modeExtractionDocx = null;
     this.nombrePagesDocx = 0;
@@ -502,6 +504,7 @@ export class ParcoursDocumentCoursComponent implements OnChanges, OnDestroy {
       const resultat = await this.pdfOutline.extrairePlanPdf(file);
       if (this.fichierEnCours !== file) return;
       this.planPdfExtrait = resultat.modules;
+      this.tableDesMatieresPdfDetectee = resultat.tableDesMatieresDetectee;
       this.erreurPlanPdf = resultat.erreur ?? '';
       this.pdfSansStructure = resultat.lectureSeule;
       if (resultat.modules?.length && (!this.modules.length || this.peutRemplacerArborescence)) {
@@ -510,6 +513,7 @@ export class ParcoursDocumentCoursComponent implements OnChanges, OnDestroy {
     } catch (error) {
       if (this.fichierEnCours !== file) return;
       this.planPdfExtrait = null;
+      this.tableDesMatieresPdfDetectee = false;
       this.pdfSansStructure = false;
       this.erreurPlanPdf =
         error instanceof Error

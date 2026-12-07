@@ -123,6 +123,14 @@ describe('CreationCoursPage', () => {
     expect(page.leconSelectionnee?.titre).toBe('Chapitre 1');
   });
 
+  it('ne traite pas un cours PDF enregistré comme une création manuelle', () => {
+    page.modeCreation = 'manuelle';
+    page.pdfUrl = '/lumimind/api/courses/123e4567-e89b-12d3-a456-426614174000/pdf';
+
+    expect(page.modeCreationManuelle).toBe(false);
+    expect(page.peutRognerPdf).toBe(true);
+  });
+
   it('enregistre le contenu dans un module manuel sans chapitre', () => {
     page.modeCreation = 'manuelle';
     page.modulesGestion = [{ code: '01', titre: 'Module 1', lecons: [] }];

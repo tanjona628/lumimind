@@ -56,6 +56,22 @@ describe('ArborescenceComponent', () => {
     expect(moduleSelectionne).not.toHaveBeenCalled();
   });
 
+  it('ignore la sélection des éléments en mode aperçu', () => {
+    const component = creerComposant([{
+      code: '01',
+      titre: 'Module',
+      lecons: [{ code: '01.1', titre: 'Page 1', complete: false, contenu: '' }],
+    }]);
+    component.selectionAutorisee = false;
+    const selection = vi.fn();
+    component.leconSelectionnee.subscribe(selection);
+
+    component.selectionnerModuleOuDocument('01');
+    component.selectionnerLecon('01.1');
+
+    expect(selection).not.toHaveBeenCalled();
+  });
+
   it('ajoute un module directement dans la table des matières', () => {
     const component = creerComposant();
     component.autoriserAjoutModule = true;

@@ -26,6 +26,7 @@ export class SourceDocumentCoursComponent {
   @Input() lectureSeule = false;
   @Input() chargementPlanPdf = false;
   @Input() planPdfExtrait: ModuleCours[] | null = null;
+  @Input() tableDesMatieresPdfDetectee = false;
   @Input() documentPdfSansStructure = false;
   @Input() nombreElementsPlanPdf = 0;
   @Input() nombrePagesDocx = 0;

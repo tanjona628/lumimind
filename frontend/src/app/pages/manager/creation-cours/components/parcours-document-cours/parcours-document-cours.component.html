@@ -27,6 +27,7 @@
       [documentSelectionEstExcel]="documentSelectionEstExcel"
       [chargementPlanPdf]="chargementPlanPdf"
       [planPdfExtrait]="planPdfExtrait"
+      [tableDesMatieresPdfDetectee]="tableDesMatieresPdfDetectee"
       [documentPdfSansStructure]="pdfSansStructure && !pdfLocalEnregistre"
       [nombreElementsPlanPdf]="nombreElementsPlanPdf"
       [nombrePagesDocx]="nombrePagesDocx"
@@ -368,32 +369,29 @@
         <app-xlsx-viewer [document]="documentApercu ?? documentSelection" />
       </section>
     } @else if (vue === 'pdf') {
-      @if (pdfApercuDocument) {
-        <section class="pdf-frame" aria-label="Aperçu du document PDF local">
-          <ngx-extended-pdf-viewer
-            [src]="pdfApercuDocument"
-            [height]="'100%'"
-            [language]="'fr'"
-            [textLayer]="true"
-            [showToolbar]="true"
-            [showEditorButtons]="false"
-            [showOpenFileButton]="false"
-            [showPrintButton]="false"
-            [showDownloadButton]="false"
-            [showLoadingErrorMessage]="true"
-            [loadingErrorMessage]="'Impossible de charger le document PDF.'"
-            (pdfLoadingFailed)="signalerErreurPdfApercuDocument($event)"
-          />
+      @if (pdfApercuDocument || pdfSource) {
+        <section class="pdf-frame" aria-label="Aperçu du document PDF">
+          @for (version of [pdfNavigationVersion]; track version) {
+            <ngx-extended-pdf-viewer
+              [src]="pdfApercuDocument ?? pdfSource ?? undefined"
+              [page]="pdfPage"
+              [height]="'100%'"
+              [language]="'fr'"
+              [textLayer]="true"
+              [showToolbar]="true"
+              [showEditorButtons]="false"
+              [showOpenFileButton]="false"
+              [showPrintButton]="false"
+              [showDownloadButton]="false"
+              [showLoadingErrorMessage]="true"
+              [loadingErrorMessage]="'Impossible de charger le document PDF.'"
+              (pdfLoadingFailed)="signalerErreurPdfApercuDocument($event)"
+            />
+          }
           @if (erreurPdfApercuDocument) {
             <p class="pdf-preview-error" role="alert">
               Le lecteur PDF n’a pas pu afficher ce document : {{ erreurPdfApercuDocument }}
             </p>
-          }
-        </section>
-      } @else if (pdfUrlSecurisee) {
-        <section class="pdf-frame" aria-label="PDF source des consignes">
-          @for (version of [pdfNavigationVersion]; track version) {
-            <iframe [src]="pdfUrlSecurisee" [title]="'PDF des consignes ' + titreCours"></iframe>
           }
         </section>
       } @else {

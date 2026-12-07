@@ -7,7 +7,6 @@ import {
   OnInit,
   Output,
 } from '@angular/core';
-import { SafeResourceUrl } from '@angular/platform-browser';
 import { firstValueFrom } from 'rxjs';
 import DOMPurify from 'dompurify';
 import { CourseMetadata, CourseModuleCreate } from '../../../core/models/cours.model';
@@ -79,7 +78,8 @@ export class CreationCoursPage implements OnInit, OnDestroy {
   pdfApercuDocument: File | null = null;
   contenuPptxDocument: ArrayBuffer | null = null;
   pdfUrl = '';
-  pdfUrlSecurisee: SafeResourceUrl | null = null;
+  pdfSource: Blob | string | null = null;
+  pdfPage = 1;
   pdfNavigationVersion = 0;
   fichierSourceExtrait: File | null = null;
   rognagesPdf: RognagePdfValide[] = [];
@@ -300,7 +300,7 @@ export class CreationCoursPage implements OnInit, OnDestroy {
           this.modeEditionModulesPdf = false;
           this.modeEditionDocx = false;
           this.modeWorkspaceInitial = 'xlsx';
-        } else if (/^\/api\/courses\/[0-9a-f-]{36}\/pdf$/i.test(this.pdfUrl)) {
+        } else if (this.identifiantCoursPdf(this.pdfUrl)) {
           this.modeEditionModulesPdf = true;
           this.modeEditionDocx = false;
           this.modeWorkspaceInitial = 'editeur';
@@ -363,7 +363,10 @@ export class CreationCoursPage implements OnInit, OnDestroy {
   }
 
   recevoirApercuPdfDocument(fichier: File): void {
+    this.creationCoursPdfViewerService.liberer();
     this.pdfApercuDocument = fichier;
+    this.pdfSource = null;
+    this.pdfPage = 1;
   }
 
   recevoirApercuPptxDocument(contenu: ArrayBuffer): void {
@@ -371,9 +374,7 @@ export class CreationCoursPage implements OnInit, OnDestroy {
   }
 
   get peutOuvrirPdf(): boolean {
-    if (/^\/api\/courses\/[0-9a-f-]{36}\/pdf$/i.test(this.pdfUrl.trim())) {
-      return true;
-    }
+    if (this.identifiantCoursPdf(this.pdfUrl)) return true;
     try {
       const parsed = new URL(this.pdfUrl.trim());
       return parsed.protocol === 'http:' || parsed.protocol === 'https:';
@@ -385,18 +386,19 @@ export class CreationCoursPage implements OnInit, OnDestroy {
   ouvrirPdfCours(page?: number, mode: 'pages' | 'document' = 'document'): void {
     this.pdfApercuDocument = null;
     this.contenuPptxDocument = null;
-    this.pdfUrlSecurisee = null;
+    this.pdfSource = null;
+    this.pdfPage = page ?? 1;
     const url = this.pdfUrl.trim();
+    const identifiantCoursPdf = this.identifiantCoursPdf(url);
     if (!this.peutOuvrirPdf) {
       this.erreurPdf = 'Saisissez un lien PDF commençant par http:// ou https://.';
       return;
     }
-    const internalPdfMatch = url.match(/^\/api\/courses\/([0-9a-f-]{36})\/pdf$/i);
-    if (internalPdfMatch) {
-      this.creationCoursPdfViewerService.chargerPdfCours(internalPdfMatch[1], page).subscribe({
+    if (identifiantCoursPdf) {
+      this.creationCoursPdfViewerService.chargerPdfSourceCours(identifiantCoursPdf).subscribe({
         next: (pdf) => {
           if (!pdf) return;
-          this.pdfUrlSecurisee = pdf;
+          this.pdfSource = pdf;
           this.pdfNavigationVersion++;
           this.erreurPdf = '';
         },
@@ -408,9 +410,14 @@ export class CreationCoursPage implements OnInit, OnDestroy {
     }
 
     this.pdfUrl = url;
-    this.pdfUrlSecurisee = this.creationCoursPdfViewerService.urlExterne(url, page);
+    this.creationCoursPdfViewerService.liberer();
+    this.pdfSource = url;
     this.pdfNavigationVersion++;
     this.erreurPdf = '';
+  }
+
+  private identifiantCoursPdf(url: string): string | null {
+    return url.trim().match(/(?:^|\/)api\/courses\/([0-9a-f-]{36})\/pdf(?:[?#].*)?$/i)?.[1] ?? null;
   }
 
   selectionnerDocument(file: File | null): void {
@@ -455,6 +462,7 @@ export class CreationCoursPage implements OnInit, OnDestroy {
 
     const tableDesMatieresDejaConnue = this.modulesSourceParDocument.has(cleDocument);
     this.documentSelection = file;
+    this.creationCoursPdfViewerService.liberer();
     this.modules = this.copierModulesPourTableDesMatieres(
       this.modulesSourceParDocument.get(cleDocument) ?? [],
     );
@@ -472,6 +480,8 @@ export class CreationCoursPage implements OnInit, OnDestroy {
     this.xlsxLocalEnregistre = false;
     this.documentApercu = null;
     this.pdfApercuDocument = null;
+    this.pdfSource = null;
+    this.pdfPage = 1;
     this.contenuPptxDocument = null;
     this.erreurSauvegarde = '';
     this.changeDetectorRef.markForCheck();
@@ -524,7 +534,8 @@ export class CreationCoursPage implements OnInit, OnDestroy {
       this.contenuPptxDocument = null;
       this.fichierSourceExtrait = null;
       this.rognagesPdf = [];
-      this.pdfUrlSecurisee = null;
+      this.pdfSource = null;
+      this.pdfPage = 1;
       this.modeEditionModulesPdf = false;
       this.modeEditionDocx = false;
       this.modeWorkspaceInitial = 'source';
@@ -629,9 +640,7 @@ export class CreationCoursPage implements OnInit, OnDestroy {
   }
 
   get peutRognerPdf(): boolean {
-    return (
-      this.documentSelectionEstPdf || /^\/api\/courses\/[0-9a-f-]{36}\/pdf$/i.test(this.pdfUrl)
-    );
+    return this.documentSelectionEstPdf || this.identifiantCoursPdf(this.pdfUrl) !== null;
   }
 
   get peutImporterContenusDocx(): boolean {
@@ -673,7 +682,8 @@ export class CreationCoursPage implements OnInit, OnDestroy {
     return (
       this.modeCreation === 'manuelle' &&
       !this.documentSelection &&
-      this.documentsSelectionnes.length === 0
+      this.documentsSelectionnes.length === 0 &&
+      !this.pdfUrl.trim()
     );
   }
   selectionnerLeconDepuisApercu(code: string): void {

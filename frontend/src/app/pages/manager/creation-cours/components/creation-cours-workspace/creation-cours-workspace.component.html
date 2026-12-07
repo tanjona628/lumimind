@@ -25,6 +25,7 @@
     [modulesDocuments]="vue === 'source' && sourcesDocuments.length > 0"
     [afficherActionMigrationTable]="vue === 'source' && !sourcesDocuments.length && modulesTableDesMatieres.length > 0"
     [afficherPages]="vue === 'rognage' || vue === 'docx'"
+    [selectionAutorisee]="vue !== 'pdf'"
     [pageNavigationDemandee]="pageNavigationDemandee"
     [lectureSeule]="arborescenceLectureSeule"
     (leconSelectionnee)="selectionnerLecon($event)"
@@ -86,7 +87,8 @@
       [chargementExtrait]="chargementExtrait"
       [sauvegardeEnCours]="sauvegardeEnCours"
       [messageExtractionPdf]="messageExtractionPdf"
-      [pdfUrlSecurisee]="pdfUrlSecurisee"
+      [pdfSource]="pdfSource"
+      [pdfPage]="pdfPage"
       [pdfNavigationVersion]="pdfNavigationVersion"
       (documentSelectionne)="selectionnerDocument($event)"
       (supprimerDocument)="supprimerDocument.emit($event)"
@@ -198,7 +200,6 @@
           [pdfNavigationVersion]="pdfNavigationVersion"
           (contenuSauvegarde)="modifierContenu($event)"
           (leconSelectionnee)="selectionnerLeconDepuisApercu($event)"
-          (retourImportDocument)="retournerAuRognage()"
           class="block h-full min-h-0 overflow-hidden"
         />
       }

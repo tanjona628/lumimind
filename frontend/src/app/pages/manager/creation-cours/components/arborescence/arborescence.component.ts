@@ -25,6 +25,7 @@ export class ArborescenceComponent {
   @Input() nombreModules: number | null = null;
   @Input() autoriserAjoutModule = false;
   @Input() modulesDocuments = false;
+  @Input() selectionAutorisee = true;
   @Input() afficherPages = false;
   @Input() afficherActionMigrationTable = false;
   @Input() pageNavigationDemandee: { code: string; page: number; version: number } | null = null;
@@ -83,11 +84,16 @@ export class ArborescenceComponent {
   }
 
   selectionnerModuleOuDocument(code: string): void {
+    if (!this.selectionAutorisee) return;
     if (this.modulesDocuments) {
       this.groupeDocumentSelectionne.emit(code);
       return;
     }
     this.leconSelectionnee.emit(code);
+  }
+
+  selectionnerLecon(code: string): void {
+    if (this.selectionAutorisee) this.leconSelectionnee.emit(code);
   }
 
   ajouterModule(): void {

@@ -243,13 +243,30 @@ describe('CreationCoursWorkspaceComponent', () => {
 
   it('ouvre le lecteur PDF quand la source du cours est chargée', () => {
     workspace.vue = 'source';
-    workspace.pdfUrlSecurisee = 'blob:pdf' as any;
+    workspace.pdfSource = new Blob(['pdf']);
 
     workspace.ngOnChanges({
       pdfNavigationVersion: new SimpleChange(0, 1, false),
     });
 
     expect(workspace.vue).toBe('pdf');
+  });
+
+  it('garde la table des matières en lecture seule et ne lance pas l’éditeur dans le lecteur PDF', () => {
+    workspace.vue = 'pdf';
+    workspace.modules = [{
+      code: '01',
+      titre: 'QCM LUMI-MIND',
+      lecons: [{ code: '01.1', titre: 'Page 1', contenu: '', complete: false, pagePdf: 1 }],
+    }];
+    const selection = vi.fn();
+    workspace.selectionCodeChange.subscribe(selection);
+
+    workspace.selectionnerLecon('01.1');
+
+    expect(workspace.arborescenceLectureSeule).toBe(true);
+    expect(workspace.vue).toBe('pdf');
+    expect(selection).not.toHaveBeenCalled();
   });
 
   it('ouvre le lecteur PowerPoint pour un aperçu local PPTX', () => {
@@ -857,12 +874,14 @@ describe('CreationCoursWorkspaceComponent', () => {
     expect(workspace.vue).toBe('source');
   });
 
-  it('ouvre le rognage et demande la préparation avant la sauvegarde', () => {
+  it('enregistre depuis la source sans ouvrir le rognage', () => {
     const preparerRognage = vi.fn();
     const sauvegardeDemandee = vi.fn();
+    const sauvegardePdfDirecteDemandee = vi.fn();
     const structureValidee = vi.fn();
     workspace.preparerRognage.subscribe(preparerRognage);
     workspace.sauvegardeDemandee.subscribe(sauvegardeDemandee);
+    workspace.sauvegardePdfDirecteDemandee.subscribe(sauvegardePdfDirecteDemandee);
     workspace.structureValidee.subscribe(structureValidee);
     workspace.documentSelection = new File(['pdf'], 'cours.pdf', { type: 'application/pdf' });
     workspace.peutRognerPdf = true;
@@ -876,35 +895,28 @@ describe('CreationCoursWorkspaceComponent', () => {
 
     workspace.enregistrerDepuisStructure();
 
-    expect(workspace.vue).toBe('rognage');
-    expect(preparerRognage).toHaveBeenCalledOnce();
-    expect(structureValidee).toHaveBeenCalledOnce();
+    expect(workspace.vue).toBe('source');
+    expect(preparerRognage).not.toHaveBeenCalled();
+    expect(structureValidee).not.toHaveBeenCalled();
     expect(sauvegardeDemandee).not.toHaveBeenCalled();
+    expect(sauvegardePdfDirecteDemandee).toHaveBeenCalledOnce();
   });
 
-  it('confirme l’ouverture du rognage quand le fichier source est chargé', () => {
+  it('ouvre le rognage uniquement après la demande de modification', () => {
     const fichier = new File(['pdf'], 'cours.pdf', { type: 'application/pdf' });
     workspace.documentSelection = fichier;
-    workspace.peutRognerPdf = true;
-    workspace.modulesGestion = [
-      {
-        code: '01',
-        titre: 'Module',
-        lecons: [{ code: '01.1', titre: 'Chapitre', contenu: '', complete: false }],
-      },
-    ];
-    workspace.enregistrerDepuisStructure();
     workspace.fichierSourceExtrait = fichier;
-    workspace.ngOnChanges({
-      fichierSourceExtrait: new SimpleChange(null, fichier, false),
-    });
+    workspace.peutRognerPdf = true;
+
+    workspace.retournerAuRognage();
 
     expect(workspace.vue).toBe('rognage');
   });
 
-  it('ouvre le rognage à la sauvegarde de la structure d’un cours PDF existant', () => {
+  it('enregistre directement la structure d’un cours PDF existant depuis la source', () => {
     const preparerRognage = vi.fn();
     const sauvegardeDemandee = vi.fn();
+    const sauvegardePdfDirecteDemandee = vi.fn();
     workspace.courseId = 'course-existing';
     workspace.peutRognerPdf = true;
     workspace.modulesGestion = [
@@ -916,12 +928,14 @@ describe('CreationCoursWorkspaceComponent', () => {
     ];
     workspace.preparerRognage.subscribe(preparerRognage);
     workspace.sauvegardeDemandee.subscribe(sauvegardeDemandee);
+    workspace.sauvegardePdfDirecteDemandee.subscribe(sauvegardePdfDirecteDemandee);
 
     workspace.enregistrerDepuisStructure();
 
-    expect(workspace.vue).toBe('rognage');
-    expect(preparerRognage).toHaveBeenCalledOnce();
+    expect(workspace.vue).toBe('source');
+    expect(preparerRognage).not.toHaveBeenCalled();
     expect(sauvegardeDemandee).not.toHaveBeenCalled();
+    expect(sauvegardePdfDirecteDemandee).toHaveBeenCalledOnce();
   });
 
   it('retourne à la structure sans quitter le workspace', () => {

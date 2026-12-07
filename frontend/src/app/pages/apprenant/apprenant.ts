@@ -77,6 +77,7 @@ export class UserComponent implements OnInit {
   coursSelectionne: Course | null = null;
   courseQuizId: string | null = null;
   quizSelectionne: Quiz | null = null;
+  quizFormulaireActif = false;
   reponsesSoumises: Record<string, unknown> = {};
   tentative: QuizAttempt | null = null;
   tentativeEnCours = false;
@@ -185,6 +186,7 @@ export class UserComponent implements OnInit {
   selectionnerQuizCours(quiz: Quiz): void {
     this.courseQuizId = null;
     this.quizSelectionne = quiz;
+    this.quizFormulaireActif = false;
     this.reponsesSoumises = {};
     this.tentative = null;
     this.sessionQuiz = null;
@@ -222,6 +224,7 @@ export class UserComponent implements OnInit {
   fermerQuiz(): void {
     this.courseQuizId = null;
     this.quizSelectionne = null;
+    this.quizFormulaireActif = false;
     this.reponsesSoumises = {};
     this.tentative = null;
     this.sessionQuiz = null;

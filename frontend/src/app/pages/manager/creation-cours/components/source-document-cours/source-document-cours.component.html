@@ -150,7 +150,11 @@
           </p>
         } @else if (documentSelectionEstPdf && planPdfExtrait?.length) {
           <p class="m-0 text-caption text-[#53615c]" role="status">
-            Aucune table des matières détectée. Une entrée « Page » est créée pour chaque page du PDF.
+            @if (tableDesMatieresPdfDetectee) {
+              Des signets sont détectés dans le PDF. Les pages sont réparties sous les sections repérées.
+            } @else {
+              Aucun signet détecté. Une entrée « Page » est créée pour chaque page du PDF.
+            }
           </p>
         } @else if (planPdfExtrait?.length && documentSelectionEstDocx) {
           <div class="flex flex-wrap items-center justify-between gap-[10px]">
