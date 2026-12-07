@@ -80,6 +80,8 @@ export class TestsPage implements OnChanges, OnInit {
       required: true,
       points: 1,
       options,
+      imageUrl: null,
+      formFields: [],
       matrixRows: [],
       matrixColumns: [],
       correctOptionIds: [],

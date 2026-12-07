@@ -100,6 +100,8 @@ export class QuizFacade {
         required: question.required ?? true,
         points: question.points,
         options,
+        imageUrl: question.imageUrl ?? null,
+        formFields: question.formFields?.map((field) => ({ ...field })) ?? [],
         matrixRows: question.matrixRows?.map((item) => ({ ...item })) ?? [],
         matrixColumns: question.matrixColumns?.map((item) => ({ ...item })) ?? [],
         correctMatrix: { ...question.correctMatrix },

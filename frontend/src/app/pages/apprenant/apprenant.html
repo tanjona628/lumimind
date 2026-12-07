@@ -44,7 +44,7 @@
             <h1 class="mt-[8px] text-hero font-black leading-[1.05] tracking-[-0.05em] text-[#1E1E1E]">
               {{
                 menuActif === 'Cours_QCM' && estManagerOuAdministrateur
-                  ? 'Mes Cours_QCM'
+                  ? 'Mes consignes & QCM'
                   : menuActif === 'QCM'
                     ? 'Mes QCM'
                     : menuActif
@@ -222,13 +222,13 @@
                 </span>
                 <h2 class="mb-0 mt-[14px] text-h4 font-extrabold text-[#1E1E1E]">Aucune formation pour le moment</h2>
                 <p class="mx-auto mb-0 mt-[7px] max-w-[480px] text-body-sm leading-6 text-[#64736a]">
-                  Les cours publiés qui vous sont attribués apparaîtront ici.
+                  Les consignes publiées qui vous sont attribuées apparaîtront ici.
                 </p>
               </section>
             } @else if (!coursFiltres.length) {
               <section class="rounded-[18px] border border-[#e2ebe4] bg-white px-[20px] py-[36px] text-center">
                 <h2 class="m-0 text-body font-bold text-[#1E1E1E]">Aucun résultat</h2>
-                <p class="mb-0 mt-[6px] text-body-sm text-[#64736a]">Essayez avec un autre titre de cours.</p>
+                <p class="mb-0 mt-[6px] text-body-sm text-[#64736a]">Essayez avec un autre titre de consigne.</p>
               </section>
             } @else {
               <div class="grid items-stretch gap-[16px] sm:grid-cols-2 2xl:grid-cols-3">
@@ -258,7 +258,7 @@
                           <button
                             type="button"
                             class="inline-flex items-center gap-[7px] rounded-[11px] border border-[#245c3e] bg-white px-[13px] py-[9px] text-body-sm font-bold text-[#245c3e] transition hover:bg-[#eff8f1] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#245c3e]"
-                            [attr.aria-label]="'Passer au QCM du cours ' + cours.titre"
+                            [attr.aria-label]="'Passer au QCM des consignes ' + cours.titre"
                             (click)="ouvrirQuizCours(cours)"
                           >
                             Passer au QCM
@@ -294,7 +294,7 @@
     <div class="fixed inset-0 z-[90] flex items-center justify-center bg-black/55 p-[12px] sm:p-[24px]"
       (click)="fermerQuiz()">
       <section class="max-h-[96dvh] w-full max-w-[1240px] overflow-y-auto rounded-[20px] bg-[#f1f3f1] shadow-[0_24px_80px_-28px_rgba(0,0,0,0.65)]"
-        role="dialog" aria-modal="true" aria-label="QCM du cours"
+        role="dialog" aria-modal="true" aria-label="QCM des consignes"
         (click)="$event.stopPropagation()">
         @if (courseQuizId) {
           <div class="flex min-h-[50dvh] items-center justify-center p-[12px] sm:p-[24px]">
@@ -309,7 +309,7 @@
           <app-quiz-preview
             [quiz]="quizSelectionne"
             [modeApprenant]="true"
-            texteRetour="Retour aux cours"
+            texteRetour="Retour aux consignes"
             [soumissionEnCours]="tentativeEnCours"
             [sessionEnCours]="chargementSessionQuiz"
             [sessionDemarreeLe]="sessionQuiz?.demarree_le ?? null"

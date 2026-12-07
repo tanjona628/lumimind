@@ -15,6 +15,7 @@ import {
   QuizAttemptQuestionResult,
   QuizQuestion,
 } from '../../../services/api/api.services';
+import { AssessmentOptionImageComponent } from '../shared/assessment-option-image.component';
 
 export interface QuizAttemptSubmission {
   answers: Record<string, string | string[] | Record<string, string>>;
@@ -24,7 +25,7 @@ export interface QuizAttemptSubmission {
 @Component({
   selector: 'app-quiz-preview',
   standalone: true,
-  imports: [CommonModule],
+  imports: [CommonModule, AssessmentOptionImageComponent],
   providers: [EvaluationService],
   template: `
     @if (quiz) {
@@ -178,7 +179,44 @@ export interface QuizAttemptSubmission {
             }
             }
 
-            @if (questionType === 'MATRIX' && question.matrixRows?.length && question.matrixColumns?.length) {
+            @if (questionType === 'FORM') {
+            <div class="mt-[20px] grid gap-[18px] lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+              <div class="flex min-h-[220px] items-center justify-center overflow-hidden rounded-[12px] border border-[#e0e5df] bg-[#f7faf8] p-[12px]">
+                @if (question.imageUrl) {
+                <app-assessment-option-image class="flex h-full w-full items-center justify-center"
+                  [imageUrl]="question.imageUrl" [alt]="'Image de référence : ' + title" />
+                } @else {
+                <p class="text-caption text-[#68746b]">Aucune image de référence n’a été ajoutée.</p>
+                }
+              </div>
+              <div class="space-y-[14px]">
+                @if (modeApprenant) {
+                <p class="rounded-[8px] border border-[#dfe9e1] bg-[#f7faf8] px-[10px] py-[8px] text-caption leading-[1.5] text-[#53615c]">
+                  Veillez à respecter les majuscules et minuscules dans vos réponses (ex. « Facture » et « facture » sont différentes).
+                </p>
+                }
+                @for (field of question.formFields ?? []; track field.id) {
+                <label class="block text-caption font-semibold text-[#33463a]">
+                  {{ field.label }}
+                  @if (field.type === 'TEXTAREA') {
+                  <textarea rows="3" [value]="reponseChampFormulaire(question, field.id)"
+                    (input)="repondreChampFormulaire(question, field.id, $any($event.target).value)"
+                    [disabled]="tentativeSoumise" [required]="question.required"
+                    class="mt-[5px] w-full rounded-[8px] border border-[#dfe5de] bg-white px-[11px] py-[9px] font-normal disabled:bg-[#f1f3f1]"
+                    placeholder="Votre réponse"></textarea>
+                  } @else {
+                  <input [type]="field.type === 'NUMBER' ? 'number' : field.type === 'DATE' ? 'date' : 'text'"
+                    [value]="reponseChampFormulaire(question, field.id)"
+                    (input)="repondreChampFormulaire(question, field.id, $any($event.target).value)"
+                    [disabled]="tentativeSoumise" [required]="question.required"
+                    class="mt-[5px] w-full rounded-[8px] border border-[#dfe5de] bg-white px-[11px] py-[9px] font-normal disabled:bg-[#f1f3f1]"
+                    placeholder="Votre réponse" />
+                  }
+                </label>
+                }
+              </div>
+            </div>
+            } @else if (questionType === 'MATRIX' && question.matrixRows?.length && question.matrixColumns?.length) {
             <div class="mt-[20px] overflow-x-auto">
               <table class="w-full border-collapse text-left text-caption">
                 <thead><tr><th class="p-[8px]">Énoncé</th>
@@ -253,7 +291,8 @@ export interface QuizAttemptSubmission {
               }
             </select>
             } @else {
-            <div class="mt-[20px] grid gap-[8px]" role="group" [attr.aria-label]="'Réponses à ' + title">
+            <div class="mt-[20px] grid gap-[8px] sm:grid-cols-2" role="group"
+              [attr.aria-label]="'Réponses à ' + title">
               @for (option of optionsQuestion(question); track option.id) {
               <label class="flex min-h-[48px] cursor-pointer items-center gap-[10px] border px-[12px] py-[9px]"
                 [class.border-[#69a77c]]="optionSelectionnee(question, option.id)"
@@ -262,7 +301,12 @@ export interface QuizAttemptSubmission {
                 <input [type]="questionType === 'MULTIPLE_CHOICE' ? 'checkbox' : 'radio'"
                   [name]="idQuestion(question)" [checked]="optionSelectionnee(question, option.id)"
                   (change)="selectionnerOption(question, option.id)" />
+                @if (questionType === 'VISUAL_IDENTIFICATION') {
+                <app-assessment-option-image [imageUrl]="option.imageUrl"
+                  [alt]="'Image proposée ' + (optionsQuestion(question).indexOf(option) + 1)" />
+                } @else {
                 <span>{{ option.label }}</span>
+                }
               </label>
               } @empty {
               <p class="text-caption text-[#68746b]">Aucun choix n'est configuré pour cette question.</p>
@@ -463,11 +507,18 @@ export class QuizPreviewComponent implements OnChanges, OnDestroy {
   reponseSoumise(question: QuizQuestion): string {
     const answer = this.reponsesSoumises[this.idQuestion(question)];
     if (Array.isArray(answer)) {
-      return answer
-        .map((value) => this.optionsQuestion(question).find((option) => option.id === value)?.label ?? value)
-        .join(', ') || 'Aucune réponse';
+      return answer.map((value) => this.libelleOption(question, value)).join(', ') || 'Aucune réponse';
     }
     if (answer && typeof answer === 'object') {
+      if (this.typeQuestion(question) === 'FORM') {
+        const fields = question.formFields ?? [];
+        return Object.entries(answer)
+          .map(([fieldId, value]) => {
+            const label = fields.find((field) => field.id === fieldId)?.label ?? fieldId;
+            return `${label} : ${String(value)}`;
+          })
+          .join('; ') || 'Aucune réponse';
+      }
       const entries = Object.entries(answer);
       return entries
         .map(([rowId, columnId]) => {
@@ -479,9 +530,20 @@ export class QuizPreviewComponent implements OnChanges, OnDestroy {
         .join('; ') || 'Aucune réponse';
     }
     if (typeof answer === 'string') {
-      return this.optionsQuestion(question).find((option) => option.id === answer)?.label ?? answer;
+      return this.libelleOption(question, answer);
     }
     return 'Aucune réponse';
+  }
+
+  private libelleOption(question: QuizQuestion, optionId: string): string {
+    const options = this.optionsQuestion(question);
+    const index = options.findIndex((option) => option.id === optionId);
+    const option = options[index];
+    if (option?.label) return option.label;
+    if (this.typeQuestion(question) === 'VISUAL_IDENTIFICATION' && index >= 0) {
+      return `Image ${index + 1}`;
+    }
+    return optionId;
   }
 
   typeQuestion = (question: QuizQuestion) => this.evaluation.typeQuestion(question);
@@ -499,6 +561,13 @@ export class QuizPreviewComponent implements OnChanges, OnDestroy {
   optionSelectionnee = (question: QuizQuestion, id: string) =>
     this.evaluation.optionSelectionnee(question, id);
   reponseTexte = (question: QuizQuestion) => this.evaluation.reponseTexte(question);
+  reponseChampFormulaire = (question: QuizQuestion, fieldId: string) =>
+    this.evaluation.reponseChampFormulaire(question, fieldId);
+  repondreChampFormulaire = (question: QuizQuestion, fieldId: string, value: string) => {
+    if (this.tentativeSoumise) return;
+    this.questionsPassees.delete(this.idQuestion(question));
+    this.evaluation.repondreChampFormulaire(question, fieldId, value);
+  };
   repondre = (question: QuizQuestion, value: string) => {
     if (this.tentativeSoumise) return;
     this.questionsPassees.delete(this.idQuestion(question));

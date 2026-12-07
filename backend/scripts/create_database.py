@@ -49,7 +49,7 @@ def main() -> int:
     Base.metadata.create_all(bind=engine, checkfirst=True)
 
     with Session(engine) as session:
-        existing = {role.code for role in session.scalars(select(Role)).all()}
+        existing = {role.code for role in session.scalars(selectç(Role)).all()}
         for code in DEFAULT_ROLES:
             if code not in existing:
                 session.add(Role(code=code))

@@ -281,6 +281,20 @@ export class ApiService {
     return this.http.get<Quiz[]>(this.endpoint('/quizzes/publies'));
   }
 
+  uploadQuizOptionImage(file: File): Observable<{ url: string }> {
+    const formData = new FormData();
+    formData.set('file', file);
+    return this.http.post<{ url: string }>(this.endpoint('/quizzes/options/images'), formData);
+  }
+
+  getQuizOptionImage(url: string): Observable<Blob> {
+    const prefix = '/quizzes/options/images/';
+    if (!url.startsWith(prefix) || url.includes('..')) {
+      throw new Error('URL d’image de réponse invalide.');
+    }
+    return this.http.get(this.endpoint(url), { responseType: 'blob' });
+  }
+
   submitQuizAttempt(
     quizId: string,
     answers: Record<string, unknown>,
@@ -700,6 +714,8 @@ export interface QuizQuestion {
   description?: string;
   required?: boolean;
   options?: AssessmentAnswerOption[];
+  imageUrl?: string | null;
+  formFields?: AssessmentFormField[];
   matrixRows?: AssessmentAnswerOption[];
   matrixColumns?: AssessmentAnswerOption[];
   correctMatrix?: Record<string, string>;
@@ -848,6 +864,8 @@ export interface AssessmentQuestionSource {
 export type AssessmentQuestionType =
   | 'SINGLE_CHOICE'
   | 'MULTIPLE_CHOICE'
+  | 'VISUAL_IDENTIFICATION'
+  | 'FORM'
   | 'TRUE_FALSE'
   | 'FILL_IN_THE_BLANK'
   | 'SHORT_TEXT'
@@ -864,6 +882,16 @@ export interface AssessmentAnswerOption {
   id: string;
   label: string;
   score?: number;
+  imageUrl?: string | null;
+}
+
+export type AssessmentFormFieldType = 'TEXT' | 'TEXTAREA' | 'NUMBER' | 'DATE';
+
+export interface AssessmentFormField {
+  id: string;
+  label: string;
+  type: AssessmentFormFieldType;
+  correctAnswer?: string;
 }
 
 export interface AssessmentQuestionDraft {
@@ -874,6 +902,8 @@ export interface AssessmentQuestionDraft {
   required: boolean;
   points: number;
   options: AssessmentAnswerOption[];
+  imageUrl?: string | null;
+  formFields: AssessmentFormField[];
   matrixRows: AssessmentAnswerOption[];
   matrixColumns: AssessmentAnswerOption[];
   correctMatrix?: Record<string, string>;

@@ -71,7 +71,7 @@ export class ManagerComponent {
   sidebarOuvert = false;
   panneauOuvert = true;
   menusOuverts = new Set([
-    'Cours & QCM',
+    'Consignes & QCM',
     'Contenus',
     'Validations (N1 / N2)',
     'Sessions & Diffusion',
@@ -79,7 +79,7 @@ export class ManagerComponent {
   ]);
 
   // Contenu actif affiché dans le dashboard manager.
-  menuActif = 'Créer des cours';
+  menuActif = 'Créer des consignes';
   creationCoursOuverte = false;
   courseIdBanqueDemandee: string | null = null;
   creationAssessment: 'sondage' | 'test' | null = null;
@@ -121,7 +121,7 @@ export class ManagerComponent {
   chargementPlpf: 'processus' | 'ligne' | 'plan' | 'fonction' | null = null;
 
   private readonly menusManager = [
-    { label: 'Cours & QCM', icon: 'book-open', children: ['Mes Cours_QCM', 'Créer des cours'] },
+    { label: 'Consignes & QCM', icon: 'book-open', children: ['Mes consignes & QCM', 'Créer des consignes'] },
     { label: 'Sondages', icon: 'clipboard-list' },
     { label: 'Tests', icon: 'list-checks' },
   ];
@@ -129,7 +129,7 @@ export class ManagerComponent {
   get menus(): Array<{ label: string; icon: string; children?: string[] }> {
     if (this.estAdministrateur) {
       return [
-        { label: 'Cours & QCM', icon: 'book-open', children: ['Mes Cours_QCM', 'Créer des cours'] },
+        { label: 'Consignes & QCM', icon: 'book-open', children: ['Mes consignes & QCM', 'Créer des consignes'] },
         { label: 'Sondages', icon: 'clipboard-list' },
         { label: 'Tests', icon: 'list-checks' },
         { label: 'Utilisateurs', icon: 'archive' },
@@ -147,7 +147,7 @@ export class ManagerComponent {
   }
 
   private get menuGestionCours(): string {
-    return 'Créer des cours';
+    return 'Créer des consignes';
   }
   //#endregion
   constructor(
@@ -157,7 +157,7 @@ export class ManagerComponent {
     private readonly changeDetectorRef: ChangeDetectorRef,
     private readonly router: Router,
   ) {
-    this.menuActif = 'Créer des cours';
+    this.menuActif = 'Créer des consignes';
     this.rechercheAssignation$
       .pipe(
         map((search) => search.trim()),
@@ -238,7 +238,7 @@ export class ManagerComponent {
     this.groupesDropdownOuvert = false;
     if (
       !this.peutAfficherEspaceApprenant ||
-      (label !== 'Mes Cours_QCM' && label !== 'Créer des cours')
+      (label !== 'Mes consignes & QCM' && label !== 'Créer des consignes')
     ) {
       this.sidebarOuvert = false;
     }

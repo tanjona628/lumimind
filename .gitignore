@@ -27,3 +27,4 @@ backend/.infisical.json
 .pytest_cache/
 node_modules/
 *.md
+lumimind.db

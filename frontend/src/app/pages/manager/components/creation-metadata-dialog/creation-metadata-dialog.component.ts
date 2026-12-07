@@ -59,7 +59,7 @@ export class CreationMetadataDialogComponent implements OnInit {
     const titre = this.metadata.titre.trim();
 
     if (!titre) {
-      this.erreur = `Le titre ${this.typeCreation === 'cours' ? 'du cours' : `du ${this.typeCreation}`} est obligatoire.`;
+      this.erreur = `Le titre ${this.typeCreation === 'cours' ? 'de la consigne' : `du ${this.typeCreation}`} est obligatoire.`;
       return;
     }
 

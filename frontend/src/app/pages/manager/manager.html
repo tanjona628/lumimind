@@ -53,7 +53,7 @@
             (banqueQuestionsDemandee)="ouvrirBanqueQuestionsApresEnregistrement($event)"
           />
         } @placeholder {
-          <p class="m-0 p-[18px] text-body-sm text-muted" role="status">Chargement de l’éditeur de cours…</p>
+          <p class="m-0 p-[18px] text-body-sm text-muted" role="status">Chargement de l’éditeur des consignes…</p>
         }
       } @else if (menuActif === 'Publication & planification') {
         @defer {
@@ -85,7 +85,7 @@
         } @placeholder {
           <p class="m-0 p-[18px] text-body-sm text-muted" role="status">Chargement du suivi…</p>
         }
-      } @else if (menuActif === 'Mes Cours_QCM' && peutAfficherEspaceApprenant) {
+      } @else if (menuActif === 'Mes consignes & QCM' && peutAfficherEspaceApprenant) {
         @defer {
           <app-user class="block h-full w-full" [afficherNavigation]="false" />
         } @placeholder {
@@ -116,7 +116,7 @@
             (coursContinue)="ouvrirCours($event)"
           />
         } @placeholder {
-          <p class="m-0 p-[18px] text-body-sm text-muted" role="status">Chargement des cours…</p>
+          <p class="m-0 p-[18px] text-body-sm text-muted" role="status">Chargement des consignes…</p>
         }
       }
     </main>
@@ -176,14 +176,14 @@
         <app-creation-progress
           class="mt-[14px]"
           [etapeActive]="1"
-          [intituleParcours]="creationAssessment ? 'du ' + creationAssessment : 'du cours'"
+          [intituleParcours]="creationAssessment ? 'du ' + creationAssessment : 'de la consigne'"
           [etapesPersonnalisees]="etapesCreationAssessment"
           [etapesNavigables]="!creationAssessment && classificationValide ? [2] : []"
           (etapeSelectionnee)="naviguerDepuisClassification($event)"
         />
 
         <p class="mt-[16px] text-caption leading-6 text-[#4d5a54]">
-          {{ creationAssessment ? 'Ces informations permettent de classer le ' + creationAssessment + ' dans la bonne branche métier.' : 'Ces informations permettent d’indexer le cours dans la bonne branche métier.' }}
+          {{ creationAssessment ? 'Ces informations permettent de classer le ' + creationAssessment + ' dans la bonne branche métier.' : 'Ces informations permettent d’indexer la consigne dans la bonne branche métier.' }}
         </p>
 
         <div class="mt-[22px] grid gap-[16px] sm:grid-cols-2">
@@ -257,7 +257,7 @@
             </p>
           } @else if (processus) {
             <p class="sm:col-span-2 m-0 text-body-sm text-[#4d5a54]">
-              Vous pourrez compléter le contexte PLPF dans le formulaire du cours.
+              Vous pourrez compléter le contexte PLPF dans le formulaire de la consigne.
             </p>
           }
         </div>

@@ -7,7 +7,7 @@ import { EtapeProgressionCours } from './progression-cours';
   template: `
     <section
       class="shrink-0 rounded-[12px] border border-[#e2eae4] bg-white px-[12px] py-[10px]"
-      aria-label="Progression de la création du cours"
+      aria-label="Progression de la création des consignes"
     >
       <div class="flex items-center justify-between gap-[12px]">
         <div class="flex min-w-0 items-center gap-[10px]">
@@ -46,7 +46,7 @@ import { EtapeProgressionCours } from './progression-cours';
       <div
         class="mt-[8px] h-[4px] overflow-hidden rounded-full bg-[#edf1ee]"
         role="progressbar"
-        aria-label="Avancement de la création du cours"
+        aria-label="Avancement de la création des consignes"
         aria-valuemin="0"
         aria-valuemax="100"
         [attr.aria-valuenow]="progressionPourcentage"

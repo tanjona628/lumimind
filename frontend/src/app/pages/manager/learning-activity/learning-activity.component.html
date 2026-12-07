@@ -3,7 +3,7 @@
     <div>
       <p class="m-0 text-caption font-extrabold uppercase tracking-[0.15em] text-[#2e6d4d]">Pilotage de l’apprentissage</p>
       <h1 class="mb-0 mt-[8px] text-hero font-black leading-tight tracking-[-0.045em] text-[#1E1E1E]">Suivi &amp; Rapports</h1>
-      <p class="mb-0 mt-[8px] text-body-sm text-[#64736a]">Consultations des cours publiés et participation aux QCM.</p>
+      <p class="mb-0 mt-[8px] text-body-sm text-[#64736a]">Consultations des consignes publiées et participation aux QCM.</p>
     </div>
     <button
       type="button"
@@ -26,13 +26,13 @@
   } @else if (dashboard; as data) {
     <div class="grid gap-[12px] sm:grid-cols-2 xl:grid-cols-4">
       <article class="rounded-[16px] border border-[#dfe9e1] bg-white p-[18px] shadow-[0_12px_26px_-24px_rgba(30,30,30,0.3)]">
-        <p class="m-0 text-caption font-bold text-[#64736a]">Cours publiés</p>
+        <p class="m-0 text-caption font-bold text-[#64736a]">Consignes publiées</p>
         <p class="mb-0 mt-[8px] text-hero font-black leading-none text-[#245c3e]">{{ data.cours_publies }}</p>
       </article>
       <article class="rounded-[16px] border border-[#dfe9e1] bg-white p-[18px] shadow-[0_12px_26px_-24px_rgba(30,30,30,0.3)]">
         <p class="m-0 text-caption font-bold text-[#64736a]">Consultations apprenants</p>
         <p class="mb-0 mt-[8px] text-hero font-black leading-none text-[#245c3e]">{{ data.consultations_apprenants }}</p>
-        <p class="mb-0 mt-[6px] text-caption text-[#718078]">Un apprenant compté une fois par cours</p>
+        <p class="mb-0 mt-[6px] text-caption text-[#718078]">Un apprenant compté une fois par consigne</p>
       </article>
       <article class="rounded-[16px] border border-[#dfe9e1] bg-white p-[18px] shadow-[0_12px_26px_-24px_rgba(30,30,30,0.3)]">
         <p class="m-0 text-caption font-bold text-[#64736a]">QCM publiés</p>
@@ -47,15 +47,15 @@
 
     <section class="mt-[24px] overflow-hidden rounded-[18px] border border-[#dfe9e1] bg-white">
       <div class="border-b border-[#e8efea] px-[18px] py-[15px] sm:px-[22px]">
-        <h2 class="m-0 text-body font-extrabold text-[#1E1E1E]">Cours publiés</h2>
-        <p class="mb-0 mt-[4px] text-body-sm text-[#718078]">Un cours est comptabilisé comme consulté lorsqu’un apprenant l’ouvre.</p>
+        <h2 class="m-0 text-body font-extrabold text-[#1E1E1E]">Consignes publiées</h2>
+        <p class="mb-0 mt-[4px] text-body-sm text-[#718078]">Une consigne est comptabilisée comme consultée lorsqu’un apprenant l’ouvre.</p>
       </div>
       @if (data.cours.length) {
         <div class="overflow-x-auto">
           <table class="w-full min-w-[640px] border-collapse text-left">
             <thead class="bg-[#f7faf7] text-caption uppercase tracking-[0.06em] text-[#64736a]">
               <tr>
-                <th class="px-[18px] py-[11px] font-bold">Cours</th>
+                <th class="px-[18px] py-[11px] font-bold">Consignes</th>
                 <th class="px-[14px] py-[11px] font-bold">Publié le</th>
                 <th class="px-[14px] py-[11px] text-right font-bold">Apprenants ayant consulté</th>
                 <th class="px-[18px] py-[11px] text-right font-bold">QCM soumis</th>
@@ -74,7 +74,7 @@
           </table>
         </div>
       } @else {
-        <p class="m-0 px-[18px] py-[22px] text-body-sm text-[#718078]">Aucun cours publié à suivre.</p>
+        <p class="m-0 px-[18px] py-[22px] text-body-sm text-[#718078]">Aucune consigne publiée à suivre.</p>
       }
     </section>
 
@@ -89,7 +89,7 @@
             <thead class="bg-[#f7faf7] text-caption uppercase tracking-[0.06em] text-[#64736a]">
               <tr>
                 <th class="px-[18px] py-[11px] font-bold">QCM</th>
-                <th class="px-[14px] py-[11px] font-bold">Cours lié</th>
+                <th class="px-[14px] py-[11px] font-bold">Consigne liée</th>
                 <th class="px-[14px] py-[11px] text-right font-bold">Apprenants ayant soumis</th>
                 <th class="px-[18px] py-[11px] text-right font-bold">Tentatives</th>
               </tr>

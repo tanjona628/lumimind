@@ -11,6 +11,6 @@ export const MENUS_MANAGER: MenuManager[] = [
   {
     label: 'Contenus',
     icon: '✦',
-    children: ['Cours & QCM', 'Sondages', 'Banque de QCM'],
+    children: ['Consignes & QCM', 'Sondages', 'Banque de QCM'],
   },
 ];

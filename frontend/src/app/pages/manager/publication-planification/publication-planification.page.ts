@@ -262,7 +262,7 @@ export class PublicationPlanificationPage implements OnInit, OnChanges {
     if (course) {
       this.selectionnerContenu(course);
     } else {
-      this.erreur = 'Le cours demandé est introuvable dans vos contenus de publication.';
+      this.erreur = 'La consigne demandée est introuvable dans vos contenus de publication.';
     }
     this.courseIdPlanificationTraite = courseId;
   }
@@ -359,7 +359,7 @@ export class PublicationPlanificationPage implements OnInit, OnChanges {
     ) {
       this.erreur =
         contenu.type === 'cours'
-          ? 'Assignez des personnes au cours avant de programmer sa publication.'
+          ? 'Assignez des personnes aux consignes avant de programmer leur publication.'
           : 'Sélectionnez les personnes qui pourront faire le QCM avant de le programmer.';
       return;
     }
@@ -547,7 +547,7 @@ export class PublicationPlanificationPage implements OnInit, OnChanges {
         this.libelleClassification(plpf) !== '—'
           ? this.libelleClassification(plpf)
           : quiz.cours_id
-            ? 'Associé à un cours'
+            ? 'Associé à une consigne'
             : 'QCM indépendant',
       plpf,
       quiz: statut === quiz.statut ? quiz : { ...quiz, statut },

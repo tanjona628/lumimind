@@ -34,6 +34,7 @@ from app.models.entities import (
 )
 from app.routers import quizzes as quizzes_router
 from app.services.assessments import quiz_generation
+from app.services.assessments import quiz_image_storage
 from app.services.assessments.quiz_generation_context import (
     MAX_QUIZ_CONTEXT_CHARACTERS,
     build_module_quiz_context,
@@ -531,6 +532,114 @@ def test_multiple_choice_requires_at_least_two_correct_options(assessment_client
     created = assessment_client.post("/api/quizzes", json=payload)
 
     assert created.status_code == 201
+
+
+def test_visual_identification_requires_images_and_exactly_one_correct_answer():
+    payload = _quiz_payload()
+    question = payload["questions"][0]
+    question["type"] = "VISUAL_IDENTIFICATION"
+    question["options"] = [
+        {"id": "o-1", "label": "", "imageUrl": "/api/quizzes/options/images/11111111-1111-4111-8111-111111111111"},
+        {"id": "o-2", "label": "", "imageUrl": "/api/quizzes/options/images/22222222-2222-4222-8222-222222222222"},
+    ]
+    question["correctOptionIds"] = ["o-2"]
+
+    quizzes_router._validate_quiz_settings(payload["settings"], payload["questions"])
+    assert quizzes_router._question_is_correct(question, "o-2")
+    assert not quizzes_router._question_is_correct(question, "o-1")
+
+    question["options"][0]["imageUrl"] = ""
+    with pytest.raises(HTTPException) as missing_image:
+        quizzes_router._validate_quiz_settings(payload["settings"], payload["questions"])
+    assert "choix renseignés" in missing_image.value.detail
+
+    question["options"][0]["imageUrl"] = "/api/quizzes/options/images/11111111-1111-4111-8111-111111111111"
+    question["correctOptionIds"] = ["o-1", "o-2"]
+    with pytest.raises(HTTPException) as multiple_correct:
+        quizzes_router._validate_quiz_settings(payload["settings"], payload["questions"])
+    assert "exactement une réponse correcte" in multiple_correct.value.detail
+
+
+def test_form_question_checks_every_field_against_its_expected_answer(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path,
+):
+    monkeypatch.setattr(quiz_image_storage, "QUIZ_OPTION_IMAGE_ROOT", tmp_path)
+    image_id = "11111111-1111-4111-8111-111111111111"
+    (tmp_path / f"{image_id}.png").write_bytes(b"\x89PNG\r\n\x1a\nvalid-png")
+    payload = _quiz_payload()
+    question = payload["questions"][0]
+    question.update(
+        type="FORM",
+        options=[],
+        correctOptionIds=[],
+        imageUrl=f"/quizzes/options/images/{image_id}",
+        formFields=[
+            {
+                "id": "equipment",
+                "label": "Équipement",
+                "type": "TEXT",
+                "correctAnswer": "Pompe A",
+            },
+            {
+                "id": "pressure",
+                "label": "Pression",
+                "type": "NUMBER",
+                "correctAnswer": "2.5",
+            },
+        ],
+    )
+
+    quizzes_router._validate_quiz_settings(payload["settings"], payload["questions"])
+
+    assert quizzes_router._question_is_correct(
+        question,
+        {"equipment": "Pompe A", "pressure": "2.50"},
+    )
+    assert not quizzes_router._question_is_correct(
+        question,
+        {"equipment": "pompe a", "pressure": "2.50"},
+    )
+    assert not quizzes_router._question_is_correct(
+        question,
+        {"equipment": "Pompe A", "pressure": "3"},
+    )
+    assert not quizzes_router._question_is_correct(
+        question,
+        {"equipment": "Pompe A"},
+    )
+    learner_question = quizzes_router._public_questions([question], reveal_answers=False)[0]
+    assert learner_question["formFields"] == [
+        {"id": "equipment", "label": "Équipement", "type": "TEXT"},
+        {"id": "pressure", "label": "Pression", "type": "NUMBER"},
+    ]
+
+
+def test_quiz_option_image_upload_and_retrieval(
+    assessment_client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path,
+):
+    monkeypatch.setattr(quiz_image_storage, "QUIZ_OPTION_IMAGE_ROOT", tmp_path)
+    image = b"\x89PNG\r\n\x1a\nvalid-png-content"
+
+    uploaded = assessment_client.post(
+        "/api/quizzes/options/images",
+        files={"file": ("option.png", image, "image/png")},
+    )
+
+    assert uploaded.status_code == 200, uploaded.text
+    image_url = uploaded.json()["url"]
+    retrieved = assessment_client.get(f"/api{image_url}")
+    assert retrieved.status_code == 200
+    assert retrieved.content == image
+    assert retrieved.headers["content-type"] == "image/png"
+
+    rejected = assessment_client.post(
+        "/api/quizzes/options/images",
+        files={"file": ("option.svg", b"<svg></svg>", "image/svg+xml")},
+    )
+    assert rejected.status_code == 400
 
 
 def test_last_question_can_be_removed_from_an_existing_quiz_draft(

@@ -277,11 +277,14 @@ class AssessmentOption(ApiModel):
     id: str = Field(min_length=1, max_length=100)
     label: str = Field(max_length=1000)
     score: float | None = None
+    imageUrl: str | None = Field(default=None, max_length=500)
 
 
 AssessmentQuestionType = Literal[
     "SINGLE_CHOICE",
     "MULTIPLE_CHOICE",
+    "VISUAL_IDENTIFICATION",
+    "FORM",
     "TRUE_FALSE",
     "FILL_IN_THE_BLANK",
     "SHORT_TEXT",
@@ -295,6 +298,15 @@ AssessmentQuestionType = Literal[
     "MATRIX",
 ]
 
+AssessmentFormFieldType = Literal["TEXT", "TEXTAREA", "NUMBER", "DATE"]
+
+
+class AssessmentFormField(ApiModel):
+    id: str = Field(min_length=1, max_length=100)
+    label: str = Field(min_length=1, max_length=500)
+    type: AssessmentFormFieldType
+    correctAnswer: str = Field(min_length=1, max_length=2000)
+
 
 class AssessmentQuestion(ApiModel):
     id: str = Field(min_length=1, max_length=100)
@@ -304,6 +316,8 @@ class AssessmentQuestion(ApiModel):
     required: bool = False
     points: float = Field(default=0, ge=0)
     options: list[AssessmentOption] = Field(default_factory=list, max_length=100)
+    imageUrl: str | None = Field(default=None, max_length=500)
+    formFields: list[AssessmentFormField] = Field(default_factory=list, max_length=50)
     matrixRows: list[AssessmentOption] = Field(default_factory=list, max_length=100)
     matrixColumns: list[AssessmentOption] = Field(default_factory=list, max_length=50)
     correctMatrix: dict[str, str] = Field(default_factory=dict)

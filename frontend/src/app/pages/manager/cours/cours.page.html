@@ -34,7 +34,7 @@
         (back)="fermerSuiviCours()"
       />
     } @placeholder {
-      <p class="m-0 p-[18px] text-body-sm text-[#607269]" role="status">Chargement du suivi du cours…</p>
+      <p class="m-0 p-[18px] text-body-sm text-[#607269]" role="status">Chargement du suivi des consignes…</p>
     }
   } @else {
   @if (popupCreationQuizOuvert && selectedCourse) {
@@ -99,7 +99,7 @@
         (exportDetailQcmDemandee)="exporterDetailQuiz($event)"
       />
     } @placeholder {
-      <p class="m-0 p-[18px] text-body-sm text-[#607269]" role="status">Chargement des QCM du cours…</p>
+      <p class="m-0 p-[18px] text-body-sm text-[#607269]" role="status">Chargement des QCM des consignes…</p>
     }
   } @else {
   <section class="w-full">
@@ -112,7 +112,7 @@
           <h1
             class="mt-[12px] text-hero font-black leading-[0.9] tracking-[-0.06em] text-[#1E1E1E]"
           >
-            Cours & QCM
+            Consignes & QCM
           </h1>
         </div>
 
@@ -136,7 +136,7 @@
               class="flex h-[1.3rem] w-[1.3rem] items-center justify-center rounded-full bg-white/20 text-body font-black leading-none text-[#1E1E1E]"
               >+</span
             >
-            <span>Créer un cours</span>
+            <span>Créer des consignes</span>
           </button>
         </div>
       </div>
@@ -155,7 +155,7 @@
 
     @if (chargement()) {
       <p class="border border-line bg-white px-[16px] py-[24px] text-center text-body-sm text-muted">
-        Chargement des cours...
+        Chargement des consignes...
       </p>
     } @else if (erreurChargement()) {
       <div class="border border-red-200 bg-red-50 px-[16px] py-[18px] text-body-sm text-red-800" role="alert">
@@ -202,10 +202,10 @@
           <div class="flex flex-wrap justify-end gap-[8px] border-b border-[#edf1ef] pb-[18px]">
             <button
               type="button"
-              class="inline-flex items-center justify-center rounded-[14px] border border-[#a7dcb5] bg-white px-[18px] py-[11px] text-body-sm font-bold text-[#2e6d4d] transition hover:bg-[#f1faf3]"
-              (click)="ouvrirSuiviCours()"
+              class="inline-flex items-center justify-center rounded-[14px] bg-[#1E1E1E] px-[18px] py-[11px] text-body-sm font-bold text-white shadow-[0_12px_20px_-14px_rgba(30,30,30,0.8)] transition hover:bg-[#2a2a2a]"
+              (click)="coursContinue.emit(selectedCourse.id)"
             >
-              Suivi
+              Modifier les consignes
             </button>
             <button
               type="button"
@@ -219,30 +219,23 @@
                 Réessayer le chargement
               </button>
             }
+            <button
+              type="button"
+              class="inline-flex items-center justify-center rounded-[14px] border border-[#a7dcb5] bg-white px-[18px] py-[11px] text-body-sm font-bold text-[#2e6d4d] transition hover:bg-[#f1faf3]"
+              (click)="ouvrirSuiviCours()"
+            >
+              Suivi
+            </button>
             @if (selectedCourse.statut !== 'PUBLIE' && selectedCourse.statut !== 'ARCHIVE') {
-              <button
-                type="button"
-                class="inline-flex items-center justify-center rounded-[14px] border border-[#a7dcb5] bg-[#CFF4D5] px-[18px] py-[11px] text-body-sm font-bold text-[#1E1E1E] transition hover:bg-[#bfeec9]"
-                (click)="ouvrirPlanificationCours()"
-              >
-                Planifier le cours
-              </button>
               <button
                 type="button"
                 class="inline-flex items-center justify-center rounded-[14px] border border-red-200 px-[14px] py-[10px] text-caption font-bold text-red-700 transition hover:bg-red-50 disabled:cursor-wait disabled:opacity-60"
                 [disabled]="suppressionEnCours"
                 (click)="demanderSuppression(selectedCourse)"
               >
-                Supprimer le cours
+                Supprimer les consignes
               </button>
             }
-            <button
-              type="button"
-              class="inline-flex items-center justify-center rounded-[14px] bg-[#1E1E1E] px-[18px] py-[11px] text-body-sm font-bold text-white shadow-[0_12px_20px_-14px_rgba(30,30,30,0.8)] transition hover:bg-[#2a2a2a]"
-              (click)="coursContinue.emit(selectedCourse.id)"
-            >
-              Modifier le cours
-            </button>
           </div>
           @if (erreurAction) {
             <p class="mt-[12px] border border-red-200 bg-red-50 px-[12px] py-[10px] text-caption text-red-700" role="alert">
@@ -311,7 +304,7 @@
         </div>
       </section>
     } @else if (processusTables().length) {
-      <!-- Tables des cours groupées par processus, empilées verticalement, chacune fermable. -->
+      <!-- Tables des consignes groupées par processus, empilées verticalement, chacune fermable. -->
       <div class="space-y-[20px]">
         @for (table of processusTables(); track table.processusId) {
           <article class="rounded-[22px] border border-[#e6ece7] bg-white shadow-[0_14px_28px_-22px_rgba(30,30,30,0.28)] overflow-hidden">
@@ -331,7 +324,9 @@
                 </span>
                 <div>
                   <h2 class="m-0 text-body font-bold text-[#1E1E1E]">{{ table.processusLabel }}</h2>
-                  <p class="m-0 mt-[2px] text-caption text-[#53615c]">{{ table.cours.length }} cours</p>
+                  <p class="m-0 mt-[2px] text-caption text-[#53615c]">
+                    {{ table.cours.length }} document{{ table.cours.length === 1 ? '' : 's' }}
+                  </p>
                 </div>
               </div>
               <span
@@ -342,13 +337,13 @@
               </span>
             </button>
 
-            <!-- Tableau des cours (fermé/ouvert) -->
+            <!-- Tableau des consignes (fermé/ouvert) -->
             <div class="overflow-hidden transition-all duration-300" [class.hidden]="!table.isOpen">
               <div class="overflow-x-auto">
                 <table class="w-full border-collapse">
                   <thead>
                     <tr class="bg-[#f8faf8] border-b border-[#e6ece7]">
-                      <th class="p-[14px] text-left text-caption font-bold uppercase tracking-[0.1em] text-[#1E1E1E]/55">Cours</th>
+                      <th class="p-[14px] text-left text-caption font-bold uppercase tracking-[0.1em] text-[#1E1E1E]/55">Consignes</th>
                       <th class="p-[14px] text-left text-caption font-bold uppercase tracking-[0.1em] text-[#1E1E1E]/55">Statut</th>
                       <th class="p-[14px] text-left text-caption font-bold uppercase tracking-[0.1em] text-[#1E1E1E]/55">Ligne</th>
                       <th class="p-[14px] text-left text-caption font-bold uppercase tracking-[0.1em] text-[#1E1E1E]/55">Plan</th>
@@ -383,7 +378,7 @@
                             <button
                               type="button"
                               class="inline-flex items-center gap-[6px] rounded-[8px] bg-[#FFF3CD] px-[8px] py-[3px] text-caption font-bold text-[#856404] transition hover:bg-[#ffe69c]"
-                              [attr.aria-label]="'Afficher les ' + nombreQuiz(cours.id) + ' QCM du cours ' + cours.titre"
+                              [attr.aria-label]="'Afficher les ' + nombreQuiz(cours.id) + ' QCM de la consigne ' + cours.titre"
                               (click)="$event.stopPropagation(); ouvrirListeQuizCours(cours)"
                             >
                               {{ nombreQuiz(cours.id) }} QCM
@@ -398,7 +393,7 @@
                               type="button"
                               class="rounded-[10px] border border-[#a7dcb5] bg-white px-[8px] py-[4px] text-caption font-bold text-[#2e6d4d] transition hover:bg-[#f1faf3]"
                               (click)="$event.stopPropagation(); ouvrirSuiviCours(cours)"
-                              title="Suivre les QCM du cours"
+                              title="Suivre les QCM de la consigne"
                             >
                               Suivi
                             </button>
@@ -422,11 +417,11 @@
         }
       </div>
     } @else {
-      <!-- Aucun cours enregistré. -->
+      <!-- Aucune consigne enregistrée. -->
       <div
         class="border border-dashed border-[#d7ddd8] bg-white/70 px-[20px] py-[48px] text-center text-body-sm text-[#1E1E1E]"
       >
-        Aucun cours n'est encore enregistré. Cliquez sur le bouton « Créer un cours » pour commencer.
+        Aucune consigne n'est encore enregistrée. Cliquez sur le bouton « Créer des consignes » pour commencer.
       </div>
     }
   </section>
@@ -458,7 +453,7 @@
               id="audience-cours-title"
               class="m-0 mt-[3px] truncate text-h2 font-extrabold leading-tight tracking-tight text-[#24583e]"
             >
-              {{ quizPlanifieTitre ? 'Planifier le QCM' : 'Planifier le cours' }}
+              {{ quizPlanifieTitre ? 'Planifier le QCM' : 'Planifier la consigne' }}
             </h2>
           </div>
         </div>
@@ -491,7 +486,7 @@
 
       <div class="mt-[16px] grid gap-[12px] sm:grid-cols-2">
         <label class="block text-caption font-bold text-[#34443b]">
-          {{ quizPlanifieTitre ? 'Date de publication du QCM' : 'Date de publication du cours' }}
+          {{ quizPlanifieTitre ? 'Date de publication du QCM' : 'Date de publication de la consigne' }}
           <input
             type="date"
             lang="fr"
@@ -524,7 +519,7 @@
         </label>
         } @else {
         <label class="block text-caption font-bold text-[#34443b]">
-          Date de fin d’accès au cours et à ses QCM
+          Date de fin d’accès à la consigne et à ses QCM
           <input
             type="date"
             lang="fr"
@@ -576,10 +571,10 @@
       (click)="$event.stopPropagation()"
     >
       <h2 id="suppression-cours-titre" class="m-0 text-body font-bold text-[#1E1E1E]">
-        Supprimer ce cours ?
+        Supprimer cette consigne ?
       </h2>
       <p id="suppression-cours-description" class="mt-[12px] text-body-sm leading-6 text-[#4d5a54]">
-        Supprimer le cours « {{ coursASupprimer.titre }} » ? Ses versions et son historique de validation seront aussi supprimés. Cette action est irréversible.
+        Supprimer la consigne « {{ coursASupprimer.titre }} » ? Ses versions et son historique de validation seront aussi supprimés. Cette action est irréversible.
       </p>
 
       @if (quizsCoursEnChargement) {
@@ -588,7 +583,7 @@
         </p>
       } @else if (nombreElementsAssocies(coursASupprimer.id) > 0) {
         <p class="mt-[12px] border border-[#f0d9a5] bg-[#fffaf0] px-[12px] py-[10px] text-caption text-[#745018]" role="status">
-          Les {{ nombreElementsAssocies(coursASupprimer.id) }} QCM et banques de questions associés seront également supprimés avec le cours.
+          Les {{ nombreElementsAssocies(coursASupprimer.id) }} QCM et banques de questions associés seront également supprimés avec la consigne.
         </p>
       }
 

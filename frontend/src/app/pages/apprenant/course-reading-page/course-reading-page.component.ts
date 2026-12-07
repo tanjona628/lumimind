@@ -77,7 +77,7 @@ export class CourseReadingPageComponent implements OnInit {
             .subscribe({
               error: (error) => {
                 this.erreurSuivi =
-                  error.error?.detail ?? 'La consultation du cours n’a pas pu être enregistrée.';
+                  error.error?.detail ?? 'La consultation des consignes n’a pas pu être enregistrée.';
                 this.cdr.markForCheck();
               },
             });
@@ -86,7 +86,7 @@ export class CourseReadingPageComponent implements OnInit {
         error: (error) => {
           this.erreur =
             error.error?.detail ??
-            'Impossible de charger ce cours. Vérifiez vos accès puis réessayez.';
+            'Impossible de charger ces consignes. Vérifiez vos accès puis réessayez.';
           this.cdr.markForCheck();
         },
       });

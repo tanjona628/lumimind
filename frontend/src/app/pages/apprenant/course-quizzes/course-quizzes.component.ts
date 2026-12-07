@@ -82,7 +82,7 @@ export class CourseQuizzesComponent implements OnChanges {
             error.error?.detail ??
             (error.name === 'TimeoutError'
               ? 'Le chargement des QCM prend trop de temps.'
-              : 'Impossible de charger les QCM de ce cours.');
+              : 'Impossible de charger les QCM des consignes.');
           this.cdr.markForCheck();
         },
       });

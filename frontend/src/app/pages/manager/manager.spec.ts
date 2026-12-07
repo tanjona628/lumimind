@@ -95,34 +95,34 @@ describe('Manager', () => {
 
     expect(component.popupCreationOuvert).toBe(true);
     expect(component.creationCoursOuverte).toBe(false);
-    expect(fixture.nativeElement.textContent).not.toContain('Assigner le cours');
+    expect(fixture.nativeElement.textContent).not.toContain('Assigner la consigne');
   });
 
   it('keeps only the requested sections in the manager sidebar', () => {
     expect(component.menus.map((menu) => menu.label)).toEqual([
-      'Cours & QCM',
+      'Consignes & QCM',
       'Sondages',
       'Tests',
     ]);
-    expect(component.menus[0].children).toEqual(['Mes Cours_QCM', 'Créer des cours']);
+    expect(component.menus[0].children).toEqual(['Mes consignes & QCM', 'Créer des consignes']);
   });
 
   it('collapses the active course submenu and allows reopening it', () => {
-    component.selectionnerMenu('Créer des cours');
+    component.selectionnerMenu('Créer des consignes');
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('.submenu')).not.toBeNull();
 
-    component.toggleMenu('Cours & QCM');
+    component.toggleMenu('Consignes & QCM');
     fixture.detectChanges();
 
-    expect(component.menuActif).toBe('Créer des cours');
-    expect(component.menusOuverts.has('Cours & QCM')).toBe(false);
+    expect(component.menuActif).toBe('Créer des consignes');
+    expect(component.menusOuverts.has('Consignes & QCM')).toBe(false);
     expect(fixture.nativeElement.querySelector('.submenu')).toBeNull();
 
-    component.toggleMenu('Cours & QCM');
+    component.toggleMenu('Consignes & QCM');
     fixture.detectChanges();
 
-    expect(component.menusOuverts.has('Cours & QCM')).toBe(true);
+    expect(component.menusOuverts.has('Consignes & QCM')).toBe(true);
     expect(fixture.nativeElement.querySelector('.submenu')).not.toBeNull();
   });
 
@@ -147,10 +147,10 @@ describe('Manager', () => {
     accueil.click();
     fixture.detectChanges();
 
-    expect(component.menuActif).toBe('Créer des cours');
+    expect(component.menuActif).toBe('Créer des consignes');
     expect(coursPage!.selectedCourse).toBeNull();
     expect(coursPage!.suiviCoursOuvert).toBe(false);
-    expect(fixture.nativeElement.textContent).toContain('Cours & QCM');
+    expect(fixture.nativeElement.textContent).toContain('Consignes & QCM');
     expect(TestBed.inject(Router).navigate).not.toHaveBeenCalled();
     expect(historyBack).not.toHaveBeenCalled();
     historyBack.mockRestore();
@@ -160,20 +160,20 @@ describe('Manager', () => {
     vi.mocked(component.authService.hasRole).mockImplementation((role) => role === 'admin');
 
     expect(component.menus.map((menu) => menu.label)).toEqual([
-      'Cours & QCM',
+      'Consignes & QCM',
       'Sondages',
       'Tests',
       'Utilisateurs',
     ]);
-    expect(component.menus[0].children).toEqual(['Mes Cours_QCM', 'Créer des cours']);
+    expect(component.menus[0].children).toEqual(['Mes consignes & QCM', 'Créer des consignes']);
     expect(component.userRoleLabel).toBe('Administrateur / apprenant');
 
     component.sidebarOuvert = true;
-    component.selectionnerMenu('Mes Cours_QCM');
+    component.selectionnerMenu('Mes consignes & QCM');
     expect(TestBed.inject(Router).navigate).not.toHaveBeenCalled();
-    expect(component.menuActif).toBe('Mes Cours_QCM');
+    expect(component.menuActif).toBe('Mes consignes & QCM');
     expect(component.sidebarOuvert).toBe(true);
-    expect(component.menusOuverts.has('Cours & QCM')).toBe(true);
+    expect(component.menusOuverts.has('Consignes & QCM')).toBe(true);
     fixture.detectChanges();
     await fixture.whenStable();
     fixture.detectChanges();
@@ -181,10 +181,10 @@ describe('Manager', () => {
     expect(fixture.nativeElement.querySelectorAll('app-manager-sidebar')).toHaveLength(1);
     expect(fixture.nativeElement.querySelector('.submenu')).not.toBeNull();
 
-    component.selectionnerMenu('Créer des cours');
-    expect(component.menuActif).toBe('Créer des cours');
+    component.selectionnerMenu('Créer des consignes');
+    expect(component.menuActif).toBe('Créer des consignes');
     expect(component.sidebarOuvert).toBe(true);
-    expect(component.menusOuverts.has('Cours & QCM')).toBe(true);
+    expect(component.menusOuverts.has('Consignes & QCM')).toBe(true);
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('.submenu')).not.toBeNull();
   });
@@ -193,9 +193,9 @@ describe('Manager', () => {
     vi.mocked(component.authService.hasRole).mockImplementation((role) => role === 'manager');
     component.sidebarOuvert = true;
 
-    component.selectionnerMenu('Mes Cours_QCM');
+    component.selectionnerMenu('Mes consignes & QCM');
     expect(TestBed.inject(Router).navigate).not.toHaveBeenCalled();
-    expect(component.menuActif).toBe('Mes Cours_QCM');
+    expect(component.menuActif).toBe('Mes consignes & QCM');
     expect(component.sidebarOuvert).toBe(true);
 
     fixture.detectChanges();
@@ -205,10 +205,10 @@ describe('Manager', () => {
     expect(fixture.nativeElement.textContent).toContain('Votre espace apprenant');
     expect(fixture.nativeElement.querySelectorAll('app-manager-sidebar')).toHaveLength(1);
 
-    component.selectionnerMenu('Créer des cours');
+    component.selectionnerMenu('Créer des consignes');
     fixture.detectChanges();
 
-    expect(component.menuActif).toBe('Créer des cours');
+    expect(component.menuActif).toBe('Créer des consignes');
     expect(component.sidebarOuvert).toBe(true);
     expect(fixture.nativeElement.querySelector('.submenu')).not.toBeNull();
   });
@@ -352,7 +352,7 @@ describe('Manager', () => {
 
     expect(component.popupAssignationOuvert).toBe(false);
     expect(component.creationCoursOuverte).toBe(true);
-    expect(fixture.nativeElement.textContent).not.toContain('Assigner le cours');
+    expect(fixture.nativeElement.textContent).not.toContain('Assigner la consigne');
   });
 
   it('keeps multiple selected assignees when search results change', () => {

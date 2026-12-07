@@ -26,9 +26,9 @@
   </header>
 
   <div class="course-reader-layout">
-    <aside class="course-outline" aria-label="Structure du cours">
+    <aside class="course-outline" aria-label="Structure des consignes">
       <div class="course-outline-heading">
-        <p>Dans ce cours</p>
+        <p>Dans ces consignes</p>
         <h4>Table des matières</h4>
         @if (documentSelectionne) {
           <span class="course-outline-document">{{ documentSelectionne.nom }}</span>
@@ -130,7 +130,7 @@
           }
         </nav>
       } @else {
-        <p class="course-outline-empty">Aucune structure n’a été définie pour ce cours.</p>
+        <p class="course-outline-empty">Aucune structure n’a été définie pour ces consignes.</p>
       }
     </aside>
 
@@ -191,7 +191,7 @@
           <app-xlsx-viewer [document]="document" />
         </div>
       } @else if (!format) {
-        <p class="course-reader-message">Aucun document de lecture n’est associé à ce cours.</p>
+        <p class="course-reader-message">Aucun document de lecture n’est associé à ces consignes.</p>
       }
     </div>
   </div>

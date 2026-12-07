@@ -2,7 +2,7 @@
   aria-labelledby="course-quiz-selection-title">
   <header class="mb-[16px] flex items-start justify-between gap-[12px] border-b border-[#edf1ef] pb-[12px]">
     <div>
-      <p class="m-0 text-caption font-bold uppercase tracking-[0.12em] text-[#2e6d4d]">Évaluations du cours</p>
+      <p class="m-0 text-caption font-bold uppercase tracking-[0.12em] text-[#2e6d4d]">Évaluations des consignes</p>
       <h2 id="course-quiz-selection-title" class="mb-0 mt-[5px] text-h4 font-extrabold text-[#1E1E1E]">Passer au QCM</h2>
     </div>
     <button type="button" class="rounded-[9px] border border-[#dfe9e1] px-[11px] py-[8px] text-caption font-bold text-[#53615c]"
@@ -10,7 +10,7 @@
   </header>
 
   @if (chargement) {
-    <p class="rounded-[12px] bg-[#f7f9f7] p-[18px] text-center text-body-sm text-[#607269]" role="status">Chargement des QCM de ce cours…</p>
+    <p class="rounded-[12px] bg-[#f7f9f7] p-[18px] text-center text-body-sm text-[#607269]" role="status">Chargement des QCM de ces consignes…</p>
   } @else if (erreur) {
     <section class="rounded-[12px] border border-red-200 bg-red-50 p-[16px] text-body-sm text-red-700" role="alert">
       <p class="m-0">{{ erreur }}</p>
@@ -18,7 +18,7 @@
     </section>
   } @else if (!quizs.length) {
     <p class="rounded-[12px] border border-dashed border-[#cddbd0] p-[20px] text-center text-body-sm text-[#607269]">
-      Aucun QCM publié n’est associé à ce cours.
+      Aucun QCM publié n’est associé à ces consignes.
     </p>
   } @else {
     <p class="mb-[12px] text-body-sm text-[#64736a]">Choisissez le QCM que vous souhaitez passer.</p>

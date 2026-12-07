@@ -48,6 +48,8 @@ interface RetourSelectionApresCreation {
 const TYPES_QUESTION_SUPPORTES: AssessmentQuestionType[] = [
   'SINGLE_CHOICE',
   'MULTIPLE_CHOICE',
+  'VISUAL_IDENTIFICATION',
+  'FORM',
   'TRUE_FALSE',
   'FILL_IN_THE_BLANK',
   'SHORT_TEXT',
@@ -139,7 +141,7 @@ export class QuizPage implements OnChanges {
     this.changeDetector = changeDetector;
     this.quizFacade.getCourses().subscribe({
       next: (courses) => (this.cours = courses),
-      error: () => (this.erreurChargement = 'Impossible de charger les cours.'),
+      error: () => (this.erreurChargement = 'Impossible de charger les consignes.'),
     });
     this.quizFacade.getProcessus().subscribe({
       next: (options) => (this.processusOptions = options),
@@ -182,7 +184,7 @@ export class QuizPage implements OnChanges {
   private retourSelectionApresCreation: RetourSelectionApresCreation | null = null;
   quizProgressionTerminee = false;
   readonly etapesProgressionQuiz = [
-    'Créer un cours',
+    'Créer des consignes',
     'Banque de questions',
     'Créer un QCM ',
     'Sélection des questions',
@@ -207,6 +209,8 @@ export class QuizPage implements OnChanges {
   readonly typesQuestion: Array<{ value: AssessmentQuestionType; label: string }> = [
     { value: 'SINGLE_CHOICE', label: 'Choix unique' },
     { value: 'MULTIPLE_CHOICE', label: 'Choix multiples' },
+    { value: 'VISUAL_IDENTIFICATION', label: 'Identification visuelle' },
+    { value: 'FORM', label: 'Formulaire' },
     { value: 'TRUE_FALSE', label: 'Vrai ou faux' },
     { value: 'FILL_IN_THE_BLANK', label: 'Texte à trous' },
     { value: 'SHORT_TEXT', label: 'Réponse courte' },
@@ -369,7 +373,7 @@ export class QuizPage implements OnChanges {
     if (this.modePage === 'quiz') {
       if (!this.questionsDisponiblesDuCours().length) {
         this.creationQuizDemandee = false;
-        this.erreur = 'Aucune banque de questions n’est encore disponible pour ce cours.';
+        this.erreur = 'Aucune banque de questions n’est encore disponible pour ces consignes.';
         return;
       }
       this.creationQuizDemandee = false;
@@ -379,7 +383,7 @@ export class QuizPage implements OnChanges {
     if (!this.banqueQuestionsParModule) {
       if (!this.questionsDisponiblesDuCours().length) {
         this.creationQuizDemandee = false;
-        this.erreur = 'Aucune question n’est encore associée à ce cours.';
+        this.erreur = 'Aucune question n’est encore associée à ces consignes.';
         return;
       }
       this.creationQuizDemandee = false;
@@ -389,7 +393,7 @@ export class QuizPage implements OnChanges {
     const module = this.coursModules.find((item) => this.nombreQuestionsDuModule(item.id) > 0);
     if (!module) {
       this.creationQuizDemandee = false;
-      this.erreur = 'Aucune question n’est encore associée aux modules de ce cours.';
+      this.erreur = 'Aucune question n’est encore associée aux modules des consignes.';
       return;
     }
     this.creationQuizDemandee = false;
@@ -423,7 +427,7 @@ export class QuizPage implements OnChanges {
               ? `Banque · ${this.titreModule(moduleIdBanque)}`
               : this.banqueQuestionsParModule
                 ? this.nomQuizDuCours
-                : `Banque · ${this.coursContextuelTitre ?? 'Cours'}`,
+                : `Banque · ${this.coursContextuelTitre ?? 'Consignes'}`,
             description: this.titreIntroductionQuizInitial.trim(),
             courseId: this.coursContextuelId,
             moduleId: moduleIdBanque,
@@ -1130,7 +1134,7 @@ export class QuizPage implements OnChanges {
             courseId: this.coursContextuelId ?? '',
             ...(generationPourBanqueCours
               ? {
-                  title: `Banque · ${this.coursContextuelTitre ?? 'Cours'}`,
+                  title: `Banque · ${this.coursContextuelTitre ?? 'Consignes'}`,
                   moduleId: '',
                 }
               : { moduleId }),
@@ -1138,6 +1142,7 @@ export class QuizPage implements OnChanges {
           this.questions = draft.questions.map((question) => ({
             ...question,
             options: question.options.map((option) => ({ ...option })),
+            formFields: question.formFields?.map((field) => ({ ...field })) ?? [],
             matrixRows: question.matrixRows.map((row) => ({ ...row })),
             matrixColumns: question.matrixColumns.map((column) => ({ ...column })),
             correctMatrix: { ...question.correctMatrix },
@@ -1524,6 +1529,7 @@ export class QuizPage implements OnChanges {
       const choixObligatoires =
         question.type === 'SINGLE_CHOICE' ||
         question.type === 'MULTIPLE_CHOICE' ||
+        question.type === 'VISUAL_IDENTIFICATION' ||
         question.type === 'TRUE_FALSE' ||
         question.type === 'DROPDOWN';
       const nombreBonnesReponsesMinimum = question.type === 'MULTIPLE_CHOICE' ? 2 : 1;
@@ -1531,11 +1537,23 @@ export class QuizPage implements OnChanges {
       if (
         (choixObligatoires &&
           (question.options.length < 2 ||
-            question.options.some((option) => !option.label.trim()) ||
+            question.options.some((option) =>
+              question.type === 'VISUAL_IDENTIFICATION'
+                ? !option.imageUrl?.trim()
+                : !option.label.trim(),
+            ) ||
             reponsesCorrectesDistinctes.size < nombreBonnesReponsesMinimum ||
+            (question.type === 'VISUAL_IDENTIFICATION' && reponsesCorrectesDistinctes.size !== 1) ||
             question.correctOptionIds.some(
               (optionId) => !question.options.some((option) => option.id === optionId),
             ))) ||
+        (question.type === 'FORM' &&
+          (!question.imageUrl?.trim() ||
+            question.formFields.length === 0 ||
+            question.formFields.some(
+              (field) => !field.label.trim() || !field.correctAnswer?.trim(),
+            ) ||
+            new Set(question.formFields.map((field) => field.id)).size !== question.formFields.length)) ||
         (question.type === 'RANKING' &&
           (question.options.length < 2 || question.options.some((option) => !option.label.trim()))) ||
         (question.type === 'MATRIX' &&
@@ -1560,7 +1578,7 @@ export class QuizPage implements OnChanges {
     });
     if (questionAvecChoixIncomplets) {
       this.erreur =
-        'Chaque question à choix doit contenir au moins deux choix renseignés et une réponse correcte; les choix multiples nécessitent au moins deux bonnes réponses.';
+        'Vérifiez les questions : les choix doivent être complets, les formulaires doivent avoir une image et des champs avec réponses attendues, et les choix multiples au moins deux bonnes réponses.';
       this.ongletEditeur = 'questions';
       return;
     }
@@ -1679,7 +1697,7 @@ export class QuizPage implements OnChanges {
   sourceQuiz(quiz: Quiz): string {
     const courseId = this.idCoursQuiz(quiz);
     if (courseId) {
-      return this.cours.find((course) => course.id === courseId)?.titre ?? 'Cours associé';
+      return this.cours.find((course) => course.id === courseId)?.titre ?? 'Consigne associée';
     }
     return quiz.lecon_id ? 'Leçon associée' : 'Aucune source';
   }
@@ -1749,7 +1767,7 @@ export class QuizPage implements OnChanges {
           this.quizs = [duplicated, ...this.quizs];
           this.quizADupliquer = null;
           this.coursCibleDuplicationId = '';
-          this.message = 'Le QCM a été dupliqué dans le cours sélectionné.';
+          this.message = 'Le QCM a été dupliqué dans les consignes sélectionnées.';
           this.quizsModifies.emit();
         },
         error: (error) => {
@@ -1826,7 +1844,7 @@ export class QuizPage implements OnChanges {
           this.quizs = this.quizs.map((item) => (item.id === unpublished.id ? unpublished : item));
           if (this.quizSelectionne?.id === unpublished.id) this.quizSelectionne = unpublished;
           this.message =
-            'Le QCM a été dépublié. Le cours associé est aussi dépublié s’il ne reste aucun autre QCM publié.';
+            'Le QCM a été dépublié. Les consignes associées sont aussi dépubliées s’il ne reste aucun autre QCM publié.';
           this.quizsModifies.emit();
         },
         error: (error) => {

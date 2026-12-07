@@ -132,7 +132,7 @@ import { Component, EventEmitter, Input, Output } from '@angular/core';
 export class CreationProgressComponent {
   @Input() etapeActive = 1;
   @Input() compact = false;
-  @Input() intituleParcours = 'du cours';
+  @Input() intituleParcours = 'de la consigne';
   @Input() etapesPersonnalisees: string[] | null = null;
   @Input() etapesNavigables: number[] = [];
 
@@ -140,8 +140,8 @@ export class CreationProgressComponent {
 
   private readonly etapesCours = [
     'Processus',
-    'Description du cours',
-    'Création du cours',
+    'Description de la consigne',
+    'Création de la consigne',
   ];
 
   get etapesAffichees(): string[] {

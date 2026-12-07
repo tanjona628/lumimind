@@ -55,7 +55,7 @@
     <div class="flex flex-wrap items-center justify-between gap-[10px]">
       <h3 class="m-0 text-body-sm font-bold text-[#1E1E1E]">Question {{ index + 1 }}</h3>
       <div class="flex items-center gap-[8px]">
-        <select [(ngModel)]="question.type" (ngModelChange)="demander({ type: 'change-question-type', question })"
+        <select [(ngModel)]="question.type" (ngModelChange)="changerTypeQuestion(question)"
           class="rounded-[8px] border border-[#dfe9e1] bg-white px-[10px] py-[8px] text-caption">
           @if (!typeQuestionDisponible(question.type)) { <option [value]="question.type">{{ question.type }}</option> }
           @for (type of typesQuestion; track type.value) { <option [value]="type.value">{{ type.label }}</option> }
@@ -83,16 +83,31 @@
       </label>
     </div>
     }
-    <label class="mt-[12px] block text-caption font-bold text-[#44524c]">Énoncé *
-      <textarea #questionEnonce [(ngModel)]="question.title" rows="2"
-        class="mt-[5px] w-full rounded-[8px] border border-[#dfe9e1] bg-white px-[10px] py-[8px] font-normal"
-        placeholder="Rédigez la question"></textarea>
-    </label>
-    <label class="mt-[10px] block text-caption font-bold text-[#44524c]">Aide ou contexte
-      <input [(ngModel)]="question.description"
-        class="mt-[5px] w-full rounded-[8px] border border-[#dfe9e1] bg-white px-[10px] py-[8px] font-normal"
-        placeholder="Texte d’aide affiché avec la question" />
-    </label>
+    @if (question.type !== 'FORM') {
+      <label class="mt-[12px] block text-caption font-bold text-[#44524c]">Énoncé *
+        <textarea #questionEnonce [(ngModel)]="question.title" rows="2"
+          class="mt-[5px] w-full rounded-[8px] border border-[#dfe9e1] bg-white px-[10px] py-[8px] font-normal"
+          placeholder="Rédigez la question"></textarea>
+      </label>
+      <label class="mt-[10px] block text-caption font-bold text-[#44524c]">Aide ou contexte
+        <input [(ngModel)]="question.description"
+          class="mt-[5px] w-full rounded-[8px] border border-[#dfe9e1] bg-white px-[10px] py-[8px] font-normal"
+          placeholder="Texte d’aide affiché avec la question" />
+      </label>
+    }
+    @if (question.type === 'FORM') {
+    <div class="mt-[12px] flex flex-wrap items-center justify-between gap-[10px] rounded-[10px] border border-[#dce9df] bg-[#f5faf6] p-[12px]">
+      <div>
+        <p class="m-0 text-caption font-bold text-[#2e6d4d]">Formulaire à correction automatique</p>
+        <p class="m-0 mt-[3px] text-caption text-[#68746b]">
+          {{ question.formFields.length }} champ(s) · {{ question.imageUrl ? 'Image ajoutée' : 'Image à ajouter' }}
+        </p>
+      </div>
+      <button type="button"
+        class="rounded-[8px] border border-[#cbdacf] bg-white px-[12px] py-[8px] text-caption font-bold text-[#2e6d4d] hover:bg-[#eef7ef]"
+        (click)="ouvrirFormulaire(question)">Configurer le formulaire</button>
+    </div>
+    }
     @if (question.source; as source) {
     <div
       class="mt-[10px] rounded-[8px] border border-[#d9e8dc] bg-[#f4f9f5] px-[10px] py-[9px] text-caption leading-[1.5] text-[#53615c]">
@@ -107,9 +122,68 @@
     }
     @if (question.options.length > 0) {
     <div class="mt-[12px]">
-      <p class="text-caption font-bold text-[#44524c]">Réponses / choix</p>
+      <p class="text-caption font-bold text-[#44524c]">
+        {{ question.type === 'VISUAL_IDENTIFICATION' ? 'Images proposées · cochez la bonne image' : 'Réponses / choix' }}
+      </p>
+      @if (question.type === 'VISUAL_IDENTIFICATION') {
+      <p class="mt-[4px] text-caption text-[#68746b]">
+        Ajoutez au moins deux images, puis cochez la bonne réponse.
+      </p>
+      <div class="mt-[10px] grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-[14px]">
+        @for (option of question.options; track option.id; let optionIndex = $index) {
+        <article class="relative min-w-0 max-w-[210px]">
+          <label
+            class="group relative flex aspect-square cursor-pointer flex-col items-center justify-center overflow-hidden rounded-[14px] border-2 p-[12px] text-center transition hover:border-[#358357] hover:bg-[#f0f8f2] focus-within:border-[#358357] focus-within:ring-2 focus-within:ring-[#358357]/20"
+            [class.border-dashed]="!option.imageUrl"
+            [class.border-solid]="option.imageUrl"
+            [class.border-[#cbd8ce]]="!option.imageUrl"
+            [class.border-[#358357]]="option.imageUrl"
+            [class.bg-[#f8fbf8]]="!option.imageUrl"
+            [class.bg-white]="option.imageUrl">
+            <input type="file" accept="image/jpeg,image/png,image/webp"
+              class="absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0"
+              [disabled]="televersementsImagesEnCours.has(option.id)"
+              [attr.aria-label]="'Choisir l’image ' + (optionIndex + 1)"
+              (change)="choisirImage(option, $event)" />
+            @if (option.imageUrl) {
+            <div class="absolute inset-0 flex items-center justify-center p-[8px]">
+              <app-assessment-option-image class="flex h-full w-full items-center justify-center"
+                [imageUrl]="option.imageUrl" [alt]="'Image proposée ' + (optionIndex + 1)" />
+            </div>
+            <span
+              class="pointer-events-none absolute inset-x-[8px] bottom-[8px] rounded-[7px] bg-[#17251dd9] px-[8px] py-[5px] text-caption font-semibold text-white opacity-0 transition group-hover:opacity-100">
+              Cliquer pour remplacer
+            </span>
+            } @else if (televersementsImagesEnCours.has(option.id)) {
+            <span class="mb-[8px] h-[22px] w-[22px] animate-spin rounded-full border-2 border-[#d7e5da] border-t-[#358357]"></span>
+            <span class="text-caption font-semibold text-[#2e6d4d]">Téléversement…</span>
+            } @else {
+            <span class="mb-[8px] flex h-[42px] w-[42px] items-center justify-center rounded-full bg-[#e8f3eb] text-[24px] leading-none text-[#358357]"
+              aria-hidden="true">+</span>
+            <span class="text-caption font-semibold text-[#2e6d4d]">Ajouter une image</span>
+            <span class="mt-[4px] text-[11px] text-[#7b887e]">JPG, PNG ou WebP</span>
+            }
+          </label>
+          <div class="mt-[8px] flex items-center justify-between gap-[8px]">
+            <label class="flex cursor-pointer items-center gap-[6px] text-caption font-semibold text-[#44524c]">
+              <input type="radio" [name]="question.id" [checked]="question.correctOptionIds.includes(option.id)"
+                (change)="demander({ type: 'toggle-correct-answer', question, optionId: option.id })"
+                [attr.aria-label]="'Définir l’image ' + (optionIndex + 1) + ' comme bonne réponse'" />
+              Bonne réponse
+            </label>
+            <button type="button" class="rounded-full px-[6px] text-body-sm text-red-700 hover:bg-red-50"
+              [attr.aria-label]="'Supprimer l’image ' + (optionIndex + 1)"
+              (click)="demander({ type: 'delete-option', question, index: optionIndex })">×</button>
+          </div>
+          @if (erreursTeleversementImage[option.id]) {
+          <p class="mt-[4px] text-caption text-red-700" role="alert">{{ erreursTeleversementImage[option.id] }}</p>
+          }
+        </article>
+        }
+      </div>
+      } @else {
       @for (option of question.options; track option.id; let optionIndex = $index) {
-      <div class="mt-[6px] flex items-center gap-[8px]">
+      <div class="mt-[8px] flex flex-wrap items-start gap-[8px]">
         @if (question.type === 'SINGLE_CHOICE' || question.type === 'TRUE_FALSE' || question.type === 'DROPDOWN') {
         <input type="radio" [name]="question.id" [checked]="question.correctOptionIds.includes(option.id)"
           (change)="demander({ type: 'toggle-correct-answer', question, optionId: option.id })"
@@ -145,6 +219,7 @@
           (click)="demander({ type: 'delete-option', question, index: optionIndex })">×</button>
         }
       </div>
+      }
       }
       @if (question.type === 'MATRIX') {
       <div class="mt-[12px] grid gap-[12px] sm:grid-cols-2">
@@ -251,7 +326,7 @@
     @for (type of typesQuestion; track type.value) {
     <button type="button"
       class="rounded-[9px] border border-[#dfe9e1] bg-white px-[10px] py-[8px] text-caption font-bold text-[#2e6d4d]"
-      (click)="demander({ type: 'add-question', questionType: type.value })">+ {{ type.label }}</button>
+      (click)="ajouterTypeQuestion(type.value)">+ {{ type.label }}</button>
     }
   </div>
   } @else if (coursContextuelId && banqueQuestionsParModule && ongletEditeur === 'questions') {
@@ -329,4 +404,162 @@
       (click)="demander({ type: 'save' })">{{ sauvegardeEnCours ? 'Enregistrement...' :
       'Enregistrer' }}</button>
   </div>
+  @if (formulaireQuestionEnEdition; as questionFormulaire) {
+  <div class="fixed inset-0 z-[130] flex items-center justify-center bg-[#16231b]/65 p-[12px] backdrop-blur-[3px] sm:p-[24px]"
+    role="presentation">
+    <section
+      class="flex h-[92vh] min-h-0 w-full max-w-[1180px] flex-col overflow-hidden rounded-[20px] border border-[#e1ebe3] bg-white shadow-[0_30px_100px_rgba(0,0,0,0.3)]"
+      role="dialog" aria-modal="true" aria-labelledby="form-builder-title">
+      <header class="flex items-center justify-between gap-[12px] border-b border-[#e8eee9] bg-[#fbfdfb] px-[18px] py-[14px] sm:px-[24px]">
+        <div>
+          <p class="m-0 text-caption font-bold uppercase tracking-[0.12em] text-[#358357]">Constructeur de formulaire</p>
+          <h2 id="form-builder-title" class="m-0 mt-[4px] text-body font-bold text-[#1e1e1e]">Image et champs de réponse</h2>
+        </div>
+        <button type="button"
+          class="flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-full border border-[#dfe9e1] text-body font-semibold text-[#526057] transition hover:bg-[#eef7ef]"
+          (click)="fermerFormulaire()" aria-label="Fermer le constructeur">×</button>
+      </header>
+      <div class="grid min-h-0 flex-1 grid-rows-[minmax(0,0.8fr)_minmax(0,1.2fr)] overflow-hidden lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)] lg:grid-rows-1">
+        <div class="flex min-h-0 flex-col overflow-hidden border-b border-[#e8eee9] bg-[#f7faf8] p-[14px] sm:p-[20px] lg:border-b-0 lg:border-r lg:p-[24px]">
+          <div class="mb-[10px] shrink-0">
+            <h3 class="m-0 text-body-sm font-bold text-[#1e1e1e]">Image de référence</h3>
+            <p class="m-0 mt-[4px] text-caption leading-[1.5] text-[#68746b]">
+              Choisissez une image à associer au formulaire. Formats image courants jusqu’à 5 Mio.
+            </p>
+          </div>
+          <label
+            class="group relative flex min-h-0 flex-1 cursor-pointer items-center justify-center overflow-hidden rounded-[16px] border-2 border-dashed border-[#cbd8ce] bg-white transition hover:border-[#358357] hover:bg-[#f4faf5] focus-within:ring-2 focus-within:ring-[#358357]/30">
+            <input type="file" accept="image/*"
+              class="absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0"
+              [disabled]="televersementsImagesEnCours.has(questionFormulaire.id)"
+              aria-label="Choisir l’image du formulaire"
+              (change)="choisirImageFormulaire(questionFormulaire, $event)" />
+            @if (questionFormulaire.imageUrl) {
+            <div class="absolute inset-0 flex items-center justify-center p-[12px]">
+              <app-assessment-option-image class="flex h-full w-full items-center justify-center"
+                [imageUrl]="questionFormulaire.imageUrl" [alt]="'Image de référence du formulaire'" />
+            </div>
+            <span class="pointer-events-none absolute bottom-[12px] rounded-full bg-[#17251dd9] px-[12px] py-[7px] text-caption font-semibold text-white opacity-0 transition group-hover:opacity-100">
+              Cliquer pour remplacer
+            </span>
+            } @else if (televersementsImagesEnCours.has(questionFormulaire.id)) {
+            <span class="flex flex-col items-center text-center">
+              <span class="mb-[10px] h-[28px] w-[28px] animate-spin rounded-full border-[3px] border-[#d7e5da] border-t-[#358357]"></span>
+              <span class="text-caption font-semibold text-[#2e6d4d]">Téléversement en cours…</span>
+            </span>
+            } @else {
+            <span class="flex flex-col items-center px-[20px] text-center">
+              <span class="mb-[12px] flex h-[54px] w-[54px] items-center justify-center rounded-full bg-[#e8f3eb] text-[30px] leading-none text-[#358357]" aria-hidden="true">+</span>
+              <span class="text-body-sm font-bold text-[#2e6d4d]">Cliquez pour ajouter une image</span>
+              <span class="mt-[5px] text-caption text-[#7b887e]">JPG, PNG, GIF, WebP, SVG, AVIF…</span>
+            </span>
+            }
+          </label>
+          @if (erreursTeleversementImage[questionFormulaire.id]) {
+          <p class="mb-0 mt-[8px] text-caption text-red-700" role="alert">
+            {{ erreursTeleversementImage[questionFormulaire.id] }}
+          </p>
+          }
+        </div>
+        <div class="flex min-h-0 flex-col overflow-hidden p-[14px] sm:p-[20px] lg:p-[24px]">
+          <div class="mb-[12px] shrink-0">
+            <h3 class="m-0 text-body-sm font-bold text-[#1e1e1e]">Formulaire</h3>
+            <p class="m-0 mt-[4px] text-caption leading-[1.5] text-[#68746b]">
+              Ajoutez les libellés, choisissez le type de champ et indiquez la réponse attendue pour la correction automatique.
+            </p>
+          </div>
+          <label class="block text-caption font-bold text-[#44524c]">Titre ou consigne *
+            <input [(ngModel)]="questionFormulaire.title"
+              class="mt-[5px] w-full rounded-[9px] border border-[#dfe9e1] bg-white px-[11px] py-[9px] font-normal"
+              placeholder="Ex. Complétez les informations de l’équipement" />
+          </label>
+          @if (questionFormulaire.formFields.length > 0) {
+          <div class="mt-[12px] min-h-0 flex-1 space-y-[10px] overflow-y-auto pr-[6px]">
+            @for (field of questionFormulaire.formFields; track field.id; let fieldIndex = $index) {
+            <article class="rounded-[12px] border border-[#e1ebe3] bg-[#fbfdfb] p-[10px] sm:p-[12px]">
+              @if (champFormulaireReplie(field)) {
+              <div class="flex items-center gap-[8px]">
+                <button type="button"
+                  class="grid min-w-0 flex-1 grid-cols-2 items-center gap-[12px] text-left"
+                  (click)="ouvrirChampFormulaire(field)"
+                  [attr.aria-label]="'Modifier le champ ' + (field.label || (fieldIndex + 1))">
+                  <span class="truncate text-caption font-semibold text-[#33463a]">
+                    {{ field.label || 'Libellé à compléter' }}
+                  </span>
+                  <span class="truncate border-l border-[#e1ebe3] pl-[12px] text-caption text-[#68746b]">
+                    {{ field.correctAnswer || 'Réponse à compléter' }}
+                  </span>
+                </button>
+                <button type="button" class="shrink-0 rounded-full px-[7px] py-[3px] text-body-sm text-red-700 hover:bg-red-50"
+                  (click)="supprimerChampFormulaire(questionFormulaire, field)"
+                  [attr.aria-label]="'Supprimer le champ ' + (fieldIndex + 1)">×</button>
+              </div>
+              } @else {
+              <div (focusout)="terminerEditionChampFormulaire(field, $event)">
+              <div class="mb-[8px] flex items-center justify-between gap-[8px]">
+                <h4 class="m-0 text-caption font-bold text-[#2e6d4d]">Champ {{ fieldIndex + 1 }}</h4>
+                <div class="flex items-center gap-[4px]">
+                  <button type="button" class="rounded-full px-[8px] py-[3px] text-body-sm text-[#526057] hover:bg-[#eef7ef]"
+                    (click)="replierChampFormulaire(field)"
+                    [attr.aria-label]="'Replier le champ ' + (fieldIndex + 1)"
+                    title="Replier le champ">−</button>
+                  <button type="button" class="rounded-full px-[8px] py-[3px] text-body-sm text-red-700 hover:bg-red-50"
+                    (click)="supprimerChampFormulaire(questionFormulaire, field)"
+                    [attr.aria-label]="'Supprimer le champ ' + (fieldIndex + 1)">×</button>
+                </div>
+              </div>
+              <div class="grid gap-[9px] sm:grid-cols-2">
+                <label class="text-caption font-semibold text-[#44524c]">Libellé du champ *
+                  <input [(ngModel)]="field.label"
+                    class="mt-[4px] w-full rounded-[8px] border border-[#dfe9e1] bg-white px-[9px] py-[8px] font-normal"
+                    placeholder="Ex. Nom de l’équipement"
+                    (focus)="ouvrirChampFormulaire(field)" />
+                </label>
+                <label class="text-caption font-semibold text-[#44524c]">Type de champ
+                  <select [(ngModel)]="field.type"
+                    class="mt-[4px] w-full rounded-[8px] border border-[#dfe9e1] bg-white px-[9px] py-[8px] font-normal">
+                    @for (typeChamp of typesChampFormulaire; track typeChamp.value) {
+                    <option [value]="typeChamp.value">{{ typeChamp.label }}</option>
+                    }
+                  </select>
+                </label>
+              </div>
+              <label class="mt-[10px] block text-caption font-semibold text-[#44524c]">Réponse attendue *
+                @if (field.type === 'TEXTAREA') {
+                <textarea [(ngModel)]="field.correctAnswer" rows="2"
+                  class="mt-[4px] w-full rounded-[8px] border border-[#dfe9e1] bg-white px-[9px] py-[8px] font-normal"
+                  placeholder="Saisissez la réponse correcte"
+                  (focus)="ouvrirChampFormulaire(field)"></textarea>
+                } @else {
+                <input [(ngModel)]="field.correctAnswer"
+                  [type]="field.type === 'NUMBER' ? 'number' : field.type === 'DATE' ? 'date' : 'text'"
+                  class="mt-[4px] w-full rounded-[8px] border border-[#dfe9e1] bg-white px-[9px] py-[8px] font-normal"
+                  placeholder="Saisissez la réponse correcte"
+                  (focus)="ouvrirChampFormulaire(field)" />
+                }
+              </label>
+              </div>
+              }
+            </article>
+            }
+          </div>
+          } @else {
+          <div class="mt-[12px] min-h-0 flex-1 overflow-y-auto rounded-[12px] border border-dashed border-[#cbdacf] px-[14px] py-[22px] text-center">
+            <p class="m-0 text-caption text-[#68746b]">Aucun champ pour le moment.</p>
+          </div>
+          }
+          <button type="button"
+            class="mt-[10px] shrink-0 self-start rounded-[9px] border border-[#cbdacf] bg-white px-[12px] py-[8px] text-caption font-bold text-[#2e6d4d] transition hover:bg-[#eef7ef]"
+            (click)="ajouterChampFormulaire(questionFormulaire)">+ Ajouter un champ</button>
+        </div>
+      </div>
+      <footer class="flex shrink-0 flex-wrap items-center justify-between gap-[10px] border-t border-[#e8eee9] bg-[#fbfdfb] px-[18px] py-[12px] sm:px-[24px]">
+        <p class="m-0 text-caption text-[#68746b]">Le formulaire sera noté automatiquement à la soumission du QCM.</p>
+        <button type="button"
+          class="rounded-[9px] bg-[#2e6d4d] px-[16px] py-[9px] text-caption font-bold text-white transition hover:bg-[#24583e]"
+          (click)="fermerFormulaire()">Terminer</button>
+      </footer>
+    </section>
+  </div>
+  }
 </section>

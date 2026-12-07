@@ -93,7 +93,7 @@ describe('QuizPage', () => {
 
   it('inclut la création du cours dans la progression du QCM', () => {
     expect(component.etapesProgressionQuiz).toEqual([
-      'Créer un cours',
+      'Créer des consignes',
       'Banque de questions',
       'Créer un QCM ',
       'Sélection des questions',
@@ -482,6 +482,8 @@ describe('QuizPage', () => {
       required: true,
       points: 1,
       options: [],
+      imageUrl: null,
+      formFields: [],
       matrixRows: [],
       matrixColumns: [],
       correctMatrix: {},

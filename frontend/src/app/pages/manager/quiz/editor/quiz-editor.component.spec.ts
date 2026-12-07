@@ -1,13 +1,24 @@
 import '@angular/compiler';
 
-import { ElementRef, QueryList } from '@angular/core';
+import { ChangeDetectorRef, ElementRef, QueryList } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { of } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 
+import { ApiService, AssessmentAnswerOption } from '../../../../services/api/api.services';
+import { AssessmentQuestionEditorService } from '../../shared/assessment-question-editor.service';
 import { QuizEditorComponent } from './quiz-editor.component';
 
 describe('QuizEditorComponent', () => {
+  const createComponent = () =>
+    new QuizEditorComponent(
+      new AssessmentQuestionEditorService(),
+      { uploadQuizOptionImage: vi.fn() } as unknown as ApiService,
+      { markForCheck: vi.fn() } as unknown as ChangeDetectorRef,
+    );
+
   it('uses question-focused titles for the question bank and quiz titles for quiz editing', () => {
-    const component = new QuizEditorComponent();
+    const component = createComponent();
 
     component.modeBanqueQuestions = true;
     expect(component.titreFormulaire).toBe('Nouvelle question');
@@ -23,7 +34,7 @@ describe('QuizEditorComponent', () => {
   });
 
   it('focuses the latest question statement after adding a question', async () => {
-    const component = new QuizEditorComponent();
+    const component = createComponent();
     const firstFocus = vi.fn();
     const latestFocus = vi.fn();
     const fields = new QueryList<ElementRef<Pick<HTMLTextAreaElement, 'focus'>>>();
@@ -46,5 +57,84 @@ describe('QuizEditorComponent', () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+
+  it('refreshes the editor as soon as an image upload completes', () => {
+    const markForCheck = vi.fn();
+    const option: AssessmentAnswerOption = { id: 'option-1', label: '' };
+    const imageUrl = '/quizzes/options/images/11111111-1111-4111-8111-111111111111';
+    const component = new QuizEditorComponent(
+      new AssessmentQuestionEditorService(),
+      { uploadQuizOptionImage: vi.fn(() => of({ url: imageUrl })) } as unknown as ApiService,
+      { markForCheck } as unknown as ChangeDetectorRef,
+    );
+    const input = {
+      files: [{ type: 'image/png', size: 12 }],
+      value: 'image.png',
+    } as unknown as HTMLInputElement;
+
+    component.choisirImage(option, { target: input } as unknown as Event);
+
+    expect(option.imageUrl).toBe(imageUrl);
+    expect(component.televersementsImagesEnCours.has(option.id)).toBe(false);
+    expect(markForCheck).toHaveBeenCalledOnce();
+    expect(input.value).toBe('');
+  });
+
+  it('opens the large form editor for a new form question and adds fields', () => {
+    const editor = new AssessmentQuestionEditorService();
+    const component = new QuizEditorComponent(
+      editor,
+      { uploadQuizOptionImage: vi.fn() } as unknown as ApiService,
+      { markForCheck: vi.fn() } as unknown as ChangeDetectorRef,
+    );
+    component.action.subscribe((action) => {
+      if (action.type === 'add-question') {
+        component.questions.push(editor.createQuestion(action.questionType));
+      }
+    });
+
+    component.ajouterTypeQuestion('FORM');
+
+    const question = component.formulaireQuestionEnEdition;
+    expect(question?.type).toBe('FORM');
+    expect(question?.formFields).toHaveLength(0);
+
+    component.ajouterChampFormulaire(question!);
+
+    expect(question?.formFields).toHaveLength(1);
+    expect(question?.formFields[0].type).toBe('TEXT');
+
+    const field = question!.formFields[0];
+    component.replierChampFormulaire(field);
+    expect(component.champFormulaireReplie(field)).toBe(true);
+
+    component.ouvrirChampFormulaire(field);
+    expect(component.champFormulaireReplie(field)).toBe(false);
+  });
+
+  it('uses the form title instead of the generic statement and context fields', async () => {
+    await TestBed.configureTestingModule({
+      imports: [QuizEditorComponent],
+      providers: [
+        {
+          provide: ApiService,
+          useValue: { uploadQuizOptionImage: vi.fn() },
+        },
+      ],
+    }).compileComponents();
+
+    const fixture = TestBed.createComponent(QuizEditorComponent);
+    const component = fixture.componentInstance;
+    component.modeBanqueQuestions = true;
+    const question = new AssessmentQuestionEditorService().createQuestion('FORM');
+    component.questions = [question];
+    component.ouvrirFormulaire(question);
+    fixture.detectChanges();
+
+    const content = fixture.nativeElement.textContent as string;
+    expect(content).toContain('Titre ou consigne');
+    expect(content).not.toContain('Énoncé *');
+    expect(content).not.toContain('Aide ou contexte');
   });
 });

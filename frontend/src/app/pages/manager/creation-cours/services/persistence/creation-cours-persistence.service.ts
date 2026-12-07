@@ -49,7 +49,7 @@ export class CreationCoursPersistenceService {
     }
 
     if (!ctx.titre.trim()) {
-      return 'Le titre du cours est obligatoire.';
+      return 'Le titre de la consigne est obligatoire.';
     }
 
     let structureModules: ModuleCours[];

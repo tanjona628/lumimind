@@ -38,7 +38,7 @@ export class CreationCoursCoordinatorError extends Error {
     readonly causeErreur?: unknown,
     readonly documentType?: Exclude<DocumentCoursTeleverse, null>,
   ) {
-    super('Échec du téléversement du document associé au cours.');
+    super('Échec du téléversement du document associé aux consignes.');
     this.name = 'CreationCoursCoordinatorError';
   }
 }

@@ -1,5 +1,5 @@
 import { Injectable } from '@angular/core';
-import { QuizQuestion } from '../../../services/api/api.services';
+import { AssessmentAnswerOption, QuizQuestion } from '../../../services/api/api.services';
 import { ResultatQuestionQuiz, ResultatQuiz } from '../models/admin.models';
 
 /** Service autonome pour l'évaluation d'un quiz ou sondage en simulation apprenant. */
@@ -79,9 +79,9 @@ export class EvaluationService {
 
   // ── Réponses utilisateur ───────────────────────────────────────────────────
 
-  optionsQuestion(question: QuizQuestion): Array<{ id: string; label: string }> {
+  optionsQuestion(question: QuizQuestion): AssessmentAnswerOption[] {
     if (question.options?.length) {
-      return question.options.map((opt) => ({ id: opt.id, label: opt.label }));
+      return question.options.map((opt) => ({ ...opt }));
     }
     return (question.propositions ?? []).map((label, i) => ({ id: `option-${i}`, label }));
   }
@@ -135,6 +135,21 @@ export class EvaluationService {
   reponseTexte(question: QuizQuestion): string {
     const answer = this.reponses[this.idQuestion(question)];
     return typeof answer === 'string' ? answer : '';
+  }
+
+  reponseChampFormulaire(question: QuizQuestion, fieldId: string): string {
+    const answer = this.reponses[this.idQuestion(question)];
+    if (typeof answer !== 'object' || answer === null || Array.isArray(answer)) return '';
+    return answer[fieldId] ?? '';
+  }
+
+  repondreChampFormulaire(question: QuizQuestion, fieldId: string, value: string): void {
+    const questionId = this.idQuestion(question);
+    const answer = this.reponses[questionId];
+    const current = typeof answer === 'object' && answer !== null && !Array.isArray(answer)
+      ? answer
+      : {};
+    this.reponses[questionId] = { ...current, [fieldId]: value };
   }
 
   repondre(question: QuizQuestion, value: string): void {
@@ -235,6 +250,9 @@ export class EvaluationService {
     if (Array.isArray(reponse)) return reponse;
     if (typeof reponse === 'string') return [reponse];
     if (typeof reponse === 'object' && reponse !== null) {
+      if (this.typeQuestion(question) === 'FORM') {
+        return (question.formFields ?? []).map((field) => reponse[field.id] ?? '');
+      }
       const reponses = Object.entries(reponse)
         .filter(([, v]) => Boolean(v))
         .map(([row, col]) => `${row}:${col}`);
@@ -245,6 +263,20 @@ export class EvaluationService {
 
   private questionCorrecte(question: QuizQuestion, reponsesUtilisateur: string[]): boolean {
     const type = this.typeQuestion(question);
+    if (type === 'FORM') {
+      const fields = question.formFields ?? [];
+      return fields.length > 0 && fields.every((field, index) => {
+        const answer = reponsesUtilisateur[index] ?? '';
+        if (field.type === 'NUMBER') {
+          return (
+            typeof field.correctAnswer === 'string' &&
+            answer.trim() !== '' &&
+            Number(answer) === Number(field.correctAnswer)
+          );
+        }
+        return answer.trim() === (field.correctAnswer ?? '').trim();
+      });
+    }
     if (type === 'SHORT_TEXT' || type === 'REPONSE_COURTE' || type === 'FILL_IN_THE_BLANK') {
       const reponseUtilisateur = this.normaliserReponseTexte(reponsesUtilisateur[0] ?? '');
       return Boolean(
@@ -266,6 +298,9 @@ export class EvaluationService {
   }
 
   private reponsesCorrectes(question: QuizQuestion): string[] {
+    if (this.typeQuestion(question) === 'FORM') {
+      return (question.formFields ?? []).map((field) => field.correctAnswer ?? '');
+    }
     if (
       this.typeQuestion(question) === 'SHORT_TEXT' ||
       this.typeQuestion(question) === 'REPONSE_COURTE' ||

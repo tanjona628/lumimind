@@ -173,7 +173,7 @@ export class CourseDocumentReaderComponent implements OnChanges, OnDestroy {
           if (version !== this.versionChargement) return;
           this.erreur =
             error.error?.detail ??
-            'Impossible de charger le document du cours. Vérifiez votre connexion puis réessayez.';
+            'Impossible de charger le document des consignes. Vérifiez votre connexion puis réessayez.';
           this.cdr.markForCheck();
         },
       });

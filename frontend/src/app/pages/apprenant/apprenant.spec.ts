@@ -137,7 +137,7 @@ describe('UserComponent', () => {
     fixture.detectChanges();
 
     expect(component.menus.map(({ label }) => label)).toEqual([
-      'Cours_QCM',
+      'Consignes & QCM',
       'Sondages',
       'Tests',
     ]);
@@ -147,8 +147,8 @@ describe('UserComponent', () => {
   it('shows managers their assigned-course menu while preserving the learner view', () => {
     roles = ['manager'];
 
-    expect(component.menus[0].label).toBe('Mes Cours_QCM');
-    expect(component.menuActifSidebar).toBe('Mes Cours_QCM');
+    expect(component.menus[0].label).toBe('Mes consignes & QCM');
+    expect(component.menuActifSidebar).toBe('Mes consignes & QCM');
     expect(component.userRoleLabel).toBe('Manager / apprenant');
   });
 
@@ -184,7 +184,7 @@ describe('UserComponent', () => {
     fixture.detectChanges();
 
     expect(component.courseQuizId).toBe('course-1');
-    expect(fixture.nativeElement.textContent).toContain('Évaluations du cours');
+    expect(fixture.nativeElement.textContent).toContain('Évaluations des consignes');
   });
 
   it('starts the timed session as soon as the learner selects a quiz', () => {

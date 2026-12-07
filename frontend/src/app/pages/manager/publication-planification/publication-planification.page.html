@@ -30,7 +30,7 @@
       <p class="eyebrow">Diffusion des contenus</p>
       <h1>Publication &amp; planification</h1>
       <p class="intro">
-        Organisez la publication des cours, QCM, sondages et tests après leur validation.
+        Organisez la publication des consignes, QCM, sondages et tests après leur validation.
       </p>
     </div>
     <button
@@ -53,7 +53,7 @@
   @if (chargement) {
     <div class="empty-state" role="status">Chargement des contenus…</div>
   } @else if (!contenus.length) {
-    <div class="empty-state">Aucun cours, QCM, sondage ou test n’est associé à votre compte.</div>
+    <div class="empty-state">Aucune consigne, QCM, sondage ou test n’est associé à votre compte.</div>
   } @else {
     <div class="publication-list">
       <div class="publication-filters" aria-label="Filtres des contenus">
@@ -72,7 +72,7 @@
               [class.active]="filtreType === 'cours'"
               (click)="filtreType = 'cours'"
             >
-              Cours
+              Consignes
             </button>
             <button
               type="button"
@@ -274,7 +274,7 @@
           @if ((item.type === 'quiz' || item.type === 'cours') && publicationPossible) {
             <section class="publication-section quiz-audience-section">
               <div>
-                <h3>{{ item.type === 'cours' ? 'Personnes assignées au cours' : 'Personnes qui pourront faire le QCM' }}</h3>
+                <h3>{{ item.type === 'cours' ? 'Personnes assignées aux consignes' : 'Personnes qui pourront faire le QCM' }}</h3>
                 <p>
                   Sélectionnez les utilisateurs ou groupes autorisés à accéder au contenu.
                 </p>
@@ -332,7 +332,7 @@
           @if (item.type === 'cours') {
             <section class="publication-section">
               <div>
-                <h3>Fin d’accès au cours et à ses QCM</h3>
+                <h3>Fin d’accès aux consignes et à leurs QCM</h3>
                 <p>L’accès sera fermé à la fin de la journée choisie. Ce champ est facultatif.</p>
               </div>
               <label class="date-field">

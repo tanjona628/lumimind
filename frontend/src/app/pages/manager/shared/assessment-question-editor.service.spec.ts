@@ -51,6 +51,29 @@ describe('AssessmentQuestionEditorService', () => {
     expect(question.correctOptionIds).toEqual([question.options[0].id]);
   });
 
+  it('creates visual identification choices and allows selecting only one correct image', () => {
+    const question = editor.createQuestion('VISUAL_IDENTIFICATION', 'QUIZ');
+    expect(question.options).toHaveLength(1);
+
+    editor.addOption(question, 'QUIZ');
+    expect(question.options).toHaveLength(2);
+
+    editor.toggleCorrectAnswer(question, question.options[0].id);
+    editor.toggleCorrectAnswer(question, question.options[1].id);
+
+    expect(question.correctOptionIds).toEqual([question.options[1].id]);
+    expect(question.feedbackIncorrect).toContain('image');
+  });
+
+  it('creates form questions with no predefined fields and form-specific feedback', () => {
+    const question = editor.createQuestion('FORM', 'QUIZ');
+
+    expect(question.formFields).toEqual([]);
+    expect(question.imageUrl).toBeNull();
+    expect(question.feedbackCorrect).toContain('formulaire');
+    expect(question.feedbackIncorrect).toContain('formulaire');
+  });
+
   it('adds one or multiple correct options to the incorrect-answer feedback', () => {
     const question = editor.createQuestion('SINGLE_CHOICE', 'QUIZ');
     question.feedbackIncorrect = 'Réponse incorrecte.';

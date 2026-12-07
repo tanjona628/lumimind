@@ -7,10 +7,10 @@
   </header>
 
   @if (chargement) {
-    <section class="reading-state" role="status">Chargement du cours…</section>
+    <section class="reading-state" role="status">Chargement des consignes…</section>
   } @else if (erreur) {
     <section class="reading-state reading-error" role="alert">
-      <h1>Le cours n’est pas accessible</h1>
+      <h1>La consigne n’est pas accessible</h1>
       <p>{{ erreur }}</p>
       <button type="button" class="back-button" (click)="retourAuxCours()">
         Retour à mes cours
@@ -24,9 +24,9 @@
 
       @if (coursManuel) {
         <div class="manual-course-layout">
-          <aside class="manual-course-outline" aria-label="Sommaire du cours">
+          <aside class="manual-course-outline" aria-label="Sommaire des consignes">
             <header class="manual-outline-heading">
-              <p>Sommaire du cours</p>
+              <p>Sommaire des consignes</p>
               <h2>{{ currentCourse.titre }}</h2>
               <span>
                 {{ nombreLeconsConsultees }} / {{ nombreLeconsTerminales }} leçons consultées
@@ -44,7 +44,7 @@
             </header>
 
             @if (sommaireManuel.length) {
-              <nav class="manual-outline-list" aria-label="Leçons du cours">
+              <nav class="manual-outline-list" aria-label="Leçons des consignes">
                 @for (item of sommaireVisible; track item.code) {
                   <button
                     type="button"
@@ -85,11 +85,11 @@
                 }
               </nav>
             } @else {
-              <p class="manual-outline-empty">Aucune leçon n’est disponible dans ce cours.</p>
+              <p class="manual-outline-empty">Aucune leçon n’est disponible dans ces consignes.</p>
             }
           </aside>
 
-          <section class="manual-course-reader" aria-label="Contenu du cours">
+          <section class="manual-course-reader" aria-label="Contenu des consignes">
             <app-editeur-cours
               [lectureSeule]="true"
               [ouvrirEnEdition]="true"
@@ -109,7 +109,7 @@
           <section class="reading-state" role="status">Préparation du lecteur sécurisé…</section>
         } @error {
           <section class="reading-state reading-error" role="alert">
-            Le lecteur de cours n’a pas pu être chargé. Actualisez la page puis réessayez.
+            Le lecteur des consignes n’a pas pu être chargé. Actualisez la page puis réessayez.
           </section>
         }
       }

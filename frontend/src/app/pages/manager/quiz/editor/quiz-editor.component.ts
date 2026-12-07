@@ -1,5 +1,6 @@
 import { CommonModule } from '@angular/common';
 import {
+  ChangeDetectorRef,
   Component,
   ElementRef,
   EventEmitter,
@@ -9,8 +10,11 @@ import {
   ViewChildren,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { ApiService } from '../../../../services/api/api.services';
 
 import {
+  AssessmentFormField,
+  AssessmentFormFieldType,
   AssessmentQuestionDraft,
   AssessmentQuestionType,
   Course,
@@ -19,6 +23,7 @@ import {
 } from '../../../../services/api/api.services';
 import { AssessmentQuestionEditorService } from '../../shared/assessment-question-editor.service';
 import { AssessmentEditorAction } from '../../shared/assessment-editor-action';
+import { AssessmentOptionImageComponent } from '../../shared/assessment-option-image.component';
 import { QuizAudienceSelectorComponent } from './quiz-audience-selector.component';
 
 export type QuizEditorAction =
@@ -29,7 +34,7 @@ export type QuizEditorAction =
 @Component({
   selector: 'app-quiz-editor',
   standalone: true,
-  imports: [CommonModule, FormsModule, QuizAudienceSelectorComponent],
+  imports: [CommonModule, FormsModule, AssessmentOptionImageComponent, QuizAudienceSelectorComponent],
   templateUrl: './quiz-editor.component.html',
 })
 export class QuizEditorComponent {
@@ -57,12 +62,27 @@ export class QuizEditorComponent {
     points: number;
   }>();
 
-  constructor(private readonly questionEditor: AssessmentQuestionEditorService) {}
+  constructor(
+    private readonly questionEditor: AssessmentQuestionEditorService,
+    private readonly api: ApiService,
+    private readonly changeDetectorRef: ChangeDetectorRef,
+  ) {}
 
   @ViewChildren('questionEnonce')
   questionEnonces!: QueryList<ElementRef<Pick<HTMLTextAreaElement, 'focus'>>>;
 
   formulaireQuestionOuvert = false;
+  formulaireQuestionId: string | null = null;
+  champFormulaireEnEditionId: string | null = null;
+  readonly champsFormulaireReplis = new Set<string>();
+  readonly typesChampFormulaire: Array<{ value: AssessmentFormFieldType; label: string }> = [
+    { value: 'TEXT', label: 'Texte court' },
+    { value: 'TEXTAREA', label: 'Texte long' },
+    { value: 'NUMBER', label: 'Nombre' },
+    { value: 'DATE', label: 'Date' },
+  ];
+  readonly televersementsImagesEnCours = new Set<string>();
+  readonly erreursTeleversementImage: Record<string, string> = {};
 
   get titreFormulaire(): string {
     if (this.modeBanqueQuestions) {
@@ -103,6 +123,148 @@ export class QuizEditorComponent {
 
   retourIncorrectAvecBonneReponse(question: AssessmentQuestionDraft): string {
     return this.questionEditor.retourIncorrectAvecBonneReponse(question);
+  }
+
+  get formulaireQuestionEnEdition(): AssessmentQuestionDraft | null {
+    return this.questions.find((question) => question.id === this.formulaireQuestionId) ?? null;
+  }
+
+  ajouterTypeQuestion(type: AssessmentQuestionType): void {
+    const nombreQuestionsAvant = this.questions.length;
+    this.demander({ type: 'add-question', questionType: type });
+    if (type === 'FORM' && this.questions.length > nombreQuestionsAvant) {
+      this.ouvrirFormulaire(this.questions[this.questions.length - 1]);
+    }
+  }
+
+  changerTypeQuestion(question: AssessmentQuestionDraft): void {
+    this.demander({ type: 'change-question-type', question });
+    if (question.type === 'FORM') this.ouvrirFormulaire(question);
+  }
+
+  ouvrirFormulaire(question: AssessmentQuestionDraft): void {
+    this.formulaireQuestionId = question.id;
+  }
+
+  fermerFormulaire(): void {
+    this.formulaireQuestionId = null;
+  }
+
+  ajouterChampFormulaire(question: AssessmentQuestionDraft): void {
+    const id = `field-${globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`}`;
+    question.formFields.push({
+      id,
+      label: '',
+      type: 'TEXT',
+      correctAnswer: '',
+    });
+    this.champFormulaireEnEditionId = id;
+  }
+
+  champFormulaireReplie(field: AssessmentFormField): boolean {
+    return (
+      this.champsFormulaireReplis.has(field.id) ||
+      (Boolean(field.label.trim() && field.correctAnswer?.trim()) &&
+        this.champFormulaireEnEditionId !== field.id)
+    );
+  }
+
+  ouvrirChampFormulaire(field: AssessmentFormField): void {
+    this.champsFormulaireReplis.delete(field.id);
+    this.champFormulaireEnEditionId = field.id;
+  }
+
+  replierChampFormulaire(field: AssessmentFormField): void {
+    this.champsFormulaireReplis.add(field.id);
+    if (this.champFormulaireEnEditionId === field.id) {
+      this.champFormulaireEnEditionId = null;
+    }
+  }
+
+  terminerEditionChampFormulaire(field: AssessmentFormField, event: FocusEvent): void {
+    const article = event.currentTarget;
+    const prochainElement = event.relatedTarget;
+    if (article instanceof HTMLElement && prochainElement instanceof Node && article.contains(prochainElement)) {
+      return;
+    }
+    if (field.label.trim() && field.correctAnswer?.trim()) {
+      this.champFormulaireEnEditionId = null;
+    }
+  }
+
+  supprimerChampFormulaire(question: AssessmentQuestionDraft, field: AssessmentFormField): void {
+    question.formFields = question.formFields.filter((item) => item.id !== field.id);
+    this.champsFormulaireReplis.delete(field.id);
+    if (this.champFormulaireEnEditionId === field.id) this.champFormulaireEnEditionId = null;
+  }
+
+  choisirImageFormulaire(question: AssessmentQuestionDraft, event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+
+    if (!file.type.startsWith('image/')) {
+      this.erreursTeleversementImage[question.id] =
+        'Choisissez un fichier image compatible avec votre navigateur.';
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      this.erreursTeleversementImage[question.id] = 'L’image ne peut pas dépasser 5 Mio.';
+      return;
+    }
+
+    delete this.erreursTeleversementImage[question.id];
+    this.televersementsImagesEnCours.add(question.id);
+    this.changeDetectorRef.markForCheck();
+    this.api.uploadQuizOptionImage(file).subscribe({
+      next: ({ url }) => {
+        question.imageUrl = url;
+        this.televersementsImagesEnCours.delete(question.id);
+        this.changeDetectorRef.markForCheck();
+      },
+      error: (error: unknown) => {
+        console.error('Impossible de téléverser l’image de référence du formulaire.', error);
+        this.televersementsImagesEnCours.delete(question.id);
+        this.erreursTeleversementImage[question.id] =
+          'Le téléversement a échoué. Vérifiez le format et la taille de l’image.';
+        this.changeDetectorRef.markForCheck();
+      },
+    });
+  }
+
+  choisirImage(option: AssessmentQuestionDraft['options'][number], event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+
+    if (!file.type.startsWith('image/')) {
+      this.erreursTeleversementImage[option.id] =
+        'Choisissez un fichier image compatible avec votre navigateur.';
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      this.erreursTeleversementImage[option.id] = 'L’image ne peut pas dépasser 5 Mio.';
+      return;
+    }
+
+    delete this.erreursTeleversementImage[option.id];
+    this.televersementsImagesEnCours.add(option.id);
+    this.api.uploadQuizOptionImage(file).subscribe({
+      next: ({ url }) => {
+        option.imageUrl = url;
+        this.televersementsImagesEnCours.delete(option.id);
+        this.changeDetectorRef.markForCheck();
+      },
+      error: (error: unknown) => {
+        console.error('Impossible de téléverser une image de réponse.', error);
+        this.televersementsImagesEnCours.delete(option.id);
+        this.erreursTeleversementImage[option.id] =
+          'Le téléversement a échoué. Vérifiez le format et la taille de l’image.';
+        this.changeDetectorRef.markForCheck();
+      },
+    });
   }
 
   totalPointsAttribues(): number {

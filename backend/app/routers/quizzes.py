@@ -7,8 +7,9 @@ from datetime import datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 from pydantic import ValidationError
+from fastapi.responses import FileResponse
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
@@ -49,6 +50,10 @@ from app.schemas.entities import (
 )
 from app.services.assessments.quiz_generation_context import build_module_quiz_context
 from app.services.assessments.quiz_generation import generate_quiz_draft
+from app.services.assessments.quiz_image_storage import (
+    quiz_option_image_path,
+    save_quiz_option_image,
+)
 from app.services.assessments.quiz_attempt_service import finaliser_tentatives_quiz_expirees
 from app.services.assessments.quiz_publication_service import (
     publish_quiz_now,
@@ -78,6 +83,8 @@ TYPE_LEGACY = {
 QUESTION_TYPES = {
     "SINGLE_CHOICE",
     "MULTIPLE_CHOICE",
+    "VISUAL_IDENTIFICATION",
+    "FORM",
     "TRUE_FALSE",
     "FILL_IN_THE_BLANK",
     "SHORT_TEXT",
@@ -90,6 +97,36 @@ QUESTION_TYPES = {
     "RANKING",
     "MATRIX",
 }
+
+
+@router.post("/options/images", dependencies=[Depends(allow_manager)])
+async def upload_quiz_option_image(file: UploadFile = File(...)) -> dict[str, str]:
+    path = await save_quiz_option_image(file)
+    return {"url": f"/quizzes/options/images/{path.stem}"}
+
+
+@router.get("/options/images/{image_id}", dependencies=[Depends(allow_user)])
+def get_quiz_option_image(image_id: str):
+    path = quiz_option_image_path(image_id)
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail="Image de réponse introuvable.")
+    media_type = {
+        ".jpg": "image/jpeg",
+        ".png": "image/png",
+        ".webp": "image/webp",
+        ".gif": "image/gif",
+        ".bmp": "image/bmp",
+        ".avif": "image/avif",
+        ".svg": "image/svg+xml",
+    }[path.suffix]
+    return FileResponse(
+        path,
+        media_type=media_type,
+        headers={
+            "X-Content-Type-Options": "nosniff",
+            "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+        },
+    )
 
 
 def _user_id(payload: dict[str, Any], db: Session) -> str:
@@ -236,13 +273,52 @@ def _validate_quiz_settings(settings: dict[str, Any], questions: list[dict[str, 
                 status_code=422,
                 detail=f"Le type et l’énoncé de la question {index} sont obligatoires et valides.",
             )
-        if question_type in {"SINGLE_CHOICE", "MULTIPLE_CHOICE", "TRUE_FALSE", "DROPDOWN"}:
-            if len(options) < 2 or any(not option["label"].strip() for option in options):
+        if question_type == "FORM":
+            image_url = question.get("imageUrl") or ""
+            prefix = "/quizzes/options/images/"
+            image_path = None
+            if image_url.startswith(prefix) and "/" not in image_url[len(prefix):]:
+                try:
+                    image_path = quiz_option_image_path(image_url[len(prefix):])
+                except HTTPException:
+                    image_path = None
+            form_fields = question.get("formFields") or []
+            field_ids = [field["id"] for field in form_fields]
+            if (
+                image_path is None
+                or not image_path.is_file()
+                or not form_fields
+                or len(field_ids) != len(set(field_ids))
+                or any(not field["label"].strip() or not field["correctAnswer"].strip() for field in form_fields)
+            ):
+                raise HTTPException(
+                    status_code=422,
+                    detail=f"La question formulaire {index} doit avoir une image et des champs avec leurs réponses attendues.",
+                )
+            for field in form_fields:
+                if field["type"] == "NUMBER":
+                    try:
+                        Decimal(field["correctAnswer"])
+                    except (InvalidOperation, ValueError):
+                        raise HTTPException(
+                            status_code=422,
+                            detail=f"La réponse attendue du champ « {field['label']} » doit être numérique.",
+                        ) from None
+            continue
+        if question_type in {"SINGLE_CHOICE", "MULTIPLE_CHOICE", "VISUAL_IDENTIFICATION", "TRUE_FALSE", "DROPDOWN"}:
+            if len(options) < 2 or any(
+                not (
+                    (option.get("imageUrl") or "")
+                    if question_type == "VISUAL_IDENTIFICATION"
+                    else option["label"]
+                ).strip()
+                for option in options
+            ):
                 raise HTTPException(
                     status_code=422,
                     detail=f"La question {index} doit avoir au moins deux choix renseignés.",
                 )
-        if question_type in {"SINGLE_CHOICE", "MULTIPLE_CHOICE", "TRUE_FALSE", "DROPDOWN"}:
+        if question_type in {"SINGLE_CHOICE", "MULTIPLE_CHOICE", "VISUAL_IDENTIFICATION", "TRUE_FALSE", "DROPDOWN"}:
             correct_ids = set(question["correctOptionIds"])
             option_ids = {option["id"] for option in options}
             if not correct_ids or not correct_ids.issubset(option_ids):
@@ -255,7 +331,7 @@ def _validate_quiz_settings(settings: dict[str, Any], questions: list[dict[str, 
                     status_code=422,
                     detail=f"La question {index} doit avoir au moins deux réponses correctes.",
                 )
-            if question_type in {"SINGLE_CHOICE", "TRUE_FALSE", "DROPDOWN"} and len(correct_ids) != 1:
+            if question_type in {"SINGLE_CHOICE", "VISUAL_IDENTIFICATION", "TRUE_FALSE", "DROPDOWN"} and len(correct_ids) != 1:
                 raise HTTPException(
                     status_code=422,
                     detail=f"La question {index} doit avoir exactement une réponse correcte.",
@@ -390,6 +466,11 @@ def _public_questions(questions: list[dict[str, Any]], reveal_answers: bool) -> 
                 "points",
             ):
                 item.pop(key, None)
+            if "formFields" in item:
+                item["formFields"] = [
+                    {key: value for key, value in field.items() if key != "correctAnswer"}
+                    for field in item["formFields"]
+                ]
             if "options" in item:
                 item["options"] = [
                     {key: value for key, value in option.items() if key != "score"}
@@ -550,7 +631,27 @@ def _ensure_attempts_remaining(db: Session, quiz: Quiz, user: User) -> None:
 def _question_is_correct(question: dict[str, Any], actual: Any) -> bool:
     question_type = question.get("type")
     expected = question.get("correctOptionIds", [])
-    if question_type in {"SINGLE_CHOICE", "TRUE_FALSE", "DROPDOWN"}:
+    if question_type == "FORM":
+        fields = question.get("formFields") or []
+        if not isinstance(actual, dict) or not fields:
+            return False
+        if set(actual) != {field["id"] for field in fields}:
+            return False
+        for field in fields:
+            value = actual.get(field["id"])
+            expected_value = field["correctAnswer"]
+            if not isinstance(value, str):
+                return False
+            if field["type"] == "NUMBER":
+                try:
+                    if Decimal(value) != Decimal(expected_value):
+                        return False
+                except (InvalidOperation, TypeError, ValueError):
+                    return False
+            elif value.strip() != expected_value.strip():
+                return False
+        return True
+    if question_type in {"SINGLE_CHOICE", "VISUAL_IDENTIFICATION", "TRUE_FALSE", "DROPDOWN"}:
         return isinstance(actual, str) and actual in expected
     if question_type == "MULTIPLE_CHOICE":
         return (
@@ -585,7 +686,12 @@ def _feedback_incorrect_avec_bonne_reponse(question: dict[str, Any]) -> str:
     question_type = question.get("type")
     options = question.get("options") or []
 
-    if question_type == "MATRIX":
+    if question_type == "FORM":
+        answers = [
+            f"{field['label'].strip()} : {field['correctAnswer'].strip()}"
+            for field in question.get("formFields") or []
+        ]
+    elif question_type == "MATRIX":
         rows = {str(row.get("id")): str(row.get("label") or "").strip()
                 for row in question.get("matrixRows") or []}
         columns = {str(column.get("id")): str(column.get("label") or "").strip()
@@ -708,15 +814,29 @@ def _quiz_question_tracking(quiz: Quiz, answers: dict[str, Any]) -> list[dict[st
     return result
 
 
-def _format_tracking_correct_answer(question: dict[str, Any]) -> str:
+def _tracking_option_labels(question: dict[str, Any]) -> dict[str, str]:
     options = question.get("options") or []
-    option_labels = {
-        str(option.get("id")): str(option.get("label") or option.get("texte") or option.get("id"))
-        for option in options
+    visual = question.get("type") == "VISUAL_IDENTIFICATION"
+    return {
+        str(option.get("id")): str(
+            option.get("label")
+            or option.get("texte")
+            or (f"Image {index + 1}" if visual else option.get("id"))
+        )
+        for index, option in enumerate(options)
         if isinstance(option, dict) and option.get("id") is not None
     }
 
+
+def _format_tracking_correct_answer(question: dict[str, Any]) -> str:
+    option_labels = _tracking_option_labels(question)
+
     question_type = question.get("type")
+    if question_type == "FORM":
+        return "; ".join(
+            f"{field['label']}: {field['correctAnswer']}"
+            for field in question.get("formFields") or []
+        ) or "Aucune réponse"
     if question_type == "MATRIX":
         rows = {
             str(row.get("id")): str(row.get("label") or row.get("texte") or row.get("id"))
@@ -734,7 +854,13 @@ def _format_tracking_correct_answer(question: dict[str, Any]) -> str:
             for row_id, column_id in correct_matrix.items()
         ) or "Aucune réponse"
 
-    if question_type in {"SINGLE_CHOICE", "TRUE_FALSE", "DROPDOWN", "MULTIPLE_CHOICE"}:
+    if question_type in {
+        "SINGLE_CHOICE",
+        "TRUE_FALSE",
+        "DROPDOWN",
+        "MULTIPLE_CHOICE",
+        "VISUAL_IDENTIFICATION",
+    }:
         correct_ids = question.get("correctOptionIds") or []
         labels = [option_labels[str(option_id)] for option_id in correct_ids if str(option_id) in option_labels]
         if labels:
@@ -756,16 +882,21 @@ def _format_tracking_answer(question: dict[str, Any], answer: Any) -> str:
     if answer is None:
         return "Aucune réponse"
 
-    options = question.get("options") or []
-    option_labels = {
-        str(option.get("id")): str(option.get("label") or option.get("texte") or option.get("id"))
-        for option in options
-        if isinstance(option, dict) and option.get("id") is not None
-    }
+    option_labels = _tracking_option_labels(question)
 
     def label(value: Any) -> str:
         key = str(value)
         return option_labels.get(key, key)
+
+    if question.get("type") == "FORM" and isinstance(answer, dict):
+        labels = {
+            field["id"]: field["label"]
+            for field in question.get("formFields") or []
+        }
+        return "; ".join(
+            f"{labels.get(field_id, field_id)}: {value}"
+            for field_id, value in answer.items()
+        ) or "Aucune réponse"
 
     if isinstance(answer, list):
         return ", ".join(label(value) for value in answer) or "Aucune réponse"

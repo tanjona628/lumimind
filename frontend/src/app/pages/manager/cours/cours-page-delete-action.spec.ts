@@ -36,7 +36,7 @@ describe('CoursPage deletion action', () => {
 
     expect(page.suppressionEnCours).toBe(false);
     expect(page.coursASupprimer).not.toBeNull();
-    expect(page.erreurAction).toBe('Impossible de supprimer ce cours. Réessayez plus tard.');
+    expect(page.erreurAction).toBe('Impossible de supprimer cette consigne. Réessayez plus tard.');
   });
 
   it('clears the loading state and reports a timeout for a stalled request', async () => {

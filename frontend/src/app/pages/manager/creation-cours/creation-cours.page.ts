@@ -325,7 +325,7 @@ export class CreationCoursPage implements OnInit, OnDestroy {
         console.error('Erreur lors du chargement du cours existant:', error);
         this.erreurSauvegarde = this.messageErreur(
           error,
-          'Impossible de charger le cours sélectionné.',
+          'Impossible de charger la consigne sélectionnée.',
         );
       },
     });
@@ -401,7 +401,7 @@ export class CreationCoursPage implements OnInit, OnDestroy {
           this.erreurPdf = '';
         },
         error: (error) => {
-          this.erreurPdf = error.error?.detail ?? 'Impossible de charger le PDF du cours.';
+          this.erreurPdf = error.error?.detail ?? 'Impossible de charger le PDF des consignes.';
         },
       });
       return;
@@ -495,7 +495,7 @@ export class CreationCoursPage implements OnInit, OnDestroy {
           error: (error) => {
             this.documentSuppressionEnCours = null;
             this.erreurSauvegarde =
-              error.error?.detail ?? 'Impossible de supprimer ce document du cours.';
+              error.error?.detail ?? 'Impossible de supprimer ce document des consignes.';
             this.changeDetectorRef.markForCheck();
           },
         });
@@ -925,7 +925,7 @@ export class CreationCoursPage implements OnInit, OnDestroy {
           this.sauvegardeEnCours = false;
           this.erreurSauvegarde = this.messageErreur(
             error,
-            'Erreur lors de la sauvegarde du cours. Veuillez réessayer.',
+            'Erreur lors de la sauvegarde des consignes. Veuillez réessayer.',
           );
         },
       });
@@ -1033,10 +1033,10 @@ export class CreationCoursPage implements OnInit, OnDestroy {
       const detail = this.detailErreur(error.causeErreur);
       if (detail) return detail;
       if (error.documentType === 'docx') {
-        return 'Le cours est enregistré, mais le fichier DOCX n’a pas pu être sauvegardé.';
+        return 'Les consignes sont enregistrées, mais le fichier DOCX n’a pas pu être sauvegardé.';
       }
       if (error.documentType === 'pdf') {
-        return 'Le cours est enregistré, mais le PDF n’a pas pu être sauvegardé.';
+        return 'Les consignes sont enregistrées, mais le PDF n’a pas pu être sauvegardé.';
       }
       return fallback;
     }
@@ -1456,7 +1456,7 @@ export class CreationCoursPage implements OnInit, OnDestroy {
       this.erreurSauvegarde =
         error instanceof Error
           ? error.message
-          : 'Impossible d’insérer les pages dans le contenu du cours.';
+          : 'Impossible d’insérer les pages dans le contenu des consignes.';
     } finally {
       this.chargementExtrait = false;
       this.changeDetectorRef.markForCheck();

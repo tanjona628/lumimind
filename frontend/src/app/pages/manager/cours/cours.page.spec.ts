@@ -113,7 +113,7 @@ describe('CoursPage', () => {
     expect(component.quizsDuCoursOuverts).toBe(false);
     expect(component.popupCreationQuizOuvert).toBe(false);
     expect(component.audiencePlanificationOuverte).toBe(false);
-    expect(fixture.nativeElement.textContent).toContain('Cours & QCM');
+    expect(fixture.nativeElement.textContent).toContain('Consignes & QCM');
   });
 
   it('exports detailed data for the selected published QCM', () => {
@@ -212,7 +212,7 @@ describe('CoursPage', () => {
     component.dateFinAccesCours = '2099-01-02';
     fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain(
-      'Date de fin d’accès au cours et à ses QCM',
+      'Date de fin d’accès à la consigne et à ses QCM',
     );
 
     component.confirmerAudienceCours();

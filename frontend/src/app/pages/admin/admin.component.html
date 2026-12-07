@@ -99,7 +99,7 @@
         ← <span>Validation</span>
       </button>
       <div class="reader-heading">
-        <span class="reader-kicker">Aperçu apprenant · Cours en attente</span>
+        <span class="reader-kicker">Aperçu apprenant · Consignes en attente</span>
         <h1>{{ item.titre }}</h1>
       </div>
       <div class="reader-actions">
@@ -114,13 +114,13 @@
           [disabled]="actionEnCours()"
           (click)="validerItem(item)"
         >
-          {{ actionEnCours() ? 'Validation...' : 'Valider le cours' }}
+          {{ actionEnCours() ? 'Validation...' : 'Valider les consignes' }}
         </button>
       </div>
     </header>
 
     <div class="reader-workspace">
-      <aside class="reader-outline" aria-label="Arborescence du cours">
+      <aside class="reader-outline" aria-label="Arborescence des consignes">
         <div class="outline-heading">
           <span>Parcours</span>
           <span>{{
@@ -161,11 +161,11 @@
                 <span>{{
                   item.cours?.xlsx_url ? 'XLSX' : item.cours?.pptx_url ? 'PPTX' : 'PDF'
                 }}</span>
-                <span>Document du cours</span>
+                <span>Document des consignes</span>
               </div>
             </section>
           } @else {
-            <p class="outline-empty">Ce cours ne contient pas encore de leçon.</p>
+            <p class="outline-empty">Ces consignes ne contiennent pas encore de leçon.</p>
           }
         }
       </aside>
@@ -176,7 +176,7 @@
         [class.reader-main-office]="vueDocumentSource && !!formatDocumentSource"
       >
         @if (formatDocumentSource; as format) {
-          <nav class="reader-document-tabs" aria-label="Vues du cours">
+          <nav class="reader-document-tabs" aria-label="Vues des consignes">
             <button
               type="button"
               [class.active]="vueDocumentSource"
@@ -190,7 +190,7 @@
                 [class.active]="!vueDocumentSource"
                 (click)="afficherParcoursCours()"
               >
-                Parcours du cours
+                Parcours des consignes
               </button>
             }
           </nav>
@@ -224,7 +224,7 @@
           <section class="reader-office-preview" aria-label="Aperçu du classeur Excel">
             <div class="reader-pdf-heading">
               <span>Document Excel</span>
-              <span>Aperçu du cours</span>
+              <span>Aperçu des consignes</span>
             </div>
             @if (documentSourceEnChargement) {
               <p class="reader-office-state" role="status">Chargement du classeur Excel…</p>
@@ -241,7 +241,7 @@
           <section class="reader-office-preview" aria-label="Aperçu du PowerPoint">
             <div class="reader-pdf-heading">
               <span>Document PowerPoint</span>
-              <span>Aperçu du cours</span>
+              <span>Aperçu des consignes</span>
             </div>
             @if (documentSourceEnChargement) {
               <p class="reader-office-state" role="status">Chargement du PowerPoint…</p>
@@ -310,7 +310,7 @@
           ></iframe>
         } @else {
           <article class="reader-paper reader-overview">
-            <span class="reader-kicker">Présentation du cours</span>
+            <span class="reader-kicker">Présentation des consignes</span>
             <h2>{{ item.titre }}</h2>
             @if (item.cours?.description) {
               <p>{{ item.cours?.description }}</p>
@@ -320,7 +320,7 @@
               <p>{{ item.cours?.objectifs }}</p>
             }
             @if (!item.cours?.description && !item.cours?.objectifs) {
-              <p>Ce cours ne contient ni description, ni leçon à afficher.</p>
+              <p>Ces consignes ne contiennent ni description, ni leçon à afficher.</p>
             }
           </article>
         }

@@ -10,7 +10,7 @@
         class="module-header-add"
         (click)="ajouterModule()"
       >
-        ＋ Ajouter un cours
+        ＋ Ajouter une consigne
       </button>
       <button
         type="button"
@@ -19,7 +19,7 @@
         [attr.title]="structureSuffisante ? null : 'Ajoutez au moins un module et un chapitre pour enregistrer.'"
         (click)="validerStructure()"
       >
-        Enregistrer le cours
+        Enregistrer les consignes
       </button>
     </div>
     @if (!structureSuffisante) {

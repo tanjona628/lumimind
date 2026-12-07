@@ -60,7 +60,7 @@
                   ? 'Aperçu PowerPoint'
                   : vue === 'xlsx'
                     ? 'Aperçu du classeur Excel'
-                    : 'Document PDF du cours'
+                    : 'Document PDF des consignes'
           }}
         </p>
         <h2>
@@ -218,7 +218,7 @@
                     ? 'Préparation…'
                     : sauvegardeEnCours
                       ? 'Enregistrement…'
-                      : 'Enregistrer le cours'
+                      : 'Enregistrer les consignes'
                 }}
               </button>
             </footer>
@@ -346,7 +346,7 @@
                   ? 'Extraction du PDF…'
                   : sauvegardeEnCours
                     ? 'Enregistrement…'
-                    : 'Enregistrer le cours'
+                    : 'Enregistrer les consignes'
               }}
             </button>
           </footer>
@@ -391,9 +391,9 @@
           }
         </section>
       } @else if (pdfUrlSecurisee) {
-        <section class="pdf-frame" aria-label="PDF source du cours">
+        <section class="pdf-frame" aria-label="PDF source des consignes">
           @for (version of [pdfNavigationVersion]; track version) {
-            <iframe [src]="pdfUrlSecurisee" [title]="'PDF du cours ' + titreCours"></iframe>
+            <iframe [src]="pdfUrlSecurisee" [title]="'PDF des consignes ' + titreCours"></iframe>
           }
         </section>
       } @else {

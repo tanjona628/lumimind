@@ -676,7 +676,7 @@ function writeControlSheet(
   }
 
   let updated = replaceSheetDataRows(xml, generatedRows, Math.max(25, lastRow));
-  const heading = `CARTE DE CONTRÔLE — ÉVALUATION QCM - ${courseTitle || 'Cours'}`;
+  const heading = `CARTE DE CONTRÔLE — ÉVALUATION QCM - ${courseTitle || 'Consignes'}`;
   updated = replaceWorksheetCell(
     updated,
     'A1',
@@ -838,7 +838,7 @@ function writeDashboardSheet(
     xml,
     'B1',
     "'Carte de Contrôle'!A1",
-    `CARTE DE CONTRÔLE — ÉVALUATION QCM - ${courseTitle || 'Cours'}`,
+    `CARTE DE CONTRÔLE — ÉVALUATION QCM - ${courseTitle || 'Consignes'}`,
   );
   const cells: Array<[string, string, string | number]> = [
     ['U20', `COUNTA('Carte de Contrôle'!A${range})`, rows.length],

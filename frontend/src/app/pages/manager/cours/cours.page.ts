@@ -179,7 +179,7 @@ export class CoursPage implements OnInit, OnChanges {
           this.erreurChargementQuizsCours =
             (error.name === 'TimeoutError' && 'Le chargement des QCM prend trop de temps.') ||
             error.error?.detail ||
-            'Impossible de charger les QCM associés aux cours.';
+            'Impossible de charger les QCM associés aux consignes.';
         },
       });
   }
@@ -314,11 +314,11 @@ export class CoursPage implements OnInit, OnChanges {
         error: (error) => {
           this.erreurChargement.set(
             error.status === 401 || error.status === 403
-              ? 'Votre session ne permet pas de consulter les cours. Connectez-vous avec un compte autorisé.'
+              ? 'Votre session ne permet pas de consulter les consignes. Connectez-vous avec un compte autorisé.'
               : error.name === 'TimeoutError'
                 ? 'Le serveur met trop de temps à répondre. Réessayez.'
                 : error.error?.detail ??
-                  'Impossible de charger les cours depuis la base de données.',
+                  'Impossible de charger les consignes depuis la base de données.',
           );
         },
       });
@@ -331,7 +331,7 @@ export class CoursPage implements OnInit, OnChanges {
     const course = this.cours().find((item) => item.id === courseId);
     if (!course) {
       this.erreurChargement.set(
-        'Le cours a été enregistré, mais il est introuvable dans le catalogue. Réessayez le chargement.',
+        'La consigne a été enregistrée, mais elle est introuvable dans le catalogue. Réessayez le chargement.',
       );
       return;
     }
@@ -538,7 +538,7 @@ export class CoursPage implements OnInit, OnChanges {
         },
         error: (error) => {
           this.erreurAudiencePlanification =
-            error.error?.detail ?? 'Impossible d’enregistrer les personnes assignées au cours.';
+            error.error?.detail ?? 'Impossible d’enregistrer les personnes assignées aux consignes.';
         },
       });
   }
@@ -656,8 +656,8 @@ export class CoursPage implements OnInit, OnChanges {
             ? 'La suppression prend trop de temps. Vérifiez la connexion puis réessayez.'
             : error.error?.detail ??
               (error.status === 409
-                ? 'Ce cours est encore utilisé par un QCM ou une autre donnée.'
-                : 'Impossible de supprimer ce cours. Réessayez plus tard.');
+                ? 'Cette consigne est encore utilisée par un QCM ou une autre donnée.'
+                : 'Impossible de supprimer cette consigne. Réessayez plus tard.');
         this.changeDetectorRef.markForCheck();
       },
     });

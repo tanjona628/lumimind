@@ -15,6 +15,14 @@ const FEEDBACK_PAR_TYPE: Record<
     correct: 'Votre réponse est correcte.',
     incorrect: 'Votre réponse est incorrecte. Vérifiez l’option attendue.',
   },
+  VISUAL_IDENTIFICATION: {
+    correct: 'Votre réponse est correcte.',
+    incorrect: 'Votre réponse est incorrecte. Vérifiez l’image attendue.',
+  },
+  FORM: {
+    correct: 'Toutes les réponses du formulaire sont correctes.',
+    incorrect: 'Certaines réponses du formulaire sont incorrectes.',
+  },
   MULTIPLE_CHOICE: {
     correct: 'Les réponses sélectionnées sont correctes.',
     incorrect: 'Certaines réponses sont incorrectes ou manquantes.',
@@ -78,6 +86,8 @@ export class AssessmentQuestionEditorService {
             { id: `${id}-true`, label: 'Vrai', score: 1 },
             { id: `${id}-false`, label: 'Faux', score: 0 },
           ]
+        : type === 'VISUAL_IDENTIFICATION'
+          ? [{ id: `${id}-a`, label: '', ...(context === 'QUIZ' ? { score: 0 } : {}) }]
         : type === 'SINGLE_CHOICE' ||
             type === 'MULTIPLE_CHOICE' ||
             type === 'DROPDOWN' ||
@@ -96,6 +106,8 @@ export class AssessmentQuestionEditorService {
       required: context === 'QUIZ',
       points: context === 'QUIZ' ? 1 : 0,
       options,
+      imageUrl: null,
+      formFields: [],
       matrixRows:
         type === 'MATRIX'
           ? [
@@ -138,6 +150,8 @@ export class AssessmentQuestionEditorService {
     const feedbackIncorrectPersonnalise = this.estRetourPersonnalise(question.feedbackIncorrect);
     const replacement = this.createQuestion(question.type, context);
     question.options = replacement.options;
+    question.imageUrl = replacement.imageUrl;
+    question.formFields = replacement.formFields;
     question.matrixRows = replacement.matrixRows;
     question.matrixColumns = replacement.matrixColumns;
     question.minimum = replacement.minimum;
@@ -170,6 +184,11 @@ export class AssessmentQuestionEditorService {
   }
 
   private bonnesReponses(question: AssessmentQuestionDraft): string[] {
+    if (question.type === 'FORM') {
+      return question.formFields
+        .map((field) => `${field.label.trim()} : ${(field.correctAnswer ?? '').trim()}`)
+        .filter((answer) => !answer.startsWith(' : ') && !answer.endsWith(' : '));
+    }
     if (question.type === 'MATRIX') {
       return question.matrixRows.flatMap((row) => {
         const columnId = question.correctMatrix?.[row.id];
@@ -221,8 +240,14 @@ export class AssessmentQuestionEditorService {
   }
 
   addOption(question: AssessmentQuestionDraft, context: AssessmentQuestionContext): void {
+    let index = question.options.length + 1;
+    let id = `${question.id}-option-${index}`;
+    while (question.options.some((option) => option.id === id)) {
+      index += 1;
+      id = `${question.id}-option-${index}`;
+    }
     question.options.push({
-      id: `${question.id}-option-${Date.now()}`,
+      id,
       label: '',
       ...(context === 'QUIZ' ? { score: 0 } : {}),
     });
@@ -264,6 +289,7 @@ export class AssessmentQuestionEditorService {
       question.correctOptionIds = question.correctOptionIds.filter((id) => id !== optionId);
     } else if (
       question.type === 'SINGLE_CHOICE' ||
+      question.type === 'VISUAL_IDENTIFICATION' ||
       question.type === 'TRUE_FALSE' ||
       question.type === 'DROPDOWN'
     ) {

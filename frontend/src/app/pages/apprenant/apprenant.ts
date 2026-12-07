@@ -40,7 +40,7 @@ export class UserComponent implements OnInit {
   get menus(): Array<{ label: string; icon: string }> {
     return [
       {
-        label: this.estManagerOuAdministrateur ? 'Mes Cours_QCM' : 'Cours_QCM',
+        label: this.estManagerOuAdministrateur ? 'Mes consignes & QCM' : 'Consignes & QCM',
         icon: 'book-open',
       },
       { label: 'Sondages', icon: 'clipboard-list' },
@@ -50,7 +50,7 @@ export class UserComponent implements OnInit {
 
   get menuActifSidebar(): string {
     return this.menuActif === 'Cours_QCM' && this.estManagerOuAdministrateur
-      ? 'Mes Cours_QCM'
+      ? 'Mes consignes & QCM'
       : this.menuActif;
   }
 
@@ -156,7 +156,7 @@ export class UserComponent implements OnInit {
   }
 
   selectionnerMenu(menu: string): void {
-    const menuInterne = menu === 'Mes Cours_QCM' ? 'Cours_QCM' : menu;
+    const menuInterne = menu === 'Mes consignes & QCM' ? 'Cours_QCM' : menu;
     if (!this.menus.some((item) => item.label === menu)) return;
     this.menuActif = menuInterne;
     this.coursSelectionne = null;

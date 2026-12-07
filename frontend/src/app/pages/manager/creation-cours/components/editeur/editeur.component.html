@@ -60,12 +60,12 @@
       <section
         class="course-reader-preview"
         [class.navigation-fixe-lecture]="navigationFixeLecture"
-        aria-label="Aperçu apprenant du cours"
+        aria-label="Aperçu apprenant des consignes"
       >
         <header class="reader-topbar">
           <div class="reader-course-heading">
-            <span class="reader-eyebrow">{{ lectureSeule ? 'Cours' : 'Aperçu du cours' }}</span>
-            <h2>{{ titreCours || 'Nouveau cours' }}</h2>
+            <span class="reader-eyebrow">{{ lectureSeule ? 'Consignes' : 'Aperçu des consignes' }}</span>
+            <h2>{{ titreCours || 'Nouvelles consignes' }}</h2>
           </div>
           <div class="reader-progress-label">
             Leçon {{ positionLeconApercue + 1 }} / {{ leconsCours.length }}
@@ -77,7 +77,7 @@
 
         <main class="reader-content-area" [class.navigation-fixe-lecture]="navigationFixeLecture">
           <article class="reader-content" [class.navigation-fixe-lecture]="navigationFixeLecture">
-            <nav class="reader-breadcrumb" aria-label="Position dans le cours">
+            <nav class="reader-breadcrumb" aria-label="Position dans les consignes">
               <span>{{ moduleApercu?.titre }}</span>
               <span>{{ lecon.code }}</span>
             </nav>
@@ -127,22 +127,22 @@
               >Télécharger {{ nomDocumentSelectionne }}</a
             >
             <span
-              >Vous pouvez rédiger ou modifier le contenu du cours dans l’éditeur ci-dessous.</span
+              >Vous pouvez rédiger ou modifier le contenu des consignes dans l’éditeur ci-dessous.</span
             >
           </div>
         }
       </section>
     } @else {
-      <section class="course-reader-preview" aria-label="Aperçu apprenant du cours">
+      <section class="course-reader-preview" aria-label="Aperçu apprenant des consignes">
         <header class="reader-topbar">
           <div class="reader-course-heading">
-            <span class="reader-eyebrow">Aperçu du cours</span>
-            <h2>{{ titreCours || 'Nouveau cours' }}</h2>
+            <span class="reader-eyebrow">Aperçu des consignes</span>
+            <h2>{{ titreCours || 'Nouvelles consignes' }}</h2>
           </div>
         </header>
         <main class="reader-content-area">
           <article class="reader-content">
-            <h1>{{ titreCours || 'Aperçu du cours' }}</h1>
+            <h1>{{ titreCours || 'Aperçu des consignes' }}</h1>
             <p class="reader-empty-state">
               Aucune leçon à prévisualiser. Ajoutez une leçon dans l’arborescence pour commencer.
             </p>

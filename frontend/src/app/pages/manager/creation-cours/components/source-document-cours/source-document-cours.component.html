@@ -4,7 +4,7 @@
   @if (documentSuppressionDemandee) {
     <app-confirmation-dialog
       titre="Supprimer ce document ?"
-      [message]="'Le document « ' + documentSuppressionDemandee.name + ' » sera retiré du cours. Cette action est définitive.'"
+      [message]="'Le document « ' + documentSuppressionDemandee.name + ' » sera retiré des consignes. Cette action est définitive.'"
       texteConfirmer="Supprimer"
       (confirmer)="confirmerSuppressionDocument()"
       (annuler)="annulerSuppressionDocument()"
@@ -13,10 +13,10 @@
   <div class="flex flex-col gap-[16px] sm:flex-row sm:items-center sm:justify-between">
     <div>
       <p class="m-0 text-caption font-bold uppercase tracking-[0.18em] text-[#5d8f6d]">
-        {{ courseId ? 'Modification du cours' : 'Création du cours' }}
+        {{ courseId ? 'Modification de la consigne' : 'Création de la consigne' }}
       </p>
       <h2 class="mt-[6px] text-hero font-semibold leading-[1.1] tracking-[-0.04em] text-[#1E1E1E]">
-        {{ documentSourceOffice ? 'Document du cours' : 'Récupération de la source' }}
+        {{ documentSourceOffice ? 'Document de la consigne' : 'Récupération de la source' }}
       </h2>
     </div>
     @if (documentSourceOffice || lectureSeule || documentPdfSansStructure) {
@@ -26,7 +26,7 @@
         [disabled]="!peutEnregistrerCours || sauvegardeEnCours"
         (click)="enregistrerCours.emit()"
       >
-        {{ sauvegardeEnCours ? 'Enregistrement…' : 'Enregistrer le cours' }}
+        {{ sauvegardeEnCours ? 'Enregistrement…' : 'Enregistrer la consigne' }}
       </button>
     }
   </div>
@@ -215,7 +215,7 @@
           [disabled]="!peutEnregistrerCours"
           (click)="enregistrerCours.emit()"
         >
-          {{ sauvegardeEnCours ? 'Enregistrement…' : 'Enregistrer le cours' }}
+          {{ sauvegardeEnCours ? 'Enregistrement…' : 'Enregistrer la consigne' }}
         </button>
         <button
           type="button"

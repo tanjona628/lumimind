@@ -205,7 +205,7 @@ export class AdminComponent implements OnInit, OnDestroy {
           if (version !== this.documentSourceVersion) return;
           this.erreurDocumentSource =
             error.error?.detail ??
-            `Impossible de charger le document ${format.toUpperCase()} du cours.`;
+            `Impossible de charger le document ${format.toUpperCase()} des consignes.`;
           this.changeDetectorRef.markForCheck();
         },
       });
@@ -241,7 +241,7 @@ export class AdminComponent implements OnInit, OnDestroy {
       ? [
           {
             id: cours.id,
-            titre: 'Leçons du cours',
+            titre: 'Leçons des consignes',
             lecons: this.leconsTerminales([...cours.lecons].sort((a, b) => a.ordre - b.ordre)),
           },
         ]

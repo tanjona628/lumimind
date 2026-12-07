@@ -91,6 +91,11 @@ def _parse_draft(payload: dict[str, Any]) -> AssessmentDraftCreate:
     if len(question_ids) != len(set(question_ids)):
         raise HTTPException(status_code=422, detail="Chaque question doit avoir un identifiant unique.")
     for index, question in enumerate(draft.questions, start=1):
+        if question.type in {"VISUAL_IDENTIFICATION", "FORM"}:
+            raise HTTPException(
+                status_code=422,
+                detail="Les questions visuelles et formulaires sont disponibles uniquement dans les QCM.",
+            )
         choice_ids = [item.id for item in question.options]
         row_ids = [item.id for item in question.matrixRows]
         column_ids = [item.id for item in question.matrixColumns]
