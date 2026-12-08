@@ -1176,6 +1176,33 @@ def test_creation_cours_refuse_un_plpf_inconnu(cours_client: TestClient):
     assert "Fonction" in created.json()["detail"]
 
 
+def test_creation_production_exige_ligne_et_plan_mais_pas_fonction(cours_client: TestClient):
+    sans_fonction = cours_client.post(
+        "/api/courses",
+        json={"titre": "Cours sans fonction", **{**PLPF_LOCAL, "fonction_id": None}},
+    )
+
+    assert sans_fonction.status_code == 201, sans_fonction.text
+    assert sans_fonction.json()["fonction_id"] is None
+
+    sans_plan = cours_client.post(
+        "/api/courses",
+        json={"titre": "Cours sans plan", **{**PLPF_LOCAL, "plan_id": None}},
+    )
+    assert sans_plan.status_code == 400
+    assert "ligne et le plan" in sans_plan.json()["detail"]
+
+    sans_ligne = cours_client.post(
+        "/api/courses",
+        json={
+            "titre": "Cours sans ligne",
+            **{**PLPF_LOCAL, "ligne_id": None, "fonction_id": None},
+        },
+    )
+    assert sans_ligne.status_code == 400
+    assert "ligne et le plan" in sans_ligne.json()["detail"]
+
+
 def test_update_cours_refuse_des_donnees_invalides(cours_client: TestClient):
     created = cours_client.post(
         "/api/courses",

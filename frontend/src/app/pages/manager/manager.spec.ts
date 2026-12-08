@@ -12,8 +12,10 @@ import { ManagerComponent } from './manager';
 describe('Manager', () => {
   let component: ManagerComponent;
   let fixture: ComponentFixture<ManagerComponent>;
+  let retourMenu: { menuActif?: string } | null;
 
   beforeEach(async () => {
+    retourMenu = null;
     await TestBed.configureTestingModule({
       imports: [ManagerComponent],
       providers: [
@@ -45,7 +47,12 @@ describe('Manager', () => {
         },
         {
           provide: Router,
-          useValue: { navigate: vi.fn(), url: '/manager' },
+          useValue: {
+            navigate: vi.fn(),
+            url: '/manager',
+            getCurrentNavigation: () =>
+              retourMenu ? { extras: { state: retourMenu } } : null,
+          },
         },
       ],
     }).compileComponents();
@@ -57,6 +64,20 @@ describe('Manager', () => {
 
   it('should create', () => {
     expect(component).toBeTruthy();
+  });
+
+  it('restores the learner consignes submenu after returning from the reader', () => {
+    fixture.destroy();
+    retourMenu = { menuActif: 'Mes consignes & QCM' };
+    fixture = TestBed.createComponent(ManagerComponent);
+    component = fixture.componentInstance;
+
+    expect(component.menuActif).toBe('Mes consignes & QCM');
+    expect(component.menusOuverts.has('Consignes & QCM')).toBe(true);
+
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector('.submenu')).not.toBeNull();
   });
 
   it('loads process options only when a creation flow is opened and reuses them', () => {
@@ -338,6 +359,28 @@ describe('Manager', () => {
     component.soumettreClassification();
     expect(component.selectionPlpf?.ligne_id).toBe('admin-line');
     expect(component.selectionPlpf?.plan_id).toBe('');
+    expect(component.selectionPlpf?.fonction_id).toBe('');
+  });
+
+  it('requires a line and plan, but not a function, for Production', () => {
+    component.commencerCreationCours();
+    component.processusOptions = [{ id: 'production', label: 'Production' }];
+    component.onProcessusChange('production');
+    component.lignesProduction = [{ id: 'production-line', label: 'Ligne A' }];
+    component.onLigneChange('production-line');
+    component.plans = [{ id: 'production-plan', label: 'Plan A' }];
+    component.onPlanChange('production-plan');
+    fixture.detectChanges();
+
+    const submit = fixture.nativeElement.querySelector(
+      '[aria-labelledby="creation-plpf-title"] button:last-child',
+    ) as HTMLButtonElement;
+    expect(fixture.nativeElement.textContent).toContain('Fonction (facultative)');
+    expect(submit.disabled).toBe(false);
+
+    component.soumettreClassification();
+    expect(component.selectionPlpf?.ligne_id).toBe('production-line');
+    expect(component.selectionPlpf?.plan_id).toBe('production-plan');
     expect(component.selectionPlpf?.fonction_id).toBe('');
   });
 

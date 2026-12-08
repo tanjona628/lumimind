@@ -219,7 +219,9 @@ export class EvaluationService {
       const reponsesUtilisateur = this.reponseQuestion(question, questionId);
       const reponseCorrecte = this.reponsesCorrectes(question);
       const estCorrect = this.questionCorrecte(question, reponsesUtilisateur);
-      const pointsObtenus = estCorrect ? question.points ?? 0 : 0;
+      const pointsObtenus = this.typeQuestion(question) === 'FORM'
+        ? this.pointsFormulaire(question, reponsesUtilisateur)
+        : estCorrect ? question.points ?? 0 : 0;
 
       return {
         id: questionId,
@@ -295,6 +297,23 @@ export class EvaluationService {
     }
     const reponseCorrecte = question.correctOptionIds ?? [];
     return reponseCorrecte.length === 1 && reponsesUtilisateur[0] === reponseCorrecte[0];
+  }
+
+  private pointsFormulaire(question: QuizQuestion, reponsesUtilisateur: string[]): number {
+    const fields = question.formFields ?? [];
+    if (fields.length === 0) return 0;
+    const correctFields = fields.filter((field, index) => {
+      const answer = reponsesUtilisateur[index] ?? '';
+      if (field.type === 'NUMBER') {
+        return (
+          typeof field.correctAnswer === 'string' &&
+          answer.trim() !== '' &&
+          Number(answer) === Number(field.correctAnswer)
+        );
+      }
+      return answer.trim() === (field.correctAnswer ?? '').trim();
+    }).length;
+    return (question.points ?? 0) * correctFields / fields.length;
   }
 
   private reponsesCorrectes(question: QuizQuestion): string[] {

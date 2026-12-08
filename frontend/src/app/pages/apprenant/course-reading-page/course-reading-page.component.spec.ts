@@ -101,4 +101,27 @@ describe('CourseReadingPageComponent', () => {
     expect(component.sommaireVisible.map((item) => item.code)).toEqual(['module-1']);
     expect(component.selectionCode).toBe('lesson-1');
   });
+
+  it('returns managers to the consignes submenu instead of the standalone learner page', () => {
+    const navigate = vi.fn();
+    const route = {
+      snapshot: {
+        queryParamMap: {
+          get: (name: string) => (name === 'retour' ? 'admin' : null),
+        },
+      },
+    };
+    const component = new CourseReadingPageComponent(
+      route as never,
+      { navigate } as never,
+      {} as never,
+      { markForCheck: vi.fn() } as never,
+    );
+
+    component.retourAuxCours();
+
+    expect(navigate).toHaveBeenCalledWith(['/admin'], {
+      state: { menuActif: 'Mes consignes & QCM' },
+    });
+  });
 });

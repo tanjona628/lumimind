@@ -857,6 +857,36 @@ export class QuizPage implements OnChanges {
     this.actualiserQuestionsDepuisBanque(availableEntries);
   }
 
+  toutesQuestionsBanqueSelectionnees(): boolean {
+    const entries = this.questionsDisponiblesPourQuiz();
+    return entries.length > 0 && entries.every((entry) => this.questionBanqueSelectionnees.has(entry.key));
+  }
+
+  selectionPartielleQuestionsBanque(): boolean {
+    const entries = this.questionsDisponiblesPourQuiz();
+    const nombreSelectionne = entries.filter((entry) =>
+      this.questionBanqueSelectionnees.has(entry.key),
+    ).length;
+    return nombreSelectionne > 0 && nombreSelectionne < entries.length;
+  }
+
+  basculerToutesQuestionsBanque(checked: boolean): void {
+    const entries = this.questionsDisponiblesPourQuiz();
+    for (const entry of entries) {
+      if (checked) {
+        if (!this.questionBanqueSelectionnees.has(entry.key)) {
+          this.questionBanqueSelectionnees.set(
+            entry.key,
+            this.copierQuestionPourQuiz(entry.question),
+          );
+        }
+      } else {
+        this.questionBanqueSelectionnees.delete(entry.key);
+      }
+    }
+    this.actualiserQuestionsDepuisBanque(entries);
+  }
+
   private actualiserQuestionsDepuisBanque(availableEntries: QuestionBanqueEntry[]): void {
     const selectedEntries = availableEntries.filter((item) =>
       this.questionBanqueSelectionnees.has(item.key),

@@ -240,7 +240,7 @@
             <label
               class="flex min-w-0 min-h-[88px] flex-col text-caption font-bold uppercase tracking-[0.12em] text-[#44524c]"
             >
-              Fonction
+              Fonction (facultative)
               <app-plpf-select
                 class="mt-[8px]"
                 [options]="fonctions"
@@ -275,7 +275,7 @@
             class="rounded-[12px] bg-[#1E1E1E] px-[18px] py-[10px] text-body-sm font-bold text-white shadow-[0_14px_22px_rgba(30,30,30,0.18)] transition hover:bg-[#2a2a2a] disabled:cursor-not-allowed disabled:bg-[#88918d] disabled:shadow-none"
             [disabled]="
               !processus ||
-              (processusEstProduction && (!ligneProduction || !plan || !fonction)) ||
+              (processusEstProduction && (!ligneProduction || !plan)) ||
               (processusEstAdministration && !ligneProduction)
             "
             (click)="soumettreClassification()"

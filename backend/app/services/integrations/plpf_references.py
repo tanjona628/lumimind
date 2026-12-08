@@ -243,12 +243,12 @@ def resolve_plpf(
     processus = sync_reference(db, gpao, "processus", processus_id)
     if processus.libelle.strip().casefold() != "production":
         return processus.id, None, None, None
-    if not ligne_id or not plan_id or not fonction_id:
+    if not ligne_id or not plan_id:
         raise HTTPException(
             status_code=422,
-            detail="Pour le processus Production, la ligne, le plan et la fonction sont obligatoires.",
+            detail="Pour le processus Production, la ligne et le plan sont obligatoires.",
         )
     ligne = sync_reference(db, gpao, "ligne", ligne_id, processus)
     plan = sync_reference(db, gpao, "plan", plan_id, ligne)
-    fonction = sync_reference(db, gpao, "fonction", fonction_id, plan)
-    return processus.id, ligne.id, plan.id, fonction.id
+    fonction = sync_reference(db, gpao, "fonction", fonction_id, plan) if fonction_id else None
+    return processus.id, ligne.id, plan.id, fonction.id if fonction else None

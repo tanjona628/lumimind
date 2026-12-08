@@ -53,6 +53,38 @@
   padding: 12px;
 }
 
+.xlsx-charts {
+  display: grid;
+  gap: 14px;
+  margin-top: 16px;
+}
+
+.xlsx-charts h2 {
+  margin: 0;
+  color: #33463a;
+  font-size: var(--font-size-body);
+}
+
+.xlsx-chart-card {
+  min-width: 0;
+  border: 1px solid #dfe9e1;
+  border-radius: 10px;
+  background: white;
+  padding: 14px;
+}
+
+.xlsx-chart-card h3 {
+  margin: 0 0 10px;
+  color: #33463a;
+  font-size: var(--font-size-body-sm);
+}
+
+.xlsx-chart-canvas {
+  position: relative;
+  width: 100%;
+  height: 320px;
+}
+
 .xlsx-sheet ::ng-deep .xlwb {
   width: fit-content;
   min-width: 100%;

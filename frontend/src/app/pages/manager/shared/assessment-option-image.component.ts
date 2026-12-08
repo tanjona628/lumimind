@@ -17,7 +17,9 @@ import { ApiService } from '../../../services/api/api.services';
   imports: [CommonModule],
   template: `
     @if (imageSource) {
-      <img class="max-h-full max-w-full rounded-[8px] object-contain" [src]="imageSource" [alt]="alt" />
+      <img class="max-h-full max-w-full rounded-[8px] object-contain"
+        [class.h-full]="remplirConteneur" [class.w-full]="remplirConteneur"
+        [src]="imageSource" [alt]="alt" />
     } @else if (loading) {
       <span class="text-caption text-[#68746b]">Chargement de l’image…</span>
     } @else if (loadError) {
@@ -28,6 +30,7 @@ import { ApiService } from '../../../services/api/api.services';
 export class AssessmentOptionImageComponent implements OnChanges, OnDestroy {
   @Input() imageUrl: string | null | undefined;
   @Input() alt = '';
+  @Input() remplirConteneur = false;
 
   imageSource = '';
   loading = false;

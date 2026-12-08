@@ -268,6 +268,36 @@ describe('CreationCoursPersistenceService', () => {
     ).toBe('Ajoutez un document associé ou complétez les leçons avant l’enregistrement.');
   });
 
+  it('exige Ligne et Plan pour Production mais autorise une Fonction vide', () => {
+    const contexteProduction = creerContexte({
+      processusEstProduction: true,
+      ligneProduction: 'ligne-production',
+      plan: 'plan-production',
+      documentSourceOffice: true,
+      modules: [
+        {
+          code: '01',
+          titre: 'Module',
+          lecons: [{ code: '01.1', titre: 'Chapitre', contenu: '', complete: false }],
+        },
+      ],
+    });
+
+    expect(service.verifierAvantSauvegarde(contexteProduction)).toBeNull();
+    expect(
+      service.construireCoursePayload(
+        contexteProduction,
+        new CreationCoursHelpersService(),
+      ).fonction_id,
+    ).toBeNull();
+    expect(
+      service.verifierAvantSauvegarde({ ...contexteProduction, plan: '' }),
+    ).toBe('Veuillez compléter les paramètres PLPF requis avant de sauvegarder.');
+    expect(
+      service.verifierAvantSauvegarde({ ...contexteProduction, ligneProduction: '' }),
+    ).toBe('Veuillez compléter les paramètres PLPF requis avant de sauvegarder.');
+  });
+
   it('préserve le HTML du crop dans le module éditable et garde les modules source séparés', () => {
     const modules = [{ code: '01', titre: 'Structure source', pagePdf: 2, lecons: [] }];
     const modulesGestion = [

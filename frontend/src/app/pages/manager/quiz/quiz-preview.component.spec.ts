@@ -65,6 +65,77 @@ describe('QuizPreviewComponent', () => {
     }
   });
 
+  it('uses French labels for question types', () => {
+    const component = createComponent();
+
+    expect(component.libelleTypeQuestion('FORM')).toBe('Formulaire');
+    expect(component.libelleTypeQuestion('VISUAL_IDENTIFICATION')).toBe(
+      'Identification visuelle',
+    );
+    expect(component.libelleTypeQuestion('UNKNOWN_TYPE')).toBe('Question');
+  });
+
+  it('expands the learner view only while a form question is active', () => {
+    const random = vi.spyOn(Math, 'random').mockReturnValue(0.99);
+    const component = createComponent();
+    const formulaire = {
+      id: 'question-form',
+      title: 'Identifier le document',
+      enonce: 'Identifier le document',
+      type: 'FORM' as const,
+      type_question: 'FORM',
+      propositions: [],
+      points: 1,
+      imageUrl: '/image.png',
+      formFields: [{ id: 'field-1', label: 'Type', type: 'TEXT' as const }],
+    };
+    const quiz: Quiz = {
+      id: 'quiz-form',
+      titre: 'Question formulaire',
+      description: '',
+      cours_id: 'course-1',
+      module_id: null,
+      questions: [
+        formulaire,
+        {
+          id: 'question-text',
+          title: 'Question texte',
+          enonce: 'Question texte',
+          type: 'SHORT_TEXT',
+          type_question: 'SHORT_TEXT',
+          propositions: [],
+          points: 1,
+        },
+      ],
+      niveau: 'INTERMEDIAIRE',
+      langue: 'fr',
+      statut: 'PUBLIE',
+      cree_par: 'manager-1',
+      cree_le: '2026-11-19T00:00:00Z',
+    };
+    const etatsFormulaire: boolean[] = [];
+    component.formulaireActifChange.subscribe((actif) => etatsFormulaire.push(actif));
+    component.quiz = quiz;
+    component.modeApprenant = true;
+
+    try {
+      component.ngOnChanges({
+        quiz: new SimpleChange(null, quiz, true),
+        modeApprenant: new SimpleChange(false, true, true),
+      });
+
+      expect(component.formulaireActif).toBe(true);
+      expect(etatsFormulaire[etatsFormulaire.length - 1]).toBe(true);
+
+      component.naviguerQuestion(1);
+
+      expect(component.formulaireActif).toBe(false);
+      expect(etatsFormulaire[etatsFormulaire.length - 1]).toBe(false);
+    } finally {
+      random.mockRestore();
+    }
+  });
+
   it('runs the learner simulation and exposes submitted answers', () => {
     const quiz: Quiz = {
       id: 'quiz-preview',

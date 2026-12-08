@@ -92,11 +92,11 @@ export class PlpfSelectionService {
     if (!this.processusProduction) {
       return true;
     }
-    return Boolean(this.ligneId && this.planId && this.fonctionId);
+    return Boolean(this.ligneId && this.planId);
   }
 
   get completeClassification(): boolean {
-    return Boolean(this.processusId && this.ligneId && this.planId && this.fonctionId);
+    return this.complete;
   }
 
   chargerProcessus(onErreur: (message: string) => void): void {

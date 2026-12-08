@@ -72,9 +72,11 @@ describe('EvaluationService', () => {
 
     service.repondreChampFormulaire(question, 'name', 'pompe a');
     expect(service.corriger().questions[0].estCorrect).toBe(false);
+    expect(service.resultat?.questions[0].pointsObtenus).toBe(1);
 
     service.repondreChampFormulaire(question, 'name', 'Pompe A');
     service.repondreChampFormulaire(question, 'pressure', '3');
     expect(service.corriger().questions[0].estCorrect).toBe(false);
+    expect(service.resultat?.questions[0].pointsObtenus).toBe(1);
   });
 });

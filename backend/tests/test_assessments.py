@@ -561,6 +561,7 @@ def test_visual_identification_requires_images_and_exactly_one_correct_answer():
 
 
 def test_form_question_checks_every_field_against_its_expected_answer(
+    assessment_client: TestClient,
     monkeypatch: pytest.MonkeyPatch,
     tmp_path,
 ):
@@ -608,11 +609,113 @@ def test_form_question_checks_every_field_against_its_expected_answer(
         question,
         {"equipment": "Pompe A"},
     )
+    assert quizzes_router._question_earned_points(
+        question,
+        {"equipment": "Pompe A", "pressure": "2.50"},
+        4,
+        True,
+    ) == pytest.approx(4)
+    assert quizzes_router._question_earned_points(
+        question,
+        {"equipment": "Pompe A", "pressure": "incorrect"},
+        4,
+        False,
+    ) == pytest.approx(2)
+    assert quizzes_router._question_earned_points(
+        question,
+        {"equipment": "Pompe A"},
+        4,
+        False,
+    ) == pytest.approx(2)
+    assert quizzes_router._question_earned_points(
+        question,
+        {},
+        4,
+        False,
+    ) == 0
+    question["points"] = 4
+    quiz = SimpleNamespace(questions=[question], settings={"maxScore": 20})
+    assert quizzes_router._score_quiz(
+        quiz,
+        {"q-1": {"equipment": "Pompe A", "pressure": "incorrect"}},
+    ) == 10
+    partial_fields = quizzes_router._form_field_results(
+        question,
+        {"equipment": "Pompe A", "pressure": "incorrect"},
+        4,
+    )
+    assert partial_fields[0]["points_obtenus"] == 2
+    assert partial_fields[0]["reussie"] is True
+    assert partial_fields[1]["points_obtenus"] == 0
+    assert partial_fields[1]["reussie"] is False
+    assert quizzes_router._form_field_results(
+        question,
+        {"equipment": "Pompe A", "pressure": "2.50"},
+        4,
+    ) == [
+        {
+            "id": "equipment",
+            "label": "Équipement",
+            "reussie": True,
+            "points_obtenus": 2,
+            "points_possibles": 2,
+        },
+        {
+            "id": "pressure",
+            "label": "Pression",
+            "reussie": True,
+            "points_obtenus": 2,
+            "points_possibles": 2,
+        },
+    ]
     learner_question = quizzes_router._public_questions([question], reveal_answers=False)[0]
     assert learner_question["formFields"] == [
         {"id": "equipment", "label": "Équipement", "type": "TEXT"},
         {"id": "pressure", "label": "Pression", "type": "NUMBER"},
     ]
+
+    created = assessment_client.post("/api/quizzes", json=payload)
+    assert created.status_code == 201
+    quiz_id = created.json()["id"]
+    published = assessment_client.post(f"/api/quizzes/{quiz_id}/publier")
+    assert published.status_code == 200
+    learner_token = _roles("apprenant")
+    learner_token["sub"] = "test-learner-subject"
+    app.dependency_overrides[dependencies.decode_access_token] = lambda: learner_token
+    _start_timed_attempt(assessment_client, quiz_id)
+    attempt = assessment_client.post(
+        f"/api/quizzes/{quiz_id}/tentatives",
+        json={
+            "answers": {
+                "q-1": {"equipment": "Pompe A", "pressure": "incorrect"},
+            },
+        },
+    )
+    assert attempt.status_code == 200
+    assert attempt.json()["note_sur_20"] == pytest.approx(10)
+    assert attempt.json()["resultats"][0] == {
+        "id": "q-1",
+        "reussie": False,
+        "feedback": "Revoyez la procédure. Les bonnes réponses sont : « Équipement : Pompe A », « Pression : 2.5 ».",
+        "points_obtenus": 10,
+        "points_possibles": 20,
+        "champs_formulaire": [
+            {
+                "id": "equipment",
+                "label": "Équipement",
+                "reussie": True,
+                "points_obtenus": 10,
+                "points_possibles": 10,
+            },
+            {
+                "id": "pressure",
+                "label": "Pression",
+                "reussie": False,
+                "points_obtenus": 0,
+                "points_possibles": 10,
+            },
+        ],
+    }
 
 
 def test_quiz_option_image_upload_and_retrieval(
@@ -867,9 +970,15 @@ def test_random_quiz_points_are_shared_and_learners_receive_their_score(
     assert attempt.status_code == 200
     assert attempt.json()["note_sur_20"] == pytest.approx(20)
     assert attempt.json()["resultats"] == [
-        {"id": "q-1", "reussie": True, "feedback": "Exact."},
-        {"id": "q-2", "reussie": True, "feedback": "Exact."},
-        {"id": "q-3", "reussie": True, "feedback": "Exact."},
+        {
+            "id": f"q-{index}",
+            "reussie": True,
+            "feedback": "Exact.",
+            "points_obtenus": points[f"q-{index}"],
+            "points_possibles": points[f"q-{index}"],
+            "champs_formulaire": [],
+        }
+        for index in range(1, 4)
     ]
     assert attempt.json()["reponses"] == answers
 
@@ -885,6 +994,9 @@ def test_random_quiz_points_are_shared_and_learners_receive_their_score(
         "id": "q-1",
         "reussie": False,
         "feedback": "Revoyez la procédure. La bonne réponse est « Consigner les énergies ».",
+        "points_obtenus": 0,
+        "points_possibles": points["q-1"],
+        "champs_formulaire": [],
     }
     assert retry.json()["reponses"] == retry_answers
 
@@ -958,7 +1070,14 @@ def test_learner_can_skip_a_required_question_and_receives_zero_for_it(
     assert skipped.status_code == 200
     assert skipped.json()["reponses"] == {}
     assert skipped.json()["resultats"] == [
-        {"id": "q-1", "reussie": False, "feedback": "Revoyez la procédure."}
+        {
+            "id": "q-1",
+            "reussie": False,
+            "feedback": "Revoyez la procédure. La bonne réponse est « Consigner les énergies ».",
+            "points_obtenus": 0,
+            "points_possibles": 20,
+            "champs_formulaire": [],
+        }
     ]
     session_generator = app.dependency_overrides[obtenir_session]()
     session = next(session_generator)
@@ -2455,6 +2574,20 @@ def test_test_creation_requires_plpf_only_for_production_and_lists_saved_drafts(
     assert non_production.json()["ligne_id"] is None
     assert non_production.json()["plan_id"] is None
     assert non_production.json()["fonction_id"] is None
+
+    app.dependency_overrides[dependencies.decode_access_token] = lambda: _roles("admin")
+    production_without_function = _test_payload()
+    production_without_function.update(
+        {
+            "processus_id": "test-gpao-production",
+            "ligne_id": "test-gpao-production-line-other",
+            "plan_id": "test-gpao-production-plan",
+        }
+    )
+    production_without_function.pop("fonction_id")
+    response = assessment_client.post("/api/tests", json=production_without_function)
+    assert response.status_code == 201, response.text
+    assert response.json()["fonction_id"] is None
 
     production_without_lpf = _test_payload()
     production_without_lpf["processus_id"] = "test-gpao-production"

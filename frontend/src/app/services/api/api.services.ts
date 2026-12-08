@@ -784,6 +784,17 @@ export interface QuizAttemptQuestionResult {
   id: string;
   reussie: boolean;
   feedback: string;
+  points_obtenus?: number;
+  points_possibles?: number;
+  champs_formulaire?: QuizAttemptFormFieldResult[];
+}
+
+export interface QuizAttemptFormFieldResult {
+  id: string;
+  label: string;
+  reussie: boolean;
+  points_obtenus: number;
+  points_possibles: number;
 }
 
 export interface CourseQuizTrackingQuestion {

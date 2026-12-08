@@ -859,6 +859,36 @@ describe('QuizPage', () => {
     expect(component.questionsDisponiblesDuCours()[0].moduleTitle).toBeUndefined();
   });
 
+  it('sélectionne et désélectionne toutes les questions disponibles dans la banque', () => {
+    component.coursContextuelId = 'course-1';
+    component.banqueQuestionsParModule = false;
+    component.quizs = [
+      {
+        ...quiz,
+        id: 'course-bank',
+        titre: 'Banque · Cours complet',
+        module_id: null,
+      },
+    ];
+    const entries = component.questionsDisponiblesPourQuiz();
+
+    component.basculerToutesQuestionsBanque(true);
+
+    expect(component.questionBanqueSelectionnees.size).toBe(entries.length);
+    expect(component.questions).toHaveLength(entries.length);
+    expect(component.toutesQuestionsBanqueSelectionnees()).toBe(true);
+
+    component.basculerQuestionBanque(entries[0], false);
+    expect(component.selectionPartielleQuestionsBanque()).toBe(true);
+
+    component.basculerToutesQuestionsBanque(false);
+
+    expect(component.questionBanqueSelectionnees.size).toBe(0);
+    expect(component.questions).toHaveLength(0);
+    expect(component.toutesQuestionsBanqueSelectionnees()).toBe(false);
+    expect(component.selectionPartielleQuestionsBanque()).toBe(false);
+  });
+
   it('change le bouton de sélection quand un QCM de cours existe déjà', () => {
     component.coursContextuelId = 'course-1';
     expect(component.libelleBoutonSelectionQuestions()).toBe('Sélectionner des questions');

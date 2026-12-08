@@ -637,20 +637,7 @@ def _question_is_correct(question: dict[str, Any], actual: Any) -> bool:
             return False
         if set(actual) != {field["id"] for field in fields}:
             return False
-        for field in fields:
-            value = actual.get(field["id"])
-            expected_value = field["correctAnswer"]
-            if not isinstance(value, str):
-                return False
-            if field["type"] == "NUMBER":
-                try:
-                    if Decimal(value) != Decimal(expected_value):
-                        return False
-                except (InvalidOperation, TypeError, ValueError):
-                    return False
-            elif value.strip() != expected_value.strip():
-                return False
-        return True
+        return all(_form_field_is_correct(field, actual.get(field["id"])) for field in fields)
     if question_type in {"SINGLE_CHOICE", "VISUAL_IDENTIFICATION", "TRUE_FALSE", "DROPDOWN"}:
         return isinstance(actual, str) and actual in expected
     if question_type == "MULTIPLE_CHOICE":
@@ -679,6 +666,18 @@ def _question_is_correct(question: dict[str, Any], actual: Any) -> bool:
         expected_matrix = question.get("correctMatrix", {})
         return isinstance(actual, dict) and bool(expected_matrix) and actual == expected_matrix
     return False
+
+
+def _form_field_is_correct(field: dict[str, Any], actual: Any) -> bool:
+    expected = field["correctAnswer"]
+    if not isinstance(actual, str):
+        return False
+    if field["type"] == "NUMBER":
+        try:
+            return Decimal(actual) == Decimal(expected)
+        except (InvalidOperation, TypeError, ValueError):
+            return False
+    return actual.strip() == expected.strip()
 
 
 def _feedback_incorrect_avec_bonne_reponse(question: dict[str, Any]) -> str:
@@ -770,6 +769,11 @@ def _question_earned_points(
     possible_points: float,
     correct: bool,
 ) -> float:
+    if question.get("type") == "FORM":
+        return sum(
+            field_result["points_obtenus"]
+            for field_result in _form_field_results(question, answer, possible_points)
+        )
     if question.get("type") == "SINGLE_CHOICE" and isinstance(answer, str):
         for option in question.get("options") or []:
             if not isinstance(option, dict):
@@ -789,6 +793,29 @@ def _question_earned_points(
                 raise ValueError(f"Points obtenus invalides pour la question {question.get('id')}.")
             return float(earned_points)
     return possible_points if correct else 0.0
+
+
+def _form_field_results(
+    question: dict[str, Any],
+    answer: Any,
+    possible_points: float,
+) -> list[dict[str, Any]]:
+    fields = question.get("formFields") or []
+    if not fields:
+        return []
+    actual = answer if isinstance(answer, dict) else {}
+    points_per_field = Decimal(str(possible_points)) / Decimal(len(fields))
+    results = []
+    for field in fields:
+        correct = _form_field_is_correct(field, actual.get(field["id"]))
+        results.append({
+            "id": str(field["id"]),
+            "label": str(field["label"]),
+            "reussie": correct,
+            "points_obtenus": float(points_per_field if correct else Decimal("0")),
+            "points_possibles": float(points_per_field),
+        })
+    return results
 
 
 def _quiz_question_tracking(quiz: Quiz, answers: dict[str, Any]) -> list[dict[str, Any]]:
@@ -1967,15 +1994,24 @@ def submit_quiz_attempt(
     db.commit()
     db.refresh(attempt)
     submission = QuizAttemptSubmissionRead.model_validate(attempt)
-    for question in quiz.questions or []:
-        correct = _question_is_correct(
-            question,
-            answers.get(str(question["id"])),
-        )
+    for question, possible_points, correct in _quiz_question_points(quiz, answers):
+        answer = answers.get(str(question["id"]))
         submission.resultats.append(
             {
                 "id": str(question["id"]),
                 "reussie": correct,
+                "points_obtenus": _question_earned_points(
+                    question,
+                    answer,
+                    possible_points,
+                    correct,
+                ),
+                "points_possibles": possible_points,
+                "champs_formulaire": _form_field_results(
+                    question,
+                    answer,
+                    possible_points,
+                ),
                 "feedback": str(
                     question.get("feedbackCorrect") or ""
                     if correct

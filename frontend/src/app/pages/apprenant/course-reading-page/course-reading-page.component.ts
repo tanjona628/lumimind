@@ -93,6 +93,14 @@ export class CourseReadingPageComponent implements OnInit {
   }
 
   retourAuxCours(): void {
+    const espaceRetour = this.route.snapshot.queryParamMap?.get('retour');
+    if (espaceRetour === 'admin' || espaceRetour === 'manager') {
+      void this.router.navigate([`/${espaceRetour}`], {
+        state: { menuActif: 'Mes consignes & QCM' },
+      });
+      return;
+    }
+
     void this.router.navigate(['/apprenant']);
   }
 

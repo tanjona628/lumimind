@@ -19,9 +19,13 @@ describe('UserComponent', () => {
     description: 'Apprendre les bons gestes.',
     objectifs: 'Identifier les risques.',
     processus_id: 'process-1',
-    ligne_id: null,
-    plan_id: null,
-    fonction_id: null,
+    processus_label: 'Prévention',
+    ligne_id: 'line-1',
+    ligne_label: 'Ligne A',
+    plan_id: 'plan-1',
+    plan_label: 'Plan A',
+    fonction_id: 'function-1',
+    fonction_label: 'Fonction A',
     statut: 'PUBLIE',
     cree_par: 'manager-1',
     cree_le: '2026-10-28T00:00:00Z',
@@ -47,6 +51,7 @@ describe('UserComponent', () => {
     id: 'quiz-1',
     titre: 'Quiz sécurité',
     description: 'Quiz de test',
+    cours_id: 'course-1',
     questions: [],
     niveau: 'FACILE',
     langue: 'fr',
@@ -79,6 +84,7 @@ describe('UserComponent', () => {
           provide: ApiService,
           useValue: {
             getAssignedCourses: () => of([coursTest]),
+            getQuizzes: () => of([quizTest]),
             getPublishedQuizzes: () => of([quizTest]),
             recordCourseConsultation: () => of(undefined),
             startQuizAttempt: vi.fn((quizId: string) =>
@@ -165,6 +171,13 @@ describe('UserComponent', () => {
 
     expect(fixture.nativeElement.querySelector('h1')?.textContent.trim()).toBe('Mes QCM');
     expect(component.coursFiltres.map((cours) => cours.titre)).toEqual(['Formation sécurité']);
+    expect(fixture.nativeElement.querySelector('table')).not.toBeNull();
+    expect(fixture.nativeElement.textContent).toContain('1 QCM');
+    expect(fixture.nativeElement.textContent).not.toContain('Formations qui vous sont attribuées');
+    const searchInput = fixture.nativeElement.querySelector('input[type="search"]');
+    expect(searchInput?.closest('header')).toBe(
+      fixture.nativeElement.querySelector('h1')?.closest('header'),
+    );
 
     component.ouvrirCours(coursTest);
     fixture.detectChanges();
@@ -172,7 +185,24 @@ describe('UserComponent', () => {
     expect(navigate).toHaveBeenCalledWith(['/apprenant', 'cours', 'course-1']);
   });
 
-  it('opens a course quiz selector from the course card', () => {
+  it('remembers the administrator or manager area when opening a course from its shell', () => {
+    roles = ['manager'];
+    component.afficherNavigation = false;
+
+    component.ouvrirCours(coursTest);
+
+    expect(navigate).toHaveBeenCalledWith(['/apprenant', 'cours', 'course-1'], {
+      queryParams: { retour: 'manager' },
+    });
+  });
+
+  it('opens a course quiz selector from the QCM table cell', () => {
+    fixture.detectChanges();
+
+    const processButton = Array.from(
+      fixture.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>,
+    ).find((button) => button.textContent?.includes('Prévention'));
+    processButton?.click();
     fixture.detectChanges();
 
     const quizButton = Array.from(
@@ -185,6 +215,108 @@ describe('UserComponent', () => {
 
     expect(component.courseQuizId).toBe('course-1');
     expect(fixture.nativeElement.textContent).toContain('Évaluations des consignes');
+  });
+
+  it('counts all associated QCM for manager and administrator learner views', () => {
+    roles = ['admin'];
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.textContent).toContain('1 QCM');
+    expect(
+      Array.from(
+        fixture.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>,
+      ).some((button) => button.textContent?.trim() === 'Passer au QCM'),
+    ).toBe(true);
+  });
+
+  it('opens and closes the learner course table by process', () => {
+    fixture.detectChanges();
+
+    const processButton = Array.from(
+      fixture.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>,
+    ).find((button) => button.textContent?.includes('Prévention'));
+    const tablePanel = fixture.nativeElement.querySelector('#cours-table-process-1');
+
+    expect(processButton?.getAttribute('aria-expanded')).toBe('false');
+    expect(tablePanel?.classList.contains('hidden')).toBe(true);
+
+    processButton?.click();
+    fixture.detectChanges();
+
+    expect(processButton?.getAttribute('aria-expanded')).toBe('true');
+    expect(tablePanel?.classList.contains('hidden')).toBe(false);
+
+    processButton?.click();
+    fixture.detectChanges();
+
+    expect(processButton?.getAttribute('aria-expanded')).toBe('false');
+    expect(tablePanel?.classList.contains('hidden')).toBe(true);
+  });
+
+  it('keeps PLPF filters independent for each process table', () => {
+    const courseProduction: Course = {
+      ...coursTest,
+      id: 'course-2',
+      titre: 'Formation production',
+      processus_id: 'process-2',
+      processus_label: 'Production',
+      ligne_id: 'line-2',
+      ligne_label: 'Ligne B',
+      plan_id: 'plan-2',
+      plan_label: 'Plan B',
+      fonction_id: 'function-2',
+      fonction_label: 'Fonction B',
+    };
+    component.cours = [coursTest, courseProduction];
+    component.groupesCours = [
+      {
+        processusId: 'process-1',
+        processusLabel: 'Administration',
+        cours: [coursTest],
+        isOpen: false,
+        filtreLigne: '',
+        filtrePlan: '',
+        filtreFonction: '',
+      },
+      {
+        processusId: 'process-2',
+        processusLabel: 'Production',
+        cours: [courseProduction],
+        isOpen: false,
+        filtreLigne: '',
+        filtrePlan: '',
+        filtreFonction: '',
+      },
+    ];
+
+    expect(component.lignesDisponibles(component.groupesCours[0]).map(({ label }) => label)).toEqual([
+      'Ligne A',
+    ]);
+    expect(component.lignesDisponibles(component.groupesCours[1]).map(({ label }) => label)).toEqual([
+      'Ligne B',
+    ]);
+
+    component.changerFiltreLigne('process-2', 'line-2');
+    let production = component.groupesCours[1];
+    expect(component.plansDisponibles(production).map(({ label }) => label)).toEqual(['Plan B']);
+
+    component.changerFiltrePlan('process-2', 'plan-2');
+    production = component.groupesCours[1];
+    expect(component.fonctionsDisponibles(production).map(({ label }) => label)).toEqual([
+      'Fonction B',
+    ]);
+
+    component.changerFiltreFonction('process-2', 'function-2');
+    production = component.groupesCours[1];
+    expect(component.coursFiltresPourGroupe(production).map(({ id }) => id)).toEqual(['course-2']);
+    expect(component.coursFiltresPourGroupe(component.groupesCours[0]).map(({ id }) => id)).toEqual([
+      coursTest.id,
+    ]);
+
+    component.changerFiltreLigne('process-2', 'line-1');
+    production = component.groupesCours[1];
+    expect(production.filtrePlan).toBe('');
+    expect(production.filtreFonction).toBe('');
   });
 
   it('starts the timed session as soon as the learner selects a quiz', () => {

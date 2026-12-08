@@ -12,7 +12,7 @@ class PlpfIds(ApiModel):
     processus_id: str
     ligne_id: str
     plan_id: str
-    fonction_id: str
+    fonction_id: str | None = None
 
 
 class CourseCreate(ApiModel):
@@ -198,10 +198,21 @@ class QuizAttemptSessionRead(ApiModel):
     duree_minutes: int
 
 
+class QuizAttemptFormFieldResultRead(ApiModel):
+    id: str
+    label: str
+    reussie: bool
+    points_obtenus: float
+    points_possibles: float
+
+
 class QuizAttemptQuestionResultRead(ApiModel):
     id: str
     reussie: bool
     feedback: str
+    points_obtenus: float = 0
+    points_possibles: float = 0
+    champs_formulaire: list[QuizAttemptFormFieldResultRead] = Field(default_factory=list)
 
 
 class QuizAttemptSubmissionRead(ApiModel):

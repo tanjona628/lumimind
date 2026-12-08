@@ -42,7 +42,7 @@ export class CreationCoursPersistenceService {
   verifierAvantSauvegarde(ctx: CreationCoursSauvegardeContext): string | null {
     if (
       !ctx.processus ||
-      (ctx.processusEstProduction && (!ctx.ligneProduction || !ctx.plan || !ctx.fonction)) ||
+      (ctx.processusEstProduction && (!ctx.ligneProduction || !ctx.plan)) ||
       (ctx.processusEstAdministration && !ctx.ligneProduction)
     ) {
       return 'Veuillez compléter les paramètres PLPF requis avant de sauvegarder.';

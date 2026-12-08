@@ -158,6 +158,11 @@ export class ManagerComponent {
     private readonly router: Router,
   ) {
     this.menuActif = 'Créer des consignes';
+    const menuActifRetour = this.router.getCurrentNavigation?.()?.extras.state?.['menuActif'];
+    if (menuActifRetour === 'Mes consignes & QCM') {
+      this.selectionnerMenu(menuActifRetour);
+    }
+
     this.rechercheAssignation$
       .pipe(
         map((search) => search.trim()),
@@ -908,7 +913,7 @@ export class ManagerComponent {
       this.processus &&
         this.selectionPerimetreManagerValide &&
         (this.processusEstProduction
-          ? this.ligneProduction && this.plan && this.fonction
+          ? this.ligneProduction && this.plan
           : !this.processusEstAdministration || this.ligneProduction),
     );
   }

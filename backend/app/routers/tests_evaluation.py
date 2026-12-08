@@ -58,10 +58,10 @@ def _reference(
 def _resolve_plpf(db: Session, gpao: Session | None, payload: EvaluationTestCreate):
     processus = _reference(db, gpao, Processus, "processus", payload.processus_id)
     is_production = processus.libelle.strip().casefold() == "production"
-    if is_production and not all((payload.ligne_id, payload.plan_id, payload.fonction_id)):
+    if is_production and not all((payload.ligne_id, payload.plan_id)):
         raise HTTPException(
             status_code=422,
-            detail="Pour le processus Production, la ligne, le plan et la fonction sont obligatoires.",
+            detail="Pour le processus Production, la ligne et le plan sont obligatoires.",
         )
     if payload.plan_id and not payload.ligne_id:
         raise HTTPException(status_code=422, detail="Une ligne est obligatoire pour sélectionner un plan.")

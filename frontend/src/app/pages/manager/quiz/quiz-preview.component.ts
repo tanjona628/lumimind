@@ -17,6 +17,27 @@ import {
 } from '../../../services/api/api.services';
 import { AssessmentOptionImageComponent } from '../shared/assessment-option-image.component';
 
+const LIBELLES_TYPES_QUESTION: Record<string, string> = {
+  SINGLE_CHOICE: 'Choix unique',
+  MULTIPLE_CHOICE: 'Choix multiples',
+  VISUAL_IDENTIFICATION: 'Identification visuelle',
+  FORM: 'Formulaire',
+  TRUE_FALSE: 'Vrai ou faux',
+  FILL_IN_THE_BLANK: 'Texte à trous',
+  SHORT_TEXT: 'Réponse courte',
+  LONG_TEXT: 'Réponse longue',
+  NUMERIC: 'Réponse numérique',
+  RATING: 'Évaluation',
+  NPS: 'Échelle de recommandation',
+  DATE: 'Date',
+  DROPDOWN: 'Liste déroulante',
+  RANKING: 'Classement',
+  MATRIX: 'Matrice',
+  QCM: 'QCM',
+  VRAI_FAUX: 'Vrai ou faux',
+  REPONSE_COURTE: 'Réponse courte',
+};
+
 export interface QuizAttemptSubmission {
   answers: Record<string, string | string[] | Record<string, string>>;
   skippedQuestionIds: string[];
@@ -79,8 +100,24 @@ export interface QuizAttemptSubmission {
             <p class="mb-0 mt-[7px] text-caption font-bold"
               [class.text-[#267342]]="result.reussie"
               [class.text-[#a7352e]]="!result.reussie">
-              {{ result.reussie ? 'Bonne réponse' : 'Réponse incorrecte' }}
+              {{ result.reussie ? 'Bonne réponse' : result.points_obtenus ? 'Réponse partiellement correcte' : 'Réponse incorrecte' }}
             </p>
+            @if (result.points_obtenus !== undefined && result.points_possibles !== undefined) {
+            <p class="mb-0 mt-[3px] text-caption text-[#53615c]">
+              Points : {{ result.points_obtenus | number:'1.0-2' }} / {{ result.points_possibles | number:'1.0-2' }}
+            </p>
+            }
+            @if (result.champs_formulaire?.length) {
+            <ul class="mb-0 mt-[6px] space-y-[3px] pl-[18px] text-caption text-[#53615c]">
+              @for (field of result.champs_formulaire; track field.id) {
+              <li>
+                <span class="font-semibold">{{ field.label }} :</span>
+                {{ field.reussie ? 'correct' : 'incorrect' }}
+                ({{ field.points_obtenus | number:'1.0-2' }} / {{ field.points_possibles | number:'1.0-2' }} pt)
+              </li>
+              }
+            </ul>
+            }
             @if (result.feedback) {
             <p class="mb-0 mt-[3px] whitespace-pre-wrap text-caption text-[#53615c]">{{ result.feedback }}</p>
             }
@@ -93,7 +130,10 @@ export interface QuizAttemptSubmission {
         </p>
       </section>
       } @else {
-      <div class="grid min-h-0 flex-1 lg:grid-cols-[minmax(210px,280px)_minmax(0,1fr)]"
+      <div class="grid min-h-0 flex-1 grid-cols-1"
+        [ngClass]="formulaireActif
+          ? 'lg:grid-cols-[minmax(0,7.3fr)_minmax(280px,2.7fr)]'
+          : 'lg:grid-cols-[minmax(210px,280px)_minmax(0,1fr)]'"
         [style.grid-template-columns]="formulaireActif ? 'minmax(0, 1fr)' : null">
         <aside [hidden]="formulaireActif" class="border-b border-[#dfe5de] bg-[#fbfcfa] p-[14px] lg:border-b-0 lg:border-r"
           aria-label="Questions du QCM">
@@ -125,7 +165,7 @@ export interface QuizAttemptSubmission {
           @let description = question.description ?? '';
           @let descriptionParts = description.split('____');
           <div class="mb-[12px] flex items-center justify-between gap-[10px] text-caption font-bold text-[#526057]">
-            <span>{{ questionType }}</span>
+            <span>{{ libelleTypeQuestion(questionType) }}</span>
             <span>Question {{ positionQuestionActive + 1 }} / {{ questionsEvaluation.length }}</span>
           </div>
           <div class="mb-[14px] h-[3px] bg-[#dfe5de]" role="progressbar"
@@ -183,37 +223,45 @@ export interface QuizAttemptSubmission {
             }
 
             @if (questionType === 'FORM') {
-            <div class="mt-[20px] grid gap-[18px] lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-              <div class="flex min-h-[220px] items-center justify-center overflow-hidden rounded-[12px] border border-[#e0e5df] bg-[#f7faf8] p-[12px]"
+            <div class="mt-[20px] grid grid-cols-1 gap-[18px]"
+              [ngClass]="formulaireActif
+                ? 'lg:grid-cols-[minmax(0,7.3fr)_minmax(280px,2.7fr)]'
+                : 'lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]'">
+              <div class="flex min-h-[220px] min-w-0 items-center justify-center overflow-hidden rounded-[12px] border border-[#e0e5df] bg-[#f7faf8] p-[12px]"
                 [style.min-height]="formulaireActif ? 'calc(100dvh - 280px)' : null">
                 @if (question.imageUrl) {
                 <app-assessment-option-image class="flex h-full w-full items-center justify-center"
+                  [remplirConteneur]="formulaireActif"
                   [imageUrl]="question.imageUrl" [alt]="'Image de référence : ' + title" />
                 } @else {
                 <p class="text-caption text-[#68746b]">Aucune image de référence n’a été ajoutée.</p>
                 }
               </div>
-              <div class="space-y-[14px]">
+              <div class="flex min-w-0 flex-col gap-[18px]"
+                [style.min-height]="formulaireActif ? 'calc(100dvh - 280px)' : null">
                 @if (modeApprenant) {
-                <p class="rounded-[8px] border border-[#dfe9e1] bg-[#f7faf8] px-[10px] py-[8px] text-caption leading-[1.5] text-[#53615c]">
+                <p class="m-0 rounded-[8px] border border-[#dfe9e1] bg-[#f7faf8] px-[12px] py-[11px] text-body-sm leading-[1.5] text-[#53615c]">
                   Veillez à respecter les majuscules et minuscules dans vos réponses (ex. « Facture » et « facture » sont différentes).
                 </p>
                 }
                 @for (field of question.formFields ?? []; track field.id) {
-                <label class="block text-caption font-semibold text-[#33463a]">
+                <label class="block text-body-sm font-semibold text-[#33463a]">
                   {{ field.label }}
                   @if (field.type === 'TEXTAREA') {
-                  <textarea rows="3" [value]="reponseChampFormulaire(question, field.id)"
+                  <textarea [rows]="formulaireActif ? 4 : 3"
+                    [value]="reponseChampFormulaire(question, field.id)"
                     (input)="repondreChampFormulaire(question, field.id, $any($event.target).value)"
                     [disabled]="tentativeSoumise" [required]="question.required"
-                    class="mt-[5px] w-full rounded-[8px] border border-[#dfe5de] bg-white px-[11px] py-[9px] font-normal disabled:bg-[#f1f3f1]"
+                    [style.min-height]="formulaireActif ? '140px' : null"
+                    class="mt-[7px] w-full rounded-[8px] border border-[#dfe5de] bg-white px-[14px] py-[12px] text-body-sm font-normal disabled:bg-[#f1f3f1]"
                     placeholder="Votre réponse"></textarea>
                   } @else {
                   <input [type]="field.type === 'NUMBER' ? 'number' : field.type === 'DATE' ? 'date' : 'text'"
                     [value]="reponseChampFormulaire(question, field.id)"
                     (input)="repondreChampFormulaire(question, field.id, $any($event.target).value)"
                     [disabled]="tentativeSoumise" [required]="question.required"
-                    class="mt-[5px] w-full rounded-[8px] border border-[#dfe5de] bg-white px-[11px] py-[9px] font-normal disabled:bg-[#f1f3f1]"
+                    [style.min-height]="formulaireActif ? '52px' : null"
+                    class="mt-[7px] w-full rounded-[8px] border border-[#dfe5de] bg-white px-[14px] py-[12px] text-body-sm font-normal disabled:bg-[#f1f3f1]"
                     placeholder="Votre réponse" />
                   }
                 </label>
@@ -564,6 +612,7 @@ export class QuizPreviewComponent implements OnChanges, OnDestroy {
   }
 
   typeQuestion = (question: QuizQuestion) => this.evaluation.typeQuestion(question);
+  libelleTypeQuestion = (type: string) => LIBELLES_TYPES_QUESTION[type] ?? 'Question';
   titreQuestion = (question: QuizQuestion) => this.evaluation.titreQuestion(question);
   idQuestion = (question: QuizQuestion) => this.evaluation.idQuestion(question);
   optionsQuestion = (question: QuizQuestion) => this.evaluation.optionsQuestion(question);

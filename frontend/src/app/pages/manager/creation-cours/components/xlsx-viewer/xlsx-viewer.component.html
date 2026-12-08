@@ -12,7 +12,36 @@
       }
     </nav>
   }
-  <div class="xlsx-sheet" role="tabpanel" [innerHTML]="contenuHtml"></div>
+  <div class="xlsx-sheet" role="tabpanel">
+    <div [innerHTML]="contenuHtml"></div>
+    @if (graphiquesActifs.length) {
+      <section class="xlsx-charts" aria-label="Graphiques de la feuille Excel">
+        <h2>Graphiques de cette feuille</h2>
+        @for (graphique of graphiquesActifs; track graphique.id) {
+          <article class="xlsx-chart-card">
+            @if (graphique.title) {
+              <h3>{{ graphique.title }}</h3>
+            }
+            <div class="xlsx-chart-canvas">
+              <canvas
+                #chartCanvas
+                role="img"
+                [attr.aria-label]="graphique.title || 'Graphique Excel'"
+              ></canvas>
+            </div>
+          </article>
+        }
+      </section>
+    }
+    @if (nombreGraphiquesNonSupportes) {
+      <p class="xlsx-preview-state" role="status">
+        {{ nombreGraphiquesNonSupportes }} graphique(s) de cette feuille ne sont pas pris en charge dans cet aperçu.
+      </p>
+    }
+    @if (erreurGraphiques) {
+      <p class="xlsx-preview-error" role="alert">{{ erreurGraphiques }}</p>
+    }
+  </div>
   @if (apercuTronque) {
     <p class="xlsx-preview-state" role="status">
       Aperçu limité aux {{ maxLignesApercu }} premières lignes et

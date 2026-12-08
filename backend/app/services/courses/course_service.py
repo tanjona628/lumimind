@@ -199,9 +199,9 @@ class CourseService:
 
         if (
             processus.libelle.strip().casefold() == "production"
-            and not all((course_data.ligne_id, course_data.plan_id, course_data.fonction_id))
+            and not all((course_data.ligne_id, course_data.plan_id))
         ):
-            raise ValueError("La ligne, le plan et la fonction sont obligatoires pour Production")
+            raise ValueError("La ligne et le plan sont obligatoires pour Production")
 
         processus_est_administration = processus.libelle.strip().casefold() == "administration"
         if processus_est_administration:
