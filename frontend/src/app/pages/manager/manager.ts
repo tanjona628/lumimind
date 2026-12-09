@@ -219,10 +219,21 @@ export class ManagerComponent {
   }
 
   get afficherAvancementCreation(): boolean {
+    if (this.coursPage?.quizsDuCoursOuverts) return true;
     return (
       !this.creationAssessment &&
       (this.popupCreationOuvert || this.popupMetadonneesOuvert || this.creationCoursOuverte)
     );
+  }
+
+  get etapesAvancementCreation(): string[] | null {
+    return this.coursPage?.quizsDuCoursOuverts
+      ? this.coursPage.quizPage?.etapesProgressionQuiz ?? null
+      : this.etapesCreationAssessment;
+  }
+
+  get intituleAvancementCreation(): string {
+    return this.coursPage?.quizsDuCoursOuverts ? 'du QCM' : 'de la consigne';
   }
 
   get globalSaveAction(): ManagerGlobalSaveAction | null {
@@ -246,6 +257,9 @@ export class ManagerComponent {
   }
 
   get etapeAvancementCreation(): number {
+    if (this.coursPage?.quizsDuCoursOuverts) {
+      return this.coursPage.quizPage?.etapeProgressionQuiz ?? 1;
+    }
     if (this.popupCreationOuvert) return 1;
     if (this.popupMetadonneesOuvert) return 2;
     return 3;

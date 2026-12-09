@@ -25,7 +25,7 @@
     [modulesDocuments]="vue === 'source' && sourcesDocuments.length > 0"
     [afficherActionMigrationTable]="vue === 'source' && !sourcesDocuments.length && modulesTableDesMatieres.length > 0"
     [afficherPages]="vue === 'rognage' || vue === 'docx'"
-    [selectionAutorisee]="vue !== 'pdf' && vue !== 'source'"
+    [selectionAutorisee]="selectionArborescenceAutorisee"
     [pageNavigationDemandee]="pageNavigationDemandee"
     [lectureSeule]="arborescenceLectureSeule"
     (leconSelectionnee)="selectionnerLecon($event)"

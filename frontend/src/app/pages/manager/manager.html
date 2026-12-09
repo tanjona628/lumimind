@@ -29,6 +29,8 @@
       [panneauOuvert]="panneauOuvert"
       [afficherAvancementCreation]="afficherAvancementCreation"
       [etapeAvancementCreation]="etapeAvancementCreation"
+      [etapesAvancementCreation]="etapesAvancementCreation"
+      [intituleAvancementCreation]="intituleAvancementCreation"
       [creationNavigable]="creationCoursOuverte && !courseIdEnCours"
       [commandesBloquees]="popupCreationOuvert || popupMetadonneesOuvert || popupAssignationOuvert"
       [globalSaveAction]="globalSaveAction"
@@ -174,15 +176,6 @@
             ×
           </button>
         </div>
-
-        <app-creation-progress
-          class="mt-[14px]"
-          [etapeActive]="1"
-          [intituleParcours]="creationAssessment ? 'du ' + creationAssessment : 'de la consigne'"
-          [etapesPersonnalisees]="etapesCreationAssessment"
-          [etapesNavigables]="!creationAssessment && classificationValide ? [2] : []"
-          (etapeSelectionnee)="naviguerDepuisClassification($event)"
-        />
 
         <p class="mt-[16px] text-caption leading-6 text-[#4d5a54]">
           {{ creationAssessment ? 'Ces informations permettent de classer le ' + creationAssessment + ' dans la bonne branche métier.' : 'Ces informations permettent d’indexer la consigne dans la bonne branche métier.' }}

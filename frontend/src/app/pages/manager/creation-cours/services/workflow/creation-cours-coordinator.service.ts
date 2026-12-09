@@ -76,7 +76,10 @@ export class CreationCoursCoordinatorService {
             documentPrincipal: documentPrincipal ?? of(null),
           }).pipe(
             map(({ documents, documentPrincipal }) => ({
-              ...this.assemblerCours(cours, helpers),
+              ...this.assemblerCours(
+                !documentPrincipal && cours.pdf_url ? { ...cours, pdf_url: null } : cours,
+                helpers,
+              ),
               documents: documentPrincipal
                 ? [documentPrincipal, ...documents]
                 : documents,
@@ -115,7 +118,7 @@ export class CreationCoursCoordinatorService {
   private chargerDocumentPrincipal(
     cours: Course,
     helpers: CreationCoursHelpersService,
-  ): Observable<{ fichier: File; modules: ModuleCours[]; documentId: string }> | null {
+  ): Observable<{ fichier: File; modules: ModuleCours[]; documentId: string } | null> | null {
     const format: CourseDocumentFormat | null = cours.pdf_url
       ? 'pdf'
       : cours.docx_url
@@ -140,6 +143,11 @@ export class CreationCoursCoordinatorService {
         modules: modulesSource,
         documentId: `legacy:${format}`,
       })),
+      catchError((error) =>
+        format === 'pdf' && error?.status === 404
+          ? of(null)
+          : throwError(() => error),
+      ),
     );
   }
 

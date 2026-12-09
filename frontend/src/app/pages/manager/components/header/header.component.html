@@ -29,6 +29,8 @@
         class="min-w-0 max-w-[900px] flex-1"
         [etapeActive]="etapeAvancementCreation"
         [compact]="true"
+        [intituleParcours]="intituleAvancementCreation"
+        [etapesPersonnalisees]="etapesAvancementCreation"
         [etapesNavigables]="creationNavigable ? [1, 2, 3] : []"
         (etapeSelectionnee)="etapeSelectionnee.emit($event)"
       />

@@ -54,6 +54,28 @@ describe('CreationCoursCoordinatorService', () => {
     });
   });
 
+  it('continue à charger un cours si son ancien PDF associé est introuvable', async () => {
+    const cours = {
+      id: 'course-1',
+      titre: 'Cours sans PDF disponible',
+      pdf_url: '/api/courses/course-1/pdf',
+      modules: [],
+      source_modules: [],
+    } as Course;
+    const coordinateur = creerCoordinateur(
+      { getCourse: vi.fn(() => of(cours)) },
+      { chargerPdf: vi.fn(() => throwError(() => ({ status: 404 }))) },
+    );
+
+    const resultat = await firstValueFrom(
+      coordinateur.chargerCours('course-1', new CreationCoursHelpersService()),
+    );
+
+    expect(resultat.cours.pdf_url).toBeNull();
+    expect(resultat.documentSource).toBeNull();
+    expect(resultat.documents).toEqual([]);
+  });
+
   it('recharge chaque document enregistré avec sa structure source', async () => {
     const cours = {
       id: 'course-1',

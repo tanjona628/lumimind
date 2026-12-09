@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiService, ParametrageOption } from '../../services/api/api.services';
 import { AuthService } from '../../core/auth/auth.service';
 import { CoursPage } from './cours/cours.page';
+import { ManagerHeaderComponent } from './components/header/header.component';
 import { ManagerComponent } from './manager';
 
 describe('Manager', () => {
@@ -64,6 +65,35 @@ describe('Manager', () => {
 
   it('should create', () => {
     expect(component).toBeTruthy();
+  });
+
+  it('keeps quiz progress in the manager header while the course quiz view is open', () => {
+    Object.defineProperty(component, 'coursPage', {
+      configurable: true,
+      value: {
+        quizsDuCoursOuverts: true,
+        quizPage: {
+          etapesProgressionQuiz: [
+            'Créer des consignes',
+            'Banque de questions',
+            'Créer un QCM',
+            'Sélection des questions',
+            'Planification',
+          ],
+          etapeProgressionQuiz: 2,
+        },
+      },
+    });
+
+    fixture.detectChanges();
+
+    const header = fixture.debugElement.query(By.directive(ManagerHeaderComponent))
+      .componentInstance as ManagerHeaderComponent;
+    expect(header.afficherAvancementCreation).toBe(true);
+    expect(header.etapeAvancementCreation).toBe(2);
+    expect(header.intituleAvancementCreation).toBe('du QCM');
+    expect(header.etapesAvancementCreation?.[1]).toBe('Banque de questions');
+    expect(fixture.nativeElement.textContent).toContain('Banque de questions');
   });
 
   it('restores the learner consignes submenu after returning from the reader', () => {

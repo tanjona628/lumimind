@@ -14,6 +14,8 @@ export class ManagerHeaderComponent {
   @Input() afficherAvancementCreation = false;
   @Input() creationNavigable = true;
   @Input() etapeAvancementCreation = 1;
+  @Input() etapesAvancementCreation: string[] | null = null;
+  @Input() intituleAvancementCreation = 'de la consigne';
   @Input() commandesBloquees = false;
   @Input() globalSaveAction: ManagerGlobalSaveAction | null = null;
 

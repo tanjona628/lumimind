@@ -32,7 +32,7 @@ import {
   QuizContextualBankComponent,
   type QuizModuleBankGroup,
 } from './contextual-bank/quiz-contextual-bank.component';
-import { CreationProgressComponent } from '../components/creation-progress/creation-progress.component';
+import { QuizContextualAssessmentsComponent } from './contextual-assessments/quiz-contextual-assessments.component';
 import { ConfirmationDialogComponent } from '../../../shared/confirmation-dialog.component';
 import { ManagerGlobalSaveAction } from '../shared/manager-global-save-action';
 import {
@@ -94,7 +94,7 @@ const TYPES_QUESTION_SUPPORTES: AssessmentQuestionType[] = [
     QuizQuestionSelectionComponent,
     QuizListComponent,
     QuizContextualBankComponent,
-    CreationProgressComponent,
+    QuizContextualAssessmentsComponent,
     ConfirmationDialogComponent,
   ],
   templateUrl: './quiz.page.html',

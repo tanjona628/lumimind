@@ -36,6 +36,19 @@ describe('CreationCoursWorkspaceComponent', () => {
     expect(workspace.vue).toBe('editeur');
   });
 
+  it('ne permet pas de sélectionner les éléments de la table des matières depuis l’éditeur', () => {
+    workspace.vue = 'editeur';
+    workspace.selectionCode = '01.1';
+    const selectionChange = vi.fn();
+    workspace.selectionCodeChange.subscribe(selectionChange);
+
+    expect(workspace.selectionArborescenceAutorisee).toBe(false);
+    workspace.selectionnerLecon('01.2');
+
+    expect(workspace.selectionCode).toBe('01.1');
+    expect(selectionChange).not.toHaveBeenCalled();
+  });
+
   it('utilise la structure manuelle comme table des matières et émet ses modifications', () => {
     const structureManuelle: ModuleCours[] = [
       {
