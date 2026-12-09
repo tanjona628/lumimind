@@ -22,6 +22,7 @@ import { CoursCatalogue, CoursCatalogueFacade, ProcessusTable } from './cours-ca
 import { LIBELLES_STATUT } from './data/cours-apercu';
 import { GlobalContentExportService } from './global-content-export.service';
 import { CourseDetailExportService } from './course-detail-export.service';
+import { ManagerGlobalSaveAction } from '../shared/manager-global-save-action';
 
 @Component({
   selector: 'app-manager-cours',
@@ -43,6 +44,14 @@ export class CoursPage implements OnInit, OnChanges {
   @Output() coursContinue = new EventEmitter<string>();
   @Output() banqueQuestionsDemandeeConsommee = new EventEmitter<string>();
   @ViewChild(QuizPage) quizPage?: QuizPage;
+
+  get globalSaveAction(): ManagerGlobalSaveAction | null {
+    return this.quizsDuCoursOuverts ? this.quizPage?.globalSaveAction ?? null : null;
+  }
+
+  enregistrerGlobalement(): void {
+    this.quizPage?.enregistrerGlobalement();
+  }
 
   readonly cours = signal<CoursCatalogue[]>([]);
   readonly chargement = signal(true);

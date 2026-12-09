@@ -1,0 +1,137 @@
+<div
+  class="mb-[22px] flex flex-col gap-[14px] rounded-[20px] border border-[#e6ece7] bg-white p-[16px] shadow-[0_12px_24px_-20px_rgba(30,30,30,0.2)] lg:flex-row lg:items-center lg:justify-between"
+>
+  <div class="flex flex-wrap gap-[8px]">
+    @for (filtre of filtres; track filtre) {
+      <button
+        type="button"
+        class="chip rounded-[12px] border px-[12px] py-[7px] text-caption font-bold uppercase tracking-[0.08em]"
+        [class.is-active]="filtreActif === filtre"
+        [class.border-[#dfe9e1]]="filtreActif !== filtre"
+        [class.bg-white]="filtreActif !== filtre"
+        [class.text-[#4c5d56]]="filtreActif !== filtre"
+        (click)="filtreActif = filtre"
+      >
+        {{ filtre }}
+      </button>
+    }
+  </div>
+
+  <label class="relative block w-full max-w-[320px]">
+    <span class="sr-only">Recherche</span>
+    <input
+      [(ngModel)]="recherche"
+      type="search"
+      placeholder="Rechercher un QCM"
+      class="w-full rounded-[12px] border border-[#dfe9e1] bg-[#f7faf8] px-[12px] py-[10px] text-caption text-[#1E1E1E] placeholder:text-[#607269] focus:border-[#9fd9b4] focus:outline-none focus:ring-4 focus:ring-[#afecc8]/25"
+    />
+  </label>
+</div>
+
+@if (chargement) {
+  <p class="rounded-[14px] bg-white p-[18px] text-body-sm text-[#607269]">
+    Chargement des QCM enregistrés...
+  </p>
+} @else if (erreurChargement) {
+  <p class="rounded-[14px] border border-red-200 bg-red-50 p-[18px] text-body-sm text-red-700" role="alert">
+    {{ erreurChargement }}
+  </p>
+} @else {
+  <div class="qa-grid grid gap-[18px]">
+    @for (quiz of quizsFiltres; track quiz.id) {
+      <article
+        class="quiz-card overflow-hidden rounded-[24px] border border-[#e6ece7] bg-white shadow-[0_12px_28px_-22px_rgba(30,30,30,0.28)]"
+      >
+        <div class="p-[18px]">
+          <div class="flex items-start justify-between gap-[12px]">
+            <div class="min-w-0 flex-1">
+              <div
+                class="mb-[12px] inline-flex items-center gap-[8px] rounded-[10px] border border-[#dfe9e1] bg-[#f8faf8] px-[9px] py-[5px] text-caption font-bold uppercase tracking-[0.08em] text-[#435a4b]"
+              >
+                <span class="h-[6px] w-[6px] rounded-full bg-[#6bbd8a]"></span>
+                {{ categorie(quiz) }}
+              </div>
+              <h2 class="m-0 text-h4 font-bold leading-[1.3] tracking-[-0.04em] text-[#1E1E1E]">
+                {{ quiz.titre }}
+              </h2>
+            </div>
+
+            <span
+              class="rounded-full px-[8px] py-[5px] text-caption font-bold uppercase tracking-[0.08em]"
+              [ngClass]="classeStatut(quiz)"
+            >
+              {{ libelleStatut(quiz) }}
+            </span>
+          </div>
+
+          <div class="mt-[16px] flex items-center gap-[10px]">
+            <span class="rounded-[10px] bg-[#DFF7E5] px-[8px] py-[5px] text-caption font-bold text-[#1E1E1E]">
+              {{ libelleNiveau(quiz) }}
+            </span>
+            <span class="text-caption font-medium text-[#5d6d68]">{{ quiz.questions.length }} questions</span>
+          </div>
+
+          <p class="mt-[14px] truncate text-caption text-[#607269]">
+            Source : {{ source(quiz) }}
+          </p>
+        </div>
+
+        <div
+          class="flex items-center justify-between gap-[10px] border-t border-[#edf1ef] bg-[#fbfcfb] px-[18px] py-[14px]"
+        >
+          <span class="text-caption text-[#607269]">Créé le {{ quiz.cree_le | date: 'dd/MM/yyyy' }}</span>
+          <div class="flex flex-wrap gap-[6px]">
+            <button
+              type="button"
+              class="rounded-[8px] border border-[#dfe9e1] bg-white p-[7px] text-[#2e6d4d] hover:border-[#9fd9b4]"
+              [attr.aria-label]="'Aperçu du QCM ' + quiz.titre"
+              title="Aperçu"
+              (click)="apercu.emit(quiz)"
+            >
+              <svg aria-hidden="true" viewBox="0 0 24 24" class="h-[18px] w-[18px]" fill="none" stroke="currentColor" stroke-width="1.8">
+                <path d="M2.5 12s3.2-6 9.5-6 9.5 6 9.5 6-3.2 6-9.5 6-9.5-6-9.5-6Z" />
+                <circle cx="12" cy="12" r="2.5" />
+              </svg>
+            </button>
+            @if (peutGerer(quiz)) {
+              <button
+                type="button"
+                class="rounded-[10px] border border-[#dfe9e1] bg-white px-[10px] py-[8px] text-caption font-bold text-[#2e6d4d] disabled:opacity-50"
+                [disabled]="actionQuizEnCours === quiz.id"
+                (click)="modifier.emit(quiz)"
+              >
+                Modifier
+              </button>
+              <button
+                type="button"
+                class="rounded-[10px] border border-red-200 bg-white px-[10px] py-[8px] text-caption font-bold text-red-700 disabled:opacity-50"
+                [disabled]="actionQuizEnCours === quiz.id"
+                (click)="supprimer.emit(quiz)"
+              >
+                Supprimer
+              </button>
+            }
+            @if (quiz.statut === 'PUBLIE' && !estBanque(quiz)) {
+              <button
+                type="button"
+                class="rounded-[10px] border border-amber-200 bg-white px-[10px] py-[8px] text-caption font-bold text-amber-800 disabled:opacity-50"
+                [disabled]="actionQuizEnCours === quiz.id"
+                (click)="depublier.emit(quiz)"
+              >
+                {{ actionQuizEnCours === quiz.id ? 'Dépublication…' : 'Dépublier' }}
+              </button>
+            }
+          </div>
+        </div>
+      </article>
+    }
+  </div>
+
+  @if (quizsFiltres.length === 0) {
+    <div
+      class="mt-[22px] rounded-[20px] border border-dashed border-[#d7ddd8] bg-white/70 px-[18px] py-[48px] text-center text-caption text-[#51615c]"
+    >
+      Aucun QCM ne correspond à votre recherche.
+    </div>
+  }
+}

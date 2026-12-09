@@ -13,7 +13,7 @@ describe('GestionModulesComponent', () => {
     component = new GestionModulesComponent(new ArborescenceService());
   });
 
-  it('ajoute un module et émet la structure actualisée', () => {
+  it('ajoute une consigne et émet la structure actualisée', () => {
     component.modules = [{ code: '01', titre: 'Module 1', lecons: [] }];
     const changement = vi.fn();
     component.modulesChange.subscribe(changement);
@@ -22,8 +22,43 @@ describe('GestionModulesComponent', () => {
 
     expect(changement).toHaveBeenCalledWith([
       { code: '01', titre: 'Module 1', lecons: [] },
-      { code: '02', titre: 'Cours 2', lecons: [] },
+      { code: '02', titre: 'Consignes 2', lecons: [] },
     ]);
+  });
+
+  it('dépose une page dans la consigne visée', () => {
+    const pageEntiereDeposee = vi.fn();
+    component.pageEntiereDeposee.subscribe(pageEntiereDeposee);
+    const event = {
+      dataTransfer: {
+        types: ['application/x-lumimind-page'],
+        dropEffect: '',
+        getData: vi.fn().mockReturnValue('4'),
+      },
+      preventDefault: vi.fn(),
+      stopPropagation: vi.fn(),
+    } as unknown as DragEvent;
+
+    component.deposerPagePdf(event, '01');
+
+    expect(pageEntiereDeposee).toHaveBeenCalledWith({ cibleCode: '01', page: 4 });
+    expect(component.erreurValidation).toBe('');
+  });
+
+  it('regroupe les pages et rognages du module et de ses chapitres', () => {
+    component.toutesLesRognages = [
+      { id: 'page', type: 'page', cibleCode: '01', cibleTitre: 'Consignes 1', page: 2 },
+      { id: 'rognage', cibleCode: '01.1', cibleTitre: 'Chapitre', page: 3 },
+      { id: 'autre', cibleCode: '010.1', cibleTitre: 'Autre', page: 4 },
+    ];
+
+    const contenus = component.rognagesPourModule({
+      code: '01',
+      titre: 'Consignes 1',
+      lecons: [],
+    });
+
+    expect(contenus.map((contenu) => contenu.id)).toEqual(['page', 'rognage']);
   });
 
   it('ajoute à la fin un module déposé sur la zone racine', () => {

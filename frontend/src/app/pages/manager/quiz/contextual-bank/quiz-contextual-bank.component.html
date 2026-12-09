@@ -1,0 +1,265 @@
+@if (!banqueQuestionsParModule) {
+  <section
+    class="mb-[22px] rounded-[18px] border border-[#e6ece7] bg-white p-[16px] shadow-[0_12px_24px_-20px_rgba(30,30,30,0.2)]"
+  >
+    <div class="mb-[12px] flex flex-wrap items-center justify-between gap-[10px]">
+      <div>
+        <p class="m-0 text-caption font-bold uppercase tracking-[0.12em] text-[#2e6d4d]">Consignes complètes</p>
+        <h2 class="mt-[4px] text-body font-bold text-[#1e1e1e]">Banque de questions des consignes</h2>
+      </div>
+      <div class="flex items-center gap-[10px]">
+        <span class="rounded-full bg-[#dff3e4] px-[9px] py-[5px] text-caption font-bold text-[#2e6d4d]">
+          {{ nombreQuestions }} question(s)
+        </span>
+        <label>
+          <span class="sr-only">Choisir le mode de création des questions des consignes</span>
+          <select
+            class="rounded-[8px] border border-[#2e6d4d] bg-[#2e6d4d] px-[12px] py-[9px] text-caption font-bold text-white"
+            aria-label="Choisir le mode de création des questions des consignes"
+            (change)="modeCreationQuestions.emit({ module: null, event: $event })"
+          >
+            <option value="" selected disabled>
+              {{ libelleCreationQuestions }}
+            </option>
+            <option class="bg-white text-[#1e1e1e]" value="manuelle">Manuelle</option>
+            <option class="bg-white text-[#1e1e1e]" value="ia">Assisté par l’IA</option>
+          </select>
+        </label>
+        <button
+          type="button"
+          class="rounded-[8px] border border-[#2e6d4d] bg-white px-[12px] py-[9px] text-caption font-bold text-[#2e6d4d]"
+          (click)="creerQuiz.emit()"
+        >
+          Créer un QCM
+        </button>
+      </div>
+    </div>
+
+    @for (quiz of quizsBanqueDuCours; track quiz.id) {
+      <article class="mb-[12px] rounded-[12px] border border-[#dfe9e1] bg-[#f8faf8] p-[14px] last:mb-0">
+        <div class="mb-[10px] flex flex-wrap items-center justify-between gap-[10px]">
+          <div class="min-w-0">
+            <p class="m-0 truncate text-body-sm font-semibold text-[#1e1e1e]">{{ quiz.titre }}</p>
+            <p class="m-0 mt-[4px] text-caption text-[#607269]">
+              {{ quiz.questions.length }} question(s) · Banque des consignes
+            </p>
+          </div>
+          <div class="flex shrink-0 flex-wrap justify-end gap-[8px]">
+            @if (estBanque(quiz) && quiz.statut === 'BROUILLON') {
+              <button
+                type="button"
+                class="text-caption font-bold text-[#2e6d4d] underline-offset-2 hover:underline"
+                [disabled]="actionQuizEnCours === quiz.id"
+                (click)="modifier.emit(quiz)"
+              >
+                Modifier
+              </button>
+            } @else if (!estBanque(quiz) && peutGerer(quiz)) {
+              <button
+                type="button"
+                class="text-caption font-bold text-[#2e6d4d] underline-offset-2 hover:underline"
+                [disabled]="actionQuizEnCours === quiz.id"
+                (click)="modifier.emit(quiz)"
+              >
+                Modifier
+              </button>
+              <button
+                type="button"
+                class="text-caption font-bold text-red-700 underline-offset-2 hover:underline disabled:opacity-50"
+                [disabled]="actionQuizEnCours === quiz.id"
+                (click)="supprimer.emit(quiz)"
+              >
+                Supprimer
+              </button>
+            }
+            <button
+              type="button"
+              class="rounded-[8px] border border-[#dfe9e1] bg-white p-[7px] text-[#2e6d4d] hover:border-[#9fd9b4]"
+              [attr.aria-label]="'Aperçu du QCM ' + quiz.titre"
+              title="Aperçu"
+              (click)="apercu.emit(quiz)"
+            >
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 24 24"
+                class="h-[18px] w-[18px]"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+              >
+                <path d="M2.5 12s3.2-6 9.5-6 9.5 6 9.5 6-3.2 6-9.5 6-9.5-6-9.5-6Z" />
+                <circle cx="12" cy="12" r="2.5" />
+              </svg>
+            </button>
+          </div>
+        </div>
+        <ol class="space-y-[10px]">
+          @for (question of quiz.questions; track $index; let questionIndex = $index) {
+            <li data-quiz-question class="rounded-[10px] border border-[#edf1ef] bg-white px-[14px] py-[12px]">
+              <p class="m-0 text-body-sm font-semibold leading-[1.55] text-[#1e1e1e]">
+                {{ questionIndex + 1 }}. {{ question.title || question.enonce }}
+              </p>
+              @if (question.propositions.length) {
+                <ul class="mt-[8px] list-disc space-y-[5px] pl-[22px] text-body-sm leading-[1.5] text-[#53615c]">
+                  @for (proposition of question.propositions; track proposition) {
+                    <li>{{ proposition }}</li>
+                  }
+                </ul>
+              }
+            </li>
+          }
+        </ol>
+      </article>
+    } @empty {
+      <p class="m-0 rounded-[10px] border border-dashed border-[#cbdacf] px-[12px] py-[18px] text-center text-caption text-[#607269]">
+        Aucune question pour ces consignes. Créez la première question dans la banque unique des consignes.
+      </p>
+    }
+  </section>
+} @else {
+  <section
+    class="mb-[22px] rounded-[18px] border border-[#e6ece7] bg-white p-[16px] shadow-[0_12px_24px_-20px_rgba(30,30,30,0.2)]"
+  >
+    <div class="mb-[12px] flex items-center justify-between gap-[10px]">
+      <div>
+        <p class="m-0 text-caption font-bold uppercase tracking-[0.12em] text-[#2e6d4d]">Structure des consignes</p>
+        <h2 class="mt-[4px] text-body font-bold text-[#1e1e1e]">Banque de questions par module</h2>
+      </div>
+      <span class="rounded-full bg-[#dff3e4] px-[9px] py-[5px] text-caption font-bold text-[#2e6d4d]">
+        {{ nombreQuestions }} question(s)
+      </span>
+    </div>
+
+    <div class="space-y-[12px]">
+      @for (groupe of modules; track groupe.module.id) {
+        <div class="overflow-hidden rounded-[12px] border border-[#dfe9e1] bg-[#f8faf8]">
+          <div class="flex items-center justify-between gap-[12px] px-[16px] py-[13px]">
+            <button
+              type="button"
+              class="flex min-w-0 flex-1 items-center gap-[10px] text-left"
+              (click)="basculerModule.emit(groupe.module.id)"
+            >
+              <span class="text-body-sm text-[#2e6d4d]">{{ groupe.ouvert ? '▾' : '▸' }}</span>
+              <strong class="truncate text-body-sm text-[#1e1e1e]">{{ groupe.module.titre }}</strong>
+              <span class="shrink-0 rounded-full bg-white px-[9px] py-[4px] text-caption font-bold text-[#607269]">
+                {{ groupe.nombreQuestions }} question(s)
+              </span>
+            </button>
+            <div class="flex shrink-0 flex-wrap items-center justify-end gap-[8px]">
+              <label>
+                <span class="sr-only">
+                  Choisir le mode de création des questions pour {{ groupe.module.titre }}
+                </span>
+                <select
+                  class="rounded-[8px] border border-[#2e6d4d] bg-[#2e6d4d] px-[12px] py-[9px] text-caption font-bold text-white"
+                  [attr.aria-label]="'Choisir le mode de création des questions pour ' + groupe.module.titre"
+                  (change)="modeCreationQuestions.emit({ module: groupe.module, event: $event })"
+                >
+                  <option value="" selected disabled>
+                    {{ groupe.libelleCreationQuestions }}
+                  </option>
+                  <option class="bg-white text-[#1e1e1e]" value="manuelle">Manuelle</option>
+                  <option class="bg-white text-[#1e1e1e]" value="ia">Assisté par l’IA</option>
+                </select>
+              </label>
+              <button
+                type="button"
+                class="rounded-[8px] border border-[#2e6d4d] bg-white px-[12px] py-[9px] text-caption font-bold text-[#2e6d4d]"
+                (click)="creerQuiz.emit()"
+              >
+                Créer un QCM
+              </button>
+            </div>
+          </div>
+
+          @if (groupe.ouvert) {
+            <div class="border-t border-[#e6ece7] bg-white px-[16px] py-[12px]">
+              @for (quiz of groupe.quizs; track quiz.id) {
+                <div class="border-b border-[#edf1ef] py-[13px] last:border-b-0">
+                  <div class="mb-[10px] flex items-center justify-between gap-[10px]">
+                    <div class="min-w-0">
+                      <p class="m-0 truncate text-body-sm font-semibold text-[#1e1e1e]">{{ quiz.titre }}</p>
+                      <p class="m-0 mt-[4px] text-caption text-[#607269]">
+                        {{ quiz.questions.length }} question(s) · Banque du module
+                      </p>
+                    </div>
+                    <div class="flex shrink-0 flex-wrap justify-end gap-[8px]">
+                      @if (estBanque(quiz)) {
+                        <button
+                          type="button"
+                          class="text-caption font-bold text-[#2e6d4d] underline-offset-2 hover:underline"
+                          [disabled]="actionQuizEnCours === quiz.id"
+                          (click)="modifier.emit(quiz)"
+                        >
+                          Modifier
+                        </button>
+                      } @else if (peutGerer(quiz)) {
+                        <button
+                          type="button"
+                          class="text-caption font-bold text-[#2e6d4d] underline-offset-2 hover:underline"
+                          [disabled]="actionQuizEnCours === quiz.id"
+                          (click)="modifier.emit(quiz)"
+                        >
+                          Modifier
+                        </button>
+                        <button
+                          type="button"
+                          class="text-caption font-bold text-red-700 underline-offset-2 hover:underline disabled:opacity-50"
+                          [disabled]="actionQuizEnCours === quiz.id"
+                          (click)="supprimer.emit(quiz)"
+                        >
+                          Supprimer
+                        </button>
+                      }
+                      <button
+                        type="button"
+                        class="rounded-[8px] border border-[#dfe9e1] bg-white p-[7px] text-[#2e6d4d] hover:border-[#9fd9b4]"
+                        [attr.aria-label]="'Aperçu du QCM ' + quiz.titre"
+                        title="Aperçu"
+                        (click)="apercu.emit(quiz)"
+                      >
+                        <svg
+                          aria-hidden="true"
+                          viewBox="0 0 24 24"
+                          class="h-[18px] w-[18px]"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="1.8"
+                        >
+                          <path d="M2.5 12s3.2-6 9.5-6 9.5 6 9.5 6-3.2 6-9.5 6-9.5-6-9.5-6Z" />
+                          <circle cx="12" cy="12" r="2.5" />
+                        </svg>
+                      </button>
+                    </div>
+                  </div>
+                  <ol class="space-y-[10px]">
+                    @for (question of quiz.questions; track $index; let questionIndex = $index) {
+                      <li data-quiz-question class="rounded-[10px] border border-[#edf1ef] bg-[#f8faf8] px-[14px] py-[12px]">
+                        <p class="m-0 text-body-sm font-semibold leading-[1.55] text-[#1e1e1e]">
+                          {{ questionIndex + 1 }}. {{ question.title || question.enonce }}
+                        </p>
+                        @if (question.propositions.length) {
+                          <ul class="mt-[8px] list-disc space-y-[5px] pl-[22px] text-body-sm leading-[1.5] text-[#53615c]">
+                            @for (proposition of question.propositions; track proposition) {
+                              <li>{{ proposition }}</li>
+                            }
+                          </ul>
+                        }
+                      </li>
+                    }
+                  </ol>
+                </div>
+              } @empty {
+                <p class="m-0 py-[12px] text-body-sm text-[#607269]">Aucun QCM dans ce module.</p>
+              }
+            </div>
+          }
+        </div>
+      } @empty {
+        <p class="m-0 rounded-[10px] border border-dashed border-[#cbdacf] px-[12px] py-[18px] text-center text-caption text-[#607269]">
+          Aucun module dans ces consignes.
+        </p>
+      }
+    </div>
+  </section>
+}

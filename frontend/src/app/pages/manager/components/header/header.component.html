@@ -33,6 +33,16 @@
         (etapeSelectionnee)="etapeSelectionnee.emit($event)"
       />
     }
+    @if (globalSaveAction; as action) {
+      <button
+        type="button"
+        class="inline-flex min-h-[38px] shrink-0 items-center justify-center rounded-[10px] bg-[#2e6d4d] px-[14px] text-caption font-bold text-white shadow-[0_8px_18px_-12px_rgba(9,74,55,0.55)] transition hover:bg-[#24583e] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#AFECC8] disabled:cursor-wait disabled:opacity-60"
+        [disabled]="action.disabled"
+        (click)="globalSave.emit()"
+      >
+        {{ action.saving ? action.savingLabel : action.label }}
+      </button>
+    }
     <button
       type="button"
       class="inline-flex shrink-0 items-center gap-[8px] rounded-[12px] border border-[#dfe9e1] bg-[linear-gradient(135deg,#f7faf8_0%,#edf7f0_100%)] px-[12px] py-[8px] text-body-sm font-bold tracking-[-0.02em] text-[#1E1E1E] shadow-[0_14px_26px_-18px_rgba(9,74,55,0.55)] transition-all duration-200 hover:-translate-y-[1px] hover:border-[#b9d7c2] hover:shadow-[0_18px_30px_-20px_rgba(9,74,55,0.58)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#AFECC8]"

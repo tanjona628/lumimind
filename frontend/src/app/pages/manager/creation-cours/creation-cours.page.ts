@@ -6,6 +6,7 @@ import {
   OnDestroy,
   OnInit,
   Output,
+  ViewChild,
 } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import DOMPurify from 'dompurify';
@@ -32,6 +33,7 @@ import { CreationCoursPdfPreviewService } from './services/documents/pdf/creatio
 import { CreationCoursPdfViewerService } from './services/documents/pdf/creation-cours-pdf-viewer.service';
 import { CreationCoursPdfWorkflowService } from './services/documents/pdf/creation-cours-pdf-workflow.service';
 import { CreationCoursSauvegardeContext } from './services/persistence/creation-cours-persistence.service';
+import { ManagerGlobalSaveAction } from '../shared/manager-global-save-action';
 
 @Component({
   selector: 'app-creation-cours',
@@ -43,6 +45,8 @@ import { CreationCoursSauvegardeContext } from './services/persistence/creation-
 })
 export class CreationCoursPage implements OnInit, OnDestroy {
   @Output() banqueQuestionsDemandee = new EventEmitter<string>();
+  @ViewChild(CreationCoursWorkspaceComponent)
+  private workspace?: CreationCoursWorkspaceComponent;
 
   @Input() classificationPlpf = { processus: '', ligne: '', plan: '', fonction: '' };
   @Input() classificationIds = { processus: '', ligne: '', plan: '', fonction: '' };
@@ -102,6 +106,19 @@ export class CreationCoursPage implements OnInit, OnDestroy {
   erreurSauvegarde = '';
   arborescenceValidee = false;
   private actionApresSauvegarde?: () => void;
+
+  get globalSaveAction(): ManagerGlobalSaveAction {
+    return this.workspace?.globalSaveAction ?? {
+      label: 'Enregistrer la consigne',
+      savingLabel: 'Enregistrement…',
+      disabled: true,
+      saving: false,
+    };
+  }
+
+  enregistrerGlobalement(): void {
+    this.workspace?.enregistrerGlobalement();
+  }
 
   ngOnDestroy(): void {
     this.creationCoursPdfPreviewService.invaliderApercus();
@@ -207,7 +224,9 @@ export class CreationCoursPage implements OnInit, OnDestroy {
         this.documentSelection = documentSource;
         this.documentApercu = documentSource;
         if (documents.length) {
-          this.modeDocumentsMultiples = true;
+          this.modeDocumentsMultiples =
+            documents.length > 1 ||
+            documents.some(({ documentId }) => !!documentId && !documentId.startsWith('legacy:'));
           this.documentsSelectionnes = documents.map(({ fichier }) => fichier);
           for (const { fichier, modules: documentModules, documentId } of documents) {
             const cle = this.cleDocument(fichier);
@@ -249,9 +268,19 @@ export class CreationCoursPage implements OnInit, OnDestroy {
                 : 'docx';
         }
         this.peutRemplacerArborescence = modules.length === 0;
-        this.docxLocalEnregistre = documentSource?.name.toLowerCase().endsWith('.docx') === true;
-        this.pptxLocalEnregistre = documentSource?.name.toLowerCase().endsWith('.pptx') === true;
-        this.xlsxLocalEnregistre = documentSource?.name.toLowerCase().endsWith('.xlsx') === true;
+        const documentPrincipalId = documents.find(
+          ({ fichier }) => fichier === this.documentSelection,
+        )?.documentId;
+        this.pdfLocalEnregistre = documentPrincipalId === 'legacy:pdf';
+        this.docxLocalEnregistre =
+          documentSource?.name.toLowerCase().endsWith('.docx') === true ||
+          documentPrincipalId === 'legacy:docx';
+        this.pptxLocalEnregistre =
+          documentSource?.name.toLowerCase().endsWith('.pptx') === true ||
+          documentPrincipalId === 'legacy:pptx';
+        this.xlsxLocalEnregistre =
+          documentSource?.name.toLowerCase().endsWith('.xlsx') === true ||
+          documentPrincipalId === 'legacy:xlsx';
         this.modules = this.avecIdentitesSource(modules);
         if (documents.length && this.documentSelection) {
           const documentCourant = documents.find(
@@ -495,6 +524,11 @@ export class CreationCoursPage implements OnInit, OnDestroy {
     }
 
     const documentId = this.documentIdsParFichier.get(cleDocument);
+    if (documentId?.startsWith('legacy:')) {
+      this.erreurSauvegarde =
+        'Le document principal reste associé au cours et ne peut pas être retiré de cette liste.';
+      return;
+    }
     if (this.coursEnregistreId && documentId) {
       this.documentSuppressionEnCours = file;
       this.erreurSauvegarde = '';
@@ -565,7 +599,7 @@ export class CreationCoursPage implements OnInit, OnDestroy {
         : modulesExtraits,
     );
     this.modulesTableDesMatieres = this.copierModulesPourTableDesMatieres(this.modules);
-    this.modulesGestion = [];
+    if (this.documentsSelectionnes.length <= 1) this.modulesGestion = [];
     this.selectionCode = this.arborescenceService.premiereLecon(this.modules);
     this.arborescenceValidee = false;
     this.erreurSauvegarde = '';
@@ -789,6 +823,21 @@ export class CreationCoursPage implements OnInit, OnDestroy {
   }
   sauvegarderCours(confirmerSuppression = false, apresSauvegarde?: () => void): void {
     if (apresSauvegarde) this.actionApresSauvegarde = apresSauvegarde;
+    const modeDocumentsMultiples =
+      this.modeDocumentsMultiples || this.documentsSelectionnes.length > 1;
+    const documentSourcePrincipal = modeDocumentsMultiples
+      ? this.documentsSelectionnes[0]
+      : undefined;
+    const documentPrincipalEstSelectionne =
+      !!documentSourcePrincipal &&
+      !!this.documentSelection &&
+      this.cleDocument(documentSourcePrincipal) === this.cleDocument(this.documentSelection);
+    const modulesSourceCours = documentSourcePrincipal
+      ? documentPrincipalEstSelectionne
+        ? this.modules
+        : (this.modulesSourceParDocument.get(this.cleDocument(documentSourcePrincipal)) ??
+          this.modules)
+      : this.modules;
     const contexte: CreationCoursSauvegardeContext = {
       processus: this.processus,
       ligneProduction: this.ligneProduction,
@@ -801,12 +850,16 @@ export class CreationCoursPage implements OnInit, OnDestroy {
       niveau: this.niveau,
       ton: this.ton,
       pdfUrl:
-        this.pdfEnregistrementDirect && !this.pdfLocalEnregistre ? '' : this.pdfUrl,
-      modules: this.modules,
+        this.pdfEnregistrementDirect && !this.pdfLocalEnregistre && !modeDocumentsMultiples
+          ? ''
+          : this.pdfUrl,
+      modules: modulesSourceCours,
       modulesGestion:
-        this.pdfEnregistrementDirect || this.documentEnregistrementDirect
+        (this.pdfEnregistrementDirect || this.documentEnregistrementDirect) &&
+        !modeDocumentsMultiples
           ? this.modules
           : this.modulesGestion,
+      modeDocumentsMultiples,
       modeCreationManuelle: this.modeCreationManuelle,
       documentSelectionPeutExtraire: this.documentSelectionPeutExtraire,
       pdfEnregistrementDirect: this.pdfEnregistrementDirect,
@@ -845,8 +898,6 @@ export class CreationCoursPage implements OnInit, OnDestroy {
       this.enregistrerModulesSourceDocument(this.documentSelection, this.modules);
     }
     this.actualiserSourcesDocuments();
-    const modeDocumentsMultiples =
-      this.modeDocumentsMultiples || this.documentsSelectionnes.length > 1;
     this.modeDocumentsMultiples = modeDocumentsMultiples;
     const documentsASauvegarder = modeDocumentsMultiples
       ? this.documentsSelectionnes
@@ -874,6 +925,11 @@ export class CreationCoursPage implements OnInit, OnDestroy {
       )
       .subscribe({
         next: (resultat) => {
+          if (!modeDocumentsMultiples && resultat.documentTeleverse && this.documentSelection) {
+            const cle = this.cleDocument(this.documentSelection);
+            this.documentsTeleverses.add(cle);
+            this.documentIdsParFichier.set(cle, `legacy:${resultat.documentTeleverse}`);
+          }
           documentsASauvegarder.forEach(({ file }) =>
             this.documentsTeleverses.add(this.cleDocument(file)),
           );
@@ -1015,8 +1071,12 @@ export class CreationCoursPage implements OnInit, OnDestroy {
 
   private terminerSauvegardeCours({ cours, modules, modulesGestion }: CoursCoordonne): void {
     const selectionCode = this.selectionCode;
+    const modulesSourceSelectionnes =
+      this.modeDocumentsMultiples && this.documentSelection
+        ? this.modulesSourceParDocument.get(this.cleDocument(this.documentSelection)) ?? modules
+        : modules;
     this.modules = this.lierIdentitesSource(
-      this.lierIdentitesSource(modules, this.modules),
+      this.lierIdentitesSource(modulesSourceSelectionnes, this.modules),
       this.modulesTableDesMatieres,
     );
     this.modulesGestion = this.lierIdentitesSource(

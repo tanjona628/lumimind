@@ -26,14 +26,34 @@ import { AssessmentQuestionEditorService } from '../shared/assessment-question-e
 import { QuizFacade } from './quiz.facade';
 import { QuizEditorComponent, QuizEditorAction } from './editor/quiz-editor.component';
 import { QuizPreviewComponent } from './quiz-preview.component';
+import { QuizQuestionSelectionComponent } from './selection/quiz-question-selection.component';
+import { QuizListComponent } from './list/quiz-list.component';
+import {
+  QuizContextualBankComponent,
+  type QuizModuleBankGroup,
+} from './contextual-bank/quiz-contextual-bank.component';
 import { CreationProgressComponent } from '../components/creation-progress/creation-progress.component';
 import { ConfirmationDialogComponent } from '../../../shared/confirmation-dialog.component';
-
-interface QuestionBanqueEntry {
-  key: string;
-  question: AssessmentQuestionDraft;
-  moduleTitle?: string;
-}
+import { ManagerGlobalSaveAction } from '../shared/manager-global-save-action';
+import {
+  copierQuestionAvecIdentifiant,
+  QuestionBanqueEntry,
+  reconstruireQuestionsSelectionnees,
+} from './domain/quiz-question-copy';
+import { estNomQuizDuCours, nomQuizDuCours, titreQuizParDefautDuCours } from './domain/quiz-naming';
+import { validerContenuQuestions } from './domain/quiz-question-validation';
+import { libelleReponseBrouillon as formaterReponseBrouillon } from './domain/quiz-question-labels';
+import {
+  calculerRepartitionAleatoire,
+  pointsAttribuesQuestion as calculerPointsAttribuesQuestion,
+  repartitionAleatoireValide,
+  totalPointsAttribues as calculerTotalPointsAttribues,
+} from './domain/quiz-scoring';
+import {
+  estBanqueDeQuestions as estUneBanqueDeQuestions,
+  libelleStatutQuiz,
+  peutGererQuiz as quizPeutEtreGere,
+} from './list/quiz-list-display';
 
 interface RetourSelectionApresCreation {
   quizId: string | null;
@@ -71,6 +91,9 @@ const TYPES_QUESTION_SUPPORTES: AssessmentQuestionType[] = [
     FormsModule,
     QuizEditorComponent,
     QuizPreviewComponent,
+    QuizQuestionSelectionComponent,
+    QuizListComponent,
+    QuizContextualBankComponent,
     CreationProgressComponent,
     ConfirmationDialogComponent,
   ],
@@ -80,34 +103,6 @@ const TYPES_QUESTION_SUPPORTES: AssessmentQuestionType[] = [
       :host {
         display: block;
         width: 100%;
-      }
-
-      .qa-grid {
-        grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-      }
-
-      .chip {
-        transition: all 180ms ease;
-      }
-
-      .chip.is-active {
-        background: linear-gradient(180deg, rgba(175, 236, 200, 0.48), rgba(175, 236, 200, 0.2));
-        border-color: rgba(117, 180, 134, 0.9);
-        color: #1e1e1e;
-        box-shadow: 0 10px 22px -18px rgba(45, 122, 82, 0.52);
-      }
-
-      .quiz-card {
-        transition:
-          transform 180ms ease,
-          box-shadow 180ms ease,
-          border-color 180ms ease;
-      }
-
-      .quiz-card:hover {
-        transform: translateY(-3px);
-        box-shadow: 0 20px 34px -24px rgba(30, 30, 30, 0.32);
-        border-color: rgba(146, 196, 164, 0.9);
       }
     `,
   ],
@@ -193,8 +188,6 @@ export class QuizPage implements OnChanges {
   quizSettings: QuizEditorSettings = this.nouveauxParametresQuiz();
   questions: AssessmentQuestionDraft[] = [];
   processusOptions: ParametrageOption[] = [];
-  recherche = '';
-  filtreActif = 'Tous';
   modulesOuverts = new Set<string>();
   moduleGenerationId: string | null = null;
   moduleGenerationTitle = '';
@@ -235,12 +228,37 @@ export class QuizPage implements OnChanges {
     this.ouvrirCreationQuizDemandee();
   }
 
-  get filtres(): string[] {
-    return ['Tous', 'Cours', 'Autres', ...this.processusOptions.map((option) => option.label)];
-  }
-
   get editionBanqueQuestions(): boolean {
     return this.modePage === 'banque' && !!this.coursContextuelId;
+  }
+
+  get globalSaveAction(): ManagerGlobalSaveAction | null {
+    if (!this.editeurOuvert && !this.quizCreationModuleId && !this.creationQuizCoursOuverte) {
+      return null;
+    }
+
+    const enregistrerBanque =
+      this.editeurOuvert &&
+      this.editionBanqueQuestions &&
+      !this.quizCreationModuleId &&
+      !this.creationQuizCoursOuverte;
+    const disabled = this.editeurOuvert
+      ? this.sauvegardeEnCours ||
+        !!this.erreurBareme ||
+        (!enregistrerBanque && this.questions.length > 0 && !this.baremeValide)
+      : this.sauvegardeEnCours || this.questions.length === 0 || !this.baremeValide;
+
+    return {
+      label: enregistrerBanque ? 'Enregistrer les questions' : 'Enregistrer le QCM',
+      savingLabel: 'Enregistrement…',
+      disabled,
+      saving: this.sauvegardeEnCours,
+    };
+  }
+
+  enregistrerGlobalement(): void {
+    if (this.globalSaveAction?.disabled) return;
+    this.preparerBrouillon();
   }
 
   get etapeProgressionQuiz(): number {
@@ -263,7 +281,7 @@ export class QuizPage implements OnChanges {
                 this.idModuleQuiz(quiz) !== null,
             )
           : this.quizsBanqueDuCours()
-      : this.quizsFiltres;
+      : this.quizs;
     return quizs.reduce((total, quiz) => total + quiz.questions.length, 0);
   }
 
@@ -447,7 +465,7 @@ export class QuizPage implements OnChanges {
   }
 
   peutGererQuiz(quiz: Quiz): boolean {
-    return ['BROUILLON', 'VALIDE_N1', 'PLANIFIE'].includes(quiz.statut);
+    return quizPeutEtreGere(quiz);
   }
 
   private dateVersChampLocal(date: string | null | undefined): string {
@@ -538,16 +556,11 @@ export class QuizPage implements OnChanges {
   }
 
   estBanqueDeQuestions(quiz: Quiz): boolean {
-    return (
-      quiz.settings?.questionBank === true ||
-      quiz.titre.startsWith('Banque · ') ||
-      this.estNomQuizDuCours(quiz.titre)
-    );
+    return estUneBanqueDeQuestions(quiz, this.coursContextuelTitre);
   }
 
   private estNomQuizDuCours(titre: string): boolean {
-    const nomCours = this.nomQuizDuCours.slice('qcm-'.length);
-    return titre === `qcm-${nomCours}` || titre === `quiz-${nomCours}`;
+    return estNomQuizDuCours(titre, this.coursContextuelTitre);
   }
 
   private idCoursQuiz(quiz: Quiz): string | null {
@@ -563,6 +576,21 @@ export class QuizPage implements OnChanges {
       (total, quiz) => total + quiz.questions.length,
       0,
     );
+  }
+
+  get banquesParModule(): QuizModuleBankGroup[] {
+    return this.coursModules.map((module) => {
+      const quizs = this.quizsDuModule(module.id);
+      const nombreQuestions = quizs.reduce((total, quiz) => total + quiz.questions.length, 0);
+      return {
+        module,
+        quizs,
+        nombreQuestions,
+        libelleCreationQuestions:
+          nombreQuestions > 0 ? 'Ajouter des questions' : 'Créer des questions',
+        ouvert: this.moduleEstOuvert(module.id),
+      };
+    });
   }
 
   titreModule(moduleId: string): string {
@@ -605,12 +633,7 @@ export class QuizPage implements OnChanges {
   }
 
   libelleReponseBrouillon(question: AssessmentQuestionDraft): string {
-    const reponses = question.options
-      .filter((option) => question.correctOptionIds.includes(option.id))
-      .map((option) => option.label)
-      .filter(Boolean);
-    if (reponses.length) return reponses.join(', ');
-    return question.correctAnswer.trim() || 'Non renseignée';
+    return formaterReponseBrouillon(question);
   }
 
   ouvrirCreationQuizDepuisBanque(moduleId: string): void {
@@ -692,27 +715,10 @@ export class QuizPage implements OnChanges {
       : this.quizCreationModuleId
         ? this.questionsDisponiblesDuModule(this.quizCreationModuleId)
         : [];
-    const selectedEntries = availableEntries.filter((entry) =>
-      this.questionBanqueSelectionnees.has(entry.key),
+    this.questions = reconstruireQuestionsSelectionnees(
+      availableEntries,
+      this.questionBanqueSelectionnees,
     );
-    const newIdsByOriginalId = new Map<string, string>();
-    for (const entry of selectedEntries) {
-      if (!newIdsByOriginalId.has(entry.question.id)) {
-        newIdsByOriginalId.set(
-          entry.question.id,
-          this.questionBanqueSelectionnees.get(entry.key)!.id,
-        );
-      }
-    }
-    this.questions = selectedEntries.map((entry) => {
-      const question = this.questionBanqueSelectionnees.get(entry.key)!;
-      return {
-        ...question,
-        showIfQuestionId: question.showIfQuestionId
-          ? newIdsByOriginalId.get(entry.question.showIfQuestionId) ?? ''
-          : '',
-      };
-    });
     this.recalculerRepartitionAleatoire();
     this.message = 'Nouvelle question enregistrée et automatiquement sélectionnée.';
   }
@@ -888,67 +894,38 @@ export class QuizPage implements OnChanges {
   }
 
   private actualiserQuestionsDepuisBanque(availableEntries: QuestionBanqueEntry[]): void {
-    const selectedEntries = availableEntries.filter((item) =>
-      this.questionBanqueSelectionnees.has(item.key),
+    this.questions = reconstruireQuestionsSelectionnees(
+      availableEntries,
+      this.questionBanqueSelectionnees,
     );
-    const newIdsByOriginalId = new Map<string, string>();
-    for (const item of selectedEntries) {
-      if (!newIdsByOriginalId.has(item.question.id)) {
-        newIdsByOriginalId.set(
-          item.question.id,
-          this.questionBanqueSelectionnees.get(item.key)!.id,
-        );
-      }
-    }
-    this.questions = selectedEntries.map((item) => {
-      const question = this.questionBanqueSelectionnees.get(item.key)!;
-      return {
-        ...question,
-        showIfQuestionId: question.showIfQuestionId
-          ? newIdsByOriginalId.get(item.question.showIfQuestionId) ?? ''
-          : '',
-      };
-    });
     this.questions = [...this.questions, ...this.questionsHorsBanqueSelectionnees];
     this.recalculerRepartitionAleatoire();
   }
 
   recalculerRepartitionAleatoire(): void {
     if (this.quizSettings.scoreMode !== 'RANDOM') return;
-    if (!this.questions.length) {
-      this.quizSettings.questionPoints = {};
-      this.verifierTotalBareme();
-      return;
-    }
-    const total = Math.round(Number(this.quizSettings.maxScore ?? 20) * 100);
-    if (!Number.isSafeInteger(total) || total < 1) return;
-    const base = Math.floor(total / this.questions.length);
-    const pointsRestants = total % this.questions.length;
-    const indices = this.questions.map((_, index) => index);
-    for (let index = indices.length - 1; index > 0; index--) {
-      const randomIndex = Math.floor(Math.random() * (index + 1));
-      [indices[index], indices[randomIndex]] = [indices[randomIndex], indices[index]];
-    }
-    const indicesSupplementaires = new Set(indices.slice(0, pointsRestants));
-    this.quizSettings.questionPoints = Object.fromEntries(
-      this.questions.map((question, index) => [
-        question.id,
-        (base + (indicesSupplementaires.has(index) ? 1 : 0)) / 100,
-      ]),
+    const repartition = calculerRepartitionAleatoire(
+      this.questions,
+      Number(this.quizSettings.maxScore ?? 20),
     );
+    if (repartition === null) return;
+    this.quizSettings.questionPoints = repartition;
     this.verifierTotalBareme();
   }
 
   pointsAttribuesQuestion(question: AssessmentQuestionDraft): number {
-    return this.quizSettings.scoreMode === 'RANDOM'
-      ? (this.quizSettings.questionPoints?.[question.id] ?? question.points)
-      : question.points;
+    return calculerPointsAttribuesQuestion(
+      question,
+      this.quizSettings.questionPoints,
+      this.quizSettings.scoreMode === 'RANDOM',
+    );
   }
 
   totalPointsAttribues(): number {
-    return this.questions.reduce(
-      (total, question) => total + this.pointsAttribuesQuestion(question),
-      0,
+    return calculerTotalPointsAttribues(
+      this.questions,
+      this.quizSettings.questionPoints,
+      this.quizSettings.scoreMode === 'RANDOM',
     );
   }
 
@@ -1034,59 +1011,15 @@ export class QuizPage implements OnChanges {
   }
 
   private repartitionAleatoireValide(): boolean {
-    const points = this.quizSettings.questionPoints;
-    if (!points || Object.keys(points).length !== this.questions.length) return false;
-    const values = this.questions.map((question) => points[question.id]);
-    if (!values.length) return false;
-    if (values.some((value) => !Number.isFinite(value) || value < 0)) return false;
-    const total = Number(this.quizSettings.maxScore ?? 20);
-    return (
-      Math.abs(values.reduce((sum, value) => sum + value, 0) - total) <= 0.001 &&
-      Math.max(...values) - Math.min(...values) <= 0.010001
+    return repartitionAleatoireValide(
+      this.questions,
+      this.quizSettings.questionPoints,
+      Number(this.quizSettings.maxScore ?? 20),
     );
   }
 
   private copierQuestionPourQuiz(question: AssessmentQuestionDraft): AssessmentQuestionDraft {
-    const id = this.nouvelIdentifiant('question');
-    const sourceOptions = question.options ?? [];
-    const sourceMatrixRows = question.matrixRows ?? [];
-    const sourceMatrixColumns = question.matrixColumns ?? [];
-    const sourceCorrectOptionIds = question.correctOptionIds ?? [];
-    const options = sourceOptions.map((option, index) => ({
-      ...option,
-      id: `${id}-option-${index + 1}`,
-    }));
-    const optionIds = new Map(sourceOptions.map((option, index) => [option.id, options[index].id]));
-    const matrixRows = sourceMatrixRows.map((row, index) => ({
-      ...row,
-      id: `${id}-row-${index + 1}`,
-    }));
-    const matrixColumns = sourceMatrixColumns.map((column, index) => ({
-      ...column,
-      id: `${id}-column-${index + 1}`,
-    }));
-    const rowIds = new Map(sourceMatrixRows.map((row, index) => [row.id, matrixRows[index].id]));
-    const columnIds = new Map(
-      sourceMatrixColumns.map((column, index) => [column.id, matrixColumns[index].id]),
-    );
-    const correctMatrix: Record<string, string> = {};
-    for (const [rowId, columnId] of Object.entries(question.correctMatrix ?? {})) {
-      const newRowId = rowIds.get(rowId);
-      const newColumnId = columnIds.get(columnId);
-      if (newRowId && newColumnId) correctMatrix[newRowId] = newColumnId;
-    }
-    return {
-      ...question,
-      id,
-      options,
-      matrixRows,
-      matrixColumns,
-      correctMatrix,
-      correctOptionIds: sourceCorrectOptionIds
-        .map((optionId) => optionIds.get(optionId))
-        .filter((optionId): optionId is string => !!optionId),
-      source: question.source ? { ...question.source } : null,
-    };
+    return copierQuestionAvecIdentifiant(question, this.nouvelIdentifiant('question'));
   }
 
   private nouvelIdentifiant(prefix: string): string {
@@ -1203,32 +1136,11 @@ export class QuizPage implements OnChanges {
   }
 
   get nomQuizDuCours(): string {
-    const nomCours = (this.coursContextuelTitre ?? 'cours')
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .toLocaleLowerCase('fr')
-      .replace(/[^a-z0-9]+/g, '_')
-      .replace(/^_+|_+$/g, '');
-    return `qcm-${nomCours || 'cours'}`;
+    return nomQuizDuCours(this.coursContextuelTitre);
   }
 
   titreQuizParDefautDuCours(): string {
-    const nomCours = (this.coursContextuelTitre ?? 'cours')
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .toLocaleLowerCase('fr')
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-+|-+$/g, '') || 'cours';
-    const prefixes = [`qcm-${nomCours}-`, `quiz-${nomCours}-`];
-    const quizs = this.quizsDuCours();
-    const numerosExistants = quizs.map((quiz) => {
-      const titre = quiz.titre.toLocaleLowerCase('fr');
-      const prefixe = prefixes.find((candidate) => titre.startsWith(candidate));
-      const numero = prefixe ? titre.slice(prefixe.length) : '';
-      return /^\d+$/.test(numero) ? Number(numero) : 0;
-    });
-    const prochainNumero = Math.max(quizs.length, ...numerosExistants) + 1;
-    return `${prefixes[0]}${prochainNumero}`;
+    return titreQuizParDefautDuCours(this.coursContextuelTitre, this.quizsDuCours());
   }
 
   modifierQuiz(quiz: Quiz): void {
@@ -1561,72 +1473,9 @@ export class QuizPage implements OnChanges {
       this.ongletEditeur = 'parametres';
       return;
     }
-    const questionAvecChoixIncomplets = this.questions.some((question) => {
-      const choixObligatoires =
-        question.type === 'SINGLE_CHOICE' ||
-        question.type === 'MULTIPLE_CHOICE' ||
-        question.type === 'VISUAL_IDENTIFICATION' ||
-        question.type === 'TRUE_FALSE' ||
-        question.type === 'DROPDOWN';
-      const nombreBonnesReponsesMinimum = question.type === 'MULTIPLE_CHOICE' ? 2 : 1;
-      const reponsesCorrectesDistinctes = new Set(question.correctOptionIds);
-      if (
-        (choixObligatoires &&
-          (question.options.length < 2 ||
-            question.options.some((option) =>
-              question.type === 'VISUAL_IDENTIFICATION'
-                ? !option.imageUrl?.trim()
-                : !option.label.trim(),
-            ) ||
-            reponsesCorrectesDistinctes.size < nombreBonnesReponsesMinimum ||
-            (question.type === 'VISUAL_IDENTIFICATION' && reponsesCorrectesDistinctes.size !== 1) ||
-            question.correctOptionIds.some(
-              (optionId) => !question.options.some((option) => option.id === optionId),
-            ))) ||
-        (question.type === 'FORM' &&
-          (!question.imageUrl?.trim() ||
-            question.formFields.length === 0 ||
-            question.formFields.some(
-              (field) => !field.label.trim() || !field.correctAnswer?.trim(),
-            ) ||
-            new Set(question.formFields.map((field) => field.id)).size !== question.formFields.length)) ||
-        (question.type === 'RANKING' &&
-          (question.options.length < 2 || question.options.some((option) => !option.label.trim()))) ||
-        (question.type === 'MATRIX' &&
-          (question.matrixRows.length < 2 ||
-            question.matrixColumns.length < 2 ||
-            [...question.matrixRows, ...question.matrixColumns].some((item) => !item.label.trim()) ||
-            question.matrixRows.some((row) => {
-              const columnId = question.correctMatrix?.[row.id];
-              return !columnId || !question.matrixColumns.some((column) => column.id === columnId);
-            }))) ||
-        (['RATING', 'NPS', 'NUMERIC'].includes(question.type) &&
-          (question.minimum === undefined ||
-            question.maximum === undefined ||
-            question.minimum >= question.maximum)) ||
-        (['SHORT_TEXT', 'LONG_TEXT', 'NUMERIC', 'RATING', 'NPS', 'DATE', 'FILL_IN_THE_BLANK'].includes(question.type) &&
-          !question.correctAnswer.trim()) ||
-        (question.type === 'NPS' && (question.minimum !== 0 || question.maximum !== 10))
-      ) {
-        return true;
-      }
-      return false;
-    });
-    if (questionAvecChoixIncomplets) {
-      this.erreur =
-        'Vérifiez les questions : les choix doivent être complets, les formulaires doivent avoir une image et des champs avec réponses attendues, et les choix multiples au moins deux bonnes réponses.';
-      this.ongletEditeur = 'questions';
-      return;
-    }
-    if (
-      this.questions.some(
-        (question, index) =>
-          question.showIfQuestionId &&
-          (!this.questions.slice(0, index).some((previous) => previous.id === question.showIfQuestionId) ||
-            !question.showIfValue.trim()),
-      )
-    ) {
-      this.erreur = 'Chaque règle conditionnelle doit cibler une question précédente et une réponse.';
+    const erreurQuestions = validerContenuQuestions(this.questions);
+    if (erreurQuestions) {
+      this.erreur = erreurQuestions;
       this.ongletEditeur = 'questions';
       return;
     }
@@ -1687,55 +1536,8 @@ export class QuizPage implements OnChanges {
       });
   }
 
-  get quizsFiltres(): Quiz[] {
-    const terme = this.recherche.trim().toLowerCase();
-    return this.quizs.filter((quiz) => {
-      if (this.coursContextuelId && this.idCoursQuiz(quiz) !== this.coursContextuelId) return false;
-      const branche = this.getCategorie(quiz);
-      const matchFiltre = this.filtreActif === 'Tous' || branche === this.filtreActif;
-      const matchRecherche =
-        !terme ||
-        `${quiz.titre} ${quiz.description ?? ''} ${branche} ${this.libelleNiveau(quiz.niveau)}`
-          .toLowerCase()
-          .includes(terme);
-      return matchFiltre && matchRecherche;
-    });
-  }
-
-  getCategorie(quiz: Quiz): string {
-    return this.idCoursQuiz(quiz) || quiz.lecon_id ? 'Cours' : 'Autres';
-  }
-
-  libelleNiveau(niveau: string): string {
-    const libelles: Record<string, string> = {
-      FACILE: 'Facile',
-      DEBUTANT: 'Débutant',
-      INTERMEDIAIRE: 'Intermédiaire',
-      MOYEN: 'Intermédiaire',
-      DIFFICILE: 'Difficile',
-      AVANCE: 'Avancé',
-    };
-    return libelles[niveau.toUpperCase()] ?? niveau;
-  }
-
   libelleStatut(statut: string): string {
-    const libelles: Record<string, string> = {
-      PUBLIE: 'Publié',
-      BROUILLON: 'Brouillon',
-      SOUMIS_N1: 'En attente de validation',
-      VALIDE_N1: 'Validé · prêt à publier',
-      PLANIFIE: 'Publication programmée',
-      ARCHIVE: 'Archivé',
-    };
-    return libelles[statut.toUpperCase()] ?? statut;
-  }
-
-  sourceQuiz(quiz: Quiz): string {
-    const courseId = this.idCoursQuiz(quiz);
-    if (courseId) {
-      return this.cours.find((course) => course.id === courseId)?.titre ?? 'Consigne associée';
-    }
-    return quiz.lecon_id ? 'Leçon associée' : 'Aucune source';
+    return libelleStatutQuiz(statut);
   }
 
   ouvrirQuiz(quiz: Quiz): void {
@@ -1957,16 +1759,4 @@ export class QuizPage implements OnChanges {
     return question.reponse_correcte || 'Non renseignée';
   }
 
-  setFiltre(filtre: string): void {
-    this.filtreActif = filtre;
-  }
-
-  getStatutClass(statut: string): string {
-    switch (statut) {
-      case 'PUBLIE':
-        return 'bg-[#DFF7E5] text-[#1E1E1E]';
-      default:
-        return 'bg-[#EEF3EF] text-[#3E4D47]';
-    }
-  }
 }

@@ -10,10 +10,7 @@ import {
   ViewChild,
 } from '@angular/core';
 import {
-  CdkDrag,
   CdkDragDrop,
-  CdkDragHandle,
-  CdkDropList,
   moveItemInArray,
 } from '@angular/cdk/drag-drop';
 import { NgxExtendedPdfViewerModule } from 'ngx-extended-pdf-viewer';
@@ -39,9 +36,6 @@ const TYPE_TRANSFERT_PAGE_PDF = 'application/x-lumimind-page';
   standalone: true,
   imports: [
     CommonModule,
-    CdkDrag,
-    CdkDragHandle,
-    CdkDropList,
     ConfirmationDialogComponent,
     DocxViewerComponent,
     XlsxViewerComponent,
@@ -73,7 +67,6 @@ export class ParcoursDocumentCoursComponent implements OnChanges, OnDestroy {
   @Input() pdfUrl = '';
   @Input() erreurPdf = '';
   @Input() fichierSourceExtrait: File | null = null;
-  @Input() elementRognageSelectionne: { code: string; titre: string } | null = null;
   @Input() toutesLesRognages: RognagePdfValide[] = [];
   @Input() ciblesRognage: { code: string; titre: string; idSource?: string }[] = [];
   @Input() selectionCode = '';

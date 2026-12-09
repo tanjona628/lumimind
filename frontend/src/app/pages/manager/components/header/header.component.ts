@@ -1,5 +1,6 @@
 import { Component, Input, Output, EventEmitter } from '@angular/core';
 import { CreationProgressComponent } from '../creation-progress/creation-progress.component';
+import { ManagerGlobalSaveAction } from '../../shared/manager-global-save-action';
 
 @Component({
   selector: 'app-manager-header',
@@ -14,9 +15,11 @@ export class ManagerHeaderComponent {
   @Input() creationNavigable = true;
   @Input() etapeAvancementCreation = 1;
   @Input() commandesBloquees = false;
+  @Input() globalSaveAction: ManagerGlobalSaveAction | null = null;
 
   @Output() toggleSidebar = new EventEmitter<void>();
   @Output() back = new EventEmitter<void>();
   @Output() logout = new EventEmitter<void>();
   @Output() etapeSelectionnee = new EventEmitter<number>();
+  @Output() globalSave = new EventEmitter<void>();
 }

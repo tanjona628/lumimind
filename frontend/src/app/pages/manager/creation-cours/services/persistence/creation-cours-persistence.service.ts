@@ -27,6 +27,7 @@ export interface CreationCoursSauvegardeContext {
   documentSelectionPeutExtraire: boolean;
   pdfEnregistrementDirect?: boolean;
   documentEnregistrementDirect?: boolean;
+  modeDocumentsMultiples?: boolean;
   documentSourceOffice: boolean;
   processusEstProduction: boolean;
   processusEstAdministration: boolean;
@@ -53,7 +54,9 @@ export class CreationCoursPersistenceService {
     }
 
     let structureModules: ModuleCours[];
-    if (ctx.documentSourceOffice) {
+    if (ctx.modeDocumentsMultiples && ctx.modulesGestion.length) {
+      structureModules = ctx.modulesGestion;
+    } else if (ctx.documentSourceOffice) {
       structureModules = ctx.modules;
     } else if (ctx.modulesGestion.length) {
       structureModules = ctx.modulesGestion;
@@ -110,11 +113,14 @@ export class CreationCoursPersistenceService {
     ctx: CreationCoursSauvegardeContext,
     helpers: CreationCoursHelpersService,
   ): CourseCreate {
-    const structureInitiale = ctx.documentSourceOffice
-      ? ctx.modules
-      : ctx.modulesGestion.length
+    const structureInitiale =
+      ctx.modeDocumentsMultiples && ctx.modulesGestion.length
         ? ctx.modulesGestion
-        : ctx.modules;
+        : ctx.documentSourceOffice
+          ? ctx.modules
+          : ctx.modulesGestion.length
+            ? ctx.modulesGestion
+            : ctx.modules;
     const structureAnalysee =
       ctx.documentSourceOffice || ctx.pdfEnregistrementDirect || ctx.documentEnregistrementDirect
         ? { modules: structureInitiale, elementsSupprimes: [] }

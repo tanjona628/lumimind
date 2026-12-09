@@ -25,6 +25,10 @@ import { AssessmentQuestionEditorService } from '../../shared/assessment-questio
 import { AssessmentEditorAction } from '../../shared/assessment-editor-action';
 import { AssessmentOptionImageComponent } from '../../shared/assessment-option-image.component';
 import { QuizAudienceSelectorComponent } from './quiz-audience-selector.component';
+import {
+  pointsAttribuesQuestion as calculerPointsAttribuesQuestion,
+  totalPointsAttribues as calculerTotalPointsAttribues,
+} from '../domain/quiz-scoring';
 
 export type QuizEditorAction =
   | AssessmentEditorAction
@@ -118,7 +122,11 @@ export class QuizEditorComponent {
   }
 
   pointsAttribuesQuestion(question: AssessmentQuestionDraft): number {
-    return this.quizSettings.questionPoints?.[question.id] ?? question.points;
+    return calculerPointsAttribuesQuestion(
+      question,
+      this.quizSettings.questionPoints,
+      true,
+    );
   }
 
   retourIncorrectAvecBonneReponse(question: AssessmentQuestionDraft): string {
@@ -268,9 +276,10 @@ export class QuizEditorComponent {
   }
 
   totalPointsAttribues(): number {
-    return this.questions.reduce(
-      (total, question) => total + this.pointsAttribuesQuestion(question),
-      0,
+    return calculerTotalPointsAttribues(
+      this.questions,
+      this.quizSettings.questionPoints,
+      true,
     );
   }
 

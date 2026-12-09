@@ -51,16 +51,12 @@ describe('QuizEditorComponent', () => {
     component.action.subscribe((action) => actions.push(action.type));
     fixture.detectChanges();
 
-    const button = Array.from(fixture.nativeElement.querySelectorAll('button')).find(
+    const saveButtons = Array.from(fixture.nativeElement.querySelectorAll('button')).filter(
       (element) => element.textContent.trim() === 'Enregistrer les questions',
-    ) as HTMLButtonElement | undefined;
+    );
 
-    expect(button).toBeDefined();
-    expect(button?.parentElement?.className).toContain('fixed');
-    expect(button?.parentElement?.className).toContain('top-[10px]');
-    expect(button?.parentElement?.className).toContain('right-[150px]');
-    button?.click();
-    expect(actions).toContain('save');
+    expect(saveButtons).toHaveLength(0);
+    expect(actions).not.toContain('save');
 
     fixture.destroy();
     TestBed.resetTestingModule();

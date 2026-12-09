@@ -77,6 +77,10 @@ export class CoursApiService {
     return this.http.get<Course>(`${this.base}/${courseId}`);
   }
 
+  getCoursePdf(courseId: string): Observable<Blob> {
+    return this.http.get(`${this.base}/${courseId}/pdf`, { responseType: 'blob' });
+  }
+
   getCourseDocument(courseId: string, documentId: string): Observable<Blob> {
     return this.http.get(`${this.base}/${courseId}/documents/${documentId}`, {
       responseType: 'blob',

@@ -31,9 +31,11 @@
       [etapeAvancementCreation]="etapeAvancementCreation"
       [creationNavigable]="creationCoursOuverte && !courseIdEnCours"
       [commandesBloquees]="popupCreationOuvert || popupMetadonneesOuvert || popupAssignationOuvert"
+      [globalSaveAction]="globalSaveAction"
       (toggleSidebar)="togglePanneau()"
       (back)="retour()"
       (etapeSelectionnee)="naviguerVersEtapeCreation($event)"
+      (globalSave)="enregistrerDepuisHeader()"
     />
 
     <main class="flex min-w-0 min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden">

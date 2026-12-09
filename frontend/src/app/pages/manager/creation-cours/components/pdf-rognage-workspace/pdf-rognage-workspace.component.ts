@@ -43,10 +43,8 @@ export class PdfRognageWorkspaceComponent implements AfterViewInit, OnChanges, O
   @Input({ required: true }) fichier!: File;
   @Input() cibleCode = '';
   @Input() cibleTitre = '';
-  @Input() nombreRognagesAssocies = 0;
   @Input() codeNavigationPdf = '';
   @Input() idSourceNavigationPdf = '';
-  @Input() titreNavigationPdf = '';
   @Input() pageNavigationDemandee: { code: string; page: number; version: number } | null = null;
   @Input() modules: ModuleCours[] = [];
   @Input() modulesTableDesMatieres: ModuleCours[] = [];

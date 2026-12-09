@@ -281,7 +281,7 @@ describe('CreationCoursWorkspaceComponent', () => {
     expect(apercuDemande).toHaveBeenCalledWith(contenu);
   });
 
-  it('masque la gestion des sources pendant l’aperçu XLSX ou PPTX', () => {
+  it('masque la gestion des sources en dehors du rognage', () => {
     workspace.vue = 'pptx';
     expect(workspace.afficherGestionModules).toBe(false);
 
@@ -289,7 +289,7 @@ describe('CreationCoursWorkspaceComponent', () => {
     expect(workspace.afficherGestionModules).toBe(false);
 
     workspace.vue = 'source';
-    expect(workspace.afficherGestionModules).toBe(true);
+    expect(workspace.afficherGestionModules).toBe(false);
   });
 
   it('masque aussi la gestion des sources d’un document Office tout en validant son plan', () => {
@@ -606,27 +606,38 @@ describe('CreationCoursWorkspaceComponent', () => {
     expect(workspace.titreArborescence).toBe('Table des matières');
   });
 
-  it('groupe chaque table des matières sous le nom de son document', () => {
+  it('affiche la table des matières du document sélectionné', () => {
+    const fichierA = new File(['PDF A'], 'guide-a.pdf');
+    const fichierB = new File(['PDF B'], 'guide-b.pdf');
+    workspace.vue = 'source';
     workspace.sourcesDocuments = [
       {
-        fichier: new File(['PDF A'], 'guide-a.pdf'),
+        fichier: fichierA,
         modules: [{ code: '01', titre: 'Introduction', lecons: [] }],
       },
       {
-        fichier: new File(['PDF B'], 'guide-b.pdf'),
+        fichier: fichierB,
         modules: [{ code: '02', titre: 'Pratique', lecons: [] }],
       },
     ];
+    workspace.documentSelection = fichierA;
 
     expect(workspace.modulesArborescence.map((document) => document.titre)).toEqual([
       'guide-a.pdf',
-      'guide-b.pdf',
     ]);
     expect(workspace.modulesArborescence.map((document) => document.lecons[0].titre)).toEqual([
       'Introduction',
+    ]);
+    expect(workspace.nombreModulesArborescence).toBe(1);
+
+    workspace.documentSelection = fichierB;
+
+    expect(workspace.modulesArborescence.map((document) => document.titre)).toEqual([
+      'guide-b.pdf',
+    ]);
+    expect(workspace.modulesArborescence.map((document) => document.lecons[0].titre)).toEqual([
       'Pratique',
     ]);
-    expect(workspace.nombreModulesArborescence).toBe(2);
   });
 
   it('sélectionne le document associé au chapitre de son arborescence', () => {

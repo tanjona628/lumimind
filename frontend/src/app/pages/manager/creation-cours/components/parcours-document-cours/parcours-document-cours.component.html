@@ -108,14 +108,6 @@
             type="button"
             class="secondary-button"
             [disabled]="sauvegardeEnCours"
-            (click)="sauvegardeDepuisApercuDemandee.emit()"
-          >
-            {{ sauvegardeEnCours ? 'Enregistrement…' : 'Enregistrer' }}
-          </button>
-          <button
-            type="button"
-            class="secondary-button"
-            [disabled]="sauvegardeEnCours"
             (click)="retourImportDocument.emit()"
           >
             Ajouter d’autre document
@@ -207,22 +199,6 @@
                 <p>Aucune page importée pour ce module.</p>
               }
             </div>
-            <footer>
-              <button
-                type="button"
-                class="docx-page-selection-save"
-                [disabled]="!structureSuffisante || chargementExtrait || sauvegardeEnCours"
-                (click)="finaliserRognages.emit()"
-              >
-                {{
-                  chargementExtrait
-                    ? 'Préparation…'
-                    : sauvegardeEnCours
-                      ? 'Enregistrement…'
-                      : 'Enregistrer les consignes'
-                }}
-              </button>
-            </footer>
             </aside>
           }
         </div>
@@ -232,10 +208,8 @@
           [fichier]="fichierSourceExtrait"
           [cibleCode]="elementRedirectionSelectionne?.code ?? ''"
           [cibleTitre]="elementRedirectionSelectionne?.titre ?? ''"
-          [nombreRognagesAssocies]="rognagesRediriges.length"
           [codeNavigationPdf]="selectionCode"
           [idSourceNavigationPdf]="idSourceNavigationPdf"
-          [titreNavigationPdf]="elementRognageSelectionne?.titre ?? ''"
           [modules]="modules"
           [modulesTableDesMatieres]="modulesTableDesMatieres"
           [plagesSourceFigees]="plagesSourceFigees"
@@ -244,114 +218,6 @@
           (plagePagesChange)="plagePagesChange.emit($event)"
           (plagesSourceCalculees)="plagesSourceCalculees.emit($event)"
         />
-        <aside class="crop-sidebar" aria-label="Extraits associés">
-          <section class="crop-current-element" aria-label="Élément actif">
-            <label class="crop-target-label" for="crop-element-select"
-              >Rediriger les nouveaux extraits vers</label
-            >
-            <select
-              id="crop-element-select"
-              class="crop-target-select"
-              aria-label="Choisir l’élément destinataire des extraits"
-              [value]="cibleNavigationPdfCode"
-              [disabled]="!ciblesRognage.length"
-              (change)="selectionnerCibleRedirection($event)"
-            >
-              @for (cible of ciblesRognage; track cible.code) {
-                <option [value]="cible.code">{{ cible.code }} · {{ cible.titre }}</option>
-              }
-            </select>
-            @if (elementRedirectionSelectionne; as element) {
-              <p class="target-help">
-                {{ rognagesRediriges.length }} rognage(s) associé(s) à cet élément.
-              </p>
-            } @else {
-              <p class="target-help">Sélectionnez un destinataire pour les nouveaux extraits.</p>
-            }
-          </section>
-          <div
-            class="crop-list"
-            cdkDropList
-            [cdkDropListData]="rognagesRediriges"
-            (cdkDropListDropped)="reordonnerRognages($event)"
-            [class.page-drop-active]="pageDropActif"
-            (dragenter)="autoriserDepotPage($event)"
-            (dragover)="autoriserDepotPage($event)"
-            (dragleave)="terminerSurvolDepotPage($event)"
-            (drop)="deposerPageDansPanneau($event)"
-          >
-            <div class="page-drop-zone" [class.active]="pageDropActif">
-              {{
-                pageDropActif
-                  ? 'Relâchez pour ajouter la page à l’élément sélectionné.'
-                  : 'Glissez une page ici pour l’ajouter à l’élément sélectionné.'
-              }}
-            </div>
-            @for (rognage of rognagesRediriges; track rognage.id) {
-              <article cdkDrag [cdkDragData]="rognage">
-                @if (rognage.type === 'page') {
-                  <div class="full-page-preview" aria-label="Page entière ajoutée comme contenu">
-                    <span>Page entière</span>
-                  </div>
-                } @else if (rognage.apercu) {
-                  <img [src]="rognage.apercu" [alt]="'Rognage de la page ' + rognage.page" />
-                }
-                <div class="crop-item-footer">
-                  <button
-                    type="button"
-                    class="crop-item-drag-handle"
-                    cdkDragHandle
-                    [attr.aria-label]="'Déplacer le contenu de la page ' + rognage.page"
-                  >
-                    ↕
-                  </button>
-                  <span
-                    >{{
-                      rognage.type === 'page'
-                        ? 'Page entière'
-                        : rognage.type === 'tableau'
-                          ? 'Tableau éditable'
-                          : rognage.type === 'image'
-                            ? 'Image détectée'
-                            : 'Zone'
-                    }}
-                    · Page {{ rognage.page }}</span
-                  >
-                  <button
-                    type="button"
-                    [attr.aria-label]="'Retirer le contenu de la page ' + rognage.page"
-                    (click)="rognageSupprime.emit(rognage.id)"
-                  >
-                    Retirer
-                  </button>
-                </div>
-              </article>
-            } @empty {
-              <p>Glisser et déposer vos pages et rognages ici.</p>
-            }
-          </div>
-          <footer>
-            <button
-              type="button"
-              class="save-button"
-              [disabled]="!structureSuffisante || chargementExtrait || sauvegardeEnCours"
-              [attr.title]="
-                structureSuffisante
-                  ? null
-                  : 'Ajoutez au moins un module et un chapitre pour enregistrer.'
-              "
-              (click)="finaliserRognages.emit()"
-            >
-              {{
-                chargementExtrait
-                  ? 'Extraction du PDF…'
-                  : sauvegardeEnCours
-                    ? 'Enregistrement…'
-                    : 'Enregistrer les consignes'
-              }}
-            </button>
-          </footer>
-        </aside>
       </div>
     } @else if (vue === 'pptx') {
       @if (contenuPptxDocument) {

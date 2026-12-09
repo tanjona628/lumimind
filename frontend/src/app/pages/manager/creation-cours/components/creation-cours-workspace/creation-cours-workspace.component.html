@@ -25,7 +25,7 @@
     [modulesDocuments]="vue === 'source' && sourcesDocuments.length > 0"
     [afficherActionMigrationTable]="vue === 'source' && !sourcesDocuments.length && modulesTableDesMatieres.length > 0"
     [afficherPages]="vue === 'rognage' || vue === 'docx'"
-    [selectionAutorisee]="vue !== 'pdf'"
+    [selectionAutorisee]="vue !== 'pdf' && vue !== 'source'"
     [pageNavigationDemandee]="pageNavigationDemandee"
     [lectureSeule]="arborescenceLectureSeule"
     (leconSelectionnee)="selectionnerLecon($event)"
@@ -77,7 +77,6 @@
       [pdfApercuDocument]="pdfApercuDocument"
       [contenuPptxDocument]="contenuPptxDocument"
       [fichierSourceExtrait]="fichierSourceExtrait"
-      [elementRognageSelectionne]="elementRognageSelectionne"
       [toutesLesRognages]="toutesLesRognages"
       [ciblesRognage]="ciblesRognage"
       [plagesSourceFigees]="plagesSourceFigees"
@@ -146,14 +145,6 @@
           }
         </div>
         <div class="flex shrink-0 items-center gap-[8px]">
-          <button
-            type="button"
-            class="inline-flex min-h-[38px] items-center justify-center rounded-[8px] bg-[#2e6d4d] px-[14px] text-caption font-semibold text-white hover:bg-[#24583d] disabled:cursor-wait disabled:opacity-70"
-            [disabled]="sauvegardeEnCours"
-            (click)="sauvegarder()"
-          >
-            {{ sauvegardeEnCours ? 'Enregistrement...' : 'Enregistrer les modifications' }}
-          </button>
           @if (peutRognerPdf) {
             <button
               type="button"
@@ -255,10 +246,13 @@
       class="block h-full min-h-0 border-l border-line"
       [modules]="modulesGestion"
       [sourceModules]="modules"
+      [toutesLesRognages]="toutesLesRognages"
       [structureSuffisante]="structureSuffisante"
       (moduleSelectionne)="selectionnerModuleStructure($event)"
       (enregistrerCours)="enregistrerDepuisStructure()"
       (modulesChange)="modulesGestionChange.emit($event)"
+      (pageEntiereDeposee)="recevoirPageEntiereDeposee($event)"
+      (rognageSupprime)="rognageSupprime.emit($event)"
     />
   }
 </div>

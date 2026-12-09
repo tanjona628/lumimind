@@ -259,6 +259,82 @@ describe('CreationCoursPage', () => {
     ]);
   });
 
+  it('ajoute un nouveau document sans remplacer le PDF principal ni sa table des matières', () => {
+    const courseId = '123e4567-e89b-12d3-a456-426614174000';
+    const course = {
+      id: courseId,
+      titre: 'Consigne existante',
+      processus_id: 'processus-1',
+      pdf_url: `/api/courses/${courseId}/pdf`,
+      source_modules: [{
+        id: 'source-module',
+        titre: 'Table des matières existante',
+        ordre: 1,
+        page_pdf: 1,
+        lecons: [{
+          id: 'source-lesson',
+          titre: 'Ancien chapitre',
+          ordre: 1,
+          contenu_texte: null,
+          sous_chapitres: [],
+        }],
+      }],
+      modules: [{
+        id: 'course-module',
+        titre: 'Consigne conservée',
+        ordre: 1,
+        lecons: [{
+          id: 'course-lesson',
+          titre: 'Chapitre conservé',
+          ordre: 1,
+          statut: 'BROUILLON',
+          contenu_texte: '<p>Contenu existant</p>',
+          sous_chapitres: [],
+        }],
+      }],
+    };
+    const sauvegarder = vi.fn(() => of({ cours: course, lecons: [] }));
+    const sauvegarderPdf = vi.fn(() => of(course));
+    const sauvegarderDocument = vi.fn(() => of({ id: 'document-ajoute' }));
+    page = createPage({
+      chargerPdf: vi.fn(() => of(new Blob(['PDF existant']))),
+      sauvegarder,
+      sauvegarderPdf,
+      sauvegarderDocument,
+    }, course);
+    page.courseId = courseId;
+    page.ngOnInit();
+
+    const nouveauDocument = new File(['nouveau PDF'], 'annexe.pdf', {
+      type: 'application/pdf',
+    });
+    page.selectionnerDocument(nouveauDocument);
+    page.importerPlanPdfDansArborescence([{
+      code: '02',
+      titre: 'Table des matières annexe',
+      lecons: [{ code: '02.1', titre: 'Nouveau chapitre', complete: false, contenu: '' }],
+    }]);
+    page.processus = 'processus-1';
+    page.sauvegarderCours();
+
+    expect(page.modeDocumentsMultiples).toBe(true);
+    expect(page.modulesGestion[0].titre).toBe('Consigne conservée');
+    expect(sauvegarder).toHaveBeenCalledWith(
+      expect.objectContaining({
+        pdf_url: `/api/courses/${courseId}/pdf`,
+        source_modules: [expect.objectContaining({ titre: 'Table des matières existante' })],
+        modules: [expect.objectContaining({ titre: 'Consigne conservée' })],
+      }),
+      courseId,
+    );
+    expect(sauvegarderPdf).not.toHaveBeenCalled();
+    expect(sauvegarderDocument).toHaveBeenCalledWith(
+      courseId,
+      nouveauDocument,
+      [expect.objectContaining({ titre: 'Table des matières annexe' })],
+    );
+  });
+
   it('ne demande pas de remplacer la structure quand on revient à un document déjà analysé', () => {
     const fichierA = new File(['A'], 'document-a.pdf', { type: 'application/pdf' });
     const fichierB = new File(['B'], 'document-b.pdf', { type: 'application/pdf' });

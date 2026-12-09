@@ -73,6 +73,28 @@ describe('QuizPage', () => {
     expect(demandeCreationQuizDepuisBanque).toHaveBeenCalledOnce();
   });
 
+  it('expose et déclenche l’enregistrement global de la banque de questions', () => {
+    component.coursContextuelId = 'course-1';
+    component.modePage = 'banque';
+    component.editeurOuvert = true;
+    const enregistrer = vi.spyOn(component, 'preparerBrouillon');
+
+    expect(component.globalSaveAction).toMatchObject({
+      label: 'Enregistrer les questions',
+      disabled: false,
+    });
+
+    component.enregistrerGlobalement();
+
+    expect(enregistrer).toHaveBeenCalledOnce();
+  });
+
+  it('présente l’action globale de sauvegarde lors de la création du QCM', () => {
+    component.creationQuizCoursOuverte = true;
+
+    expect(component.globalSaveAction?.label).toBe('Enregistrer le QCM');
+  });
+
   it('émet une demande de planification pour le quiz sélectionné', () => {
     const demandePlanification = vi.fn();
     component.planificationQuizDemandee.subscribe(demandePlanification);
@@ -729,6 +751,17 @@ describe('QuizPage', () => {
       .toEqual(['settings-linked-draft']);
     expect(component.nombreQuestionsDuModule('module-1')).toBe(1);
     expect(component.nombreQuestionsFiltres).toBe(1);
+    expect(component.banquesParModule).toMatchObject([
+      {
+        module: { id: 'module-1' },
+        quizs: [{ id: 'settings-linked-draft' }],
+        nombreQuestions: 1,
+        ouvert: false,
+      },
+    ]);
+
+    component.basculerModule('module-1');
+    expect(component.banquesParModule[0].ouvert).toBe(true);
   });
 
   it('prépare un quiz à partir des questions cochées dans la banque du module', () => {
@@ -829,12 +862,12 @@ describe('QuizPage', () => {
       { ...quiz, id: 'module-bank', titre: 'Banque module', module_id: 'module-1' },
     ];
 
-    expect(component.titreQuizParDefautDuCours()).toBe('qcm-management-4');
+    expect(component.titreQuizParDefautDuCours()).toBe('QCM_Management_4');
 
     component.quizs = [];
     component.coursContextuelTitre = 'Développement - Formation';
 
-    expect(component.titreQuizParDefautDuCours()).toBe('qcm-developpement-formation-1');
+    expect(component.titreQuizParDefautDuCours()).toBe('QCM_Développement_Formation_1');
   });
 
   it('regroupe les banques existantes au niveau du cours sans les confondre avec ses quiz', () => {
@@ -862,6 +895,7 @@ describe('QuizPage', () => {
   it('sélectionne et désélectionne toutes les questions disponibles dans la banque', () => {
     component.coursContextuelId = 'course-1';
     component.banqueQuestionsParModule = false;
+    component.creationQuizCoursOuverte = true;
     component.quizs = [
       {
         ...quiz,

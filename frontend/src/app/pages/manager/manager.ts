@@ -1,4 +1,4 @@
-import { ChangeDetectorRef, Component, DestroyRef } from '@angular/core';
+import { ChangeDetectorRef, Component, DestroyRef, ViewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
@@ -40,6 +40,7 @@ import { UserComponent } from '../apprenant/apprenant';
 import { ConfirmationDialogComponent } from '../../shared/confirmation-dialog.component';
 import { LearningActivityComponent } from './learning-activity/learning-activity.component';
 import { AdminUsersPageComponent } from './admin-users/admin-users.page';
+import { ManagerGlobalSaveAction } from './shared/manager-global-save-action';
 
 @Component({
   selector: 'app-manager',
@@ -66,6 +67,9 @@ import { AdminUsersPageComponent } from './admin-users/admin-users.page';
   styleUrl: './manager.scss',
 })
 export class ManagerComponent {
+  @ViewChild(CreationCoursPage) private creationCoursPage?: CreationCoursPage;
+  @ViewChild(CoursPage) private coursPage?: CoursPage;
+
   //#region État de navigation
   homeNavigationRequest = 0;
   sidebarOuvert = false;
@@ -219,6 +223,26 @@ export class ManagerComponent {
       !this.creationAssessment &&
       (this.popupCreationOuvert || this.popupMetadonneesOuvert || this.creationCoursOuverte)
     );
+  }
+
+  get globalSaveAction(): ManagerGlobalSaveAction | null {
+    if (this.creationCoursOuverte) {
+      return this.creationCoursPage?.globalSaveAction ?? {
+        label: 'Enregistrer la consigne',
+        savingLabel: 'Enregistrement…',
+        disabled: true,
+        saving: false,
+      };
+    }
+    return this.coursPage?.globalSaveAction ?? null;
+  }
+
+  enregistrerDepuisHeader(): void {
+    if (this.creationCoursOuverte) {
+      this.creationCoursPage?.enregistrerGlobalement();
+      return;
+    }
+    this.coursPage?.enregistrerGlobalement();
   }
 
   get etapeAvancementCreation(): number {

@@ -190,6 +190,51 @@
   padding-bottom: 7px;
 }
 
+.module-row.page-drop-active {
+  border-radius: 8px;
+  outline: 2px dashed #5d8f6d;
+  outline-offset: 3px;
+  background: #edf7ef;
+}
+
+.module-content-list {
+  display: grid;
+  gap: 4px;
+  margin: 4px 0 7px 42px;
+  padding-left: 8px;
+  border-left: 1px solid #d8e5db;
+}
+
+.module-content-item {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  min-height: 30px;
+  padding: 3px 5px;
+  border: 1px solid #d8e5db;
+  border-radius: 6px;
+  background: #fff;
+  color: #53615c;
+  font-size: var(--font-size-caption);
+}
+
+.module-content-item span {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.module-content-item img {
+  flex: 0 0 auto;
+  width: 40px;
+  height: 28px;
+  border-radius: 3px;
+  object-fit: cover;
+}
+
 .module-card-header,
 .lesson-card-header {
   display: flex;

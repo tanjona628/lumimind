@@ -54,9 +54,10 @@ export class CreationCoursCoordinatorService {
   chargerCours(courseId: string, helpers: CreationCoursHelpersService): Observable<CoursCoordonne> {
     return this.api.getCourse(courseId).pipe(
       switchMap((cours) => {
-        if (cours.documents?.length) {
-          return forkJoin(
-            cours.documents.map((document) =>
+        const documentPrincipal = this.chargerDocumentPrincipal(cours, helpers);
+        const documentsEnregistres = cours.documents?.length
+          ? forkJoin(
+              cours.documents.map((document) =>
               this.coursSaving.chargerDocument(cours.id, document.id).pipe(
                 map((blob) => ({
                   fichier: this.creerFichierDocument(document.nom, document.format, blob),
@@ -66,11 +67,19 @@ export class CreationCoursCoordinatorService {
                   documentId: document.id,
                 })),
               ),
-            ),
-          ).pipe(
-            map((documents) => ({
+              ),
+            )
+          : of([]);
+        if (documentPrincipal || cours.documents?.length) {
+          return forkJoin({
+            documents: documentsEnregistres,
+            documentPrincipal: documentPrincipal ?? of(null),
+          }).pipe(
+            map(({ documents, documentPrincipal }) => ({
               ...this.assemblerCours(cours, helpers),
-              documents,
+              documents: documentPrincipal
+                ? [documentPrincipal, ...documents]
+                : documents,
             })),
           );
         }
@@ -100,6 +109,37 @@ export class CreationCoursCoordinatorService {
         }
         return of(this.assemblerCours(cours, helpers));
       }),
+    );
+  }
+
+  private chargerDocumentPrincipal(
+    cours: Course,
+    helpers: CreationCoursHelpersService,
+  ): Observable<{ fichier: File; modules: ModuleCours[]; documentId: string }> | null {
+    const format: CourseDocumentFormat | null = cours.pdf_url
+      ? 'pdf'
+      : cours.docx_url
+        ? 'docx'
+        : cours.pptx_url
+          ? 'pptx'
+          : cours.xlsx_url
+            ? 'xlsx'
+            : null;
+    if (!format) return null;
+
+    const modulesSource = this.assemblerCours(cours, helpers).modules;
+    const chargement = {
+      pdf: () => this.coursSaving.chargerPdf(cours.id),
+      docx: () => this.coursSaving.chargerDocx(cours.id),
+      pptx: () => this.coursSaving.chargerPptx(cours.id),
+      xlsx: () => this.coursSaving.chargerXlsx(cours.id),
+    }[format]();
+    return chargement.pipe(
+      map((blob) => ({
+        fichier: this.creerFichierDocument(`${cours.titre}.${format}`, format, blob),
+        modules: modulesSource,
+        documentId: `legacy:${format}`,
+      })),
     );
   }
 

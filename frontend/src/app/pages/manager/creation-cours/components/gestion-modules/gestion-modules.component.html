@@ -12,15 +12,6 @@
       >
         ＋ Ajouter une consigne
       </button>
-      <button
-        type="button"
-        class="module-header-save"
-        [disabled]="!structureSuffisante"
-        [attr.title]="structureSuffisante ? null : 'Ajoutez au moins un module et un chapitre pour enregistrer.'"
-        (click)="validerStructure()"
-      >
-        Enregistrer les consignes
-      </button>
     </div>
     @if (!structureSuffisante) {
       <p class="structure-hint">Ajoutez au moins un module et un chapitre pour enregistrer.</p>
@@ -32,7 +23,14 @@
 
   <div class="module-panel-body">
     @for (module of modules; track module.code) {
-      <article class="module-row">
+      <article
+        class="module-row"
+        [class.page-drop-active]="ciblePageSurvolee === module.code"
+        (dragenter)="autoriserDepotPage($event, module.code)"
+        (dragover)="autoriserDepotPage($event, module.code)"
+        (dragleave)="terminerSurvolDepotPage($event, module.code)"
+        (drop)="deposerPagePdf($event, module.code)"
+      >
         <div
           cdkDropList
           [id]="'gestion-module-' + module.code"
@@ -79,6 +77,25 @@
             }
           </div>
         </div>
+
+        @if (rognagesPourModule(module).length) {
+          <div class="module-content-list" [attr.aria-label]="'Pages et rognages de ' + module.titre">
+            @for (rognage of rognagesPourModule(module); track rognage.id) {
+              <div class="module-content-item">
+                @if (rognage.apercu) {
+                  <img [src]="rognage.apercu" [alt]="libelleRognage(rognage) + ' de la page ' + rognage.page" />
+                }
+                <span>{{ libelleRognage(rognage) }} · page {{ rognage.page }}</span>
+                <button
+                  type="button"
+                  class="row-action danger"
+                  [attr.aria-label]="'Retirer ' + libelleRognage(rognage) + ' de la page ' + rognage.page"
+                  (click)="rognageSupprime.emit(rognage.id)"
+                >×</button>
+              </div>
+            }
+          </div>
+        }
 
         @if (estOuvert(module.code)) {
           <div
@@ -143,6 +160,7 @@
               </div>
             }
             <span class="drop-hint">Déposer ici pour placer au niveau chapitre</span>
+            <span class="drop-hint page-drop-hint">Déposez une page PDF ici pour l’ajouter à cette consigne.</span>
           </div>
         }
       </article>

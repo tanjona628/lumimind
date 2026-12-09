@@ -8,13 +8,15 @@ import {
   CdkDropList,
 } from '@angular/cdk/drag-drop';
 
-import { LeconCours, ModuleCours } from '../../creation-cours.models';
+import { LeconCours, ModuleCours, RognagePdfValide } from '../../creation-cours.models';
 import { ArborescenceService, DepotCible, DepotSource } from '../../services/structure/arborescence.service';
 
 interface ElementGlissable {
   type: 'module' | 'lecon';
   code: string;
 }
+
+const TYPE_TRANSFERT_PAGE_PDF = 'application/x-lumimind-page';
 
 @Component({
   selector: 'app-gestion-modules',
@@ -26,16 +28,74 @@ interface ElementGlissable {
 export class GestionModulesComponent {
   @Input() modules: ModuleCours[] = [];
   @Input() sourceModules: ModuleCours[] = [];
+  @Input() toutesLesRognages: RognagePdfValide[] = [];
   @Input() structureSuffisante = false;
   @Output() modulesChange = new EventEmitter<ModuleCours[]>();
   @Output() moduleSelectionne = new EventEmitter<string>();
   @Output() enregistrerCours = new EventEmitter<void>();
+  @Output() pageEntiereDeposee = new EventEmitter<{ cibleCode: string; page: number }>();
+  @Output() rognageSupprime = new EventEmitter<string>();
   readonly elementsFermes = new Set<string>();
   editionCode = '';
   titreEnEdition = '';
   erreurValidation = '';
+  ciblePageSurvolee = '';
 
   constructor(private readonly arborescenceService: ArborescenceService) {}
+
+  autoriserDepotPage(event: DragEvent, cibleCode: string): void {
+    if (!Array.from(event.dataTransfer?.types ?? []).includes(TYPE_TRANSFERT_PAGE_PDF)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
+    this.ciblePageSurvolee = cibleCode;
+  }
+
+  terminerSurvolDepotPage(event: DragEvent, cibleCode: string): void {
+    const zone = event.currentTarget as HTMLElement;
+    if (!zone.contains(event.relatedTarget as Node | null) && this.ciblePageSurvolee === cibleCode) {
+      this.ciblePageSurvolee = '';
+    }
+  }
+
+  deposerPagePdf(event: DragEvent, cibleCode: string): void {
+    const transfert = event.dataTransfer;
+    if (!Array.from(transfert?.types ?? []).includes(TYPE_TRANSFERT_PAGE_PDF)) return;
+
+    event.preventDefault();
+    event.stopPropagation();
+    this.ciblePageSurvolee = '';
+    const page = Number(transfert?.getData(TYPE_TRANSFERT_PAGE_PDF));
+    if (!Number.isSafeInteger(page) || page < 1) {
+      this.erreurValidation = 'Impossible de récupérer le numéro de la page déposée.';
+      return;
+    }
+
+    this.erreurValidation = '';
+    this.pageEntiereDeposee.emit({ cibleCode, page });
+  }
+
+  rognagesPourModule(module: ModuleCours): RognagePdfValide[] {
+    return this.toutesLesRognages
+      .filter(
+        (rognage) =>
+          rognage.cibleCode === module.code || rognage.cibleCode.startsWith(`${module.code}.`),
+      )
+      .sort((premier, second) => (premier.ordre ?? 0) - (second.ordre ?? 0));
+  }
+
+  libelleRognage(rognage: RognagePdfValide): string {
+    switch (rognage.type) {
+      case 'page':
+        return 'Page entière';
+      case 'image':
+        return 'Image';
+      case 'tableau':
+        return 'Tableau';
+      default:
+        return 'Rognage';
+    }
+  }
 
   autoriserDepot = (drag: CdkDrag<ElementGlissable>, drop: CdkDropList<DepotCible>): boolean => {
     return Boolean(drag.data?.code && drop.data);
@@ -51,7 +111,11 @@ export class GestionModulesComponent {
 
   ajouterModule(): void {
     this.modulesChange.emit(
-      this.arborescenceService.ajouterModule(this.modules, this.modules.length + 1),
+      this.arborescenceService.ajouterModule(
+        this.modules,
+        this.modules.length + 1,
+        'Consignes',
+      ),
     );
   }
 

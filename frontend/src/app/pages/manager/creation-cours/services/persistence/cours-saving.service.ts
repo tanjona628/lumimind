@@ -39,6 +39,10 @@ export class CoursSavingService {
     return this.api.uploadCoursePdf(courseId, file);
   }
 
+  chargerPdf(courseId: string): Observable<Blob> {
+    return this.api.getCoursePdf(courseId);
+  }
+
   previsualiserDocx(file: File): Observable<DocxPreview> {
     return this.api.previewCourseDocx(file);
   }
