@@ -49,6 +49,23 @@ describe('CreationCoursWorkspaceComponent', () => {
     expect(selectionChange).not.toHaveBeenCalled();
   });
 
+  it.each(['xlsx', 'pptx'] as const)(
+    'ne permet pas de sélectionner les éléments de la table des matières dans l’aperçu %s',
+    (vue) => {
+      workspace.vue = vue;
+      workspace.selectionCode = '01.1';
+      const selectionChange = vi.fn();
+      workspace.selectionCodeChange.subscribe(selectionChange);
+
+      expect(workspace.selectionArborescenceAutorisee).toBe(false);
+      workspace.selectionnerLecon('01.2');
+
+      expect(workspace.selectionCode).toBe('01.1');
+      expect(workspace.vue).toBe(vue);
+      expect(selectionChange).not.toHaveBeenCalled();
+    },
+  );
+
   it('utilise la structure manuelle comme table des matières et émet ses modifications', () => {
     const structureManuelle: ModuleCours[] = [
       {

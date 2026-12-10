@@ -364,7 +364,7 @@ export class CreationCoursWorkspaceComponent implements OnChanges {
   }
 
   get selectionArborescenceAutorisee(): boolean {
-    return this.vue !== 'editeur' && this.vue !== 'pdf' && this.vue !== 'source';
+    return this.vue === 'rognage' || this.vue === 'docx';
   }
 
   get leconSelectionnee(): LeconCours | undefined {
@@ -590,7 +590,13 @@ export class CreationCoursWorkspaceComponent implements OnChanges {
   }
 
   selectionnerLecon(code: string): void {
-    if (this.vue === 'editeur' || this.vue === 'pdf') return;
+    if (
+      this.vue === 'editeur' ||
+      this.vue === 'pdf' ||
+      this.vue === 'pptx' ||
+      this.vue === 'xlsx' ||
+      this.vue === 'ia'
+    ) return;
     const sourceDocument = this.codesSourcesDocuments.get(code);
     if (sourceDocument) {
       this.documentSelectionne.emit(sourceDocument.fichier);
