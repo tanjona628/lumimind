@@ -500,6 +500,37 @@ describe('CreationCoursPage', () => {
     expect(page.sauvegardeEnCours).toBe(false);
   });
 
+  it('conserve les chapitres DOCX sans contenu sans afficher la confirmation de rognage PDF', () => {
+    const cours = { id: 'course-docx-empty', modules: [] };
+    const sauvegarder = vi.fn(() => of({ cours, lecons: [] }));
+    const sauvegarderDocx = vi.fn(() => of(cours));
+    page = createPage({ sauvegarder, sauvegarderDocx });
+    page.processus = 'processus-1';
+    page.titre = 'Formation DOCX';
+    const docx = new File(['docx'], 'formation.docx', {
+      type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    });
+    page.selectionnerDocument(docx);
+    page.documentApercu = docx;
+    page.modules = [{
+      code: '01',
+      titre: 'Introduction',
+      lecons: [{ code: '01.1', titre: 'Contenu', complete: false, contenu: '' }],
+    }];
+    page.modulesGestion = structuredClone(page.modules);
+
+    page.sauvegarderCours();
+
+    expect(page.afficherConfirmationSuppression).toBe(false);
+    expect(sauvegarder).toHaveBeenCalledWith(expect.objectContaining({
+      modules: [expect.objectContaining({
+        titre: 'Introduction',
+        lecons: [expect.objectContaining({ titre: 'Contenu', contenu_texte: '' })],
+      })],
+    }));
+    expect(sauvegarderDocx).toHaveBeenCalledWith('course-docx-empty', docx);
+  });
+
   it('autorise la sauvegarde des chapitres extraits quand le PDF local en est le contenu', () => {
     const cours = { id: 'course-123', modules: [] } as any;
     const sauvegarder = vi.fn(() => of({ cours, lecons: [] }));

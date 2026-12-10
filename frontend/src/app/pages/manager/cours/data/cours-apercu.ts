@@ -1,9 +1,26 @@
 import { Cours, StatutCours } from '../../../../models/cours.model';
 
 export interface ModuleApercu {
+  key?: string;
   titre: string;
   duree: string;
   items: string[];
+  document?: string;
+  documentId?: string;
+  documentFormat?: 'pdf' | 'docx' | 'pptx' | 'xlsx';
+  ordre?: number;
+  pageDebut?: number;
+  pageFin?: number;
+}
+
+export interface DocumentApercu {
+  key: string;
+  id?: string;
+  nom: string;
+  format: 'pdf' | 'docx' | 'pptx' | 'xlsx';
+  legacy: boolean;
+  nombrePages?: number;
+  nombreElements?: number;
 }
 
 /** Cours enrichi des données d'affichage du catalogue (mock en attente de l'API). */

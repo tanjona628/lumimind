@@ -3,9 +3,11 @@ import {
   ChangeDetectorRef,
   Component,
   ComponentRef,
+  EventEmitter,
   Input,
   OnChanges,
   OnDestroy,
+  Output,
   ViewChild,
   ViewContainerRef,
 } from '@angular/core';
@@ -46,6 +48,7 @@ export class PptxViewerHostComponent implements AfterViewInit, OnChanges, OnDest
   @Input({ required: true }) content: ArrayBuffer | null = null;
   @Input() initialSlide = 0;
   @Input() showThumbnails = false;
+  @Output() loadStateChange = new EventEmitter<{ loading: boolean; error: string }>();
 
   @ViewChild('viewerContainer', { read: ViewContainerRef, static: true })
   private viewerContainer!: ViewContainerRef;
@@ -91,6 +94,7 @@ export class PptxViewerHostComponent implements AfterViewInit, OnChanges, OnDest
       this.viewerContainer.clear();
       this.viewerRef = null;
       this.chargement = false;
+      this.loadStateChange.emit({ loading: false, error: '' });
       return;
     }
 
@@ -107,6 +111,7 @@ export class PptxViewerHostComponent implements AfterViewInit, OnChanges, OnDest
 
     this.chargement = true;
     this.erreur = '';
+    this.loadStateChange.emit({ loading: true, error: '' });
     this.viewerLoad = this.creerVisualiseur();
     try {
       await this.viewerLoad;
@@ -130,7 +135,10 @@ export class PptxViewerHostComponent implements AfterViewInit, OnChanges, OnDest
       this.erreur = 'Impossible de charger le visualiseur PowerPoint. Réessayez.';
     } finally {
       this.chargement = false;
-      if (!this.destroyed) this.changeDetectorRef.markForCheck();
+      if (!this.destroyed) {
+        this.loadStateChange.emit({ loading: false, error: this.erreur });
+        this.changeDetectorRef.markForCheck();
+      }
     }
   }
 

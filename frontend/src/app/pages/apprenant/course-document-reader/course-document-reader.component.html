@@ -1,32 +1,35 @@
 <section class="course-reader" [attr.aria-busy]="chargement">
-  <header class="course-reader-header">
-    <div>
-      <p class="course-reader-eyebrow">Support de formation</p>
-      <h3>{{ course.titre }}</h3>
-    </div>
-    @if ((course.documents?.length ?? 0) > 1) {
-      <label class="course-document-selector">
-        <span>Document à afficher</span>
-        <select
-          [value]="documentSelectionne?.id ?? ''"
-          aria-label="Choisir le document à afficher"
-          (change)="selectionnerDocumentParId($any($event.target).value)"
-        >
-        @for (document of course.documents; track document.id) {
-          <option [value]="document.id">
-            {{ document.nom }} ({{ document.format.toUpperCase() }})
-          </option>
-        }
-        </select>
-      </label>
-    }
-    @if (format) {
-      <span class="course-reader-format">{{ format.toUpperCase() }}</span>
-    }
-  </header>
+  @if (afficherEntete) {
+    <header class="course-reader-header">
+      <div>
+        <p class="course-reader-eyebrow">Support de formation</p>
+        <h3>{{ course.titre }}</h3>
+      </div>
+      @if ((course.documents?.length ?? 0) > 1) {
+        <label class="course-document-selector">
+          <span>Document à afficher</span>
+          <select
+            [value]="documentSelectionne?.id ?? ''"
+            aria-label="Choisir le document à afficher"
+            (change)="selectionnerDocumentParId($any($event.target).value)"
+          >
+          @for (document of course.documents; track document.id) {
+            <option [value]="document.id">
+              {{ document.nom }} ({{ document.format.toUpperCase() }})
+            </option>
+          }
+          </select>
+        </label>
+      }
+      @if (format) {
+        <span class="course-reader-format">{{ format.toUpperCase() }}</span>
+      }
+    </header>
+  }
 
-  <div class="course-reader-layout">
-    <aside class="course-outline" aria-label="Structure des consignes">
+  <div class="course-reader-layout" [class.course-reader-layout-no-navigation]="!afficherNavigation">
+    @if (afficherNavigation) {
+      <aside class="course-outline" aria-label="Structure des consignes">
       <div class="course-outline-heading">
         <p>Dans ces consignes</p>
         <h4>Table des matières</h4>
@@ -132,7 +135,8 @@
       } @else {
         <p class="course-outline-empty">Aucune structure n’a été définie pour ces consignes.</p>
       }
-    </aside>
+      </aside>
+    }
 
     <div class="course-reader-content">
       @if (sectionSelectionnee; as section) {
@@ -160,12 +164,14 @@
             [height]="'100%'"
             [language]="'fr'"
             [textLayer]="true"
-            [showToolbar]="true"
+            [showToolbar]="afficherBarrePdf"
             [showEditorButtons]="false"
             [showOpenFileButton]="false"
             [showPrintButton]="false"
             [showDownloadButton]="false"
             [showLoadingErrorMessage]="true"
+            (pageChange)="notifierChangementPage($event)"
+            (pagesLoaded)="notifierPagesChargees($event)"
           />
         </div>
       } @else if (format === 'docx' && document) {

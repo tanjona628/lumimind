@@ -1,12 +1,17 @@
 import {
   ChangeDetectorRef,
   Component,
+  ElementRef,
   EventEmitter,
+  HostListener,
   Input,
   OnChanges,
+  OnDestroy,
   OnInit,
   Output,
+  QueryList,
   ViewChild,
+  ViewChildren,
   SimpleChanges,
   signal,
 } from '@angular/core';
@@ -17,9 +22,12 @@ import { finalize, switchMap, take, timeout } from 'rxjs';
 import { QuizPage } from '../quiz/quiz.page';
 import { Quiz, QuizAudienceSettings } from '../../../services/api/api.services';
 import { QuizAudienceSelectorComponent } from '../quiz/editor/quiz-audience-selector.component';
+import { DocxViewerComponent } from '../creation-cours/components/docx-viewer/docx-viewer.component';
+import { CreationCoursPdfPreviewService } from '../creation-cours/services/documents/pdf/creation-cours-pdf-preview.service';
+import { PptxViewerHostComponent } from '../../../shared/pptx-viewer-host.component';
 import { CourseTrackingPage } from './course-tracking.page';
 import { CoursCatalogue, CoursCatalogueFacade, ProcessusTable } from './cours-catalogue.facade';
-import { LIBELLES_STATUT } from './data/cours-apercu';
+import { DocumentApercu, LIBELLES_STATUT, ModuleApercu } from './data/cours-apercu';
 import { GlobalContentExportService } from './global-content-export.service';
 import { CourseDetailExportService } from './course-detail-export.service';
 import { ManagerGlobalSaveAction } from '../shared/manager-global-save-action';
@@ -32,11 +40,13 @@ import { ManagerGlobalSaveAction } from '../shared/manager-global-save-action';
     FormsModule,
     QuizPage,
     QuizAudienceSelectorComponent,
+    DocxViewerComponent,
+    PptxViewerHostComponent,
     CourseTrackingPage,
   ],
   templateUrl: './cours.page.html',
 })
-export class CoursPage implements OnInit, OnChanges {
+export class CoursPage implements OnInit, OnChanges, OnDestroy {
   @Input() courseIdBanqueDemandee: string | null = null;
   @Input() homeNavigationRequest = 0;
   @Input() peutExporter = false;
@@ -44,6 +54,28 @@ export class CoursPage implements OnInit, OnChanges {
   @Output() coursContinue = new EventEmitter<string>();
   @Output() banqueQuestionsDemandeeConsommee = new EventEmitter<string>();
   @ViewChild(QuizPage) quizPage?: QuizPage;
+  @ViewChildren('moduleRow') private moduleRows?: QueryList<ElementRef<HTMLButtonElement>>;
+  private courseLeftColumnElement: HTMLElement | null = null;
+  private courseOutlineElement: HTMLElement | null = null;
+  private outlineHeightObserver: ResizeObserver | null = null;
+
+  @ViewChild('courseLeftColumn')
+  set courseLeftColumnRef(element: ElementRef<HTMLElement> | undefined) {
+    this.outlineHeightObserver?.disconnect();
+    this.outlineHeightObserver = null;
+    this.courseLeftColumnElement = element?.nativeElement ?? null;
+    if (this.courseLeftColumnElement && typeof ResizeObserver !== 'undefined') {
+      this.outlineHeightObserver = new ResizeObserver(() => this.synchroniserHauteurToc());
+      this.outlineHeightObserver.observe(this.courseLeftColumnElement);
+    }
+    queueMicrotask(() => this.synchroniserHauteurToc());
+  }
+
+  @ViewChild('courseOutline')
+  set courseOutlineRef(element: ElementRef<HTMLElement> | undefined) {
+    this.courseOutlineElement = element?.nativeElement ?? null;
+    this.synchroniserHauteurToc();
+  }
 
   get globalSaveAction(): ManagerGlobalSaveAction | null {
     return this.quizsDuCoursOuverts ? this.quizPage?.globalSaveAction ?? null : null;
@@ -58,6 +90,19 @@ export class CoursPage implements OnInit, OnChanges {
   readonly erreurChargement = signal('');
 
   selectedCourse: CoursCatalogue | null = null;
+  documentActif: DocumentApercu | null = null;
+  moduleActifKey: string | null = null;
+  moduleTocOuvertKey: string | null = null;
+  chargementCouverture = false;
+  erreurCouverture = '';
+  couverturePdf: string | null = null;
+  couvertureDocx: File | null = null;
+  couverturePptx: ArrayBuffer | null = null;
+  private versionCouverture = 0;
+  menuActionsOuvert = false;
+  ajoutObjectifOuvert = false;
+  objectifNouveau = '';
+  sauvegardeObjectifEnCours = false;
   suiviCoursOuvert = false;
   quizsDuCoursOuverts = false;
   modeQuestionsCours: 'banque' | 'quiz' = 'banque';
@@ -97,7 +142,29 @@ export class CoursPage implements OnInit, OnChanges {
     private readonly changeDetectorRef: ChangeDetectorRef,
     private readonly globalContentExport: GlobalContentExportService,
     private readonly courseDetailExport: CourseDetailExportService,
+    private readonly coursePdfPreview: CreationCoursPdfPreviewService,
   ) {}
+
+  ngOnDestroy(): void {
+    this.outlineHeightObserver?.disconnect();
+  }
+
+  @HostListener('window:resize')
+  synchroniserHauteurToc(): void {
+    const table = this.courseOutlineElement;
+    const colonne = this.courseLeftColumnElement;
+    if (!table || !colonne || typeof window === 'undefined') return;
+    if (window.innerWidth < 1100) {
+      table.style.height = '';
+      table.style.minHeight = '';
+      return;
+    }
+
+    const hauteur = Math.ceil(colonne.getBoundingClientRect().height);
+    if (!hauteur) return;
+    table.style.height = `${hauteur}px`;
+    table.style.minHeight = '0';
+  }
 
   exporterContenus(): void {
     if (!this.peutExporter || this.exportEnCours) return;
@@ -289,6 +356,17 @@ export class CoursPage implements OnInit, OnChanges {
 
   retourAccueil(): void {
     this.selectedCourse = null;
+    this.documentActif = null;
+    this.moduleActifKey = null;
+    this.moduleTocOuvertKey = null;
+    this.chargementCouverture = false;
+    this.erreurCouverture = '';
+    this.couverturePdf = null;
+    this.couvertureDocx = null;
+    this.couverturePptx = null;
+    this.versionCouverture++;
+    this.menuActionsOuvert = false;
+    this.ajoutObjectifOuvert = false;
     this.suiviCoursOuvert = false;
     this.quizsDuCoursOuverts = false;
     this.popupCreationQuizOuvert = false;
@@ -365,8 +443,454 @@ export class CoursPage implements OnInit, OnChanges {
   }
 
   ouvrirCours(cours: CoursCatalogue): void {
+    this.versionCouverture++;
     this.selectedCourse = cours;
+    this.documentActif = cours.documentsApercu?.[0] ?? null;
+    this.moduleActifKey = null;
+    this.chargementCouverture = false;
+    this.erreurCouverture = '';
+    this.couverturePdf = null;
+    this.menuActionsOuvert = false;
+    this.ajoutObjectifOuvert = false;
     this.erreurAction = '';
+    const premierModule = this.modulesPourDocument(cours, this.documentActif)[0];
+    if (premierModule) {
+      this.moduleActifKey = this.cleModule(premierModule, 0);
+      this.moduleTocOuvertKey = this.moduleActifKey;
+    }
+
+    if (
+      this.documentActif?.format === 'pdf' ||
+      this.documentActif?.format === 'docx' ||
+      this.documentActif?.format === 'pptx'
+    ) {
+      this.chargerCouvertureDocument(this.documentActif);
+    }
+    if (cours.documentsApercu?.some((document) => document.format === 'xlsx')) {
+      this.chargerTocExcel(cours);
+    }
+    if (cours.documentsApercu?.some((document) => document.format === 'pptx')) {
+      this.chargerTocPowerPoint(cours);
+    }
+  }
+
+  private chargerCouvertureDocument(document: DocumentApercu): void {
+    const course = this.selectedCourse;
+    if (!course || !['pdf', 'docx', 'pptx'].includes(document.format)) return;
+
+    const version = ++this.versionCouverture;
+    this.couverturePdf = null;
+    this.couvertureDocx = null;
+    this.couverturePptx = null;
+    this.chargementCouverture = true;
+    this.erreurCouverture = '';
+    this.catalogue
+      .getCoursePreviewDocument(course.id, document)
+      .pipe(take(1))
+      .subscribe({
+        next: (blob) => {
+          if (version !== this.versionCouverture) return;
+          if (document.format === 'pptx') {
+            void blob
+              .arrayBuffer()
+              .then((content) => {
+                if (version !== this.versionCouverture || this.documentActif?.key !== document.key) return;
+                this.couverturePptx = content;
+                this.changeDetectorRef.markForCheck();
+              })
+              .catch((error: unknown) => {
+                if (version !== this.versionCouverture) return;
+                this.erreurCouverture =
+                  error instanceof Error ? error.message : 'Impossible de charger la première diapositive.';
+                this.chargementCouverture = false;
+                this.changeDetectorRef.markForCheck();
+              });
+            return;
+          }
+          const file = new File([blob], document.nom, {
+            type:
+              blob.type ||
+              (document.format === 'pdf'
+                ? 'application/pdf'
+                : 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'),
+          });
+          if (document.format === 'docx') {
+            this.couvertureDocx = file;
+            this.changeDetectorRef.markForCheck();
+            return;
+          }
+          void this.coursePdfPreview
+            .genererApercuPage(file, 1)
+            .then(({ image, nombrePages }) => {
+              if (version !== this.versionCouverture || this.documentActif?.key !== document.key) return;
+              this.couverturePdf = image;
+              this.mettreAJourNombrePagesDocument(document.key, nombrePages);
+              this.chargementCouverture = false;
+              this.changeDetectorRef.markForCheck();
+            })
+            .catch((error: unknown) => {
+              if (version !== this.versionCouverture) return;
+              this.erreurCouverture =
+                error instanceof Error ? error.message : 'Impossible de générer la couverture PDF.';
+              this.chargementCouverture = false;
+              this.changeDetectorRef.markForCheck();
+            });
+        },
+        error: (error: unknown) => {
+          if (version !== this.versionCouverture) return;
+          this.erreurCouverture =
+            error instanceof Error ? error.message : 'Impossible de charger la couverture PDF.';
+          this.chargementCouverture = false;
+          this.changeDetectorRef.markForCheck();
+        },
+      });
+  }
+
+  private chargerTocExcel(cours: CoursCatalogue): void {
+    this.catalogue.getExcelTocSupplement(cours).pipe(take(1)).subscribe({
+      next: (modulesExcel) => {
+        if (this.selectedCourse?.id !== cours.id || !modulesExcel.length) return;
+        const modulesExistants = cours.modules ?? [];
+        const modulesAjoutes = modulesExcel.filter(
+          (excel) =>
+            !modulesExistants.some(
+              (existant) =>
+                existant.documentId === excel.documentId &&
+                existant.titre === excel.titre &&
+                existant.items.length === excel.items.length &&
+                existant.items.every((item, index) => item === excel.items[index]),
+            ),
+        );
+        if (!modulesAjoutes.length) return;
+        const modules = [...modulesExistants, ...modulesAjoutes];
+        const nombreLecons = modules.reduce((total, module) => total + module.items.length, 0);
+        const documentsApercu = (cours.documentsApercu ?? []).map((document) =>
+          document.format === 'xlsx'
+            ? {
+                ...document,
+                nombreElements:
+                  modulesAjoutes
+                    .filter(
+                      (module) =>
+                        (module.documentId && module.documentId === document.id) ||
+                        (document.legacy && module.documentFormat === document.format),
+                    )
+                    .reduce((total, module) => total + module.items.length, 0) ||
+                  document.nombreElements,
+              }
+            : document,
+        );
+        const courseMisAJour = {
+          ...cours,
+          modules,
+          documentsApercu,
+          duree: `${modules.length} module${modules.length === 1 ? '' : 's'} · ${nombreLecons} leçon${nombreLecons === 1 ? '' : 's'}`,
+        };
+        this.selectedCourse = courseMisAJour;
+        this.cours.update((items) =>
+          items.map((item) => (item.id === cours.id ? courseMisAJour : item)),
+        );
+        if (this.documentActif?.format === 'xlsx' && !this.moduleActifKey) {
+          const premierModuleExcel = this.modulesPourDocument(courseMisAJour, this.documentActif)[0];
+          if (premierModuleExcel) this.moduleActifKey = this.cleModule(premierModuleExcel, 0);
+        }
+      },
+      error: (error: unknown) => {
+        if (this.selectedCourse?.id !== cours.id) return;
+        this.erreurAction =
+          error instanceof Error
+            ? `Impossible de charger la table des matières Excel : ${error.message}`
+            : 'Impossible de charger la table des matières Excel.';
+      },
+    });
+  }
+
+  private chargerTocPowerPoint(cours: CoursCatalogue): void {
+    this.catalogue.getPowerPointTocSupplement(cours).pipe(take(1)).subscribe({
+      next: (modulesPowerPoint) => {
+        if (this.selectedCourse?.id !== cours.id || !modulesPowerPoint.length) return;
+        const modulesExistants = cours.modules ?? [];
+        const modulesAjoutes = modulesPowerPoint.filter(
+          (powerPoint) =>
+            !modulesExistants.some(
+              (existant) =>
+                existant.documentId === powerPoint.documentId &&
+                existant.titre === powerPoint.titre &&
+                existant.items.length === powerPoint.items.length &&
+                existant.items.every((item, index) => item === powerPoint.items[index]),
+            ),
+        );
+        if (!modulesAjoutes.length) return;
+        const modules = [...modulesExistants, ...modulesAjoutes];
+        const nombreLecons = modules.reduce((total, module) => total + module.items.length, 0);
+        const documentsApercu = (cours.documentsApercu ?? []).map((document) =>
+          document.format === 'pptx'
+            ? {
+                ...document,
+                nombreElements:
+                  modulesAjoutes
+                    .filter(
+                      (module) =>
+                        (module.documentId && module.documentId === document.id) ||
+                        (document.legacy && module.documentFormat === document.format),
+                    )
+                    .reduce((total, module) => total + module.items.length, 0) ||
+                  document.nombreElements,
+              }
+            : document,
+        );
+        const courseMisAJour = {
+          ...cours,
+          modules,
+          documentsApercu,
+          duree: `${modules.length} module${modules.length === 1 ? '' : 's'} · ${nombreLecons} leçon${nombreLecons === 1 ? '' : 's'}`,
+        };
+        this.selectedCourse = courseMisAJour;
+        this.cours.update((items) =>
+          items.map((item) => (item.id === cours.id ? courseMisAJour : item)),
+        );
+        if (this.documentActif?.format === 'pptx' && !this.moduleActifKey) {
+          const premierModulePowerPoint = this.modulesPourDocument(
+            courseMisAJour,
+            this.documentActif,
+          )[0];
+          if (premierModulePowerPoint) {
+            this.moduleActifKey = this.cleModule(premierModulePowerPoint, 0);
+          }
+        }
+      },
+      error: (error: unknown) => {
+        if (this.selectedCourse?.id !== cours.id) return;
+        this.erreurAction =
+          error instanceof Error
+            ? `Impossible de charger la table des matières PowerPoint : ${error.message}`
+            : 'Impossible de charger la table des matières PowerPoint.';
+      },
+    });
+  }
+
+  ouvrirDocument(document: DocumentApercu): void {
+    if (!this.selectedCourse) return;
+    this.documentActif = document;
+    this.versionCouverture++;
+    this.couverturePdf = null;
+    this.couvertureDocx = null;
+    this.couverturePptx = null;
+    this.chargementCouverture = false;
+    this.erreurCouverture = '';
+    const premierModule = this.modulesPourDocument(this.selectedCourse, document)[0];
+    this.moduleActifKey = premierModule ? this.cleModule(premierModule, 0) : null;
+    this.moduleTocOuvertKey = this.moduleActifKey;
+    if (document.format === 'pdf' || document.format === 'docx' || document.format === 'pptx') {
+      this.chargerCouvertureDocument(document);
+    }
+    if (document.format === 'xlsx') this.chargerTocExcel(this.selectedCourse);
+    if (document.format === 'pptx') this.chargerTocPowerPoint(this.selectedCourse);
+    this.scrollModuleActif();
+  }
+
+  activerModule(module: ModuleApercu): void {
+    const index = this.modulesDuDocumentActif().indexOf(module);
+    const key = this.cleModule(module, Math.max(index, 0));
+    this.moduleActifKey = key;
+    this.moduleTocOuvertKey = this.moduleTocOuvertKey === key ? null : key;
+    this.scrollModuleActif();
+  }
+
+  private modulesPourDocument(
+    course: CoursCatalogue,
+    document: DocumentApercu | null,
+  ): ModuleApercu[] {
+    if (!document) return course.modules ?? [];
+    return (course.modules ?? []).filter((module) => {
+      if (document.id) return module.documentId === document.id;
+      return module.documentFormat === document.format && !module.documentId;
+    });
+  }
+
+  cleModule(module: ModuleApercu, index = 0): string {
+    return module.key ?? `${module.documentId ?? module.documentFormat ?? 'module'}:${module.ordre ?? index}`;
+  }
+
+  moduleActif(): ModuleApercu | null {
+    if (!this.selectedCourse) return null;
+    return (
+      this.modulesPourDocument(this.selectedCourse, this.documentActif).find(
+        (module, index) => this.cleModule(module, index) === this.moduleActifKey,
+      ) ?? null
+    );
+  }
+
+  modulesDuDocumentActif(): ModuleApercu[] {
+    return this.selectedCourse
+      ? this.modulesPourDocument(this.selectedCourse, this.documentActif)
+      : [];
+  }
+
+  autresDocuments(): DocumentApercu[] {
+    return (this.selectedCourse?.documentsApercu ?? []).filter(
+      (document) => document.key !== this.documentActif?.key,
+    );
+  }
+
+  extensionDocument(document: DocumentApercu): string {
+    return document.nom.split('.').pop()?.toUpperCase() || document.format.toUpperCase();
+  }
+
+  recevoirEtatCouverture(etat: { loading: boolean; error: string }): void {
+    if (this.documentActif?.format !== 'docx' && this.documentActif?.format !== 'pptx') return;
+    this.chargementCouverture = etat.loading;
+    this.erreurCouverture = etat.error;
+    this.changeDetectorRef.markForCheck();
+  }
+
+  reessayerCouvertureDocument(): void {
+    if (
+      this.documentActif?.format === 'pdf' ||
+      this.documentActif?.format === 'docx' ||
+      this.documentActif?.format === 'pptx'
+    ) {
+      this.chargerCouvertureDocument(this.documentActif);
+    }
+  }
+
+  private mettreAJourNombrePagesDocument(documentKey: string, nombrePages: number): void {
+    if (!this.selectedCourse) return;
+    const documentsApercu = (this.selectedCourse.documentsApercu ?? []).map((document) =>
+      document.key === documentKey ? { ...document, nombrePages } : document,
+    );
+    this.documentActif =
+      this.documentActif?.key === documentKey
+        ? { ...this.documentActif, nombrePages }
+        : this.documentActif;
+    this.selectedCourse = { ...this.selectedCourse, documentsApercu };
+    this.cours.update((items) =>
+      items.map((item) =>
+        item.id === this.selectedCourse?.id
+          ? { ...item, documentsApercu }
+          : item,
+      ),
+    );
+  }
+
+  nombreTotalLecons(): number {
+    return (this.selectedCourse?.modules ?? []).reduce(
+      (total, module) => total + module.items.length,
+      0,
+    );
+  }
+
+  nombreElementsDocumentActif(): number {
+    return this.modulesDuDocumentActif().reduce(
+      (total, module) => total + module.items.length,
+      0,
+    );
+  }
+
+  compterElementsDocument(document: DocumentApercu): number | null {
+    if (document.format === 'pdf') return document.nombrePages ?? null;
+    if (document.format === 'xlsx' && this.selectedCourse) {
+      return this.modulesPourDocument(this.selectedCourse, document).length || null;
+    }
+    return null;
+  }
+
+  libelleElementsDocument(document: DocumentApercu): string {
+    const nombre = this.compterElementsDocument(document);
+    if (document.format === 'xlsx') {
+      return nombre === null ? 'Nombre d’onglets indisponible' : `${nombre} onglet${nombre === 1 ? '' : 's'}`;
+    }
+    return nombre === null
+      ? 'Nombre de pages indisponible'
+      : `${nombre} page${nombre === 1 ? '' : 's'}`;
+  }
+
+  private scrollModuleActif(): void {
+    const actif = this.moduleActifKey;
+    if (!actif) return;
+    queueMicrotask(() => {
+      const ligne = this.moduleRows?.find(
+        (row) => row.nativeElement.dataset['moduleKey'] === actif,
+      );
+      ligne?.nativeElement.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    });
+  }
+
+  basculerMenuActions(event: MouseEvent): void {
+    event.stopPropagation();
+    this.menuActionsOuvert = !this.menuActionsOuvert;
+  }
+
+  @HostListener('document:click', ['$event'])
+  fermerMenuActionsExterieur(event: MouseEvent): void {
+    if (
+      typeof Element !== 'undefined' &&
+      event.target instanceof Element &&
+      event.target.closest('[data-course-actions-menu]')
+    ) {
+      return;
+    }
+    this.menuActionsOuvert = false;
+  }
+
+  @HostListener('document:keydown.escape')
+  fermerMenuActionsEchap(): void {
+    this.menuActionsOuvert = false;
+  }
+
+  ouvrirAjoutObjectif(): void {
+    this.ajoutObjectifOuvert = true;
+    this.objectifNouveau = '';
+  }
+
+  annulerAjoutObjectif(): void {
+    this.ajoutObjectifOuvert = false;
+    this.objectifNouveau = '';
+  }
+
+  ajouterObjectif(): void {
+    const course = this.selectedCourse;
+    const objectif = this.objectifNouveau.trim();
+    if (!course || !objectif || this.sauvegardeObjectifEnCours) return;
+    const objectifs = [...(course.objectifs ?? []), objectif];
+    this.sauvegardeObjectifEnCours = true;
+    this.erreurAction = '';
+    this.catalogue
+      .updateCourseObjectives(course.id, objectifs.join('\n'))
+      .pipe(
+        take(1),
+        finalize(() => {
+          this.sauvegardeObjectifEnCours = false;
+          this.changeDetectorRef.markForCheck();
+        }),
+      )
+      .subscribe({
+        next: () => {
+          const courseMisAJour = { ...course, objectifs };
+          this.selectedCourse = courseMisAJour;
+          this.cours.update((items) =>
+            items.map((item) => (item.id === course.id ? courseMisAJour : item)),
+          );
+          this.annulerAjoutObjectif();
+        },
+        error: (error: unknown) => {
+          this.erreurAction =
+            error instanceof Error
+              ? `Impossible d’enregistrer l’objectif : ${error.message}`
+              : 'Impossible d’enregistrer l’objectif.';
+        },
+      });
+  }
+
+  compterModules(course: CoursCatalogue): number {
+    return course.modules?.length ?? 0;
+  }
+
+  reessayerTableDesMatieresDocument(): void {
+    if (!this.selectedCourse) return;
+    this.erreurAction = '';
+    if (this.documentActif?.format === 'xlsx') this.chargerTocExcel(this.selectedCourse);
+    if (this.documentActif?.format === 'pptx') this.chargerTocPowerPoint(this.selectedCourse);
   }
 
   ouvrirPlanificationCours(quiz?: Quiz): void {

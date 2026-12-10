@@ -465,6 +465,7 @@ describe('CreationCoursPersistenceService', () => {
       creerContexte({
         modules,
         modulesGestion: structuredClone(modules),
+        documentSelectionEstPdf: true,
       }),
       new CreationCoursHelpersService(),
     );
@@ -475,7 +476,7 @@ describe('CreationCoursPersistenceService', () => {
     ]);
   });
 
-  it('conserve les pages DOCX sélectionnées et retire les pages sans contenu de la source', () => {
+  it('conserve les pages DOCX sans contenu sans appliquer le nettoyage PDF', () => {
     const modules = [
       {
         code: '01',
@@ -517,6 +518,7 @@ describe('CreationCoursPersistenceService', () => {
     const payload = service.construireCoursePayload(
       creerContexte({
         documentSelectionPeutExtraire: true,
+        documentSelectionEstPdf: false,
         modules,
         modulesGestion,
       }),
@@ -525,6 +527,9 @@ describe('CreationCoursPersistenceService', () => {
 
     expect(payload.modules?.[0].lecons.map((lecon) => lecon.titre)).toEqual(['Page 1']);
     expect(payload.modules?.[0].lecons[0].contenu_texte).toBe('<p>Contenu sélectionné</p>');
-    expect(payload.source_modules?.[0].lecons.map((lecon) => lecon.titre)).toEqual(['Page 1']);
+    expect(payload.source_modules?.[0].lecons.map((lecon) => lecon.titre)).toEqual([
+      'Page 1',
+      'Page 2',
+    ]);
   });
 });

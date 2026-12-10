@@ -13,7 +13,13 @@ describe('CoursPage deletion action', () => {
       deleteCourse,
     };
     const changeDetectorRef = { markForCheck: vi.fn() };
-    return new CoursPage(api as never, changeDetectorRef as never);
+    return new CoursPage(
+      api as never,
+      changeDetectorRef as never,
+      {} as never,
+      {} as never,
+      {} as never,
+    );
   };
 
   it('returns the delete button to idle after successful deletion', () => {

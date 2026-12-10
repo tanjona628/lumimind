@@ -2,9 +2,11 @@ import { CommonModule } from '@angular/common';
 import {
   ChangeDetectorRef,
   Component,
+  EventEmitter,
   Input,
   OnChanges,
   OnDestroy,
+  Output,
   SimpleChanges,
   ViewChild,
 } from '@angular/core';
@@ -13,7 +15,6 @@ import { finalize, take } from 'rxjs';
 
 import {
   ApiService,
-  Course,
   CourseDocument,
   CourseModule,
   CourseModuleCreate,
@@ -25,7 +26,19 @@ import { XlsxViewerComponent } from '../../manager/creation-cours/components/xls
 import { PptxViewerHostComponent } from '../../../shared/pptx-viewer-host.component';
 import { PptxViewerLoaderService } from '../../../shared/pptx-viewer-loader.service';
 
-type DocumentFormat = 'pdf' | 'docx' | 'pptx' | 'xlsx';
+export type DocumentFormat = 'pdf' | 'docx' | 'pptx' | 'xlsx';
+
+export interface CourseDocumentReaderData {
+  id: string;
+  titre: string;
+  documents?: CourseDocument[];
+  modules?: CourseModule[];
+  lecons?: Lesson[];
+  pdf_url?: string | null;
+  docx_url?: string | null;
+  pptx_url?: string | null;
+  xlsx_url?: string | null;
+}
 
 interface CourseNavigationItem {
   id: string;
@@ -50,7 +63,18 @@ interface CourseNavigationItem {
   styleUrl: './course-document-reader.component.css',
 })
 export class CourseDocumentReaderComponent implements OnChanges, OnDestroy {
-  @Input({ required: true }) course!: Course;
+  @Input({ required: true }) course!: CourseDocumentReaderData;
+  @Input() afficherNavigation = true;
+  @Input() afficherEntete = true;
+  @Input() afficherBarrePdf = true;
+  @Input() documentIdInitial: string | null = null;
+  @Input() formatInitial: DocumentFormat | null = null;
+  @Output() pageChange = new EventEmitter<number>();
+  @Output() pagesLoaded = new EventEmitter<{
+    format: DocumentFormat;
+    documentId: string | null;
+    nombrePages: number;
+  }>();
   @ViewChild(DocxViewerComponent)
   private docxViewer?: DocxViewerComponent;
 
@@ -69,6 +93,7 @@ export class CourseDocumentReaderComponent implements OnChanges, OnDestroy {
 
   private versionChargement = 0;
   private versionNavigationPptx = 0;
+  private formatLegacySelectionne: DocumentFormat | null = null;
 
   constructor(
     private readonly api: ApiService,
@@ -77,7 +102,20 @@ export class CourseDocumentReaderComponent implements OnChanges, OnDestroy {
   ) {}
 
   ngOnChanges(changes: SimpleChanges): void {
-    if (changes['course']) this.chargerDocument();
+    if (changes['course']) {
+      this.formatLegacySelectionne = this.formatInitial;
+      this.documentSelectionne =
+        this.course.documents?.find((document) => document.id === this.documentIdInitial) ?? null;
+      this.chargerDocument();
+    } else if (changes['documentIdInitial'] && this.course) {
+      const document = this.course.documents?.find(
+        (item) => item.id === this.documentIdInitial,
+      );
+      if (document) this.selectionnerDocument(document);
+    } else if (changes['formatInitial'] && !this.documentSelectionne) {
+      this.formatLegacySelectionne = this.formatInitial;
+      this.chargerDocument();
+    }
   }
 
   ngOnDestroy(): void {
@@ -96,10 +134,17 @@ export class CourseDocumentReaderComponent implements OnChanges, OnDestroy {
     this.sectionSelectionnee = null;
     this.elementSelectionneId = '';
     const documents = this.course.documents ?? [];
-    if (!documents.some((document) => document.id === this.documentSelectionne?.id)) {
+    if (
+      !this.formatLegacySelectionne &&
+      !documents.some((document) => document.id === this.documentSelectionne?.id)
+    ) {
       this.documentSelectionne = documents[0] ?? null;
     }
-    this.format = this.determinerFormat(this.course, this.documentSelectionne);
+    this.format = this.determinerFormat(
+      this.course,
+      this.documentSelectionne,
+      this.formatLegacySelectionne,
+    );
     const format = this.format;
     if (!format) return;
     if (format === 'pptx') this.pptxViewerLoader.preload();
@@ -114,8 +159,7 @@ export class CourseDocumentReaderComponent implements OnChanges, OnDestroy {
         const premiereLecon = this.lecons(premierModule)[0];
         if (premiereLecon) this.selectionnerLecon(premiereLecon);
       }
-    }
-    else {
+    } else {
       const premiereLecon = this.leconsSansModule()[0];
       if (premiereLecon) this.selectionnerLecon(premiereLecon);
     }
@@ -180,10 +224,12 @@ export class CourseDocumentReaderComponent implements OnChanges, OnDestroy {
   }
 
   private determinerFormat(
-    course: Course | null,
+    course: CourseDocumentReaderData | null,
     document: CourseDocument | null = null,
+    formatInitial: DocumentFormat | null = null,
   ): DocumentFormat | null {
     if (document) return document.format;
+    if (formatInitial) return formatInitial;
     if (course?.docx_url) return 'docx';
     if (course?.pptx_url) return 'pptx';
     if (course?.xlsx_url) return 'xlsx';
@@ -194,12 +240,53 @@ export class CourseDocumentReaderComponent implements OnChanges, OnDestroy {
   selectionnerDocument(document: CourseDocument): void {
     if (document.id === this.documentSelectionne?.id) return;
     this.documentSelectionne = document;
+    this.formatLegacySelectionne = null;
     this.chargerDocument();
   }
 
   selectionnerDocumentParId(documentId: string): void {
     const document = this.course.documents?.find((item) => item.id === documentId);
     if (document) this.selectionnerDocument(document);
+  }
+
+  selectionnerDocumentLegacy(format: DocumentFormat): void {
+    const url = {
+      pdf: this.course.pdf_url,
+      docx: this.course.docx_url,
+      pptx: this.course.pptx_url,
+      xlsx: this.course.xlsx_url,
+    }[format];
+    if (!url || (!this.documentSelectionne && this.formatLegacySelectionne === format)) return;
+    this.documentSelectionne = null;
+    this.formatLegacySelectionne = format;
+    this.chargerDocument();
+  }
+
+  naviguerVersPage(page: number): void {
+    if (!Number.isInteger(page) || page < 1) return;
+    if (this.format === 'pdf') {
+      this.pagePdf = page;
+    } else if (this.format === 'pptx') {
+      this.pptxInitialSlide = page - 1;
+      if (this.contenuPptx) this.ouvrirDiapositivePptx();
+    } else if (this.format === 'docx') {
+      this.docxViewer?.naviguerVersPage(page);
+    }
+  }
+
+  notifierChangementPage(page: number | undefined): void {
+    if (typeof page !== 'number' || !Number.isInteger(page) || page < 1) return;
+    this.pagePdf = page;
+    this.pageChange.emit(page);
+  }
+
+  notifierPagesChargees(event: { pagesCount: number }): void {
+    if (!Number.isInteger(event.pagesCount) || event.pagesCount < 1) return;
+    this.pagesLoaded.emit({
+      format: 'pdf',
+      documentId: this.documentSelectionne?.id ?? null,
+      nombrePages: event.pagesCount,
+    });
   }
 
   modulesDocument(document: CourseDocument): CourseModule[] {

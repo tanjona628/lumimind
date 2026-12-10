@@ -3,9 +3,11 @@ import {
   AfterViewInit,
   Component,
   ElementRef,
+  EventEmitter,
   Input,
   OnChanges,
   OnDestroy,
+  Output,
   PLATFORM_ID,
   SimpleChanges,
   ViewChild,
@@ -27,6 +29,8 @@ const TYPE_TRANSFERT_PAGE_DOCX = 'application/x-lumimind-page';
 export class DocxViewerComponent implements AfterViewInit, OnChanges, OnDestroy {
   @Input() document: File | null = null;
   @Input() importerPages = false;
+  @Input() premierePageSeulement = false;
+  @Output() loadStateChange = new EventEmitter<{ loading: boolean; error: string }>();
   @ViewChild('styles') private stylesContainer?: ElementRef<HTMLDivElement>;
   @ViewChild('body') private bodyContainer?: ElementRef<HTMLDivElement>;
 
@@ -35,6 +39,7 @@ export class DocxViewerComponent implements AfterViewInit, OnChanges, OnDestroy 
   private readonly platformId = inject(PLATFORM_ID);
   private renduVersion = 0;
   private vueInitialisee = false;
+  private observateurCouverture: ResizeObserver | null = null;
 
   ngAfterViewInit(): void {
     this.vueInitialisee = true;
@@ -44,13 +49,14 @@ export class DocxViewerComponent implements AfterViewInit, OnChanges, OnDestroy 
   ngOnChanges(changes: SimpleChanges): void {
     if (changes['document'] && this.vueInitialisee) {
       void this.afficherDocument();
-    } else if (changes['importerPages']) {
+    } else if (changes['importerPages'] || changes['premierePageSeulement']) {
       this.preparerPagesImportables();
     }
   }
 
   ngOnDestroy(): void {
     this.renduVersion++;
+    this.observateurCouverture?.disconnect();
   }
 
   naviguerVersPage(numeroPage: number): void {
@@ -72,10 +78,12 @@ export class DocxViewerComponent implements AfterViewInit, OnChanges, OnDestroy 
     this.erreur = '';
     if (!this.document) {
       this.chargement = false;
+      this.loadStateChange.emit({ loading: false, error: '' });
       return;
     }
 
     this.chargement = true;
+    this.loadStateChange.emit({ loading: true, error: '' });
     try {
       let documentPourRendu = this.document;
       let erreurPreparation: unknown;
@@ -108,14 +116,30 @@ export class DocxViewerComponent implements AfterViewInit, OnChanges, OnDestroy 
           ? `Impossible d’afficher ce document DOCX : ${error.message}`
           : 'Impossible d’afficher ce document DOCX.';
     } finally {
-      if (version === this.renduVersion) this.chargement = false;
+      if (version === this.renduVersion) {
+        this.chargement = false;
+        this.loadStateChange.emit({ loading: false, error: this.erreur });
+      }
     }
   }
 
   private preparerPagesImportables(): void {
     const body = this.bodyContainer?.nativeElement;
     if (!body) return;
-    const pages = Array.from(body.querySelectorAll<HTMLElement>('section.docx'));
+    let pages = Array.from(body.querySelectorAll<HTMLElement>('section.docx'));
+    if (this.premierePageSeulement) {
+      pages.slice(1).forEach((page) => page.remove());
+      pages = pages.slice(0, 1);
+      if (pages.length) {
+        if (typeof ResizeObserver !== 'undefined' && !this.observateurCouverture) {
+          this.observateurCouverture = new ResizeObserver(() =>
+            this.ajusterEchelleCouverture(),
+          );
+          this.observateurCouverture.observe(body);
+        }
+        this.ajusterEchelleCouverture();
+      }
+    }
     for (const [index, page] of pages.entries()) {
       const numeroPage = index + 1;
       page.dataset['lumimindPage'] = String(numeroPage);
@@ -139,6 +163,17 @@ export class DocxViewerComponent implements AfterViewInit, OnChanges, OnDestroy 
         etiquetteExistante.textContent = `Page ${numeroPage} · glisser vers un module`;
       }
     }
+  }
+
+  private ajusterEchelleCouverture(): void {
+    const body = this.bodyContainer?.nativeElement;
+    const page = body?.querySelector<HTMLElement>('section.docx');
+    if (!body || !page) return;
+    const largeurPage = page.offsetWidth;
+    const hauteurPage = page.offsetHeight;
+    if (!largeurPage || !hauteurPage || !body.clientWidth || !body.clientHeight) return;
+    const echelle = Math.min(body.clientWidth / largeurPage, body.clientHeight / hauteurPage);
+    page.style.transform = `scale(${echelle})`;
   }
 
   private commencerGlisserPage(event: DragEvent, numeroPage: number): void {

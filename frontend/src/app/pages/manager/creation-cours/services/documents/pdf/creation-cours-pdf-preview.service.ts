@@ -84,6 +84,35 @@ export class CreationCoursPdfPreviewService {
     }
   }
 
+  async genererApercuPage(
+    file: File,
+    pageNumber: number,
+  ): Promise<{ image: string; nombrePages: number }> {
+    if (!Number.isInteger(pageNumber) || pageNumber < 1) {
+      throw new Error('Le numéro de page doit être supérieur à zéro.');
+    }
+
+    const pdfjs = await import('pdfjs-dist');
+    pdfjs.GlobalWorkerOptions.workerSrc = new URL(
+      'assets/pdf.worker.min.mjs',
+      document.baseURI,
+    ).toString();
+    const task = pdfjs.getDocument({ data: await file.arrayBuffer() });
+
+    try {
+      const pdf = await task.promise;
+      if (pageNumber > pdf.numPages) {
+        throw new Error(`Le PDF ne contient pas la page ${pageNumber}.`);
+      }
+      return {
+        image: await this.rendrePageA4(pdf, pageNumber),
+        nombrePages: pdf.numPages,
+      };
+    } finally {
+      await task.destroy();
+    }
+  }
+
   async obtenirFichierPdf(
     documentLocal: File | null,
     pdfUrl: string,

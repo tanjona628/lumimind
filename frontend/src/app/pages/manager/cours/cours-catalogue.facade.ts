@@ -1,15 +1,25 @@
 import { Injectable } from '@angular/core';
-import { Observable, map } from 'rxjs';
+import { Observable, forkJoin, from, map, of, switchMap } from 'rxjs';
 
 import {
   ApiService,
   Course,
+  CourseDocument,
   CourseModule,
+  CourseModuleCreate,
   CourseScheduleUpdate,
   Quiz,
   QuizAudienceSettings,
 } from '../../../services/api/api.services';
-import { CoursApercu, ModuleApercu } from './data/cours-apercu';
+import { CreationCoursDocumentService } from '../creation-cours/services/documents/creation-cours-document.service';
+import { CoursApercu, DocumentApercu, ModuleApercu } from './data/cours-apercu';
+
+interface LeconApercuSource {
+  titre: string;
+  page_pdf?: number | null;
+  page_pdf_fin?: number | null;
+  sous_chapitres?: LeconApercuSource[];
+}
 
 export type CoursCatalogue = Omit<CoursApercu, 'statut'> & {
   statut: string;
@@ -32,6 +42,13 @@ export type CoursCatalogue = Omit<CoursApercu, 'statut'> & {
   datePublicationPrevue?: string | null;
   dateFinAcces?: string | null;
   courseModules: CourseModule[];
+  documents?: CourseDocument[];
+  sourceModules?: CourseModuleCreate[];
+  pdfUrl?: string | null;
+  docxUrl?: string | null;
+  pptxUrl?: string | null;
+  xlsxUrl?: string | null;
+  documentsApercu?: DocumentApercu[];
   banqueQuestionsParModule?: boolean;
   nombreDocuments: number;
 };
@@ -51,7 +68,10 @@ export interface QuizStatistics {
 
 @Injectable({ providedIn: 'root' })
 export class CoursCatalogueFacade {
-  constructor(private readonly api: ApiService) {}
+  constructor(
+    private readonly api: ApiService,
+    private readonly documentService: CreationCoursDocumentService,
+  ) {}
 
   getCourses(): Observable<CoursCatalogue[]> {
     return this.api
@@ -59,8 +79,130 @@ export class CoursCatalogueFacade {
       .pipe(map((courses) => courses.map((course) => this.toCatalogueItem(course))));
   }
 
+  getExcelTocSupplement(course: CoursCatalogue): Observable<ModuleApercu[]> {
+    const documentsExcel = (course.documents ?? []).filter((document) => document.format === 'xlsx');
+    const documentsAExtraire: Array<{
+      id?: string;
+      nom: string;
+      charger: () => Observable<Blob>;
+    }> = documentsExcel
+      .filter((document) => !document.source_modules?.length)
+      .map((document) => ({
+        id: document.id,
+        nom: document.nom,
+        charger: () => this.api.getCourseDocumentById(course.id, document.id),
+      }));
+
+    if (!documentsExcel.length && course.xlsxUrl) {
+      documentsAExtraire.push({
+        id: undefined,
+        nom: `${course.titre}.xlsx`,
+        charger: () => this.api.getCourseDocument(course.id, 'xlsx'),
+      });
+    }
+
+    if (!documentsAExtraire.length) return of([]);
+
+    return forkJoin(
+      documentsAExtraire.map(({ id, nom, charger }) =>
+        charger().pipe(
+          switchMap((blob) =>
+            from(
+              this.documentService.extrairePlanExcel(
+                new File([blob], nom, {
+                  type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                }),
+              ),
+            ),
+          ),
+          map((modules) =>
+            modules.map((module) =>
+              this.moduleApercu(
+                module.titre,
+                module.lecons.map((lecon) => lecon.titre),
+                {
+                  key: `${id ?? 'legacy:xlsx'}:${module.titre}`,
+                  document: nom,
+                  documentId: id,
+                  documentFormat: 'xlsx',
+                },
+              ),
+            ),
+          ),
+        ),
+      ),
+    ).pipe(map((modules) => modules.flat()));
+  }
+
+  getPowerPointTocSupplement(course: CoursCatalogue): Observable<ModuleApercu[]> {
+    const documentsPowerPoint = (course.documents ?? []).filter(
+      (document) => document.format === 'pptx',
+    );
+    const documentsAExtraire: Array<{
+      id?: string;
+      nom: string;
+      charger: () => Observable<Blob>;
+    }> = documentsPowerPoint
+      .filter((document) => !document.source_modules?.length)
+      .map((document) => ({
+        id: document.id,
+        nom: document.nom,
+        charger: () => this.api.getCourseDocumentById(course.id, document.id),
+      }));
+
+    if (!documentsPowerPoint.length && course.pptxUrl) {
+      documentsAExtraire.push({
+        id: undefined,
+        nom: `${course.titre}.pptx`,
+        charger: () => this.api.getCourseDocument(course.id, 'pptx'),
+      });
+    }
+
+    if (!documentsAExtraire.length) return of([]);
+
+    return forkJoin(
+      documentsAExtraire.map(({ id, nom, charger }) =>
+        charger().pipe(
+          switchMap((blob) =>
+            from(
+              this.documentService.extrairePlanPowerPoint(
+                new File([blob], nom, {
+                  type: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+                }),
+              ),
+            ),
+          ),
+          map((modules) =>
+            modules.map((module) =>
+              this.moduleApercu(
+                module.titre,
+                module.lecons.map((lecon) => lecon.titre),
+                {
+                  key: `${id ?? 'legacy:pptx'}:${module.titre}`,
+                  document: nom,
+                  documentId: id,
+                  documentFormat: 'pptx',
+                },
+              ),
+            ),
+          ),
+        ),
+      ),
+    ).pipe(map((modules) => modules.flat()));
+  }
+
   updateCourseSchedule(courseId: string, schedule: CourseScheduleUpdate): Observable<Course> {
     return this.api.updateCourseSchedule(courseId, schedule);
+  }
+
+  updateCourseObjectives(courseId: string, objectifs: string): Observable<Course> {
+    return this.api.updateCourse(courseId, { objectifs });
+  }
+
+  getCoursePreviewDocument(courseId: string, document: DocumentApercu): Observable<Blob> {
+    if (document.id) return this.api.getCourseDocumentById(courseId, document.id);
+    if (document.format === 'pdf') return this.api.getCoursePdf(courseId);
+    return this.api.getCourseDocument(courseId, document.format);
   }
 
   updateQuizSchedule(
@@ -144,15 +286,72 @@ export class CoursCatalogueFacade {
   }
 
   private toCatalogueItem(course: Course): CoursCatalogue {
-    const modules: ModuleApercu[] = (course.modules ?? []).map((module) => ({
-      titre: module.titre,
-      duree: `${module.lecons.length} leçon${module.lecons.length === 1 ? '' : 's'}`,
-      items: module.lecons.map((lecon) => lecon.titre),
-    }));
+    const adapterModulesSource = (
+      modules: Course['source_modules'] = [],
+      metadata: Partial<ModuleApercu> = {},
+    ): ModuleApercu[] =>
+      (modules ?? []).map((module, index) => {
+        const items = (module.lecons ?? []).flatMap((lecon) => this.titresLeconsSource(lecon));
+        return this.moduleApercu(module.titre, items, {
+          ...metadata,
+          key: `${metadata.documentId ?? metadata.documentFormat ?? 'source'}:${module.id ?? module.ordre ?? index + 1}`,
+          ordre: module.ordre ?? index + 1,
+          pageDebut: this.premierePage(module),
+          pageFin: module.page_pdf_fin ?? undefined,
+        });
+      });
+    const formatCours = this.formatPrincipal(course);
+    const documentsCours = course.documents ?? [];
+    const metadataModulesCours =
+      documentsCours.length === 1
+        ? {
+            document: documentsCours[0].nom,
+            documentId: documentsCours[0].id,
+            documentFormat: documentsCours[0].format,
+          }
+        : !documentsCours.length && formatCours
+          ? {
+              document: `Document ${formatCours.toUpperCase()} principal`,
+              documentFormat: formatCours,
+            }
+          : {};
+    const modulesDuCours: ModuleApercu[] = (course.modules ?? []).map((module, index) => {
+      const items = (module.lecons ?? []).flatMap((lecon) => this.titresLeconsSource(lecon));
+      return this.moduleApercu(module.titre, items, {
+        ...metadataModulesCours,
+        key: `${metadataModulesCours.documentId ?? metadataModulesCours.documentFormat ?? 'course'}:${module.id ?? module.ordre ?? index + 1}`,
+        ordre: module.ordre,
+        pageDebut: this.premierePage(module),
+        pageFin: module.page_pdf_fin ?? undefined,
+      });
+    });
+    const modulesParDocument = (course.documents ?? []).flatMap((document) =>
+      adapterModulesSource(document.source_modules, {
+        document: document.nom,
+        documentId: document.id,
+        documentFormat: document.format,
+      }),
+    );
+    const formatPrincipal = this.formatPrincipal(course);
+    const modulesSourceLegacy = adapterModulesSource(course.source_modules, {
+      document: formatPrincipal ? `Document ${formatPrincipal.toUpperCase()} principal` : 'Document principal',
+      documentFormat: formatPrincipal ?? undefined,
+    });
+    const signatureModules = (modules: ModuleApercu[]): string =>
+      JSON.stringify(modules.map(({ titre, items }) => [titre, items]));
+    const sourceLegacyDejaPresente = (course.documents ?? []).some(
+      (document) =>
+        signatureModules(adapterModulesSource(document.source_modules)) ===
+        signatureModules(adapterModulesSource(course.source_modules)),
+    );
+    const modulesSourceComplets = [
+      ...(sourceLegacyDejaPresente ? [] : modulesSourceLegacy),
+      ...modulesParDocument,
+    ];
+    const modules = modulesSourceComplets.length ? modulesSourceComplets : modulesDuCours;
     const nombreLecons = modules.reduce((total, module) => total + module.items.length, 0);
-    const nombreDocuments =
-      course.documents?.length ||
-      [course.pdf_url, course.docx_url, course.pptx_url, course.xlsx_url].filter(Boolean).length;
+    const documentsApercu = this.documentsApercu(course);
+    const nombreDocuments = documentsApercu.length;
 
     return {
       id: course.id,
@@ -203,11 +402,116 @@ export class CoursCatalogueFacade {
       banqueQuestionsParModule: this.contientRognage(course),
       nombreDocuments,
       duree: `${modules.length} module${modules.length === 1 ? '' : 's'} · ${nombreLecons} leçon${nombreLecons === 1 ? '' : 's'}`,
-      objectifs: course.objectifs ? [course.objectifs] : [],
+      objectifs: course.objectifs ? this.decouperObjectifs(course.objectifs) : [],
       modules,
       courseModules: course.modules ?? [],
+      documents: course.documents ?? [],
+      sourceModules: course.source_modules ?? [],
+      pdfUrl: course.pdf_url ?? null,
+      docxUrl: course.docx_url ?? null,
+      pptxUrl: course.pptx_url ?? null,
+      xlsxUrl: course.xlsx_url ?? null,
+      documentsApercu,
       image: '',
     };
+  }
+
+  private moduleApercu(
+    titre: string,
+    items: string[],
+    metadata: Partial<ModuleApercu> = {},
+  ): ModuleApercu {
+    return {
+      ...metadata,
+      titre,
+      duree: `${items.length} leçon${items.length === 1 ? '' : 's'}`,
+      items,
+    };
+  }
+
+  private titresLeconsSource(lecon: LeconApercuSource): string[] {
+    return [
+      lecon.titre,
+      ...(lecon.sous_chapitres ?? []).flatMap((sousChapitre) =>
+        this.titresLeconsSource(sousChapitre),
+      ),
+    ];
+  }
+
+  private premierePage(module: CourseModuleCreate | CourseModule): number | undefined {
+    if (module.page_pdf && module.page_pdf > 0) return module.page_pdf;
+    const premierePageLecon = (lecons: LeconApercuSource[]): number | undefined => {
+      for (const lecon of lecons) {
+        if (lecon.page_pdf && lecon.page_pdf > 0) return lecon.page_pdf;
+        const pageSousChapitre = premierePageLecon(lecon.sous_chapitres ?? []);
+        if (pageSousChapitre) return pageSousChapitre;
+      }
+      return undefined;
+    };
+    return premierePageLecon(module.lecons ?? []);
+  }
+
+  private documentsApercu(course: Course): DocumentApercu[] {
+    const documents: DocumentApercu[] = (course.documents ?? []).map((document) => ({
+      key: document.id,
+      id: document.id,
+      nom: document.nom,
+      format: document.format,
+      legacy: false,
+      nombreElements:
+        document.source_modules?.reduce(
+          (total, module) =>
+            total + (module.lecons ?? []).reduce((count, lecon) => count + this.titresLeconsSource(lecon).length, 0),
+          0,
+        ) ?? 0,
+    }));
+    const formatsDejaRepresentes = new Set((course.documents ?? []).map((document) => document.format));
+    const documentsLegacy: Array<{
+      format: DocumentApercu['format'];
+      disponible: string | null | undefined;
+    }> = [
+      { format: 'pdf', disponible: course.pdf_url },
+      { format: 'docx', disponible: course.docx_url },
+      { format: 'pptx', disponible: course.pptx_url },
+      { format: 'xlsx', disponible: course.xlsx_url },
+    ];
+    for (const { format, disponible } of documentsLegacy) {
+      if (!disponible || formatsDejaRepresentes.has(format)) continue;
+      documents.push({
+        key: `legacy:${format}`,
+        nom: `Document ${format.toUpperCase()}`,
+        format,
+        legacy: true,
+        nombreElements:
+          format === 'xlsx'
+            ? undefined
+            : this.compterLeconsSource(course.source_modules ?? []),
+      });
+    }
+    return documents;
+  }
+
+  private compterLeconsSource(modules: CourseModuleCreate[]): number {
+    return modules.reduce(
+      (total, module) =>
+        total + (module.lecons ?? []).reduce((count, lecon) => count + this.titresLeconsSource(lecon).length, 0),
+      0,
+    );
+  }
+
+  private decouperObjectifs(valeur: string): string[] {
+    return valeur
+      .split(/\r?\n/)
+      .map((objectif) => objectif.trim())
+      .filter(Boolean);
+  }
+
+  private formatPrincipal(course: Course): DocumentApercu['format'] | null {
+    if (course.pdf_url) return 'pdf';
+    if (course.docx_url) return 'docx';
+    if (course.pptx_url) return 'pptx';
+    if (course.xlsx_url) return 'xlsx';
+    return null;
   }
 
   private contientRognage(course: Course): boolean {

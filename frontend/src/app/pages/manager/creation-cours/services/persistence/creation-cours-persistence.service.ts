@@ -25,6 +25,7 @@ export interface CreationCoursSauvegardeContext {
   modulesGestion: ModuleCours[];
   modeCreationManuelle?: boolean;
   documentSelectionPeutExtraire: boolean;
+  documentSelectionEstPdf?: boolean;
   pdfEnregistrementDirect?: boolean;
   documentEnregistrementDirect?: boolean;
   modeDocumentsMultiples?: boolean;
@@ -122,7 +123,10 @@ export class CreationCoursPersistenceService {
             ? ctx.modulesGestion
             : ctx.modules;
     const structureAnalysee =
-      ctx.documentSourceOffice || ctx.pdfEnregistrementDirect || ctx.documentEnregistrementDirect
+      ctx.documentSourceOffice ||
+      !ctx.documentSelectionEstPdf ||
+      ctx.pdfEnregistrementDirect ||
+      ctx.documentEnregistrementDirect
         ? { modules: structureInitiale, elementsSupprimes: [] }
         : this.analyserStructure(structureInitiale);
     const codesConserves = this.codesDeStructure(structureAnalysee.modules);

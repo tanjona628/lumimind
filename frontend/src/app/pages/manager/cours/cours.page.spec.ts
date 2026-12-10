@@ -116,6 +116,26 @@ describe('CoursPage', () => {
     expect(fixture.nativeElement.textContent).toContain('Consignes & QCM');
   });
 
+  it('ouvre le module cliqué et replie le précédent, ou replie le module déjà ouvert', () => {
+    const premierModule = { key: 'module-1', titre: 'Introduction', items: ['Page 1'] };
+    const secondModule = { key: 'module-2', titre: 'Chapitre 1', items: ['Page 2'] };
+    component.selectedCourse = {
+      id: 'course-1',
+      titre: 'Cours test',
+      modules: [premierModule, secondModule],
+    } as CoursCatalogue;
+    component.moduleActifKey = premierModule.key;
+    component.moduleTocOuvertKey = premierModule.key;
+
+    component.activerModule(secondModule);
+    expect(component.moduleActifKey).toBe(secondModule.key);
+    expect(component.moduleTocOuvertKey).toBe(secondModule.key);
+
+    component.activerModule(secondModule);
+    expect(component.moduleActifKey).toBe(secondModule.key);
+    expect(component.moduleTocOuvertKey).toBeNull();
+  });
+
   it('exports detailed data for the selected published QCM', () => {
     const course = {
       id: 'course-published',

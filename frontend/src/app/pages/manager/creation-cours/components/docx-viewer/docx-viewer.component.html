@@ -1,4 +1,8 @@
-<section class="docx-preview" [attr.aria-busy]="chargement">
+<section
+  class="docx-preview"
+  [class.docx-cover-preview]="premierePageSeulement"
+  [attr.aria-busy]="chargement"
+>
   <div #styles class="docx-preview-styles"></div>
   <div #body class="docx-preview-body"></div>
   @if (chargement) {

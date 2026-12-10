@@ -862,6 +862,7 @@ export class CreationCoursPage implements OnInit, OnDestroy {
       modeDocumentsMultiples,
       modeCreationManuelle: this.modeCreationManuelle,
       documentSelectionPeutExtraire: this.documentSelectionPeutExtraire,
+      documentSelectionEstPdf: this.documentSelectionEstPdf,
       pdfEnregistrementDirect: this.pdfEnregistrementDirect,
       documentEnregistrementDirect: this.documentEnregistrementDirect,
       documentSourceOffice: this.documentSourceOffice,
@@ -881,6 +882,7 @@ export class CreationCoursPage implements OnInit, OnDestroy {
     const structure = contexte.modulesGestion.length ? contexte.modulesGestion : contexte.modules;
     const elementsVides =
       this.documentSourceOffice ||
+      !this.documentSelectionEstPdf ||
       this.pdfEnregistrementDirect ||
       this.documentEnregistrementDirect
       ? []
