@@ -26,19 +26,12 @@
     class="mt-[12px] rounded-[9px] border border-[#dfe9e1] bg-[#f7faf8] px-[11px] py-[8px] text-caption font-bold text-[#2e6d4d]"
     (click)="demander({ type: 'example' })">Charger l’exemple : sécurité machine</button>
   <div class="mt-[20px] flex flex-wrap gap-[8px] border-b border-[#edf1ef]">
-    <button type="button" class="border-b-2 px-[12px] py-[10px] text-caption font-bold"
-      [class.border-[#2e6d4d]]="ongletEditeur === 'questions'" [class.text-[#2e6d4d]]="ongletEditeur === 'questions'"
-      [class.border-transparent]="ongletEditeur !== 'questions'"
-      (click)="ongletEditeurChange.emit('questions')">Questions ({{ questions.length }})</button>
-    @if (!modeBanqueQuestions) {
-    <button type="button" class="border-b-2 px-[12px] py-[10px] text-caption font-bold"
-      [class.border-[#2e6d4d]]="ongletEditeur === 'parametres'" [class.text-[#2e6d4d]]="ongletEditeur === 'parametres'"
-      [class.border-transparent]="ongletEditeur !== 'parametres'"
-      (click)="ongletEditeurChange.emit('parametres')">Comportement et notation</button>
-    }
+    <span class="border-b-2 border-[#2e6d4d] px-[12px] py-[10px] text-caption font-bold text-[#2e6d4d]">
+      Questions ({{ questions.length }})
+    </span>
   </div>
 
-  @if (!modeBanqueQuestions && ongletEditeur === 'questions') {
+  @if (!modeBanqueQuestions) {
   <div class="mt-[14px] rounded-[10px] border border-[#dfe9e1] bg-[#f7faf8] p-[12px]">
     <label class="block text-caption font-bold text-[#44524c]">
       Durée du QCM (minutes, vide = illimitée)
@@ -48,8 +41,8 @@
   </div>
   }
 
-  @if (ongletEditeur === 'questions' && (!coursContextuelId || !banqueQuestionsParModule ||
-  formulaireQuestionOuvert || questions.length > 0 || !!quizIdEnCours)) {
+  @if (!coursContextuelId || !banqueQuestionsParModule || formulaireQuestionOuvert ||
+  questions.length > 0 || !!quizIdEnCours) {
   @for (question of questions; track question.id; let index = $index) {
   <article class="mt-[14px] rounded-[14px] border border-[#e6ece7] bg-[#fafcfb] p-[14px] sm:p-[18px]">
     <div class="flex flex-wrap items-center justify-between gap-[10px]">
@@ -105,7 +98,7 @@
       </div>
       <button type="button"
         class="rounded-[8px] border border-[#cbdacf] bg-white px-[12px] py-[8px] text-caption font-bold text-[#2e6d4d] hover:bg-[#eef7ef]"
-        (click)="ouvrirFormulaire(question)">Configurer le formulaire</button>
+        (click)="ouvrirFormulaire(question)">Modifier le formulaire</button>
     </div>
     }
     @if (question.source; as source) {
@@ -287,10 +280,18 @@
     </label>
     } @else if (['SHORT_TEXT', 'LONG_TEXT', 'NUMERIC', 'RATING', 'NPS', 'DATE'].includes(question.type)) {
     <label class="mt-[12px] block text-caption font-bold text-[#44524c]">Réponse attendue / valeur correcte
+      @if (question.type === 'DATE') {
+      <app-date-picker
+        class="mt-[5px]"
+        [(value)]="question.correctAnswer"
+        ariaLabel="Réponse attendue / valeur correcte"
+      />
+      } @else {
       <input
-        [type]="question.type === 'DATE' ? 'date' : ['NUMERIC', 'RATING', 'NPS'].includes(question.type) ? 'number' : 'text'"
+        [type]="['NUMERIC', 'RATING', 'NPS'].includes(question.type) ? 'number' : 'text'"
         [(ngModel)]="question.correctAnswer"
         class="mt-[5px] w-full rounded-[8px] border border-[#dfe9e1] bg-white px-[10px] py-[8px] font-normal" />
+      }
     </label>
     }
     @if (question.type === 'RATING' || question.type === 'NPS' || question.type === 'NUMERIC') {
@@ -329,67 +330,10 @@
       (click)="ajouterTypeQuestion(type.value)">+ {{ type.label }}</button>
     }
   </div>
-  } @else if (coursContextuelId && banqueQuestionsParModule && ongletEditeur === 'questions') {
+  } @else if (coursContextuelId && banqueQuestionsParModule) {
   <p
     class="mt-[16px] rounded-[10px] border border-dashed border-[#cbded0] bg-[#f7faf8] px-[12px] py-[16px] text-center text-caption text-[#607269]">
     Choisissez un module pour commencer à créer ses questions.</p>
-  } @else {
-  <div class="mt-[14px] grid gap-[12px] sm:grid-cols-2">
-    <p class="text-caption font-bold text-[#44524c]">
-      Tentatives
-      <span class="mt-[5px] block rounded-[8px] border border-[#dfe9e1] bg-[#f7faf8] px-[10px] py-[8px] font-normal">
-        Illimitées pour les apprenants
-      </span>
-    </p>
-    <label class="text-caption font-bold text-[#44524c]">Note seuil accepté (points)<input type="number" min="0"
-        [max]="quizSettings.maxScore || 999.99" step="0.01" required
-        [(ngModel)]="quizSettings.passingScore" (ngModelChange)="noteSeuilAccepteChange.emit()"
-        class="mt-[5px] w-full rounded-[8px] border border-[#dfe9e1] px-[10px] py-[8px] font-normal" /></label>
-    <label class="text-caption font-bold text-[#44524c]">Note maximale
-      <input type="number" min="0.01" max="999.99" step="0.01"
-        [(ngModel)]="quizSettings.maxScore"
-        (ngModelChange)="scoreConfigurationChange.emit()"
-        class="mt-[5px] w-full rounded-[8px] border border-[#dfe9e1] px-[10px] py-[8px] font-normal" />
-    </label>
-    <p class="text-caption font-normal leading-[1.5] text-[#607269]">
-      La note maximale paramétrée est de {{ (quizSettings.maxScore || 0) | number:'1.0-2' }} points.
-      Le total attribué aux questions est de {{ totalPointsAttribues() | number:'1.0-2' }} points.
-    </p>
-    <label class="text-caption font-bold text-[#44524c]">Méthode de notation
-      <select [(ngModel)]="quizSettings.gradingMethod"
-        class="mt-[5px] w-full rounded-[8px] border border-[#dfe9e1] bg-white px-[10px] py-[8px] font-normal">
-        <option value="HIGHEST">Meilleure tentative</option>
-        <option value="AVERAGE">Moyenne des tentatives</option>
-        <option value="FIRST">Première tentative</option>
-        <option value="LAST">Dernière tentative</option>
-      </select>
-    </label>
-    <label class="text-caption font-bold text-[#44524c]">Niveau de difficulté
-      <select [(ngModel)]="quizSettings.difficulty"
-        class="mt-[5px] w-full rounded-[8px] border border-[#dfe9e1] bg-white px-[10px] py-[8px] font-normal">
-        <option value="DEBUTANT">Débutant</option>
-        <option value="INTERMEDIAIRE">Intermédiaire</option>
-        <option value="AVANCE">Avancé</option>
-      </select>
-    </label>
-    <label class="text-caption font-bold text-[#44524c]">Disponible à partir du<input type="datetime-local"
-        [(ngModel)]="quizSettings.availableFrom"
-        class="mt-[5px] w-full rounded-[8px] border border-[#dfe9e1] px-[10px] py-[8px] font-normal" /></label>
-    <label class="text-caption font-bold text-[#44524c]">Disponible jusqu’au<input type="datetime-local"
-        [(ngModel)]="quizSettings.availableUntil"
-        class="mt-[5px] w-full rounded-[8px] border border-[#dfe9e1] px-[10px] py-[8px] font-normal" /></label>
-  </div>
-  <app-quiz-audience-selector [settings]="quizSettings" />
-  <div class="mt-[14px] grid gap-[9px] sm:grid-cols-2">
-    <label class="flex items-center gap-[8px] text-caption"><input type="checkbox"
-        [(ngModel)]="quizSettings.shuffleQuestions" /> Mélanger l’ordre des questions</label>
-    <label class="flex items-center gap-[8px] text-caption"><input type="checkbox"
-        [(ngModel)]="quizSettings.shuffleAnswers" /> Mélanger les choix de réponse</label>
-    <label class="flex items-center gap-[8px] text-caption"><input type="checkbox"
-        [(ngModel)]="quizSettings.oneQuestionPerPage" /> Une question par page</label>
-    <label class="flex items-center gap-[8px] text-caption"><input type="checkbox"
-        [(ngModel)]="quizSettings.showFeedback" /> Afficher les retours après réponse</label>
-  </div>
   }
   @if (erreurBareme) {
   <p class="mt-[12px] rounded-[9px] bg-red-50 p-[10px] text-caption text-red-700" role="alert">{{ erreurBareme }}</p>
@@ -524,11 +468,20 @@
                   placeholder="Saisissez la réponse correcte"
                   (focus)="ouvrirChampFormulaire(field)"></textarea>
                 } @else {
+                @if (field.type === 'DATE') {
+                <app-date-picker
+                  class="mt-[4px]"
+                  [(value)]="field.correctAnswer"
+                  ariaLabel="Réponse attendue"
+                  (focusin)="ouvrirChampFormulaire(field)"
+                />
+                } @else {
                 <input [(ngModel)]="field.correctAnswer"
-                  [type]="field.type === 'NUMBER' ? 'number' : field.type === 'DATE' ? 'date' : 'text'"
+                  [type]="field.type === 'NUMBER' ? 'number' : 'text'"
                   class="mt-[4px] w-full rounded-[8px] border border-[#dfe9e1] bg-white px-[9px] py-[8px] font-normal"
                   placeholder="Saisissez la réponse correcte"
                   (focus)="ouvrirChampFormulaire(field)" />
+                }
                 }
               </label>
               </div>

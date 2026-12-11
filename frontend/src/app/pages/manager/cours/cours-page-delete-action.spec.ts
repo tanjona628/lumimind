@@ -19,6 +19,7 @@ describe('CoursPage deletion action', () => {
       {} as never,
       {} as never,
       {} as never,
+      {} as never,
     );
   };
 

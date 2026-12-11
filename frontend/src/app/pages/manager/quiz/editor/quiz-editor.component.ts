@@ -11,6 +11,7 @@ import {
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ApiService } from '../../../../services/api/api.services';
+import { DatePickerComponent } from '../../../../shared/date-picker.component';
 
 import {
   AssessmentFormField,
@@ -24,7 +25,6 @@ import {
 import { AssessmentQuestionEditorService } from '../../shared/assessment-question-editor.service';
 import { AssessmentEditorAction } from '../../shared/assessment-editor-action';
 import { AssessmentOptionImageComponent } from '../../shared/assessment-option-image.component';
-import { QuizAudienceSelectorComponent } from './quiz-audience-selector.component';
 import {
   pointsAttribuesQuestion as calculerPointsAttribuesQuestion,
   totalPointsAttribues as calculerTotalPointsAttribues,
@@ -38,7 +38,12 @@ export type QuizEditorAction =
 @Component({
   selector: 'app-quiz-editor',
   standalone: true,
-  imports: [CommonModule, FormsModule, AssessmentOptionImageComponent, QuizAudienceSelectorComponent],
+  imports: [
+    CommonModule,
+    FormsModule,
+    AssessmentOptionImageComponent,
+    DatePickerComponent,
+  ],
   templateUrl: './quiz-editor.component.html',
 })
 export class QuizEditorComponent {
@@ -56,11 +61,7 @@ export class QuizEditorComponent {
   @Input() erreurBareme = '';
   @Input() baremeValide = false;
   @Input() sauvegardeEnCours = false;
-  @Input() ongletEditeur: 'questions' | 'parametres' = 'questions';
   @Output() action = new EventEmitter<QuizEditorAction>();
-  @Output() ongletEditeurChange = new EventEmitter<'questions' | 'parametres'>();
-  @Output() scoreConfigurationChange = new EventEmitter<void>();
-  @Output() noteSeuilAccepteChange = new EventEmitter<void>();
   @Output() scoreQuestionChange = new EventEmitter<{
     question: AssessmentQuestionDraft;
     points: number;

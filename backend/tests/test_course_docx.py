@@ -15,6 +15,7 @@ from fastapi import UploadFile
 import pymupdf
 
 from app.services.courses import course_docx
+from app.services.storage import object_storage
 
 _EXTENDED_PROPERTIES_NS = "http://schemas.openxmlformats.org/officeDocument/2006/extended-properties"
 
@@ -345,21 +346,21 @@ def test_create_docx_preview_extracts_without_generating_a_pdf():
     assert "preview_id" not in result
 
 
-def test_save_course_docx_keeps_original_without_converting_to_pdf(tmp_path: Path, monkeypatch):
+def test_save_course_docx_keeps_original_without_converting_to_pdf():
     docx_buffer = BytesIO()
     document = Document()
     document.add_paragraph("Course content")
     document.save(docx_buffer)
-    monkeypatch.setattr(course_docx, "COURSE_DOCUMENT_ROOT", tmp_path / "courses")
-
     course_id = str(uuid4())
-    destination = course_docx.course_docx_path(course_id)
-    destination.parent.mkdir(parents=True)
-    destination.with_name("document.pdf").write_bytes(b"legacy PDF")
+    object_storage.put_bytes(
+        f"courses/{course_id}/source/document.pdf",
+        b"legacy PDF",
+        "application/pdf",
+    )
     upload = UploadFile(filename="course.docx", file=BytesIO(docx_buffer.getvalue()))
 
     docx_path = asyncio.run(course_docx.save_course_docx(course_id, upload))
 
     assert docx_path.is_file()
     assert Document(docx_path).paragraphs[0].text == "Course content"
-    assert not destination.with_name("document.pdf").exists()
+    assert not object_storage.object_exists(f"courses/{course_id}/source/document.pdf")

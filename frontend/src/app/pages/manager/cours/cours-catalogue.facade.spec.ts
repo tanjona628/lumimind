@@ -1,7 +1,7 @@
 import { firstValueFrom, of } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 
-import { ApiService, Course } from '../../../services/api/api.services';
+import { ApiService, Course, Quiz } from '../../../services/api/api.services';
 import { CreationCoursDocumentService } from '../creation-cours/services/documents/creation-cours-document.service';
 import { CoursCatalogue, CoursCatalogueFacade } from './cours-catalogue.facade';
 
@@ -110,6 +110,7 @@ describe('CoursCatalogueFacade', () => {
       quizCountByCourse: new Map<string, number>(),
       questionCountByCourse: new Map<string, number>(),
       associatedQuizCountByCourse: new Map<string, number>(),
+      quizzesByCourse: new Map<string, Quiz[]>(),
     };
 
     facade.getQuizStatistics().subscribe((value) => (statistics = value));
@@ -117,6 +118,10 @@ describe('CoursCatalogueFacade', () => {
     expect(statistics.quizCountByCourse.get('course-1')).toBe(2);
     expect(statistics.questionCountByCourse.get('course-1')).toBe(2);
     expect(statistics.associatedQuizCountByCourse.get('course-1')).toBe(2);
+    expect(statistics.quizzesByCourse.get('course-1')?.map((quiz) => quiz.id)).toEqual([
+      'quiz-1',
+      'quiz-2',
+    ]);
   });
 
   it('compte les documents historiques à partir de leur format lorsqu’il n’y a pas de liste', () => {

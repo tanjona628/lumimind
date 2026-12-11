@@ -46,9 +46,9 @@ export const FILTRES_COURS = [
 
 export const LIBELLES_STATUT: Record<StatutCours, string> = {
   brouillon: 'Brouillon',
-  'valide-n1': 'Validation N1',
+  'valide-n1': 'Validé',
   evalue: 'Évaluation',
-  'valide-n2': 'Validation N2',
+  'valide-n2': 'Validé',
   planifie: 'Planifié',
   publie: 'Publié',
 };

@@ -1,13 +1,20 @@
 from __future__ import annotations
 
-import os
 from pathlib import Path
-from uuid import UUID, uuid4
+from tempfile import TemporaryDirectory
+from uuid import UUID
 import zipfile
 
 from fastapi import HTTPException, UploadFile
+from starlette.concurrency import run_in_threadpool
 
-COURSE_OFFICE_ROOT = Path(__file__).resolve().parents[2] / "storage" / "ged" / "cours"
+from app.services.storage.object_storage import (
+    cached_object_path,
+    delete_object,
+    object_exists,
+    put_file,
+)
+
 MAX_COURSE_OFFICE_SIZE = 50 * 1024 * 1024
 MAX_EXPANDED_OFFICE_SIZE = 250 * 1024 * 1024
 
@@ -25,14 +32,22 @@ _DOCUMENTS = {
 }
 
 
-def course_office_path(course_id: str, document_type: str) -> Path:
+def course_office_key(course_id: str, document_type: str) -> str:
     try:
         safe_course_id = str(UUID(course_id))
     except ValueError as error:
         raise HTTPException(status_code=404, detail="Cours introuvable.") from error
     if document_type not in _DOCUMENTS:
         raise ValueError(f"Format Office non pris en charge : {document_type}")
-    return COURSE_OFFICE_ROOT / safe_course_id / f"document.{document_type}"
+    return f"courses/{safe_course_id}/source/document.{document_type}"
+
+
+def course_office_path(course_id: str, document_type: str) -> Path:
+    return cached_object_path(course_office_key(course_id, document_type))
+
+
+def course_office_exists(course_id: str, document_type: str) -> bool:
+    return object_exists(course_office_key(course_id, document_type))
 
 
 async def save_course_office_document(
@@ -55,11 +70,9 @@ async def save_course_office_document(
             detail=f"Le fichier transmis n’est pas un document {label} valide.",
         )
 
-    destination = course_office_path(course_id, document_type)
-    destination.parent.mkdir(parents=True, exist_ok=True)
-    temporary = destination.with_name(f".document-{uuid4().hex}.tmp")
-    size = 0
-    try:
+    with TemporaryDirectory(prefix="course-office-") as directory:
+        temporary = Path(directory) / f"document.{document_type}"
+        size = 0
         with temporary.open("wb") as output:
             while chunk := await upload.read(1024 * 1024):
                 size += len(chunk)
@@ -94,12 +107,10 @@ async def save_course_office_document(
                 detail=f"Le fichier transmis n’est pas un document {label} valide.",
             ) from error
 
-        os.replace(temporary, destination)
-        for sibling in ("pdf", "docx", "pptx", "xlsx"):
-            if sibling != document_type:
-                destination.with_name(f"document.{sibling}").unlink(missing_ok=True)
-    except Exception:
-        temporary.unlink(missing_ok=True)
-        raise
+        key = course_office_key(course_id, document_type)
+        await run_in_threadpool(put_file, key, temporary, mime_type)
 
-    return destination
+    for sibling in ("pdf", "docx", "pptx", "xlsx"):
+        if sibling != document_type:
+            delete_object(f"courses/{UUID(course_id)}/source/document.{sibling}")
+    return cached_object_path(key)

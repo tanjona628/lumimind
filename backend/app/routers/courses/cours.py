@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 import json
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
@@ -66,21 +67,24 @@ from app.services.courses.course_publication_service import (
     publish_course_now,
     update_course_schedule,
 )
-from app.services.courses.course_pdf_storage import course_pdf_path, delete_course_pdf, save_course_pdf
+from app.services.courses.course_pdf_storage import course_pdf_path, save_course_pdf
+from app.services.courses.course_pdf_storage import course_pdf_exists
 from app.services.courses.course_module_page_storage import course_module_page_path, save_course_module_page
 from app.services.courses.course_module_content import build_module_content_preview
 from app.services.courses.course_docx import (
+    course_docx_exists,
     course_docx_path,
     create_docx_preview,
     extract_course_docx_module_content,
     save_course_docx,
 )
 from app.services.courses.course_office_storage import (
+    course_office_exists,
     course_office_path,
     save_course_office_document,
 )
 from app.services.courses.course_document_storage import (
-    course_document_path,
+    get_course_document as get_course_document_content,
     delete_course_document_file,
     save_course_document,
 )
@@ -90,6 +94,7 @@ from app.services.courses.ged_document_pdf import (
     convertir_document_office_en_pdf,
 )
 from app.services.integrations.ged_document import GedDocumentError, telecharger_document_ged
+from app.services.storage.object_storage import delete_prefix
 from app.services.integrations.gpao_groups import (
     GpaoGroupsConfigurationError,
     list_all_assignable_users,
@@ -182,11 +187,11 @@ def _course_read(course: Course, roles: list[str] | None = None) -> CourseRead:
         )
         for document in course.documents
     ]
-    if course_docx_path(course.id).is_file():
+    if course_docx_exists(course.id):
         course_read.docx_url = f"/api/courses/{course.id}/docx"
-    if course_office_path(course.id, "pptx").is_file():
+    if course_office_exists(course.id, "pptx"):
         course_read.pptx_url = f"/api/courses/{course.id}/pptx"
-    if course_office_path(course.id, "xlsx").is_file():
+    if course_office_exists(course.id, "xlsx"):
         course_read.xlsx_url = f"/api/courses/{course.id}/xlsx"
     if roles is not None and not _is_manager_role(roles):
         course_read.modules = [
@@ -492,11 +497,11 @@ def _avec_libelles_plpf(
     items: list[CourseListItem] = []
     for course in courses:
         item = CourseListItem.model_validate(course)
-        if course_docx_path(course.id).is_file():
+        if course_docx_exists(course.id):
             item.docx_url = f"/api/courses/{course.id}/docx"
-        if course_office_path(course.id, "pptx").is_file():
+        if course_office_exists(course.id, "pptx"):
             item.pptx_url = f"/api/courses/{course.id}/pptx"
-        if course_office_path(course.id, "xlsx").is_file():
+        if course_office_exists(course.id, "xlsx"):
             item.xlsx_url = f"/api/courses/{course.id}/xlsx"
         item.processus_label = libelles_processus.get(course.processus_id, '')
         item.ligne_label = libelles_lignes.get(course.ligne_id or '', '')
@@ -1036,8 +1041,8 @@ def get_module_content_preview(
     if course is None or module is None or module.cours_id != course.id:
         raise HTTPException(status_code=404, detail="Module introuvable dans ce cours.")
 
-    pdf_available = course_pdf_path(course_id).is_file()
-    docx_available = course_docx_path(course_id).is_file()
+    pdf_available = course_pdf_exists(course_id)
+    docx_available = course_docx_exists(course_id)
     document_type = "PDF" if pdf_available else "DOCX" if docx_available else None
     document_available = pdf_available or docx_available
 
@@ -1140,8 +1145,8 @@ def get_course_document(
     _verifier_acces_apprenant(
         document.course, user, roles, db, source_complet_requis=True
     )
-    path = course_document_path(course_id, document_id, document.format)
-    if not path.is_file():
+    contenu = get_course_document_content(course_id, document_id, document.format)
+    if contenu is None:
         raise HTTPException(status_code=404, detail="Fichier du cours introuvable.")
     media_type = {
         "pdf": "application/pdf",
@@ -1149,11 +1154,14 @@ def get_course_document(
         "pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
         "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     }[document.format]
-    return FileResponse(
-        path,
+    return Response(
+        content=contenu,
         media_type=media_type,
-        filename=document.nom,
-        headers={"Content-Disposition": "inline", "X-Content-Type-Options": "nosniff"},
+        headers={
+            "Content-Disposition": f"inline; filename*=UTF-8''{quote(document.nom)}",
+            "X-Content-Type-Options": "nosniff",
+            "Cache-Control": "private, no-store",
+        },
     )
 
 
@@ -1223,10 +1231,12 @@ def get_course_pptx(
     roles: list[str] = Depends(get_roles),
 ):
     course = db.get(Course, course_id)
-    path = course_office_path(course_id, "pptx")
-    if course is None or not path.is_file():
+    if course is None:
         raise HTTPException(status_code=404, detail="Document PowerPoint du cours introuvable.")
     _verifier_acces_apprenant(course, user, roles, db, source_complet_requis=True)
+    if not course_office_exists(course_id, "pptx"):
+        raise HTTPException(status_code=404, detail="Document PowerPoint du cours introuvable.")
+    path = course_office_path(course_id, "pptx")
     return FileResponse(
         path,
         media_type="application/vnd.openxmlformats-officedocument.presentationml.presentation",
@@ -1262,10 +1272,12 @@ def get_course_xlsx(
     roles: list[str] = Depends(get_roles),
 ):
     course = db.get(Course, course_id)
-    path = course_office_path(course_id, "xlsx")
-    if course is None or not path.is_file():
+    if course is None:
         raise HTTPException(status_code=404, detail="Document Excel du cours introuvable.")
     _verifier_acces_apprenant(course, user, roles, db, source_complet_requis=True)
+    if not course_office_exists(course_id, "xlsx"):
+        raise HTTPException(status_code=404, detail="Document Excel du cours introuvable.")
+    path = course_office_path(course_id, "xlsx")
     return FileResponse(
         path,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -1281,10 +1293,12 @@ def get_course_docx(
     roles: list[str] = Depends(get_roles),
 ):
     course = db.get(Course, course_id)
-    path = course_docx_path(course_id)
-    if course is None or not path.is_file():
+    if course is None:
         raise HTTPException(status_code=404, detail="Document DOCX du cours introuvable.")
     _verifier_acces_apprenant(course, user, roles, db, source_complet_requis=True)
+    if not course_docx_exists(course_id):
+        raise HTTPException(status_code=404, detail="Document DOCX du cours introuvable.")
+    path = course_docx_path(course_id)
     return FileResponse(
         path,
         media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
@@ -1325,9 +1339,9 @@ async def get_course_pdf(
     _verifier_acces_apprenant(course, user, roles, db, source_complet_requis=True)
 
     if course.pdf_url == f"/api/courses/{course_id}/pdf":
-        path = course_pdf_path(course_id)
-        if not path.is_file():
+        if not course_pdf_exists(course_id):
             raise HTTPException(status_code=404, detail="PDF du cours introuvable.")
+        path = course_pdf_path(course_id)
         return FileResponse(
             path,
             media_type="application/pdf",
@@ -1763,5 +1777,5 @@ def delete_course(course_id: str, db: Session = Depends(obtenir_session)):
     if not success:
         raise HTTPException(status_code=404, detail="Cours introuvable")
 
-    delete_course_pdf(course_id)
+    delete_prefix(f"courses/{course_id}/")
     return {"message": "Cours supprimé avec succès"}

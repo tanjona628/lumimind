@@ -167,7 +167,7 @@
                 <td class="px-[16px] py-[14px]">{{ test.questions.length }}</td>
                 <td class="px-[16px] py-[14px]">
                   <span class="rounded-full px-[9px] py-[5px] text-caption font-bold" [class.bg-[#eff9f1]]="test.statut === 'BROUILLON' || test.statut === 'PUBLIE'" [class.text-[#267342]]="test.statut === 'BROUILLON' || test.statut === 'PUBLIE'" [class.bg-[#fff8e8]]="test.statut === 'SOUMIS_N1' || test.statut === 'VALIDE_N1'" [class.text-[#76520b]]="test.statut === 'SOUMIS_N1' || test.statut === 'VALIDE_N1'" [class.bg-[#f0f5ff]]="test.statut === 'PLANIFIE'" [class.text-[#315a98]]="test.statut === 'PLANIFIE'">
-                    {{ test.statut === 'SOUMIS_N1' ? 'En attente de validation' : test.statut === 'VALIDE_N1' ? 'Validé · prêt à publier' : test.statut === 'PLANIFIE' ? 'Publication programmée' : test.statut === 'PUBLIE' ? 'Publié' : 'Brouillon' }}
+                    {{ test.statut === 'SOUMIS_N1' ? 'En attente de validation' : test.statut === 'VALIDE_N1' ? 'Validé' : test.statut === 'PLANIFIE' ? 'Publication programmée' : test.statut === 'PUBLIE' ? 'Publié' : 'Brouillon' }}
                   </span>
                 </td>
                 <td class="px-[16px] py-[14px]">

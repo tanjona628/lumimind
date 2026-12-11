@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { ApiService, Course, CourseDocument } from '../../../services/api/api.services';
 import { PptxViewerLoaderService } from '../../../shared/pptx-viewer-loader.service';
+import { CreationCoursDocumentService } from '../../manager/creation-cours/services/documents/creation-cours-document.service';
 import { CourseDocumentReaderComponent } from './course-document-reader.component';
 
 describe('CourseDocumentReaderComponent', () => {
@@ -50,6 +51,7 @@ describe('CourseDocumentReaderComponent', () => {
       api,
       { markForCheck: vi.fn() } as unknown as ChangeDetectorRef,
       { preload: vi.fn() } as unknown as PptxViewerLoaderService,
+      { extrairePlanExcel: vi.fn() } as unknown as CreationCoursDocumentService,
     );
     reader.course = course;
 
@@ -69,5 +71,47 @@ describe('CourseDocumentReaderComponent', () => {
       'document-1',
       'document-2',
     ]);
+  });
+
+  it('builds a table of contents from an Excel document without source modules', async () => {
+    const document: CourseDocument = {
+      id: 'document-xlsx',
+      nom: 'support.xlsx',
+      format: 'xlsx',
+      ordre: 1,
+      url: '/documents/document-xlsx',
+      source_modules: [],
+    };
+    const course = {
+      id: 'course-1',
+      titre: 'Formation',
+      documents: [document],
+    } as Course;
+    const api = {
+      getCourseDocumentById: vi.fn(() => of(new Blob(['workbook']))),
+    } as unknown as ApiService;
+    const documentService = {
+      extrairePlanExcel: vi.fn().mockResolvedValue([
+        {
+          titre: 'support',
+          lecons: [{ titre: 'Introduction' }, { titre: 'Exercices' }],
+        },
+      ]),
+    } as unknown as CreationCoursDocumentService;
+    const reader = new CourseDocumentReaderComponent(
+      api,
+      { markForCheck: vi.fn() } as unknown as ChangeDetectorRef,
+      { preload: vi.fn() } as unknown as PptxViewerLoaderService,
+      documentService,
+    );
+    reader.course = course;
+
+    reader.ngOnChanges({ course: new SimpleChange(null, course, true) });
+    await vi.waitFor(() =>
+      expect(reader.modulesDocument(document).map((module) => module.titre)).toEqual(['support']),
+    );
+    expect(
+      reader.lecons(reader.modulesDocument(document)[0]).map((lesson) => lesson.titre),
+    ).toEqual(['Introduction', 'Exercices']);
   });
 });

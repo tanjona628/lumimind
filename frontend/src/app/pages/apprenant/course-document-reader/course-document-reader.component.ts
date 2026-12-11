@@ -25,6 +25,7 @@ import { DocxViewerComponent } from '../../manager/creation-cours/components/doc
 import { XlsxViewerComponent } from '../../manager/creation-cours/components/xlsx-viewer/xlsx-viewer.component';
 import { PptxViewerHostComponent } from '../../../shared/pptx-viewer-host.component';
 import { PptxViewerLoaderService } from '../../../shared/pptx-viewer-loader.service';
+import { CreationCoursDocumentService } from '../../manager/creation-cours/services/documents/creation-cours-document.service';
 
 export type DocumentFormat = 'pdf' | 'docx' | 'pptx' | 'xlsx';
 
@@ -86,7 +87,9 @@ export class CourseDocumentReaderComponent implements OnChanges, OnDestroy {
   pptxInitialSlide = 0;
   pptxViewerVisible = true;
   chargement = false;
+  chargementSommaire = false;
   erreur = '';
+  erreurSommaire = '';
   pagePdf = 1;
   elementSelectionneId = '';
   sectionSelectionnee: CourseNavigationItem | null = null;
@@ -94,11 +97,13 @@ export class CourseDocumentReaderComponent implements OnChanges, OnDestroy {
   private versionChargement = 0;
   private versionNavigationPptx = 0;
   private formatLegacySelectionne: DocumentFormat | null = null;
+  private modulesExcel: CourseModuleCreate[] = [];
 
   constructor(
     private readonly api: ApiService,
     private readonly cdr: ChangeDetectorRef,
     private readonly pptxViewerLoader: PptxViewerLoaderService,
+    private readonly documentService: CreationCoursDocumentService,
   ) {}
 
   ngOnChanges(changes: SimpleChanges): void {
@@ -128,6 +133,9 @@ export class CourseDocumentReaderComponent implements OnChanges, OnDestroy {
     this.document = null;
     this.contenuPdf = null;
     this.contenuPptx = null;
+    this.modulesExcel = [];
+    this.chargementSommaire = false;
+    this.erreurSommaire = '';
     this.erreur = '';
     this.pagePdf = 1;
     this.pptxInitialSlide = 0;
@@ -207,9 +215,16 @@ export class CourseDocumentReaderComponent implements OnChanges, OnDestroy {
               [blob],
               this.documentSelectionne?.nom ?? `${this.course.titre}.${format}`,
               {
-              type: blob.type,
+                type: blob.type,
               },
             );
+            if (
+              format === 'xlsx' &&
+              this.documentSelectionne &&
+              !this.documentSelectionne.source_modules?.length
+            ) {
+              this.chargerSommaireExcel(this.document, version);
+            }
           }
           this.cdr.markForCheck();
         },
@@ -290,7 +305,11 @@ export class CourseDocumentReaderComponent implements OnChanges, OnDestroy {
   }
 
   modulesDocument(document: CourseDocument): CourseModule[] {
-    return (document.source_modules ?? []).map((module, index) => ({
+    const sourceModules =
+      document.format === 'xlsx' && document.id === this.documentSelectionne?.id
+        ? [...(document.source_modules ?? []), ...this.modulesExcel]
+        : (document.source_modules ?? []);
+    return sourceModules.map((module, index) => ({
       id: module.id ?? `${document.id}-module-${index + 1}`,
       cours_id: this.course.id,
       titre: module.titre,
@@ -300,6 +319,44 @@ export class CourseDocumentReaderComponent implements OnChanges, OnDestroy {
       contenu_texte: module.contenu_texte,
       lecons: this.materialiserLecons(module.lecons ?? [], `${document.id}-module-${index + 1}`),
     }));
+  }
+
+  private chargerSommaireExcel(file: File, version: number): void {
+    this.chargementSommaire = true;
+    void this.documentService.extrairePlanExcel(file).then(
+      (modules) => {
+        if (version !== this.versionChargement) return;
+        this.modulesExcel = modules.map((module, moduleIndex) => ({
+          id: module.id ?? `${this.documentSelectionne?.id}-module-${moduleIndex + 1}`,
+          titre: module.titre,
+          ordre: moduleIndex + 1,
+          lecons: module.lecons.map((lecon, leconIndex) => ({
+            id: lecon.id ?? `${this.documentSelectionne?.id}-sheet-${leconIndex + 1}`,
+            titre: lecon.titre,
+            sous_chapitres: [],
+          })),
+        }));
+        this.chargementSommaire = false;
+        const premierModule = this.documentSelectionne
+          ? this.modulesDocument(this.documentSelectionne)[0]
+          : undefined;
+        if (premierModule) {
+          this.selectionnerModule(premierModule);
+          const premiereLecon = this.lecons(premierModule)[0];
+          if (premiereLecon) this.selectionnerLecon(premiereLecon);
+        }
+        this.cdr.markForCheck();
+      },
+      (error: unknown) => {
+        if (version !== this.versionChargement) return;
+        this.chargementSommaire = false;
+        this.erreurSommaire =
+          error instanceof Error
+            ? `Impossible de lire la table des matières Excel : ${error.message}`
+            : 'Impossible de lire la table des matières Excel.';
+        this.cdr.markForCheck();
+      },
+    );
   }
 
   private materialiserLecons(lecons: CourseLessonCreate[], prefix: string): Lesson[] {

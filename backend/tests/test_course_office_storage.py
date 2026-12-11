@@ -8,6 +8,7 @@ import pytest
 from fastapi import HTTPException, UploadFile
 
 from app.services.courses import course_office_storage
+from app.services.storage import object_storage
 
 
 def _office_archive(required_file: str) -> bytes:
@@ -23,18 +24,16 @@ def _office_archive(required_file: str) -> bytes:
     [("pptx", "ppt/presentation.xml"), ("xlsx", "xl/workbook.xml")],
 )
 def test_save_office_document_validates_and_replaces_other_course_documents(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
     document_type: str,
     required_file: str,
 ):
-    root = tmp_path / "courses"
-    monkeypatch.setattr(course_office_storage, "COURSE_OFFICE_ROOT", root)
     course_id = str(uuid4())
-    destination = course_office_storage.course_office_path(course_id, document_type)
-    destination.parent.mkdir(parents=True)
     for extension in ("pdf", "docx", "pptx", "xlsx"):
-        destination.with_name(f"document.{extension}").write_bytes(b"old")
+        object_storage.put_bytes(
+            f"courses/{course_id}/source/document.{extension}",
+            b"old",
+            "application/octet-stream",
+        )
     upload = UploadFile(
         filename=f"course.{document_type}",
         file=BytesIO(_office_archive(required_file)),
@@ -44,17 +43,19 @@ def test_save_office_document_validates_and_replaces_other_course_documents(
         course_office_storage.save_course_office_document(course_id, upload, document_type)
     )
 
-    assert saved_path == destination
-    assert zipfile.is_zipfile(saved_path)
+    stored_path = course_office_storage.course_office_path(course_id, document_type)
+    assert saved_path == stored_path
+    assert zipfile.is_zipfile(stored_path)
     for extension in ("pdf", "docx", "pptx", "xlsx"):
-        assert destination.with_name(f"document.{extension}").exists() is (extension == document_type)
+        assert object_storage.object_exists(
+            f"courses/{course_id}/source/document.{extension}"
+        ) is (
+            extension == document_type
+        )
 
 
 def test_save_office_document_rejects_a_zip_without_an_office_workbook(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
 ):
-    monkeypatch.setattr(course_office_storage, "COURSE_OFFICE_ROOT", tmp_path / "courses")
     invalid_zip = BytesIO()
     with zipfile.ZipFile(invalid_zip, "w") as archive:
         archive.writestr("not-a-workbook.xml", "<document/>")

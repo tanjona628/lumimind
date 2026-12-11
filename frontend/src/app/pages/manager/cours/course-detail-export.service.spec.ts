@@ -94,8 +94,8 @@ function createApplicationTemplate(): Uint8Array {
     '<row r="1"><c r="A1" s="1" t="inlineStr"><is><t>Old title</t></is></c></row>',
     '<row r="2"></row>',
     '<row r="3"><c r="A3">Matricule</c></row>',
-    '<row r="4"><c r="A4" s="2"><f>\'Extraction détaillée\'!D2</f><v>old</v></c><c r="I4"/></row>',
-    '<row r="5"><c r="A5" s="2"><f>\'Extraction détaillée\'!D3</f><v>old</v></c><c r="I5"><f>ABS(E5-E4)</f><v>99</v></c></row>',
+    '<row r="4"><c r="A4" s="2"><f>\'Extraction détaillée\'!D2</f><v>old</v></c><c r="I4"/><c r="J4"><f t="shared" ref="J4:J5" si="0">ABS(E4-E3)</f><v>99</v></c></row>',
+    '<row r="5"><c r="A5" s="2"><f>\'Extraction détaillée\'!D3</f><v>old</v></c><c r="I5"><f>ABS(E5-E4)</f><v>99</v></c><c r="J5"><f t="shared" si="0"/><v>99</v></c></row>',
     '</sheetData></worksheet>',
   ].join('');
   return zipSync({
@@ -207,6 +207,8 @@ describe('buildDetailedWorkbook', () => {
     expect(data).toContain('CARTE DE CONTRÔLE — QCM choisi');
     expect(xmlCell(data, 'A4')).toContain("'Extraction détaillée'!D2");
     expect(xmlCell(data, 'A5')).toBe('');
+    expect(xmlCell(data, 'J4')).toContain('<f>ABS(E4-E3)</f>');
+    expect(xmlCell(data, 'J5')).toContain('<f>ABS(E5-E4)</f>');
     expect(strFromU8(result['xl/tables/table1.xml'])).toContain('ref="A1:V3"');
     expect(strFromU8(result['xl/tables/table2.xml'])).toContain('ref="A1:G3"');
     expect(strFromU8(result['xl/tables/table4.xml'])).toContain('ref="A3:U4"');

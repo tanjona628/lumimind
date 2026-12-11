@@ -191,11 +191,9 @@
       [erreurBareme]="erreurBareme"
       [baremeValide]="baremeValide"
       [modeBanqueQuestions]="editionBanqueQuestions"
-      [sauvegardeEnCours]="sauvegardeEnCours" [ongletEditeur]="ongletEditeur"
-      (ongletEditeurChange)="ongletEditeur = $event" (action)="traiterActionEditeur($event)"
-      (scoreQuestionChange)="mettreAJourPointsQuestion($event.question, $event.points)"
-      (scoreConfigurationChange)="mettreAJourNoteMaximale()"
-      (noteSeuilAccepteChange)="mettreAJourNoteSeuilAccepte()"></app-quiz-editor>
+      [sauvegardeEnCours]="sauvegardeEnCours"
+      (action)="traiterActionEditeur($event)"
+      (scoreQuestionChange)="mettreAJourPointsQuestion($event.question, $event.points)"></app-quiz-editor>
     }
     @if (message) {
     <p class="mb-[14px] rounded-[10px] border border-[#c8e6d0] bg-[#eff9f1] px-[12px] py-[10px] text-caption text-[#267342]"

@@ -3,7 +3,6 @@ from __future__ import annotations
 import base64
 from dataclasses import dataclass
 from html import escape
-import os
 import re
 import tempfile
 import unicodedata
@@ -19,8 +18,13 @@ from docx.table import Table
 from docx.text.paragraph import Paragraph
 from fastapi import HTTPException, UploadFile
 from starlette.concurrency import run_in_threadpool
+from app.services.storage.object_storage import (
+    cached_object_path,
+    delete_object,
+    object_exists,
+    put_file,
+)
 
-COURSE_DOCUMENT_ROOT = Path(__file__).resolve().parents[2] / "storage" / "ged" / "cours"
 MAX_DOCX_SIZE = 20 * 1024 * 1024
 MAX_EXPANDED_DOCX_SIZE = 100 * 1024 * 1024
 MAX_DOCX_PAGES = 500
@@ -925,21 +929,33 @@ async def create_docx_preview(upload: UploadFile) -> dict:
         return await run_in_threadpool(_extract_docx, docx_path)
 
 
-def course_docx_path(course_id: str) -> Path:
+def course_docx_key(course_id: str) -> str:
     try:
         safe_course_id = str(UUID(course_id))
     except ValueError as error:
         raise HTTPException(status_code=404, detail="Cours introuvable.") from error
-    return COURSE_DOCUMENT_ROOT / safe_course_id / "document.docx"
+    return f"courses/{safe_course_id}/source/document.docx"
+
+
+def course_docx_path(course_id: str) -> Path:
+    return cached_object_path(course_docx_key(course_id))
+
+
+def course_docx_exists(course_id: str) -> bool:
+    return object_exists(course_docx_key(course_id))
 
 
 async def save_course_docx(course_id: str, upload: UploadFile) -> Path:
-    destination = course_docx_path(course_id)
-    destination.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="docx-", dir=destination.parent) as temporary_dir:
+    key = course_docx_key(course_id)
+    with tempfile.TemporaryDirectory(prefix="docx-") as temporary_dir:
         docx_path = Path(temporary_dir) / "source.docx"
         await _save_upload(upload, docx_path)
-        os.replace(docx_path, destination)
+        await run_in_threadpool(
+            put_file,
+            key,
+            docx_path,
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        )
     for extension in ("pdf", "pptx", "xlsx"):
-        destination.with_name(f"document.{extension}").unlink(missing_ok=True)
-    return destination
+        delete_object(f"courses/{UUID(course_id)}/source/document.{extension}")
+    return cached_object_path(key)

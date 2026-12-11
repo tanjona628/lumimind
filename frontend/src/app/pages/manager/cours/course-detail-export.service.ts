@@ -487,7 +487,7 @@ function writeApplicationDataSheet(
     const sourceRowNumber = index === 0 ? 4 : 5;
     const sourceRow = index === 0 ? firstDataRow : repeatedDataRow;
     return clearFormulaCaches(
-      shiftWorksheetRow(sourceRow, sourceRowNumber, rowNumber),
+      shiftWorksheetRow(sourceRow, sourceRowNumber, rowNumber, xml),
     );
   });
   const rows = [
@@ -524,17 +524,15 @@ function mergeGeneratedCells(
     .replace(/<\/row>$/, '')}</row>`;
 }
 
-function shiftWorksheetRow(row: string, fromRow: number, toRow: number): string {
-  // Une formule partagée « enfant » (<f t="shared" si="0"/>) n'a pas de texte : la recopier
-  // sans son maître produirait un fichier invalide. Le gabarit ne doit pas en contenir.
-  if (/<f\b[^>]*\bt="shared"[^>]*\/>/.test(row)) {
-    throw new Error(
-      'Le modèle Excel contient des formules partagées dans une ligne recopiée (ligne ' +
-        `${fromRow}). Remplacez-les par des formules normales dans le gabarit.`,
-    );
-  }
+function shiftWorksheetRow(
+  row: string,
+  fromRow: number,
+  toRow: number,
+  worksheetXml: string,
+): string {
   const offset = toRow - fromRow;
-  return row
+  const expandedRow = expandSharedFormulaChildren(row, worksheetXml, fromRow);
+  return expandedRow
     .replace(/(<row\b[^>]*\br=")\d+(")/, `$1${toRow}$2`)
     .replace(/(<c\b[^>]*\br="[A-Z]+)\d+(")/g, `$1${toRow}$2`)
     .replace(
@@ -542,6 +540,47 @@ function shiftWorksheetRow(row: string, fromRow: number, toRow: number): string 
       (_match, attributes: string, formula: string) =>
         `<f${stripSharedAttributes(attributes)}>${shiftFormulaRows(formula, offset)}</f>`,
     );
+}
+
+function expandSharedFormulaChildren(row: string, worksheetXml: string, rowNumber: number): string {
+  const sharedFormulaMasters = new Map<string, { row: number; formula: string }>();
+  for (const cell of worksheetXml.matchAll(/<c\b([^>]*)>([\s\S]*?)<\/c>/g)) {
+    const reference = cell[1].match(/\br="([A-Z]+)(\d+)"/);
+    const formula = cell[2].match(/<f\b([^>]*)>([\s\S]*?)<\/f>/);
+    if (!reference || !formula || !/\bt="shared"/.test(formula[1])) continue;
+    const sharedIndex = formula[1].match(/\bsi="(\d+)"/)?.[1];
+    if (sharedIndex === undefined || !formula[2].trim()) continue;
+    if (!sharedFormulaMasters.has(sharedIndex)) {
+      sharedFormulaMasters.set(sharedIndex, {
+        row: Number(reference[2]),
+        formula: formula[2],
+      });
+    }
+  }
+
+  return row.replace(
+    /(<c\b([^>]*)>)([\s\S]*?)(<\/c>)/g,
+    (cell, opening: string, attributes: string, content: string, closing: string) => {
+      const cellReference = attributes.match(/\br="([A-Z]+)(\d+)"/);
+      if (!cellReference || Number(cellReference[2]) !== rowNumber) return cell;
+      const sharedFormula = content.match(/<f\b([^>]*)\/>/);
+      if (!sharedFormula || !/\bt="shared"/.test(sharedFormula[1])) return cell;
+      const sharedIndex = sharedFormula[1].match(/\bsi="(\d+)"/)?.[1];
+      const master =
+        sharedIndex === undefined ? undefined : sharedFormulaMasters.get(sharedIndex);
+      if (!master) {
+        throw new Error(
+          `La formule partagée de la cellule ${cellReference[1]}${rowNumber} est invalide.`,
+        );
+      }
+
+      const formula = shiftFormulaRows(master.formula, rowNumber - master.row);
+      return `${opening}${content.replace(
+        sharedFormula[0],
+        `<f${stripSharedAttributes(sharedFormula[1])}>${formula}</f>`,
+      )}${closing}`;
+    },
+  );
 }
 
 /**

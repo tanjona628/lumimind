@@ -12,6 +12,7 @@ import {
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { forkJoin, Observable, finalize, switchMap, take, timeout } from 'rxjs';
+import { DatePickerComponent } from '../../../shared/date-picker.component';
 import {
   ApiService,
   Course,
@@ -60,7 +61,7 @@ interface PublicationItem {
 @Component({
   selector: 'app-publication-planification',
   standalone: true,
-  imports: [CommonModule, FormsModule, QuizAudienceSelectorComponent],
+  imports: [CommonModule, FormsModule, DatePickerComponent, QuizAudienceSelectorComponent],
   host: {
     '[class.modal-only-host]': 'modalSeulement',
   },
@@ -449,7 +450,7 @@ export class PublicationPlanificationPage implements OnInit, OnChanges {
       BROUILLON: 'Brouillon',
       SOUMIS_N1: 'En attente de validation',
       CORRECTION_REQUISE: 'Correction requise',
-      VALIDE_N1: 'Validé · prêt à publier',
+      VALIDE_N1: 'Validé',
       PLANIFIE: 'Publication programmée',
       PUBLIE: 'Publié',
       REJETE_N1: 'Refusé',

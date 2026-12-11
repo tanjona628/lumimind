@@ -9,7 +9,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 from pydantic import ValidationError
-from fastapi.responses import FileResponse
+from fastapi.responses import Response
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
@@ -51,7 +51,8 @@ from app.schemas.entities import (
 from app.services.assessments.quiz_generation_context import build_module_quiz_context
 from app.services.assessments.quiz_generation import generate_quiz_draft
 from app.services.assessments.quiz_image_storage import (
-    quiz_option_image_path,
+    get_quiz_option_image as load_quiz_option_image,
+    quiz_option_image_exists,
     save_quiz_option_image,
 )
 from app.services.assessments.quiz_attempt_service import finaliser_tentatives_quiz_expirees
@@ -101,26 +102,18 @@ QUESTION_TYPES = {
 
 @router.post("/options/images", dependencies=[Depends(allow_manager)])
 async def upload_quiz_option_image(file: UploadFile = File(...)) -> dict[str, str]:
-    path = await save_quiz_option_image(file)
-    return {"url": f"/quizzes/options/images/{path.stem}"}
+    image_id = await save_quiz_option_image(file)
+    return {"url": f"/quizzes/options/images/{image_id}"}
 
 
 @router.get("/options/images/{image_id}", dependencies=[Depends(allow_user)])
 def get_quiz_option_image(image_id: str):
-    path = quiz_option_image_path(image_id)
-    if not path.is_file():
+    stored = load_quiz_option_image(image_id)
+    if stored is None:
         raise HTTPException(status_code=404, detail="Image de réponse introuvable.")
-    media_type = {
-        ".jpg": "image/jpeg",
-        ".png": "image/png",
-        ".webp": "image/webp",
-        ".gif": "image/gif",
-        ".bmp": "image/bmp",
-        ".avif": "image/avif",
-        ".svg": "image/svg+xml",
-    }[path.suffix]
-    return FileResponse(
-        path,
+    content, media_type = stored
+    return Response(
+        content=content,
         media_type=media_type,
         headers={
             "X-Content-Type-Options": "nosniff",
@@ -276,17 +269,16 @@ def _validate_quiz_settings(settings: dict[str, Any], questions: list[dict[str, 
         if question_type == "FORM":
             image_url = question.get("imageUrl") or ""
             prefix = "/quizzes/options/images/"
-            image_path = None
+            image_exists = False
             if image_url.startswith(prefix) and "/" not in image_url[len(prefix):]:
                 try:
-                    image_path = quiz_option_image_path(image_url[len(prefix):])
+                    image_exists = quiz_option_image_exists(image_url[len(prefix):])
                 except HTTPException:
-                    image_path = None
+                    image_exists = False
             form_fields = question.get("formFields") or []
             field_ids = [field["id"] for field in form_fields]
             if (
-                image_path is None
-                or not image_path.is_file()
+                not image_exists
                 or not form_fields
                 or len(field_ids) != len(set(field_ids))
                 or any(not field["label"].strip() or not field["correctAnswer"].strip() for field in form_fields)
@@ -808,12 +800,15 @@ def _form_field_results(
     results = []
     for field in fields:
         correct = _form_field_is_correct(field, actual.get(field["id"]))
+        response = actual.get(field["id"])
         results.append({
             "id": str(field["id"]),
             "label": str(field["label"]),
             "reussie": correct,
             "points_obtenus": float(points_per_field if correct else Decimal("0")),
             "points_possibles": float(points_per_field),
+            "reponse": "" if response is None else str(response),
+            "reponse_correcte": str(field.get("correctAnswer") or ""),
         })
     return results
 

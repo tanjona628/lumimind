@@ -22,7 +22,7 @@ export function libelleStatutQuiz(statut: string): string {
     PUBLIE: 'Publié',
     BROUILLON: 'Brouillon',
     SOUMIS_N1: 'En attente de validation',
-    VALIDE_N1: 'Validé · prêt à publier',
+    VALIDE_N1: 'Validé',
     PLANIFIE: 'Publication programmée',
     ARCHIVE: 'Archivé',
   };

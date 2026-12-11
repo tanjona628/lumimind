@@ -169,7 +169,6 @@ export class QuizPage implements OnChanges {
   erreurChargement = '';
   message = '';
   sauvegardeEnCours = false;
-  ongletEditeur: 'questions' | 'parametres' = 'questions';
   quizCreationModuleId: string | null = null;
   creationQuizCoursOuverte = false;
   editionTitreQuizOuverte = false;
@@ -432,7 +431,6 @@ export class QuizPage implements OnChanges {
     this.erreur = '';
     this.erreurBareme = '';
     this.message = '';
-    this.ongletEditeur = 'questions';
     this.quizIdEnCours = null;
     const moduleIdBanque = this.banqueQuestionsParModule
       ? moduleId || this.coursModules[0]?.id || ''
@@ -648,7 +646,6 @@ export class QuizPage implements OnChanges {
     this.erreur = '';
     this.erreurBareme = '';
     this.message = '';
-    this.ongletEditeur = 'questions';
     this.questions = [];
     this.quizSettings = {
       ...this.nouveauxParametresQuiz(),
@@ -737,7 +734,6 @@ export class QuizPage implements OnChanges {
     this.erreur = '';
     this.erreurBareme = '';
     this.message = '';
-    this.ongletEditeur = 'questions';
     this.questions = [];
     this.quizSettings = {
       ...this.nouveauxParametresQuiz(),
@@ -1121,7 +1117,6 @@ export class QuizPage implements OnChanges {
           this.generationPourBanqueCours = false;
           this.editeurOuvert = true;
           this.quizSelectionne = null;
-          this.ongletEditeur = 'questions';
           this.message = 'Brouillon généré. Relisez et modifiez les questions avant de les enregistrer.';
           this.changeDetector.markForCheck();
         },
@@ -1180,7 +1175,6 @@ export class QuizPage implements OnChanges {
     this.editeurOuvert = true;
     this.erreur = '';
     this.message = '';
-    this.ongletEditeur = 'questions';
   }
 
   traiterActionEditeur(action: QuizEditorAction): void {
@@ -1420,7 +1414,6 @@ export class QuizPage implements OnChanges {
       Math.abs(maxScore * 100 - Math.round(maxScore * 100)) > 0.000001
     ) {
       this.erreur = 'La note maximale doit être comprise entre 0,01 et 999,99, avec au plus deux décimales.';
-      this.ongletEditeur = 'parametres';
       return;
     }
     const passingScore = this.quizSettings.passingScore;
@@ -1434,7 +1427,6 @@ export class QuizPage implements OnChanges {
       this.erreur =
         'La note seuil accepté doit être comprise entre 0 et la note maximale, avec au plus deux décimales.';
       this.erreurBareme = this.erreur;
-      this.ongletEditeur = 'questions';
       return;
     }
     if (
@@ -1442,7 +1434,6 @@ export class QuizPage implements OnChanges {
       maxScore * 100 < this.questions.length
     ) {
       this.erreur = 'La note maximale doit permettre d’attribuer au moins 0,01 point à chaque question.';
-      this.ongletEditeur = 'parametres';
       return;
     }
     this.quizSettings.maxScore = maxScore;
@@ -1452,7 +1443,6 @@ export class QuizPage implements OnChanges {
       this.questions.some((question) => !Number.isFinite(question.points) || question.points < 0.01)
     ) {
       this.erreur = 'Attribuez au moins 0,01 point à chaque question.';
-      this.ongletEditeur = 'questions';
       return;
     }
     if (this.quizSettings.scoreMode === 'RANDOM' && !this.repartitionAleatoireValide()) {
@@ -1461,7 +1451,6 @@ export class QuizPage implements OnChanges {
     if (!this.baremeValide) {
       this.verifierTotalBareme();
       this.erreur = this.erreurBareme;
-      this.ongletEditeur = 'questions';
       return;
     }
     if (
@@ -1470,13 +1459,11 @@ export class QuizPage implements OnChanges {
       this.quizSettings.availableFrom > this.quizSettings.availableUntil
     ) {
       this.erreur = 'La date de fin doit être postérieure à la date de début.';
-      this.ongletEditeur = 'parametres';
       return;
     }
     const erreurQuestions = validerContenuQuestions(this.questions);
     if (erreurQuestions) {
       this.erreur = erreurQuestions;
-      this.ongletEditeur = 'questions';
       return;
     }
     this.sauvegardeEnCours = true;

@@ -47,7 +47,9 @@
                   ? 'Mes consignes & QCM'
                   : menuActif === 'QCM'
                     ? 'Mes QCM'
-                    : menuActif
+                    : menuActif === 'Cours_QCM'
+                      ? 'Consignes & QCM'
+                      : menuActif
               }}
             </h1>
             <p class="mb-0 mt-[12px] max-w-[700px] text-body-sm leading-7 text-[#53615c]">
@@ -56,11 +58,11 @@
           </div>
           @if (menuActif === 'Cours_QCM' && !coursSelectionne) {
             <label class="relative block w-full sm:max-w-[340px]">
-              <span class="sr-only">Rechercher une formation</span>
+              <span class="sr-only">Rechercher une consigne</span>
               <input
                 type="search"
                 [(ngModel)]="recherche"
-                placeholder="Rechercher une formation"
+                placeholder="Rechercher une consigne"
                 class="w-full rounded-[12px] border border-[#d8e4da] bg-white/80 px-[14px] py-[11px] text-body-sm text-[#1E1E1E] outline-none transition placeholder:text-[#8a9890] focus:border-[#75ae85] focus:ring-4 focus:ring-[#afecc8]/25"
               />
             </label>
@@ -104,7 +106,7 @@
                   }
                   @if (coursDetail.objectifs) {
                     <section class="rounded-[16px] border border-[#dcecdf] bg-[#f5faf6] p-[18px]">
-                      <h3 class="m-0 text-body font-extrabold text-[#1E1E1E]">Objectifs de la formation</h3>
+                      <h3 class="m-0 text-body font-extrabold text-[#1E1E1E]">Description de la formation</h3>
                       <p class="mb-0 mt-[8px] whitespace-pre-line text-body-sm leading-7 text-[#53615c]">{{ coursDetail.objectifs }}</p>
                     </section>
                   }

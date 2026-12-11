@@ -45,8 +45,6 @@ def _parse_draft(payload: dict[str, Any]) -> AssessmentDraftCreate:
         draft = AssessmentDraftCreate.model_validate(payload)
     except ValidationError as error:
         raise HTTPException(status_code=422, detail=error.errors(include_context=False)) from error
-    if draft.kind != "SURVEY":
-        raise HTTPException(status_code=422, detail="Le type de contenu doit être SURVEY.")
     if not str(draft.settings.get("title", "")).strip():
         raise HTTPException(status_code=422, detail="Le titre du sondage est obligatoire.")
     response_limit = draft.settings.get("responseLimit")
@@ -206,6 +204,7 @@ def create_survey(
     return _read(survey)
 
 
+
 @router.put("/{survey_id}", dependencies=[Depends(allow_manager)])
 def update_survey(
     survey_id: str,
@@ -314,3 +313,4 @@ def delete_survey(survey_id: str, db: Session = Depends(obtenir_session)) -> Non
         raise HTTPException(status_code=409, detail="Seuls les brouillons peuvent être supprimés.")
     db.delete(survey)
     db.commit()
+

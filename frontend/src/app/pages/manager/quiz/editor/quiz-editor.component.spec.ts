@@ -5,7 +5,11 @@ import { TestBed } from '@angular/core/testing';
 import { of } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 
-import { ApiService, AssessmentAnswerOption } from '../../../../services/api/api.services';
+import {
+  ApiService,
+  AssessmentAnswerOption,
+  QuizEditorSettings,
+} from '../../../../services/api/api.services';
 import { AssessmentQuestionEditorService } from '../../shared/assessment-question-editor.service';
 import { QuizEditorComponent } from './quiz-editor.component';
 
@@ -31,6 +35,54 @@ describe('QuizEditorComponent', () => {
 
     component.quizIdEnCours = null;
     expect(component.titreFormulaire).toBe('Nouveau QCM');
+  });
+
+  it('omits the behavior, grading, and audience settings from the quiz editor', async () => {
+    await TestBed.configureTestingModule({
+      imports: [QuizEditorComponent],
+      providers: [
+        {
+          provide: ApiService,
+          useValue: { uploadQuizOptionImage: vi.fn() },
+        },
+      ],
+    }).compileComponents();
+
+    const fixture = TestBed.createComponent(QuizEditorComponent);
+    fixture.componentInstance.quizSettings = {
+      title: 'Test',
+      description: '',
+      courseId: '',
+      moduleId: '',
+      language: 'fr',
+      difficulty: 'INTERMEDIAIRE',
+      durationMinutes: null,
+      attemptsAllowed: 0,
+      passingScore: 10,
+      passingGrade: 50,
+      gradingMethod: 'HIGHEST',
+      shuffleQuestions: false,
+      shuffleAnswers: false,
+      oneQuestionPerPage: false,
+      showFeedback: false,
+      availableFrom: '',
+      availableUntil: '',
+      scoreMode: 'CUSTOM',
+      assignedUserIds: [],
+      assignedGroupIds: [],
+      allUsers: false,
+      excludedUserIds: [],
+    } satisfies QuizEditorSettings;
+    fixture.detectChanges();
+
+    const content = fixture.nativeElement.textContent as string;
+    expect(content).toContain('Questions (0)');
+    expect(content).not.toContain('Comportement et notation');
+    expect(content).not.toContain('Note maximale');
+    expect(content).not.toContain('Personnes qui pourront faire le QCM');
+
+    fixture.destroy();
+    TestBed.resetTestingModule();
   });
 
   it('keeps a bank save action sticky at the top of the question editor', async () => {
@@ -158,10 +210,17 @@ describe('QuizEditorComponent', () => {
     component.modeBanqueQuestions = true;
     const question = new AssessmentQuestionEditorService().createQuestion('FORM');
     component.questions = [question];
-    component.ouvrirFormulaire(question);
+    fixture.detectChanges();
+
+    const editButton = Array.from(
+      fixture.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>,
+    ).find((button) => button.textContent?.trim() === 'Modifier le formulaire');
+    expect(editButton).toBeDefined();
+    editButton?.click();
     fixture.detectChanges();
 
     const content = fixture.nativeElement.textContent as string;
+    expect(content).toContain('Modifier le formulaire');
     expect(content).toContain('Titre ou consigne');
     expect(content).not.toContain('Énoncé *');
     expect(content).not.toContain('Aide ou contexte');

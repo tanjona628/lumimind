@@ -516,25 +516,8 @@ h3 {
   font-weight: 700;
 }
 
-.date-field input {
+.date-field app-date-picker {
   min-width: 0;
-  min-height: 38px;
-  border: 1px solid #d4dfd6;
-  border-radius: 7px;
-  background: #fff;
-  padding: 7px 9px;
-  color: #263b2e;
-  font: inherit;
-}
-
-.date-field input:focus {
-  border-color: #5d8f6d;
-  outline: 2px solid rgb(93 143 109 / 20%);
-}
-
-.date-field input:disabled {
-  background: #f3f5f3;
-  cursor: not-allowed;
 }
 
 .section-heading {

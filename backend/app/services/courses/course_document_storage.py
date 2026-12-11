@@ -1,13 +1,21 @@
 from __future__ import annotations
 
-import os
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from uuid import UUID, uuid4
 import zipfile
 
 from fastapi import HTTPException, UploadFile
+from starlette.concurrency import run_in_threadpool
 
-COURSE_DOCUMENT_ROOT = Path(__file__).resolve().parents[2] / "storage" / "cours_documents"
+from app.services.storage.object_storage import (
+    cached_object_path,
+    delete_object,
+    get_object,
+    object_exists,
+    put_file,
+)
+
 MAX_COURSE_DOCUMENT_SIZE = 50 * 1024 * 1024
 MAX_EXPANDED_DOCUMENT_SIZE = 250 * 1024 * 1024
 
@@ -31,7 +39,7 @@ _DOCUMENTS = {
 }
 
 
-def course_document_path(course_id: str, document_id: str, document_format: str) -> Path:
+def course_document_key(course_id: str, document_id: str, document_format: str) -> str:
     try:
         safe_course_id = str(UUID(course_id))
         safe_document_id = str(UUID(document_id))
@@ -39,7 +47,11 @@ def course_document_path(course_id: str, document_id: str, document_format: str)
         raise HTTPException(status_code=404, detail="Document de cours introuvable.") from error
     if document_format not in _DOCUMENTS:
         raise HTTPException(status_code=404, detail="Format de document introuvable.")
-    return COURSE_DOCUMENT_ROOT / safe_course_id / safe_document_id / f"document.{document_format}"
+    return f"courses/{safe_course_id}/documents/{safe_document_id}/document.{document_format}"
+
+
+def course_document_path(course_id: str, document_id: str, document_format: str) -> Path:
+    return cached_object_path(course_document_key(course_id, document_id, document_format))
 
 
 async def save_course_document(
@@ -47,7 +59,7 @@ async def save_course_document(
     document_id: str,
     document_format: str,
     upload: UploadFile,
-) -> Path:
+) -> str:
     if document_format not in _DOCUMENTS:
         raise HTTPException(status_code=400, detail="Format de document non pris en charge.")
     mime_type, required_files, label = _DOCUMENTS[document_format]
@@ -57,11 +69,9 @@ async def save_course_document(
     if upload.content_type not in {None, mime_type, "application/octet-stream", "application/zip"}:
         raise HTTPException(status_code=400, detail=f"Le fichier transmis n’est pas un document {label} valide.")
 
-    destination = course_document_path(course_id, document_id, document_format)
-    destination.parent.mkdir(parents=True, exist_ok=True)
-    temporary = destination.with_name(f".document-{uuid4().hex}.tmp")
-    size = 0
-    try:
+    with TemporaryDirectory(prefix="course-document-") as directory:
+        temporary = Path(directory) / f"document.{document_format}"
+        size = 0
         with temporary.open("wb") as output:
             while chunk := await upload.read(1024 * 1024):
                 size += len(chunk)
@@ -89,17 +99,19 @@ async def save_course_document(
             except zipfile.BadZipFile as error:
                 raise HTTPException(status_code=400, detail=f"Le fichier transmis n’est pas un document {label} valide.") from error
 
-        os.replace(temporary, destination)
-    except Exception:
-        temporary.unlink(missing_ok=True)
-        raise
-    return destination
+        key = course_document_key(course_id, document_id, document_format)
+        await run_in_threadpool(put_file, key, temporary, mime_type)
+    return cached_object_path(key)
 
 
 def delete_course_document_file(course_id: str, document_id: str, document_format: str) -> None:
-    path = course_document_path(course_id, document_id, document_format)
-    path.unlink(missing_ok=True)
-    if path.parent.exists() and not any(path.parent.iterdir()):
-        path.parent.rmdir()
-    if path.parent.parent.exists() and not any(path.parent.parent.iterdir()):
-        path.parent.parent.rmdir()
+    delete_object(course_document_key(course_id, document_id, document_format))
+
+
+def course_document_exists(course_id: str, document_id: str, document_format: str) -> bool:
+    return object_exists(course_document_key(course_id, document_id, document_format))
+
+
+def get_course_document(course_id: str, document_id: str, document_format: str) -> bytes | None:
+    stored = get_object(course_document_key(course_id, document_id, document_format))
+    return stored[0] if stored else None

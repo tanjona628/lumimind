@@ -254,7 +254,7 @@
         @if (erreurAction) {
           <div class="mb-[16px] flex flex-wrap items-center justify-between gap-[10px] rounded-[12px] border border-red-200 bg-red-50 px-[14px] py-[11px] text-caption text-red-800" role="alert">
             <span>{{ erreurAction }}</span>
-            @if (erreurAction.includes('table des matières Excel') || erreurAction.includes('table des matières PowerPoint')) {
+            @if (erreurAction.includes('table des matières DOCX') || erreurAction.includes('table des matières Excel') || erreurAction.includes('table des matières PowerPoint')) {
               <button type="button" class="min-h-[44px] rounded-full px-[12px] font-bold underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2" (click)="reessayerTableDesMatieresDocument()">Réessayer</button>
             }
           </div>
@@ -288,26 +288,26 @@
           </div>
         </div>
 
-        <section class="mb-[18px] flex flex-wrap items-end justify-between gap-x-[14px] gap-y-[8px]" aria-labelledby="course-objectives-title">
+        <section class="mb-[18px] flex flex-wrap items-end justify-between gap-x-[14px] gap-y-[8px]" aria-labelledby="course-description-title">
           <p class="m-0 min-w-0 flex-1 text-left text-caption text-[#58655d]">
-            <span id="course-objectives-title" class="font-bold text-[#18201b]">Objectifs :</span>
+            <span id="course-description-title" class="font-bold text-[#18201b]">Description :</span>
             @if (selectedCourse.objectifs?.length) {
               @for (objectif of selectedCourse.objectifs; track objectif; let last = $last) {
                 <span class="ml-[6px]">{{ objectif }}{{ last ? '' : ' ·' }}</span>
               }
             } @else {
-              <span class="ml-[6px]">Aucun objectif pour le moment.</span>
+              <span class="ml-[6px]">Aucune description pour le moment.</span>
             }
           </p>
           @if (!ajoutObjectifOuvert) {
             <button type="button" class="min-h-[44px] shrink-0 rounded-full px-[10px] text-caption font-bold text-[#17603a] underline decoration-[#aeedc8] underline-offset-4 hover:bg-[#f0f8f2] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#17603a]" (click)="ouvrirAjoutObjectif()">
-              + Ajouter un objectif
+              + Ajouter une description
             </button>
           }
           @if (ajoutObjectifOuvert) {
             <form class="mt-[8px] flex w-full flex-wrap justify-end gap-[8px]" (ngSubmit)="ajouterObjectif()">
-              <label class="sr-only" for="nouvel-objectif">Nouvel objectif</label>
-              <input id="nouvel-objectif" name="objectif" type="text" [(ngModel)]="objectifNouveau" placeholder="Saisir un objectif" class="min-h-[44px] min-w-[220px] flex-1 rounded-full border border-[#cad8ce] px-[14px] text-caption text-[#18201b] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#17603a]" />
+              <label class="sr-only" for="nouvelle-description">Nouvelle description</label>
+              <input id="nouvelle-description" name="description" type="text" [(ngModel)]="objectifNouveau" placeholder="Saisir une description" class="min-h-[44px] min-w-[220px] flex-1 rounded-full border border-[#cad8ce] px-[14px] text-caption text-[#18201b] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#17603a]" />
               <button type="submit" class="min-h-[44px] rounded-full bg-[#17603a] px-[16px] text-caption font-bold text-white hover:bg-[#104b2c] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#17603a] disabled:opacity-60" [disabled]="!objectifNouveau.trim() || sauvegardeObjectifEnCours">
                 {{ sauvegardeObjectifEnCours ? 'Enregistrement…' : 'Enregistrer' }}
               </button>
@@ -386,25 +386,38 @@
               }
             </section>
 
-            <section class="flex max-h-[236px] min-h-[74px] flex-col overflow-hidden rounded-[20px] bg-white p-[16px]" aria-labelledby="other-documents-title">
+            <section class="flex max-h-[236px] min-h-[74px] flex-col overflow-hidden rounded-[20px] bg-white p-[16px]" aria-labelledby="course-quizzes-title">
               <div class="mb-[10px] flex items-center justify-between gap-[10px]">
-                <h2 id="other-documents-title" class="m-0 text-body-sm font-bold text-[#18201b]">Autres documents</h2>
-                <button type="button" class="min-h-[44px] rounded-full px-[12px] text-caption font-bold text-[#17603a] hover:bg-[#f0f8f2] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#17603a]" (click)="coursContinue.emit(selectedCourse.id)">+ Ajouter</button>
+                <h2 id="course-quizzes-title" class="m-0 text-body-sm font-bold text-[#18201b]">QCM du cours</h2>
+                @if (nombreQuiz(selectedCourse.id) > 2) {
+                  <button
+                    type="button"
+                    class="min-h-[44px] rounded-full px-[12px] text-caption font-bold text-[#17603a] hover:bg-[#f0f8f2] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#17603a]"
+                    [attr.aria-label]="'Voir tous les QCM de ' + selectedCourse.titre"
+                    (click)="ouvrirListeQuizCours(selectedCourse)"
+                  >
+                    Voir plus
+                  </button>
+                }
               </div>
               <div class="space-y-[6px] overflow-y-auto pr-[3px]">
-                @for (document of autresDocuments(); track document.key) {
-                  <div class="flex min-h-[54px] items-center gap-[10px] rounded-[12px] px-[8px] py-[5px]">
-                    <span class="flex h-[36px] w-[36px] shrink-0 items-center justify-center rounded-[10px] bg-[#eef4ef] text-[10px] font-extrabold tracking-wide text-[#17603a]" aria-hidden="true">{{ document.format.toUpperCase() }}</span>
-                    <div class="min-w-0 flex-1">
-                      <p class="m-0 truncate text-caption font-semibold text-[#18201b]">{{ document.nom }}</p>
-                      <p class="m-0 mt-[2px] text-[11px] text-[#58655d]">{{ libelleElementsDocument(document) }}</p>
-                    </div>
-                    <button type="button" class="min-h-[44px] min-w-[70px] shrink-0 rounded-full border border-[#d5dfd8] bg-white px-[12px] text-caption font-bold text-[#17603a] hover:bg-[#eaf5ed] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#17603a]" [attr.aria-label]="'Ouvrir ' + document.nom" (click)="ouvrirDocument(document)">
-                      Ouvrir
-                    </button>
-                  </div>
-                } @empty {
-                  <p class="m-0 rounded-[12px] bg-[#f7faf8] px-[12px] py-[14px] text-caption text-[#58655d]">Aucun autre document n’est associé à ces consignes.</p>
+                @if (quizsCoursEnChargement) {
+                  <p class="m-0 rounded-[12px] bg-[#f7faf8] px-[12px] py-[14px] text-caption text-[#58655d]" role="status">Chargement des QCM…</p>
+                } @else if (erreurChargementQuizsCours) {
+                  <p class="m-0 rounded-[12px] bg-[#fff4f2] px-[12px] py-[14px] text-caption text-[#8b3027]" role="alert">Impossible de charger les QCM associés à ce cours.</p>
+                } @else if (qcmsDuCoursApercu().length) {
+                  @for (quiz of qcmsDuCoursApercu(); track quiz.id) {
+                    <article class="flex min-h-[54px] items-center gap-[10px] rounded-[12px] bg-[#f7faf8] px-[8px] py-[5px]">
+                      <span class="flex h-[36px] w-[36px] shrink-0 items-center justify-center rounded-[10px] bg-[#eef4ef] text-[10px] font-extrabold tracking-wide text-[#17603a]" aria-hidden="true">QCM</span>
+                      <div class="min-w-0 flex-1">
+                        <p class="m-0 truncate text-caption font-semibold text-[#18201b]">{{ quiz.titre }}</p>
+                        <p class="m-0 mt-[2px] text-[11px] text-[#58655d]">{{ quiz.questions?.length ?? 0 }} question{{ quiz.questions?.length === 1 ? '' : 's' }}</p>
+                      </div>
+                      <span class="shrink-0 rounded-full bg-white px-[9px] py-[5px] text-[10px] font-bold text-[#58655d]">{{ libelleStatutQuiz(quiz.statut) }}</span>
+                    </article>
+                  }
+                } @else {
+                  <p class="m-0 rounded-[12px] bg-[#f7faf8] px-[12px] py-[14px] text-caption text-[#58655d]">Aucun QCM n’est associé à ce cours.</p>
                 }
               </div>
             </section>
@@ -413,11 +426,50 @@
           <section
             #courseOutline
             class="flex h-[560px] min-h-[420px] flex-col overflow-hidden rounded-[20px] bg-white"
-            aria-labelledby="course-outline-title"
+            [attr.aria-labelledby]="documentListeOuverte ? 'course-documents-title' : 'course-outline-title'"
           >
+            @if (documentListeOuverte) {
+              <header class="shrink-0 border-b border-[#e5ece7] px-[18px] py-[16px]">
+                <div class="flex items-center justify-between gap-[12px]">
+                  <div>
+                    <h2 id="course-documents-title" class="m-0 text-body font-bold text-[#18201b]">Documents du cours</h2>
+                    <p class="m-0 mt-[3px] text-caption text-[#58655d]">Choisissez un document pour consulter sa table des matières.</p>
+                  </div>
+                  <span class="flex h-[36px] min-w-[36px] items-center justify-center rounded-full bg-[#f0f4f1] px-[10px] text-caption font-bold text-[#17603a]">{{ selectedCourse.documentsApercu?.length ?? 0 }}</span>
+                </div>
+              </header>
+              <nav class="min-h-0 flex-1 space-y-[7px] overflow-y-auto p-[12px]" aria-label="Documents du cours">
+                @for (document of (selectedCourse.documentsApercu ?? []); track document.key) {
+                  <button
+                    type="button"
+                    class="flex min-h-[68px] w-full items-center gap-[12px] rounded-[14px] border border-transparent px-[12px] py-[10px] text-left transition hover:bg-[#f5f8f6] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#17603a]"
+                    [ngClass]="{ 'border-[#c8ead4] bg-[#effaf2]': document.key === documentActif?.key }"
+                    [attr.aria-label]="'Consulter la table des matières de ' + document.nom"
+                    (click)="ouvrirDocument(document)"
+                  >
+                    <span class="flex h-[40px] w-[40px] shrink-0 items-center justify-center rounded-[11px] bg-[#f0f4f1] text-[10px] font-extrabold tracking-wide text-[#17603a]" aria-hidden="true">{{ document.format.toUpperCase() }}</span>
+                    <span class="flex min-w-0 flex-1 items-center justify-between gap-[8px]">
+                      <span class="block truncate text-caption font-bold text-[#18201b]">{{ document.nom }}</span>
+                      <span class="shrink-0 rounded-full bg-[#f0f4f1] px-[8px] py-[4px] text-[10px] font-semibold text-[#58655d]">{{ libelleElementsDocument(document) }}</span>
+                    </span>
+                    <svg aria-hidden="true" viewBox="0 0 24 24" class="h-[17px] w-[17px] shrink-0 text-[#9aa69e]" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6" /></svg>
+                  </button>
+                } @empty {
+                  <p class="m-0 rounded-[12px] bg-[#f7faf8] px-[12px] py-[14px] text-caption leading-[1.5] text-[#58655d]">Aucun document n’est associé à ce cours.</p>
+                }
+              </nav>
+            } @else {
             <header class="shrink-0 border-b border-[#e5ece7] px-[18px] py-[16px]">
-              <div class="flex items-center justify-between gap-[12px]">
-                <div>
+              <div class="flex items-center gap-[12px]">
+                <button
+                  type="button"
+                  class="flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-full border border-[#d5dfd8] bg-white text-[#17603a] transition hover:bg-[#eaf5ed] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#17603a]"
+                  aria-label="Retour à la liste des documents"
+                  (click)="revenirListeDocuments()"
+                >
+                  <svg aria-hidden="true" viewBox="0 0 24 24" class="h-[20px] w-[20px]" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5m7 7-7-7 7-7" /></svg>
+                </button>
+                <div class="min-w-0 flex-1">
                   <h2 id="course-outline-title" class="m-0 text-body font-bold text-[#18201b]">Table des matières</h2>
                   @if (documentActif) {
                     <p class="m-0 mt-[3px] truncate text-caption text-[#58655d]">{{ documentActif.nom }}</p>
@@ -483,9 +535,14 @@
                   }
                 }
               } @empty {
-                <p class="m-0 rounded-[12px] bg-[#f7faf8] px-[12px] py-[14px] text-caption leading-[1.5] text-[#58655d]">Aucune table des matières disponible pour ce document.</p>
+                @if (documentActif?.format === 'docx' && chargementTocDocx) {
+                  <p class="m-0 rounded-[12px] bg-[#f7faf8] px-[12px] py-[14px] text-caption leading-[1.5] text-[#58655d]" role="status">Récupération de la table des matières DOCX…</p>
+                } @else {
+                  <p class="m-0 rounded-[12px] bg-[#f7faf8] px-[12px] py-[14px] text-caption leading-[1.5] text-[#58655d]">Aucune table des matières disponible pour ce document.</p>
+                }
               }
             </nav>
+            }
           </section>
         </div>
       </section>
@@ -673,12 +730,11 @@
       <div class="mt-[16px] grid gap-[12px] sm:grid-cols-2">
         <label class="block text-caption font-bold text-[#34443b]">
           {{ quizPlanifieTitre ? 'Date de publication du QCM' : 'Date de publication de la consigne' }}
-          <input
-            type="date"
-            lang="fr"
-            [(ngModel)]="datePublicationCours"
+          <app-date-picker
+            class="mt-[6px]"
+            [(value)]="datePublicationCours"
             [min]="dateLocaleActuelle"
-            class="mt-[6px] w-full rounded-[9px] border border-[#dfe9e1] bg-white px-[10px] py-[9px] font-normal text-[#1e1e1e]"
+            [ariaLabel]="quizPlanifieTitre ? 'Date de publication du QCM' : 'Date de publication de la consigne'"
           />
           <span class="mt-[4px] block text-caption font-normal text-[#607269]">
             @if (quizPlanifieId) {
@@ -692,12 +748,11 @@
         @if (quizPlanifieId) {
         <label class="block text-caption font-bold text-[#34443b]">
           Date de fin de publication du QCM
-          <input
-            type="date"
-            lang="fr"
-            [(ngModel)]="dateFinPublicationQuiz"
+          <app-date-picker
+            class="mt-[6px]"
+            [(value)]="dateFinPublicationQuiz"
             [min]="datePublicationCours || dateLocaleActuelle"
-            class="mt-[6px] w-full rounded-[9px] border border-[#dfe9e1] bg-white px-[10px] py-[9px] font-normal text-[#1e1e1e]"
+            ariaLabel="Date de fin de publication du QCM"
           />
           <span class="mt-[4px] block text-caption font-normal text-[#607269]">
             Le QCM sera automatiquement dépublié à 06:00 le lendemain de la date choisie.
@@ -706,12 +761,11 @@
         } @else {
         <label class="block text-caption font-bold text-[#34443b]">
           Date de fin d’accès à la consigne et à ses QCM
-          <input
-            type="date"
-            lang="fr"
-            [(ngModel)]="dateFinAccesCours"
+          <app-date-picker
+            class="mt-[6px]"
+            [(value)]="dateFinAccesCours"
             [min]="datePublicationCours || dateLocaleActuelle"
-            class="mt-[6px] w-full rounded-[9px] border border-[#dfe9e1] bg-white px-[10px] py-[9px] font-normal text-[#1e1e1e]"
+            ariaLabel="Date de fin d’accès"
           />
           <span class="mt-[4px] block text-caption font-normal text-[#607269]">
             Facultative. L’accès sera fermé à la fin de la journée choisie.

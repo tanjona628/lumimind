@@ -607,11 +607,11 @@
                 placeholder="Saisissez une valeur"
               />
             } @else if (questionType === 'DATE') {
-              <input
+              <app-date-picker
                 class="quiz-text-answer"
-                type="date"
                 [value]="reponseTexte(question)"
-                (input)="repondre(question, $any($event.target).value)"
+                (valueChange)="repondre(question, $event)"
+                ariaLabel="Votre réponse"
               />
             } @else if (questionType === 'RANKING') {
               <ol class="quiz-ranking-list">

@@ -16,6 +16,7 @@ from app.services.assessments.quiz_publication_service import (
     unpublish_expired_quizzes,
 )
 from app.services.courses.course_publication_service import publish_due_courses
+from app.services.storage.object_storage import verify_storage_ready
 
 logger = logging.getLogger(__name__)
 
@@ -59,6 +60,7 @@ async def _publier_cours_programmes() -> None:
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
+    verify_storage_ready()
     parametrage.precharger_tables()
     scheduler = asyncio.create_task(_publier_cours_programmes())
     try:

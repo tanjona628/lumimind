@@ -795,6 +795,8 @@ export interface QuizAttemptFormFieldResult {
   reussie: boolean;
   points_obtenus: number;
   points_possibles: number;
+  reponse?: string;
+  reponse_correcte?: string;
 }
 
 export interface CourseQuizTrackingQuestion {

@@ -13,6 +13,7 @@ import { CoursApiService } from '../../core/api/cours-api.service';
 import { XlsxViewerComponent } from '../manager/creation-cours/components/xlsx-viewer/xlsx-viewer.component';
 import { PptxViewerHostComponent } from '../../shared/pptx-viewer-host.component';
 import { PptxViewerLoaderService } from '../../shared/pptx-viewer-loader.service';
+import { DatePickerComponent } from '../../shared/date-picker.component';
 
 type CourseSourceDocument =
   { format: 'xlsx'; content: File } | { format: 'pptx'; content: ArrayBuffer };
@@ -25,6 +26,7 @@ type CourseSourceDocument =
     FormsModule,
     PptxViewerHostComponent,
     XlsxViewerComponent,
+    DatePickerComponent,
   ],
   templateUrl: './admin.component.html',
   styleUrl: './admin.component.scss',

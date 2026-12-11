@@ -138,7 +138,7 @@ export class UserComponent implements OnInit {
       case 'Tests':
         return 'Consultez les évaluations qui vous sont destinées.';
       default:
-        return 'Retrouvez ici les formations publiées qui vous sont attribuées, ainsi que leur programme et leurs supports.';
+        return 'Retrouvez ici les consignes publiées qui vous sont attribuées, ainsi que leur programme et leurs supports.';
     }
   }
 
@@ -219,10 +219,11 @@ export class UserComponent implements OnInit {
       .getAssignedCourses()
       .pipe(
         take(1),
+        timeout({ first: 20_000 }),
         finalize(() => {
           if (requete === this.requeteCours) {
             this.chargement = false;
-            this.cdr.markForCheck();
+            this.cdr.detectChanges();
           }
         }),
       )
@@ -232,13 +233,15 @@ export class UserComponent implements OnInit {
           this.cours = cours;
           this.groupesCours = this.grouperCoursParProcessus(cours);
           this.chargerNombreQcms(requete);
-          this.cdr.markForCheck();
+          this.cdr.detectChanges();
         },
         error: (error) => {
           if (requete !== this.requeteCours) return;
-          this.erreur =
-            error.error?.detail ?? 'Une erreur est survenue pendant le chargement des formations.';
-          this.cdr.markForCheck();
+          this.erreur = error.name === 'TimeoutError'
+            ? 'Le chargement des formations prend trop de temps. Vérifiez votre connexion puis réessayez.'
+            : error.error?.detail ??
+              'Une erreur est survenue pendant le chargement des formations.';
+          this.cdr.detectChanges();
         },
       });
   }
@@ -324,7 +327,7 @@ export class UserComponent implements OnInit {
         finalize(() => {
           if (requete === this.requeteCours) {
             this.chargementQcms = false;
-            this.cdr.markForCheck();
+            this.cdr.detectChanges();
           }
         }),
       )
@@ -332,7 +335,7 @@ export class UserComponent implements OnInit {
         next: (nombreParCours) => {
           if (requete !== this.requeteCours) return;
           this.nombreQcmsParCours = nombreParCours;
-          this.cdr.markForCheck();
+          this.cdr.detectChanges();
         },
         error: (error) => {
           if (requete !== this.requeteCours) return;
@@ -341,7 +344,7 @@ export class UserComponent implements OnInit {
             (error.name === 'TimeoutError'
               ? 'Le chargement du nombre de QCM prend trop de temps.'
               : 'Impossible de charger le nombre de QCM disponibles.');
-          this.cdr.markForCheck();
+          this.cdr.detectChanges();
         },
       });
   }
@@ -416,7 +419,8 @@ export class UserComponent implements OnInit {
   }
 
   selectionnerMenu(menu: string): void {
-    const menuInterne = menu === 'Mes consignes & QCM' ? 'Cours_QCM' : menu;
+    const menuInterne =
+      menu === 'Consignes & QCM' || menu === 'Mes consignes & QCM' ? 'Cours_QCM' : menu;
     if (!this.menus.some((item) => item.label === menu)) return;
     this.menuActif = menuInterne;
     this.coursSelectionne = null;

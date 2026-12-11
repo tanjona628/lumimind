@@ -24,6 +24,11 @@ class Parametres(BaseSettings):
     groq_api_key: str = ""
     groq_model: str = "openai/gpt-oss-120b"
     groq_timeout_seconds: float = 60
+    object_storage_endpoint_url: str = ""
+    object_storage_bucket: str = ""
+    object_storage_access_key: str = ""
+    object_storage_secret_key: str = ""
+    object_storage_region: str = "us-east-1"
 
     @property
     def cors_origins(self) -> list[str]:

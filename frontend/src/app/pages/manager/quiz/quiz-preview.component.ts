@@ -16,6 +16,7 @@ import {
   QuizQuestion,
 } from '../../../services/api/api.services';
 import { AssessmentOptionImageComponent } from '../shared/assessment-option-image.component';
+import { DatePickerComponent } from '../../../shared/date-picker.component';
 
 const LIBELLES_TYPES_QUESTION: Record<string, string> = {
   SINGLE_CHOICE: 'Choix unique',
@@ -46,7 +47,7 @@ export interface QuizAttemptSubmission {
 @Component({
   selector: 'app-quiz-preview',
   standalone: true,
-  imports: [CommonModule, AssessmentOptionImageComponent],
+  imports: [CommonModule, AssessmentOptionImageComponent, DatePickerComponent],
   providers: [EvaluationService],
   template: `
     @if (quiz) {
@@ -93,9 +94,41 @@ export interface QuizAttemptSubmission {
           @let result = resultatSoumise(question);
           <article class="rounded-[8px] border border-[#dcecdf] bg-white px-[12px] py-[9px]">
             <p class="m-0 text-caption font-semibold text-[#33463a]">{{ index + 1 }}. {{ titreQuestion(question) }}</p>
+            @if (typeQuestion(question) === 'FORM' && result?.champs_formulaire?.length) {
+            <div class="mt-[8px] space-y-[7px]">
+              @for (field of result.champs_formulaire; track field.id) {
+              <article class="rounded-[7px] border border-[#e5ebe6] bg-[#fbfdfb] px-[9px] py-[8px]">
+                <div class="flex flex-wrap items-center justify-between gap-[6px]">
+                  <span class="text-caption font-semibold text-[#33463a]">{{ field.label }}</span>
+                  <span class="text-[11px] font-bold"
+                    [class.text-[#267342]]="field.reussie"
+                    [class.text-[#a7352e]]="!field.reussie">
+                    {{ field.reussie ? 'Correcte' : 'Incorrecte' }}
+                    · {{ field.points_obtenus | number:'1.0-2' }} / {{ field.points_possibles | number:'1.0-2' }} pt
+                  </span>
+                </div>
+                <div class="mt-[6px] grid grid-cols-1 gap-[6px] sm:grid-cols-2">
+                  <div class="min-w-0">
+                    <p class="m-0 text-[11px] font-semibold text-[#68746b]">Votre réponse</p>
+                    <p class="m-0 mt-[2px] break-words whitespace-pre-wrap text-caption text-[#53615c]">
+                      {{ field.reponse || 'Aucune réponse' }}
+                    </p>
+                  </div>
+                  <div class="min-w-0">
+                    <p class="m-0 text-[11px] font-semibold text-[#267342]">Bonne réponse</p>
+                    <p class="m-0 mt-[2px] break-words whitespace-pre-wrap text-caption text-[#53615c]">
+                      {{ field.reponse_correcte || 'Non renseignée' }}
+                    </p>
+                  </div>
+                </div>
+              </article>
+              }
+            </div>
+            } @else {
             <p class="mb-0 mt-[4px] whitespace-pre-wrap text-caption text-[#53615c]">
               {{ reponseSoumise(question) }}
             </p>
+            }
             @if (result) {
             <p class="mb-0 mt-[7px] text-caption font-bold"
               [class.text-[#267342]]="result.reussie"
@@ -107,18 +140,7 @@ export interface QuizAttemptSubmission {
               Points : {{ result.points_obtenus | number:'1.0-2' }} / {{ result.points_possibles | number:'1.0-2' }}
             </p>
             }
-            @if (result.champs_formulaire?.length) {
-            <ul class="mb-0 mt-[6px] space-y-[3px] pl-[18px] text-caption text-[#53615c]">
-              @for (field of result.champs_formulaire; track field.id) {
-              <li>
-                <span class="font-semibold">{{ field.label }} :</span>
-                {{ field.reussie ? 'correct' : 'incorrect' }}
-                ({{ field.points_obtenus | number:'1.0-2' }} / {{ field.points_possibles | number:'1.0-2' }} pt)
-              </li>
-              }
-            </ul>
-            }
-            @if (result.feedback) {
+            @if (result.feedback && !(typeQuestion(question) === 'FORM' && result.champs_formulaire?.length)) {
             <p class="mb-0 mt-[3px] whitespace-pre-wrap text-caption text-[#53615c]">{{ result.feedback }}</p>
             }
             }
@@ -256,13 +278,24 @@ export interface QuizAttemptSubmission {
                     class="mt-[7px] w-full rounded-[8px] border border-[#dfe5de] bg-white px-[14px] py-[12px] text-body-sm font-normal disabled:bg-[#f1f3f1]"
                     placeholder="Votre réponse"></textarea>
                   } @else {
-                  <input [type]="field.type === 'NUMBER' ? 'number' : field.type === 'DATE' ? 'date' : 'text'"
+                  @if (field.type === 'DATE') {
+                  <app-date-picker
+                    class="mt-[7px]"
+                    [value]="reponseChampFormulaire(question, field.id)"
+                    (valueChange)="repondreChampFormulaire(question, field.id, $event)"
+                    [disabled]="tentativeSoumise"
+                    [required]="question.required ?? false"
+                    ariaLabel="Votre réponse"
+                  />
+                  } @else {
+                  <input [type]="field.type === 'NUMBER' ? 'number' : 'text'"
                     [value]="reponseChampFormulaire(question, field.id)"
                     (input)="repondreChampFormulaire(question, field.id, $any($event.target).value)"
                     [disabled]="tentativeSoumise" [required]="question.required"
                     [style.min-height]="formulaireActif ? '52px' : null"
                     class="mt-[7px] w-full rounded-[8px] border border-[#dfe5de] bg-white px-[14px] py-[12px] text-body-sm font-normal disabled:bg-[#f1f3f1]"
                     placeholder="Votre réponse" />
+                  }
                   }
                 </label>
                 }
@@ -314,9 +347,17 @@ export interface QuizAttemptSubmission {
               type="text" [value]="reponseTexte(question)" (input)="repondre(question, $any($event.target).value)"
               placeholder="Saisissez votre réponse" />
             }
-            } @else if (questionType === 'NUMERIC' || questionType === 'DATE') {
+            } @else if (questionType === 'DATE') {
+            <app-date-picker
+              class="mt-[20px]"
+              [value]="reponseTexte(question)"
+              (valueChange)="repondre(question, $event)"
+              [disabled]="tentativeSoumise"
+              ariaLabel="Votre réponse"
+            />
+            } @else if (questionType === 'NUMERIC') {
             <input class="mt-[20px] w-full rounded-[4px] border border-[#dfe5de] px-[12px] py-[10px]"
-              [type]="questionType === 'DATE' ? 'date' : 'number'" [value]="reponseTexte(question)"
+              type="number" [value]="reponseTexte(question)"
               (input)="repondre(question, $any($event.target).value)" />
             } @else if (questionType === 'RANKING') {
             <ol class="mt-[20px] grid gap-[8px]">

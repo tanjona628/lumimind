@@ -1,5 +1,6 @@
 import '@angular/compiler';
 import { ChangeDetectorRef, SimpleChange } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
 import { describe, expect, it, vi } from 'vitest';
 import { EvaluationService } from '../../admin/services/evaluation.service';
 import { Quiz } from '../../../services/api/api.services';
@@ -188,6 +189,94 @@ describe('QuizPreviewComponent', () => {
     component.selectionnerOption(quiz.questions[0], 'option-b');
     component.reponsesSoumises = { 'question-1': 'option-b' };
     expect(component.reponseSoumise(quiz.questions[0])).toBe('Option B');
+  });
+
+  it('shows each submitted form answer beside its expected answer', async () => {
+    await TestBed.configureTestingModule({
+      imports: [QuizPreviewComponent],
+    }).compileComponents();
+    const fixture = TestBed.createComponent(QuizPreviewComponent);
+    const component = fixture.componentInstance;
+    const quiz: Quiz = {
+      id: 'quiz-form-result',
+      titre: 'Correction formulaire',
+      description: '',
+      cours_id: 'course-1',
+      module_id: null,
+      questions: [
+        {
+          id: 'question-form',
+          title: 'Complétez les champs',
+          enonce: 'Complétez les champs',
+          type: 'FORM',
+          type_question: 'FORM',
+          propositions: [],
+          points: 4,
+          formFields: [
+            { id: 'field-title', label: 'Titre', type: 'TEXT', correctAnswer: 'Fondements du Lean' },
+            { id: 'field-principles', label: 'Principes', type: 'TEXT', correctAnswer: 'Se connecter' },
+          ],
+        },
+      ],
+      niveau: 'INTERMEDIAIRE',
+      langue: 'fr',
+      statut: 'PUBLIE',
+      cree_par: 'manager-1',
+      cree_le: '2026-12-10T00:00:00Z',
+    };
+    component.quiz = quiz;
+    component.modeApprenant = true;
+    component.tentativeSoumise = true;
+    component.reponsesSoumises = {
+      'question-form': {
+        'field-title': 'Fondements du Lean',
+        'field-principles': 'Se concentrer',
+      },
+    };
+    component.resultatsSoumis = [
+      {
+        id: 'question-form',
+        reussie: false,
+        feedback: 'Certaines réponses du formulaire sont incorrectes. Les bonnes réponses sont agrégées.',
+        points_obtenus: 2,
+        points_possibles: 4,
+        champs_formulaire: [
+          {
+            id: 'field-title',
+            label: 'Titre',
+            reussie: true,
+            points_obtenus: 2,
+            points_possibles: 2,
+            reponse: 'Fondements du Lean',
+            reponse_correcte: 'Fondements du Lean',
+          },
+          {
+            id: 'field-principles',
+            label: 'Principes',
+            reussie: false,
+            points_obtenus: 0,
+            points_possibles: 2,
+            reponse: 'Se concentrer',
+            reponse_correcte: 'Se connecter',
+          },
+        ],
+      },
+    ];
+    component.ngOnChanges({
+      quiz: new SimpleChange(null, quiz, true),
+      modeApprenant: new SimpleChange(false, true, true),
+      tentativeSoumise: new SimpleChange(false, true, true),
+    });
+    fixture.detectChanges();
+
+    const content = fixture.nativeElement.textContent as string;
+    expect(content).toContain('Titre');
+    expect(content).toContain('Se concentrer');
+    expect(content).toContain('Se connecter');
+    expect(content).not.toContain('Les bonnes réponses sont agrégées.');
+
+    fixture.destroy();
+    TestBed.resetTestingModule();
   });
 
   it('grays and locks the QCM once the learner attempt is submitted', () => {

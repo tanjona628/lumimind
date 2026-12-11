@@ -42,6 +42,7 @@ describe('quiz list display helpers', () => {
   it('keeps status, level, management and question-bank labels consistent', () => {
     expect(libelleNiveauQuiz('MOYEN')).toBe('Intermédiaire');
     expect(libelleStatutQuiz('PUBLIE')).toBe('Publié');
+    expect(libelleStatutQuiz('VALIDE_N1')).toBe('Validé');
     expect(classeStatutQuiz('PUBLIE')).toContain('bg-[#DFF7E5]');
     expect(peutGererQuiz(quiz({ statut: 'BROUILLON' }))).toBe(true);
     expect(peutGererQuiz(quiz({ statut: 'PUBLIE' }))).toBe(false);

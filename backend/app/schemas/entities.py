@@ -204,6 +204,8 @@ class QuizAttemptFormFieldResultRead(ApiModel):
     reussie: bool
     points_obtenus: float
     points_possibles: float
+    reponse: str = ""
+    reponse_correcte: str = ""
 
 
 class QuizAttemptQuestionResultRead(ApiModel):

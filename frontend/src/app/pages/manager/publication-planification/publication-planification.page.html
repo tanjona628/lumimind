@@ -300,12 +300,11 @@
             </div>
             <label class="date-field">
               Date de début
-              <input
-                type="date"
-                lang="fr"
-                [(ngModel)]="datePublication"
+              <app-date-picker
+                [(value)]="datePublication"
                 [min]="dateLocaleActuelle"
                 [disabled]="!publicationPossible || sauvegardeEnCours"
+                ariaLabel="Date de début"
               />
             </label>
           </section>
@@ -318,12 +317,11 @@
               </div>
               <label class="date-field">
                 Date de fin
-                <input
-                  type="date"
-                  lang="fr"
-                  [(ngModel)]="dateFinPublication"
+                <app-date-picker
+                  [(value)]="dateFinPublication"
                   [min]="datePublication || dateLocaleActuelle"
                   [disabled]="(!publicationPossible && item.statut !== 'PUBLIE') || sauvegardeEnCours"
+                  ariaLabel="Date de fin de publication"
                 />
               </label>
             </section>
@@ -337,12 +335,11 @@
               </div>
               <label class="date-field">
                 Date de fin
-                <input
-                  type="date"
-                  lang="fr"
-                  [(ngModel)]="dateFinAcces"
+                <app-date-picker
+                  [(value)]="dateFinAcces"
                   [min]="datePublication || dateLocaleActuelle"
                   [disabled]="!publicationPossible || sauvegardeEnCours"
+                  ariaLabel="Date de fin d’accès"
                 />
               </label>
             </section>

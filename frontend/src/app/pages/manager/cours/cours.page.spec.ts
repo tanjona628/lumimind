@@ -4,10 +4,12 @@ import { of } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiService, Quiz } from '../../../services/api/api.services';
-import { CoursCatalogue } from './cours-catalogue.facade';
+import { CoursCatalogue, CoursCatalogueFacade } from './cours-catalogue.facade';
 import { CoursPage } from './cours.page';
 import { GlobalContentExportService } from './global-content-export.service';
 import { CourseDetailExportService } from './course-detail-export.service';
+import { CreationCoursDocxPreviewService } from '../creation-cours/services/documents/docx/creation-cours-docx-preview.service';
+import { ModuleCours } from '../creation-cours/creation-cours.models';
 
 describe('CoursPage', () => {
   let component: CoursPage;
@@ -24,6 +26,7 @@ describe('CoursPage', () => {
     const apiMock = {
       getCourses: vi.fn(() => of([])),
       getQuizzes: vi.fn(() => of([{ id: 'quiz-1', cours_id: 'c1' }])),
+      getCourseDocumentById: vi.fn(() => of(new Blob(['document']))),
       updateCourseSchedule: vi.fn(() =>
         of({
           id: 'c1',
@@ -63,6 +66,10 @@ describe('CoursPage', () => {
         {
           provide: CourseDetailExportService,
           useValue: { export: exportDetail },
+        },
+        {
+          provide: CreationCoursDocxPreviewService,
+          useValue: { preparerApercu: vi.fn() },
         },
       ],
     }).compileComponents();
@@ -456,6 +463,178 @@ describe('CoursPage', () => {
     expect(component.demarrerCreationQuizInitiale).toBe(false);
     expect(component.modeQuestionsCours).toBe('quiz');
     expect(component.titreQuizInitial).toBe('');
+  });
+
+  it('remplace les autres documents par un aperçu de deux QCM et ouvre la liste complète', () => {
+    const quizzes = ['QCM sécurité', 'QCM qualité', 'QCM avancé'].map((titre, index) => ({
+      id: `quiz-${index + 1}`,
+      titre,
+      description: '',
+      cours_id: 'c1',
+      module_id: null,
+      questions: [],
+      niveau: 'INTERMEDIAIRE',
+      langue: 'fr',
+      statut: 'BROUILLON',
+      cree_par: 'manager-1',
+      cree_le: '2026-12-10T00:00:00Z',
+      settings: { questionBank: false, courseId: 'c1' },
+    })) satisfies Quiz[];
+    vi.mocked(api.getQuizzes).mockReturnValue(of(quizzes));
+    component.selectedCourse = {
+      id: 'c1',
+      titre: 'Cours test',
+      description: '',
+      statut: 'BROUILLON',
+      categorie: '',
+      ligneId: '',
+      planId: '',
+      fonctionId: '',
+      processusLabel: '',
+      ligneLabel: '',
+      planLabel: '',
+      fonctionLabel: '',
+      duree: '',
+      nombreDocuments: 0,
+      objectifs: [],
+      modules: [],
+      image: '',
+      courseModules: [],
+    } satisfies CoursCatalogue;
+
+    component.chargerQuizsCours();
+    fixture.detectChanges();
+
+    expect(component.nombreQuiz('c1')).toBe(3);
+    expect(component.qcmsDuCoursApercu().map((quiz) => quiz.titre)).toEqual([
+      'QCM sécurité',
+      'QCM qualité',
+    ]);
+    expect(fixture.nativeElement.textContent).not.toContain('Autres documents');
+    expect(fixture.nativeElement.textContent).not.toContain('QCM avancé');
+
+    const viewMore = Array.from(
+      fixture.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>,
+    ).find((button) => button.textContent?.trim() === 'Voir plus');
+    expect(viewMore).toBeDefined();
+    viewMore?.click();
+
+    expect(component.quizsDuCoursOuverts).toBe(true);
+    expect(component.modeQuestionsCours).toBe('quiz');
+  });
+
+  it('affiche les documents avant leur table des matières et permet de revenir à la liste', () => {
+    const catalogue = TestBed.inject(CoursCatalogueFacade);
+    vi.spyOn(catalogue, 'getExcelTocSupplement').mockReturnValue(of([]));
+    const document = {
+      key: 'document-1',
+      id: 'document-1',
+      nom: 'Support.xlsx',
+      format: 'xlsx',
+      legacy: false,
+      nombreElements: 5,
+    } as const;
+    component.selectedCourse = {
+      id: 'c1',
+      titre: 'Cours test',
+      description: '',
+      statut: 'BROUILLON',
+      categorie: '',
+      ligneId: '',
+      planId: '',
+      fonctionId: '',
+      processusLabel: '',
+      ligneLabel: '',
+      planLabel: '',
+      fonctionLabel: '',
+      duree: '',
+      nombreDocuments: 1,
+      objectifs: [],
+      modules: [],
+      image: '',
+      courseModules: [],
+      documentsApercu: [document],
+    } satisfies CoursCatalogue;
+    component.documentActif = document;
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.textContent).toContain('Documents du cours');
+    const documentButton = fixture.nativeElement.querySelector(
+      '[aria-label="Consulter la table des matières de Support.xlsx"]',
+    ) as HTMLButtonElement;
+    expect(documentButton.textContent).toContain('5 contenus');
+    documentButton.click();
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.textContent).toContain('Table des matières');
+    expect(fixture.nativeElement.textContent).toContain('Support.xlsx');
+    const backButton = fixture.nativeElement.querySelector(
+      '[aria-label="Retour à la liste des documents"]',
+    ) as HTMLButtonElement;
+    backButton.click();
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.textContent).toContain('Documents du cours');
+  });
+
+  it('affiche le nombre de contenus du DOCX et sa table des matières après sélection', () => {
+    const docxPreview = TestBed.inject(CreationCoursDocxPreviewService);
+    const document = {
+      key: 'docx-1',
+      id: 'docx-1',
+      nom: 'support.docx',
+      format: 'docx',
+      legacy: false,
+    } as const;
+    const modulesImportes: ModuleCours[] = Array.from({ length: 5 }, (_, index) => ({
+      code: String(index + 1).padStart(2, '0'),
+      titre: `Module ${index + 1}`,
+      lecons: [
+        {
+          code: `${index + 1}.1`,
+          titre: 'Contenu',
+          complete: false,
+          contenu: '',
+        },
+      ],
+    }));
+    vi.spyOn(docxPreview, 'preparerApercu').mockImplementation((file, onSuccess) =>
+      onSuccess({
+        planPdfExtrait: modulesImportes,
+        modeExtractionDocx: 'headings',
+        nombrePagesDocx: 1,
+        sourceNumerosPagesDocx: 'table_of_contents',
+        documentApercu: file,
+      }),
+    );
+    component.selectedCourse = {
+      id: 'course-docx',
+      titre: 'Cours DOCX',
+      description: '',
+      statut: 'BROUILLON',
+      categorie: '',
+      ligneId: '',
+      planId: '',
+      fonctionId: '',
+      processusLabel: '',
+      ligneLabel: '',
+      planLabel: '',
+      fonctionLabel: '',
+      duree: '',
+      nombreDocuments: 1,
+      objectifs: [],
+      modules: [],
+      image: '',
+      courseModules: [],
+      documentsApercu: [document],
+    } satisfies CoursCatalogue;
+
+    component.ouvrirDocument(document);
+
+    expect(component.documentListeOuverte).toBe(false);
+    expect(docxPreview.preparerApercu).toHaveBeenCalledOnce();
+    expect(component.modulesDuDocumentActif()).toHaveLength(5);
+    expect(component.libelleElementsDocument(document)).toBe('5 contenus');
   });
 
   it('ouvre directement la liste des quiz depuis le compteur du cours', () => {

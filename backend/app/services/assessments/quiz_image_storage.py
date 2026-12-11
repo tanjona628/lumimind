@@ -1,12 +1,18 @@
 from __future__ import annotations
 
-import os
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from uuid import UUID, uuid4
 
 from fastapi import HTTPException, UploadFile
+from starlette.concurrency import run_in_threadpool
 
-QUIZ_OPTION_IMAGE_ROOT = Path(__file__).resolve().parents[2] / "storage" / "quiz_option_images"
+from app.services.storage.object_storage import (
+    get_object,
+    object_exists,
+    put_file,
+)
+
 MAX_QUIZ_OPTION_IMAGE_SIZE = 5 * 1024 * 1024
 IMAGE_FORMATS = {
     "image/jpeg": (".jpg", lambda signature: signature.startswith(b"\xff\xd8\xff")),
@@ -15,38 +21,29 @@ IMAGE_FORMATS = {
     "image/gif": (".gif", lambda signature: signature.startswith((b"GIF87a", b"GIF89a"))),
     "image/bmp": (".bmp", lambda signature: signature.startswith(b"BM")),
     "image/avif": (".avif", lambda signature: signature[4:8] == b"ftyp" and signature[8:12] in {b"avif", b"avis"}),
-    "image/svg+xml": (
-        ".svg",
-        lambda signature: b"<svg" in signature.lower() or b":svg" in signature.lower(),
-    ),
 }
 
 
-def quiz_option_image_path(image_id: str) -> Path:
+def quiz_option_image_key(image_id: str) -> str:
     try:
         safe_id = str(UUID(image_id))
     except ValueError as error:
         raise HTTPException(status_code=404, detail="Image de réponse introuvable.") from error
-    matches = list(QUIZ_OPTION_IMAGE_ROOT.glob(f"{safe_id}.*"))
-    if len(matches) != 1:
-        raise HTTPException(status_code=404, detail="Image de réponse introuvable.")
-    return matches[0]
+    return f"quizzes/option-images/{safe_id}"
 
 
-async def save_quiz_option_image(upload: UploadFile) -> Path:
+async def save_quiz_option_image(upload: UploadFile) -> str:
     image_format = IMAGE_FORMATS.get(upload.content_type or "")
     if image_format is None:
         raise HTTPException(status_code=400, detail="Formats acceptés : JPEG, PNG et WebP.")
 
     extension, signature_check = image_format
     image_id = uuid4()
-    destination = QUIZ_OPTION_IMAGE_ROOT / f"{image_id}{extension}"
-    temporary = destination.with_name(f".{image_id}.tmp")
-    size = 0
-    signature = bytearray()
+    with TemporaryDirectory(prefix="quiz-option-image-") as directory:
+        temporary = Path(directory) / f"{image_id}{extension}"
+        size = 0
+        signature = bytearray()
 
-    try:
-        destination.parent.mkdir(parents=True, exist_ok=True)
         with temporary.open("wb") as output:
             while chunk := await upload.read(256 * 1024):
                 size += len(chunk)
@@ -58,9 +55,19 @@ async def save_quiz_option_image(upload: UploadFile) -> Path:
 
         if size == 0 or not signature_check(bytes(signature)):
             raise HTTPException(status_code=400, detail="Le contenu transmis n’est pas une image valide.")
-        os.replace(temporary, destination)
-    except Exception:
-        temporary.unlink(missing_ok=True)
-        raise
+        await run_in_threadpool(
+            put_file,
+            quiz_option_image_key(str(image_id)),
+            temporary,
+            upload.content_type or "application/octet-stream",
+        )
 
-    return destination
+    return str(image_id)
+
+
+def quiz_option_image_exists(image_id: str) -> bool:
+    return object_exists(quiz_option_image_key(image_id))
+
+
+def get_quiz_option_image(image_id: str) -> tuple[bytes, str] | None:
+    return get_object(quiz_option_image_key(image_id))

@@ -35,6 +35,7 @@ from app.models.entities import (
 from app.routers import quizzes as quizzes_router
 from app.services.assessments import quiz_generation
 from app.services.assessments import quiz_image_storage
+from app.services.storage import object_storage
 from app.services.assessments.quiz_generation_context import (
     MAX_QUIZ_CONTEXT_CHARACTERS,
     build_module_quiz_context,
@@ -562,12 +563,13 @@ def test_visual_identification_requires_images_and_exactly_one_correct_answer():
 
 def test_form_question_checks_every_field_against_its_expected_answer(
     assessment_client: TestClient,
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path,
 ):
-    monkeypatch.setattr(quiz_image_storage, "QUIZ_OPTION_IMAGE_ROOT", tmp_path)
     image_id = "11111111-1111-4111-8111-111111111111"
-    (tmp_path / f"{image_id}.png").write_bytes(b"\x89PNG\r\n\x1a\nvalid-png")
+    object_storage.put_bytes(
+        quiz_image_storage.quiz_option_image_key(image_id),
+        b"\x89PNG\r\n\x1a\nvalid-png",
+        "image/png",
+    )
     payload = _quiz_payload()
     question = payload["questions"][0]
     question.update(
@@ -659,6 +661,8 @@ def test_form_question_checks_every_field_against_its_expected_answer(
             "reussie": True,
             "points_obtenus": 2,
             "points_possibles": 2,
+            "reponse": "Pompe A",
+            "reponse_correcte": "Pompe A",
         },
         {
             "id": "pressure",
@@ -666,6 +670,8 @@ def test_form_question_checks_every_field_against_its_expected_answer(
             "reussie": True,
             "points_obtenus": 2,
             "points_possibles": 2,
+            "reponse": "2.50",
+            "reponse_correcte": "2.5",
         },
     ]
     learner_question = quizzes_router._public_questions([question], reveal_answers=False)[0]
@@ -706,6 +712,8 @@ def test_form_question_checks_every_field_against_its_expected_answer(
                 "reussie": True,
                 "points_obtenus": 10,
                 "points_possibles": 10,
+                "reponse": "Pompe A",
+                "reponse_correcte": "Pompe A",
             },
             {
                 "id": "pressure",
@@ -713,6 +721,8 @@ def test_form_question_checks_every_field_against_its_expected_answer(
                 "reussie": False,
                 "points_obtenus": 0,
                 "points_possibles": 10,
+                "reponse": "incorrect",
+                "reponse_correcte": "2.5",
             },
         ],
     }
@@ -720,10 +730,7 @@ def test_form_question_checks_every_field_against_its_expected_answer(
 
 def test_quiz_option_image_upload_and_retrieval(
     assessment_client: TestClient,
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path,
 ):
-    monkeypatch.setattr(quiz_image_storage, "QUIZ_OPTION_IMAGE_ROOT", tmp_path)
     image = b"\x89PNG\r\n\x1a\nvalid-png-content"
 
     uploaded = assessment_client.post(

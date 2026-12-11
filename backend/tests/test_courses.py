@@ -39,6 +39,7 @@ from app.services.courses import (
 from app.services.courses.course_pdf_crop import _tableau_textuel_coherent
 from app.services.identity import keycloak as keycloak_service
 from app.services.integrations.plpf_references import ADMINISTRATION_LINES
+from app.services.storage import object_storage
 
 JETON = {
     "sub": "cours-test-manager",
@@ -219,6 +220,29 @@ def test_creation_cours_sans_cree_par_est_attribuee_au_jeton(cours_client: TestC
     mine = cours_client.get("/api/courses/my-courses")
     assert mine.status_code == 200, mine.text
     assert [item["id"] for item in mine.json()] == [course["id"]]
+
+
+def test_document_cours_televerse_depuis_minio_est_telechargeable(cours_client: TestClient):
+    created = cours_client.post(
+        "/api/courses",
+        json={"titre": "Document MinIO", **PLPF_LOCAL},
+    )
+    assert created.status_code == 201, created.text
+    course_id = created.json()["id"]
+    pdf_bytes = b"%PDF-1.7\nDocument de test"
+
+    uploaded = cours_client.post(
+        f"/api/courses/{course_id}/documents",
+        data={"document_format": "pdf", "source_modules_json": "[]"},
+        files={"file": ("support.pdf", pdf_bytes, "application/pdf")},
+    )
+    assert uploaded.status_code == 201, uploaded.text
+
+    downloaded = cours_client.get(uploaded.json()["url"])
+
+    assert downloaded.status_code == 200
+    assert downloaded.content == pdf_bytes
+    assert downloaded.headers["content-type"] == "application/pdf"
 
 
 def test_manager_cannot_create_course_outside_assigned_process(cours_client: TestClient):
@@ -476,10 +500,7 @@ def test_analyse_pdf_preserve_les_cellules_fusionnees_pour_editeur(cours_client:
 
 def test_admin_createur_peut_enregistrer_et_relire_son_xlsx_sans_delegation(
     cours_client: TestClient,
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path,
 ):
-    monkeypatch.setattr(course_office_storage, "COURSE_OFFICE_ROOT", tmp_path / "office")
     app.dependency_overrides[decode_access_token] = lambda: {
         **JETON,
         "sub": "delegated-admin-subject",
@@ -1085,10 +1106,7 @@ def test_cours_sert_le_pdf_depuis_la_ged(
 
 def test_cours_stocke_et_sert_le_pdf_televerse(
     cours_client: TestClient,
-    tmp_path,
-    monkeypatch: pytest.MonkeyPatch,
 ):
-    monkeypatch.setattr(course_pdf_storage, "COURSE_PDF_ROOT", tmp_path / "storage" / "ged" / "cours")
     created = cours_client.post(
         "/api/courses",
         json={"titre": "Support local", **PLPF_LOCAL},
@@ -1124,10 +1142,7 @@ def test_cours_stocke_et_sert_le_pdf_televerse(
 
 def test_cours_stocke_et_sert_le_docx_sans_conversion(
     cours_client: TestClient,
-    tmp_path,
-    monkeypatch: pytest.MonkeyPatch,
 ):
-    monkeypatch.setattr(course_docx, "COURSE_DOCUMENT_ROOT", tmp_path / "storage" / "ged" / "cours")
     created = cours_client.post(
         "/api/courses",
         json={"titre": "Support DOCX", **PLPF_LOCAL},
@@ -1445,12 +1460,7 @@ def test_creation_cours_enregistre_les_sous_chapitres_et_pages_pdf(cours_client:
 
 def test_apercu_contenu_module_restitue_ses_sources_et_leurs_references(
     cours_client: TestClient,
-    tmp_path,
-    monkeypatch: pytest.MonkeyPatch,
 ):
-    storage_root = tmp_path / "ged"
-    monkeypatch.setattr(course_pdf_storage, "COURSE_PDF_ROOT", storage_root)
-    monkeypatch.setattr(course_docx, "COURSE_DOCUMENT_ROOT", storage_root)
     created = cours_client.post(
         "/api/courses",
         json={
@@ -1492,9 +1502,11 @@ def test_apercu_contenu_module_restitue_ses_sources_et_leurs_references(
     assert created.status_code == 201, created.text
     course = created.json()
     module = course["modules"][0]
-    docx_path = storage_root / course["id"] / "document.docx"
-    docx_path.parent.mkdir(parents=True)
-    docx_path.write_bytes(b"docx placeholder")
+    object_storage.put_bytes(
+        course_docx.course_docx_key(course["id"]),
+        b"docx placeholder",
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    )
 
     response = cours_client.get(
         f"/api/courses/{course['id']}/modules/{module['id']}/content-preview"
@@ -1523,11 +1535,7 @@ def test_apercu_contenu_module_restitue_ses_sources_et_leurs_references(
 
 def test_apercu_module_pdf_signale_que_le_texte_nest_pas_extrait(
     cours_client: TestClient,
-    tmp_path,
-    monkeypatch: pytest.MonkeyPatch,
 ):
-    storage_root = tmp_path / "ged"
-    monkeypatch.setattr(course_pdf_storage, "COURSE_PDF_ROOT", storage_root)
     created = cours_client.post(
         "/api/courses",
         json={
@@ -1539,13 +1547,16 @@ def test_apercu_module_pdf_signale_que_le_texte_nest_pas_extrait(
     assert created.status_code == 201, created.text
     course = created.json()
     module = course["modules"][0]
-    pdf_path = storage_root / course["id"] / "document.pdf"
-    pdf_path.parent.mkdir(parents=True)
     document = pymupdf.open()
     document.new_page()
     document.new_page()
-    document.save(pdf_path)
+    pdf_bytes = document.tobytes()
     document.close()
+    object_storage.put_bytes(
+        course_pdf_storage.course_pdf_key(course["id"]),
+        pdf_bytes,
+        "application/pdf",
+    )
 
     response = cours_client.get(
         f"/api/courses/{course['id']}/modules/{module['id']}/content-preview"
@@ -1573,11 +1584,7 @@ def test_apercu_module_pdf_signale_que_le_texte_nest_pas_extrait(
 
 def test_apercu_module_docx_extrait_le_contenu_et_les_tableaux_du_module(
     cours_client: TestClient,
-    tmp_path,
-    monkeypatch: pytest.MonkeyPatch,
 ):
-    storage_root = tmp_path / "ged"
-    monkeypatch.setattr(course_docx, "COURSE_DOCUMENT_ROOT", storage_root)
     created = cours_client.post(
         "/api/courses",
         json={
@@ -1592,8 +1599,6 @@ def test_apercu_module_docx_extrait_le_contenu_et_les_tableaux_du_module(
     assert created.status_code == 201, created.text
     course = created.json()
     module = course["modules"][0]
-    docx_path = storage_root / course["id"] / "document.docx"
-    docx_path.parent.mkdir(parents=True)
     document = Document()
     document.add_paragraph("Module sécurité", style="Heading 1")
     document.add_paragraph("Introduction à la sécurité.", style="Normal")
@@ -1603,7 +1608,13 @@ def test_apercu_module_docx_extrait_le_contenu_et_les_tableaux_du_module(
     table.cell(0, 1).text = "Protection"
     document.add_paragraph("Module intervention", style="Heading 1")
     document.add_paragraph("Contenu à ne pas inclure.", style="Normal")
-    document.save(docx_path)
+    docx_bytes = BytesIO()
+    document.save(docx_bytes)
+    object_storage.put_bytes(
+        course_docx.course_docx_key(course["id"]),
+        docx_bytes.getvalue(),
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    )
 
     response = cours_client.get(
         f"/api/courses/{course['id']}/modules/{module['id']}/content-preview"
@@ -1627,11 +1638,7 @@ def test_apercu_module_docx_extrait_le_contenu_et_les_tableaux_du_module(
 
 def test_apercu_module_extrait_le_texte_pdf_jusqua_la_page_precedant_le_module_suivant(
     cours_client: TestClient,
-    tmp_path,
-    monkeypatch: pytest.MonkeyPatch,
 ):
-    storage_root = tmp_path / "ged"
-    monkeypatch.setattr(course_pdf_storage, "COURSE_PDF_ROOT", storage_root)
     created = cours_client.post(
         "/api/courses",
         json={
@@ -1646,15 +1653,18 @@ def test_apercu_module_extrait_le_texte_pdf_jusqua_la_page_precedant_le_module_s
     assert created.status_code == 201, created.text
     course = created.json()
     module = course["modules"][0]
-    pdf_path = storage_root / course["id"] / "document.pdf"
-    pdf_path.parent.mkdir(parents=True)
     document = pymupdf.open()
     document.new_page().insert_text((72, 72), "Page hors du module")
     document.new_page().insert_text((72, 72), "Texte de la page deux")
     document.new_page()
     document.new_page().insert_text((72, 72), "Texte du module suivant")
-    document.save(pdf_path)
+    pdf_bytes = document.tobytes()
     document.close()
+    object_storage.put_bytes(
+        course_pdf_storage.course_pdf_key(course["id"]),
+        pdf_bytes,
+        "application/pdf",
+    )
 
     response = cours_client.get(
         f"/api/courses/{course['id']}/modules/{module['id']}/content-preview"

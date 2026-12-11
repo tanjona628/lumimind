@@ -39,7 +39,7 @@
       </div>
 
       @if (documentSelectionne) {
-        @if (documentSelectionne.source_modules?.length) {
+        @if (modulesDocument(documentSelectionne).length) {
           <nav class="course-outline-list">
             @for (module of modulesDocument(documentSelectionne); track module.id) {
               <section class="course-outline-module">
@@ -75,6 +75,10 @@
               </section>
             }
           </nav>
+        } @else if (chargementSommaire) {
+          <p class="course-outline-empty">Chargement de la table des matières Excel…</p>
+        } @else if (erreurSommaire) {
+          <p class="course-outline-empty">{{ erreurSommaire }}</p>
         } @else {
           <p class="course-outline-empty">
             Aucune table des matières n’a été définie pour ce document.

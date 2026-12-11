@@ -166,13 +166,43 @@ describe('UserComponent', () => {
     expect(component.descriptionMenu).toContain('sondages');
   });
 
+  it('keeps the assigned courses visible when learners select Consignes & QCM', () => {
+    component.selectionnerMenu('Consignes & QCM');
+    fixture.detectChanges();
+
+    expect(component.menuActif).toBe('Cours_QCM');
+    expect(fixture.nativeElement.querySelector('h1')?.textContent.trim()).toBe('Consignes & QCM');
+    expect(fixture.nativeElement.textContent).toContain('Formation sécurité');
+    expect(fixture.nativeElement.textContent).not.toContain('Cette rubrique sera renseignée');
+  });
+
   it('displays assigned courses and navigates to the dedicated reader', () => {
     fixture.detectChanges();
 
-    expect(fixture.nativeElement.querySelector('h1')?.textContent.trim()).toBe('Mes QCM');
+    expect(fixture.nativeElement.querySelector('h1')?.textContent.trim()).toBe('Consignes & QCM');
     expect(component.coursFiltres.map((cours) => cours.titre)).toEqual(['Formation sécurité']);
     expect(fixture.nativeElement.querySelector('table')).not.toBeNull();
     expect(fixture.nativeElement.textContent).toContain('1 QCM');
+  });
+
+  it('ends the course loading state with a retryable error when the request never responds', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.spyOn(api, 'getAssignedCourses').mockReturnValue(NEVER);
+
+      component.chargerCours();
+      expect(component.chargement).toBe(true);
+
+      await vi.advanceTimersByTimeAsync(20_000);
+
+      expect(component.chargement).toBe(false);
+      expect(component.erreur).toContain('prend trop de temps');
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('[aria-label="Chargement des formations"]')).toBeNull();
+      expect(fixture.nativeElement.textContent).toContain('Les formations n’ont pas pu être chargées');
+    } finally {
+      vi.useRealTimers();
+    }
     expect(fixture.nativeElement.textContent).not.toContain('Formations qui vous sont attribuées');
     const searchInput = fixture.nativeElement.querySelector('input[type="search"]');
     expect(searchInput?.closest('header')).toBe(

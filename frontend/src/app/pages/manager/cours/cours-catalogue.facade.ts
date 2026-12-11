@@ -64,6 +64,7 @@ export interface QuizStatistics {
   quizCountByCourse: Map<string, number>;
   questionCountByCourse: Map<string, number>;
   associatedQuizCountByCourse: Map<string, number>;
+  quizzesByCourse: Map<string, Quiz[]>;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -228,8 +229,10 @@ export class CoursCatalogueFacade {
         const quizCountByCourse = new Map<string, number>();
         const questionCountByCourse = new Map<string, number>();
         const associatedQuizCountByCourse = new Map<string, number>();
+        const quizzesByCourse = new Map<string, Quiz[]>();
         for (const quiz of quizzes) {
-          if (!quiz.cours_id) continue;
+          const courseId = quiz.cours_id ?? quiz.settings?.courseId;
+          if (!courseId) continue;
           const settings = quiz.settings as
             | { questionBank?: boolean }
             | undefined;
@@ -242,22 +245,30 @@ export class CoursCatalogueFacade {
 
           if (estBanqueDeQuestions) {
             questionCountByCourse.set(
-              quiz.cours_id,
-              (questionCountByCourse.get(quiz.cours_id) ?? 0) + (quiz.questions?.length ?? 0),
+              courseId,
+              (questionCountByCourse.get(courseId) ?? 0) + (quiz.questions?.length ?? 0),
             );
             continue;
           }
 
           associatedQuizCountByCourse.set(
-            quiz.cours_id,
-            (associatedQuizCountByCourse.get(quiz.cours_id) ?? 0) + 1,
+            courseId,
+            (associatedQuizCountByCourse.get(courseId) ?? 0) + 1,
           );
           quizCountByCourse.set(
-            quiz.cours_id,
-            (quizCountByCourse.get(quiz.cours_id) ?? 0) + 1,
+            courseId,
+            (quizCountByCourse.get(courseId) ?? 0) + 1,
           );
+          const courseQuizzes = quizzesByCourse.get(courseId) ?? [];
+          courseQuizzes.push(quiz);
+          quizzesByCourse.set(courseId, courseQuizzes);
         }
-        return { quizCountByCourse, questionCountByCourse, associatedQuizCountByCourse };
+        return {
+          quizCountByCourse,
+          questionCountByCourse,
+          associatedQuizCountByCourse,
+          quizzesByCourse,
+        };
       }),
     );
   }
@@ -333,10 +344,20 @@ export class CoursCatalogueFacade {
       }),
     );
     const formatPrincipal = this.formatPrincipal(course);
-    const modulesSourceLegacy = adapterModulesSource(course.source_modules, {
-      document: formatPrincipal ? `Document ${formatPrincipal.toUpperCase()} principal` : 'Document principal',
-      documentFormat: formatPrincipal ?? undefined,
-    });
+    const metadataSourceLegacy =
+      documentsCours.length === 1
+        ? {
+            document: documentsCours[0].nom,
+            documentId: documentsCours[0].id,
+            documentFormat: documentsCours[0].format,
+          }
+        : {
+            document: formatPrincipal
+              ? `Document ${formatPrincipal.toUpperCase()} principal`
+              : 'Document principal',
+            documentFormat: formatPrincipal ?? undefined,
+          };
+    const modulesSourceLegacy = adapterModulesSource(course.source_modules, metadataSourceLegacy);
     const signatureModules = (modules: ModuleApercu[]): string =>
       JSON.stringify(modules.map(({ titre, items }) => [titre, items]));
     const sourceLegacyDejaPresente = (course.documents ?? []).some(
@@ -458,12 +479,13 @@ export class CoursCatalogueFacade {
       nom: document.nom,
       format: document.format,
       legacy: false,
-      nombreElements:
-        document.source_modules?.reduce(
+      nombreElements: document.source_modules?.length
+        ? document.source_modules.reduce(
           (total, module) =>
             total + (module.lecons ?? []).reduce((count, lecon) => count + this.titresLeconsSource(lecon).length, 0),
           0,
-        ) ?? 0,
+        )
+        : undefined,
     }));
     const formatsDejaRepresentes = new Set((course.documents ?? []).map((document) => document.format));
     const documentsLegacy: Array<{
@@ -485,7 +507,7 @@ export class CoursCatalogueFacade {
         nombreElements:
           format === 'xlsx'
             ? undefined
-            : this.compterLeconsSource(course.source_modules ?? []),
+            : this.compterLeconsSource(course.source_modules ?? []) || undefined,
       });
     }
     return documents;

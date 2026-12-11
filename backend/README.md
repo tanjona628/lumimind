@@ -92,14 +92,13 @@ dans le `PATH`, ou construisez l'image `backend/Dockerfile`, qui contient
 LibreOffice et les polices de substitution pour Carlito/Calibri et
 Caladea/Cambria. Le binaire peut être précisé avec `LIBREOFFICE_BINARY`.
 
-Le cache des PDF convertis est écrit dans
-`backend/app/storage/ged/pdf-cache` par défaut. En déploiement, configurez
-`GED_PDF_CACHE_DIR` vers un volume persistant, inscriptible par l'utilisateur
-du backend. L'image Docker utilise `/data/cache` ; montez un volume sur ce
-chemin. Une seule conversion est exécutée à la fois par processus, c'est
-pourquoi l'image lance Uvicorn avec un worker. Les variables de configuration
-et secrets requis par l'application doivent être injectés par l'environnement
-de déploiement.
+Le cache des PDF convertis est temporaire et écrit dans le dossier temporaire
+du système par défaut. `GED_PDF_CACHE_DIR` peut le rediriger vers un autre
+dossier local inscriptible ; ce cache est régénérable et ne contient pas la
+copie de référence des fichiers métier. Une seule conversion est exécutée à la
+fois par processus, c'est pourquoi l'image lance Uvicorn avec un worker. Les
+variables de configuration et secrets requis par l'application doivent être
+injectés par l'environnement de déploiement.
 
 Exemple de construction et lancement local (fournir également les variables
 de configuration du backend via l'environnement ou un gestionnaire de secrets) :
@@ -137,6 +136,66 @@ $env:INFISICAL_ENV = "dev"
 $env:INFISICAL_PROJECT_ID = "<project-id>"
 python app.py
 ```
+
+### Stockage MinIO des fichiers
+
+Tous les fichiers métier persistants (documents de cours, images de réponses et
+pages de modules) sont stockés dans un bucket MinIO privé. Le backend ne bascule
+pas vers un stockage local si MinIO est absent : il vérifie l'accès au bucket au
+démarrage. Les copies temporaires utilisées pour valider ou traiter un document
+sont placées dans le dossier temporaire du système et supprimées à l'arrêt du
+processus.
+
+Ajoutez ces secrets dans l'environnement Infisical sélectionné par
+`INFISICAL_ENV`, puis créez le bucket privé une fois dans MinIO :
+
+- `OBJECT_STORAGE_ENDPOINT_URL` : URL de l'API S3, par exemple `http://127.0.0.1:9000`
+- `OBJECT_STORAGE_BUCKET` : nom du bucket déjà créé, par exemple `lumimind`
+- `OBJECT_STORAGE_ACCESS_KEY` et `OBJECT_STORAGE_SECRET_KEY` : identifiants MinIO
+- `OBJECT_STORAGE_REGION` : région S3, généralement `us-east-1` pour MinIO
+
+L'endpoint et les identifiants restent côté backend. Ne rendez pas le bucket
+public et ne placez pas ces secrets dans le frontend ou dans Git.
+
+Les clés MinIO suivent une structure stable basée sur les UUID, sans intégrer
+les titres ou noms de fichiers modifiables :
+
+```text
+courses/{course-id}/documents/{document-id}/document.{format}
+courses/{course-id}/source/document.{format}
+courses/{course-id}/modules/{module-id}/pages/{page}.webp
+quizzes/option-images/{image-id}
+```
+
+Les dossiers visibles dans la console sont des préfixes S3. Les noms d'origine
+et les titres restent dans la base de données. Utilisez des buckets séparés
+pour `dev` et la production afin d'éviter de mélanger les fichiers de test.
+
+Avant le premier démarrage, transférez les anciens fichiers du disque vers les
+clés standardisées. Le mode `--dry-run` compte les fichiers sans les transférer :
+
+```powershell
+infisical run --env=dev -- python -m app.scripts.migrate_local_storage_to_minio --dry-run
+```
+
+Après avoir vérifié le compte, exécutez la migration réelle :
+
+```powershell
+infisical run --env=dev -- python -m app.scripts.migrate_local_storage_to_minio
+```
+
+Si des fichiers ont déjà été transférés avec les anciens préfixes MinIO,
+arrêtez temporairement le backend, prévisualisez leur déplacement, puis lancez
+la migration. Elle copie chaque objet vers la nouvelle clé, vérifie taille et
+ETag, puis supprime l'ancienne clé uniquement après vérification réussie :
+
+```powershell
+infisical run --env=dev -- python -m app.scripts.migrate_minio_key_layout --dry-run
+infisical run --env=dev -- python -m app.scripts.migrate_minio_key_layout
+```
+
+Les deux scripts sont idempotents. La migration depuis les anciens dossiers
+locaux ne supprime pas les fichiers source.
 
 ## Documentation API
 

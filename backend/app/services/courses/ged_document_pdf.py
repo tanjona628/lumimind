@@ -16,7 +16,7 @@ logger = logging.getLogger(__name__)
 GED_PDF_CACHE_DIR = Path(
     os.getenv(
         "GED_PDF_CACHE_DIR",
-        str(Path(__file__).resolve().parents[2] / "storage" / "ged" / "pdf-cache"),
+        str(Path(tempfile.gettempdir()) / "lumimind" / "ged-pdf-cache"),
     )
 )
 LIBREOFFICE_TIMEOUT_SECONDS = 120
