@@ -141,10 +141,12 @@ python app.py
 
 Tous les fichiers métier persistants (documents de cours, images de réponses et
 pages de modules) sont stockés dans un bucket MinIO privé. Le backend ne bascule
-pas vers un stockage local si MinIO est absent : il vérifie l'accès au bucket au
-démarrage. Les copies temporaires utilisées pour valider ou traiter un document
-sont placées dans le dossier temporaire du système et supprimées à l'arrêt du
-processus.
+pas vers un stockage local si MinIO est absent. L'API vérifie l'accès au bucket
+au démarrage et journalise une erreur si le stockage est indisponible, mais
+continue de démarrer pour laisser accessibles les routes qui n'en dépendent pas.
+Les opérations de fichiers échouent tant que MinIO n'est pas rétabli. Les copies
+temporaires utilisées pour valider ou traiter un document sont placées dans le
+dossier temporaire du système et supprimées à l'arrêt du processus.
 
 Ajoutez ces secrets dans l'environnement Infisical sélectionné par
 `INFISICAL_ENV`, puis créez le bucket privé une fois dans MinIO :

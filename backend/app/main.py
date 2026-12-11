@@ -2,6 +2,7 @@ import asyncio
 import logging
 from contextlib import asynccontextmanager, suppress
 
+from botocore.exceptions import BotoCoreError
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.exc import OperationalError, ProgrammingError
@@ -60,7 +61,13 @@ async def _publier_cours_programmes() -> None:
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    verify_storage_ready()
+    try:
+        verify_storage_ready()
+    except (BotoCoreError, RuntimeError, ValueError):
+        logger.exception(
+            "MinIO est indisponible au démarrage. L’API démarre quand même; "
+            "les opérations nécessitant le stockage échoueront tant qu’il ne sera pas rétabli."
+        )
     parametrage.precharger_tables()
     scheduler = asyncio.create_task(_publier_cours_programmes())
     try:
