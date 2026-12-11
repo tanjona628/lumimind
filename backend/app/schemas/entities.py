@@ -384,6 +384,65 @@ class AssessmentRead(ApiModel):
     commentaire_correction: str | None = None
 
 
+class SurveyGroupDraft(ApiModel):
+    id: str = Field(min_length=1, max_length=100)
+    titre: str = Field(min_length=1, max_length=255)
+    description: str = Field(default="", max_length=10000)
+    ordre: int = Field(ge=0)
+    questions: list[AssessmentQuestion] = Field(default_factory=list, max_length=200)
+
+
+class SurveyDraftCreate(ApiModel):
+    schemaVersion: Literal["1.0"]
+    standard: Literal["LUMIMIND_ASSESSMENT_V1"]
+    kind: Literal["SURVEY"]
+    settings: dict[str, Any]
+    questions: list[AssessmentQuestion] = Field(default_factory=list, max_length=200)
+    groups: list[SurveyGroupDraft] = Field(default_factory=list, max_length=100)
+
+    @model_validator(mode="after")
+    def valider_structure(self) -> SurveyDraftCreate:
+        if not self.groups and not self.questions:
+            raise ValueError("Un sondage doit contenir au moins une question.")
+        return self
+
+
+class SurveyGroupCreate(ApiModel):
+    titre: str = Field(min_length=1, max_length=255)
+    description: str = Field(default="", max_length=10000)
+
+    @model_validator(mode="after")
+    def valider_titre(self) -> SurveyGroupCreate:
+        self.titre = self.titre.strip()
+        if not self.titre:
+            raise ValueError("Le titre de la section est obligatoire.")
+        return self
+
+
+class SurveyGroupUpdate(SurveyGroupCreate):
+    pass
+
+
+class SurveyGroupOrderUpdate(ApiModel):
+    group_ids: list[str] = Field(min_length=1, max_length=100)
+
+
+class SurveyQuestionOrderUpdate(ApiModel):
+    question_ids: list[str] = Field(min_length=1, max_length=200)
+
+
+class SurveyGroupRead(ApiModel):
+    id: str
+    titre: str
+    description: str
+    ordre: int
+    questions: list[dict[str, Any]]
+
+
+class SurveyRead(AssessmentRead):
+    groups: list[SurveyGroupRead] = Field(default_factory=list)
+
+
 class SurveyCorrectionRequest(ApiModel):
     commentaire: str = Field(min_length=1, max_length=4000)
 

@@ -452,15 +452,105 @@ export class ApiService {
     return this.http.get<SurveyRecord[]>(this.endpoint('/surveys/mes'));
   }
 
-  createSurvey(survey: AssessmentDraftPayload<SurveyEditorSettings>): Observable<SurveyRecord> {
+  createSurvey(survey: SurveyDraftPayload<SurveyEditorSettings>): Observable<SurveyRecord> {
     return this.http.post<SurveyRecord>(this.endpoint('/surveys'), survey);
   }
 
   updateSurvey(
     id: string,
-    survey: AssessmentDraftPayload<SurveyEditorSettings>,
+    survey: SurveyDraftPayload<SurveyEditorSettings>,
   ): Observable<SurveyRecord> {
     return this.http.put<SurveyRecord>(this.endpoint(`/surveys/${id}`), survey);
+  }
+
+  getSurveyGroups(surveyId: string): Observable<SurveyGroupDraft[]> {
+    return this.http.get<SurveyGroupDraft[]>(this.endpoint(`/surveys/${surveyId}/groups`));
+  }
+
+  createSurveyGroup(
+    surveyId: string,
+    group: Pick<SurveyGroupDraft, 'titre' | 'description'>,
+  ): Observable<SurveyGroupDraft> {
+    return this.http.post<SurveyGroupDraft>(this.endpoint(`/surveys/${surveyId}/groups`), group);
+  }
+
+  updateSurveyGroup(
+    surveyId: string,
+    groupId: string,
+    group: Pick<SurveyGroupDraft, 'titre' | 'description'>,
+  ): Observable<SurveyGroupDraft> {
+    return this.http.put<SurveyGroupDraft>(
+      this.endpoint(`/surveys/${surveyId}/groups/${groupId}`),
+      group,
+    );
+  }
+
+  deleteSurveyGroup(surveyId: string, groupId: string): Observable<void> {
+    return this.http.delete<void>(this.endpoint(`/surveys/${surveyId}/groups/${groupId}`));
+  }
+
+  duplicateSurveyGroup(surveyId: string, groupId: string): Observable<SurveyGroupDraft> {
+    return this.http.post<SurveyGroupDraft>(
+      this.endpoint(`/surveys/${surveyId}/groups/${groupId}/dupliquer`),
+      {},
+    );
+  }
+
+  reorderSurveyGroups(surveyId: string, groupIds: string[]): Observable<SurveyGroupDraft[]> {
+    return this.http.put<SurveyGroupDraft[]>(this.endpoint(`/surveys/${surveyId}/groups/order`), {
+      group_ids: groupIds,
+    });
+  }
+
+  createSurveyQuestion(
+    surveyId: string,
+    groupId: string,
+    question: AssessmentQuestionDraft,
+  ): Observable<AssessmentQuestionDraft> {
+    return this.http.post<AssessmentQuestionDraft>(
+      this.endpoint(`/surveys/${surveyId}/groups/${groupId}/questions`),
+      question,
+    );
+  }
+
+  updateSurveyQuestion(
+    surveyId: string,
+    groupId: string,
+    questionId: string,
+    question: AssessmentQuestionDraft,
+  ): Observable<AssessmentQuestionDraft> {
+    return this.http.put<AssessmentQuestionDraft>(
+      this.endpoint(`/surveys/${surveyId}/groups/${groupId}/questions/${questionId}`),
+      question,
+    );
+  }
+
+  deleteSurveyQuestion(surveyId: string, groupId: string, questionId: string): Observable<void> {
+    return this.http.delete<void>(
+      this.endpoint(`/surveys/${surveyId}/groups/${groupId}/questions/${questionId}`),
+    );
+  }
+
+  duplicateSurveyQuestion(
+    surveyId: string,
+    groupId: string,
+    questionId: string,
+  ): Observable<AssessmentQuestionDraft> {
+    return this.http.post<AssessmentQuestionDraft>(
+      this.endpoint(`/surveys/${surveyId}/groups/${groupId}/questions/${questionId}/dupliquer`),
+      {},
+    );
+  }
+
+  reorderSurveyQuestions(
+    surveyId: string,
+    groupId: string,
+    questionIds: string[],
+  ): Observable<AssessmentQuestionDraft[]> {
+    return this.http.put<AssessmentQuestionDraft[]>(
+      this.endpoint(`/surveys/${surveyId}/groups/${groupId}/questions/order`),
+      { question_ids: questionIds },
+    );
   }
 
   publishSurvey(id: string): Observable<SurveyRecord> {
@@ -730,7 +820,19 @@ export interface QuizQuestion {
   source?: AssessmentQuestionSource | null;
 }
 
-export interface SurveyRecord extends AssessmentDraftPayload<SurveyEditorSettings> {
+export interface SurveyGroupDraft {
+  id: string;
+  titre: string;
+  description: string;
+  ordre: number;
+  questions: AssessmentQuestionDraft[];
+}
+
+export type SurveyDraftPayload<TSettings> = AssessmentDraftPayload<TSettings> & {
+  groups?: SurveyGroupDraft[];
+};
+
+export interface SurveyRecord extends SurveyDraftPayload<SurveyEditorSettings> {
   id: string;
   cours_id: string | null;
   statut: 'BROUILLON' | 'SOUMIS_N1' | 'CORRECTION_REQUISE' | 'VALIDE_N1' | 'PLANIFIE' | 'PUBLIE' | 'ARCHIVE';

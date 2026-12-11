@@ -2473,6 +2473,105 @@ def test_survey_create_update_publish_and_delete_are_persisted(
     assert cannot_delete_published.status_code == 409
 
 
+def test_survey_hierarchy_persists_groups_questions_and_order(
+    assessment_client: TestClient,
+):
+    payload = _survey_payload()
+    first_question = payload["questions"][0]
+    second_question = {
+        **first_question,
+        "id": "s-q-2",
+        "type": "SHORT_TEXT",
+        "title": "Votre suggestion",
+        "matrixRows": [],
+        "matrixColumns": [],
+    }
+    payload["questions"] = [first_question, second_question]
+    payload["groups"] = [
+        {
+            "id": "group-intro",
+            "titre": "Participation",
+            "description": "",
+            "ordre": 0,
+            "questions": [first_question],
+        },
+        {
+            "id": "group-feedback",
+            "titre": "Votre avis",
+            "description": "Vos retours",
+            "ordre": 1,
+            "questions": [second_question],
+        },
+    ]
+
+    created = assessment_client.post("/api/surveys", json=payload)
+    assert created.status_code == 201
+    survey = created.json()
+    assert [group["titre"] for group in survey["groups"]] == ["Participation", "Votre avis"]
+    assert [question["id"] for question in survey["questions"]] == ["s-q-1", "s-q-2"]
+
+    reordered = assessment_client.put(
+        f"/api/surveys/{survey['id']}/groups/order",
+        json={"group_ids": ["group-feedback", "group-intro"]},
+    )
+    assert reordered.status_code == 200
+    listed = assessment_client.get(f"/api/surveys/{survey['id']}/groups")
+    assert [group["id"] for group in listed.json()] == ["group-feedback", "group-intro"]
+
+    updated_group = assessment_client.put(
+        f"/api/surveys/{survey['id']}/groups/group-intro",
+        json={"titre": "Introduction", "description": "Contexte"},
+    )
+    assert updated_group.status_code == 200
+    assert updated_group.json()["titre"] == "Introduction"
+
+    created_group = assessment_client.post(
+        f"/api/surveys/{survey['id']}/groups",
+        json={"titre": "À supprimer", "description": ""},
+    )
+    assert created_group.status_code == 201
+    assert assessment_client.delete(
+        f"/api/surveys/{survey['id']}/groups/{created_group.json()['id']}"
+    ).status_code == 204
+
+    third_question = {**second_question, "id": "s-q-3", "title": "Nouvelle question"}
+    created_question = assessment_client.post(
+        f"/api/surveys/{survey['id']}/groups/group-intro/questions",
+        json=third_question,
+    )
+    assert created_question.status_code == 201
+    third_question["title"] = "Question modifiée"
+    updated_question = assessment_client.put(
+        f"/api/surveys/{survey['id']}/groups/group-intro/questions/s-q-3",
+        json=third_question,
+    )
+    assert updated_question.status_code == 200
+    assert updated_question.json()["title"] == "Question modifiée"
+    assert assessment_client.delete(
+        f"/api/surveys/{survey['id']}/groups/group-intro/questions/s-q-3"
+    ).status_code == 204
+
+    duplicated_question = assessment_client.post(
+        f"/api/surveys/{survey['id']}/groups/group-feedback/questions/s-q-2/dupliquer",
+        json={},
+    )
+    assert duplicated_question.status_code == 201
+    assert duplicated_question.json()["id"].startswith("Q")
+
+    duplicated_group = assessment_client.post(
+        f"/api/surveys/{survey['id']}/groups/group-feedback/dupliquer",
+        json={},
+    )
+    assert duplicated_group.status_code == 201
+    assert duplicated_group.json()["id"] not in {"group-feedback", "group-intro"}
+    assert duplicated_group.json()["questions"][0]["id"] != "s-q-2"
+
+    refreshed = assessment_client.get("/api/surveys").json()
+    saved = next(item for item in refreshed if item["id"] == survey["id"])
+    assert len(saved["groups"]) == 3
+    assert len({question["id"] for question in saved["questions"]}) == 4
+
+
 def test_survey_requires_submission_before_admin_validation(assessment_client: TestClient):
     created = assessment_client.post("/api/surveys", json=_survey_payload())
     survey_id = created.json()["id"]

@@ -2,20 +2,20 @@ import { CommonModule } from '@angular/common';
 import { ChangeDetectorRef, Component, EventEmitter, Input, OnChanges, Output, SimpleChanges, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import {
-  AssessmentDraftPayload,
   AssessmentQuestionDraft,
-  AssessmentQuestionType,
+  SurveyDraftPayload,
   SurveyEditorSettings,
+  SurveyGroupDraft,
 } from '../../../services/api/api.services';
 import { AssessmentQuestionEditorService } from '../shared/assessment-question-editor.service';
 import { AssessmentCreationContext } from '../shared/assessment-creation-context';
-import { CreationProgressComponent } from '../components/creation-progress/creation-progress.component';
+import { SondageBuilderComponent } from './sondage-builder.component';
 import { SondageFacade, SurveyListItem } from './sondage.facade';
 
 @Component({
   selector: 'app-manager-sondage',
   standalone: true,
-  imports: [CommonModule, FormsModule, CreationProgressComponent],
+  imports: [CommonModule, FormsModule, SondageBuilderComponent],
   templateUrl: './sondage.page.html',
   styles: [
     `
@@ -42,7 +42,7 @@ export class SondagePage implements OnChanges {
   recherche = '';
   filtreActif = 'Tous';
   editeurOuvert = false;
-  ongletEditeur: 'questions' | 'parametres' = 'questions';
+  ongletEditeur: 'questions' | 'apercu' | 'parametres' = 'questions';
   afficherApercuJson = false;
   erreur = '';
   erreurChargement = '';
@@ -53,22 +53,13 @@ export class SondagePage implements OnChanges {
   sondageIdEnCours: string | null = null;
   sondages: SurveyListItem[] = [];
   sondageSettings: SurveyEditorSettings = this.nouveauxParametres();
-  questions: AssessmentQuestionDraft[] = [];
+  groupes: SurveyGroupDraft[] = [];
+
+  get questions(): AssessmentQuestionDraft[] {
+    return this.groupes.flatMap((groupe) => groupe.questions);
+  }
 
   readonly filtres = ['Tous', 'Brouillon', 'En attente', 'Correction requise', 'Actif', 'Archivé'];
-  readonly typesQuestion: Array<{ value: AssessmentQuestionType; label: string }> = [
-    { value: 'SINGLE_CHOICE', label: 'Choix unique' },
-    { value: 'MULTIPLE_CHOICE', label: 'Choix multiples' },
-    { value: 'SHORT_TEXT', label: 'Texte court' },
-    { value: 'LONG_TEXT', label: 'Texte long' },
-    { value: 'RATING', label: 'Échelle de notation' },
-    { value: 'NPS', label: 'Recommandation (NPS)' },
-    { value: 'DROPDOWN', label: 'Liste déroulante' },
-    { value: 'DATE', label: 'Date' },
-    { value: 'RANKING', label: 'Classement' },
-    { value: 'MATRIX', label: 'Matrice' },
-  ];
-
   private readonly changeDetector = inject(ChangeDetectorRef);
 
   constructor(
@@ -107,6 +98,22 @@ export class SondagePage implements OnChanges {
     };
   }
 
+  private nouvelIdGroupe(): string {
+    return `group-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  }
+
+  private copierQuestion(question: AssessmentQuestionDraft): AssessmentQuestionDraft {
+    return {
+      ...question,
+      options: (question.options ?? []).map((option) => ({ ...option })),
+      formFields: (question.formFields ?? []).map((field) => ({ ...field })),
+      matrixRows: (question.matrixRows ?? []).map((row) => ({ ...row })),
+      matrixColumns: (question.matrixColumns ?? []).map((column) => ({ ...column })),
+      correctOptionIds: [...(question.correctOptionIds ?? [])],
+      correctMatrix: question.correctMatrix ? { ...question.correctMatrix } : undefined,
+    };
+  }
+
   chargerSondages(): void {
     this.chargement = true;
     this.erreurChargement = '';
@@ -142,7 +149,15 @@ export class SondagePage implements OnChanges {
     this.sondageSettings = this.nouveauxParametres();
     this.sondageSettings.title = context.titre;
     this.sondageSettings.description = context.description;
-    this.questions = [this.questionEditor.createQuestion('SINGLE_CHOICE', 'SURVEY')];
+    this.groupes = [
+      {
+        id: this.nouvelIdGroupe(),
+        titre: 'Section 1',
+        description: '',
+        ordre: 0,
+        questions: [this.questionEditor.createQuestion('SINGLE_CHOICE', 'SURVEY')],
+      },
+    ];
     this.commentaireCorrectionSondage = '';
   }
 
@@ -181,51 +196,26 @@ export class SondagePage implements OnChanges {
     const comment = this.questionEditor.createQuestion('LONG_TEXT', 'SURVEY');
     comment.title = 'Quel changement concret proposeriez-vous pour la prochaine session ?';
     comment.required = false;
-    this.questions = [rating, choice, nps, comment];
+    this.groupes = [
+      {
+        id: this.nouvelIdGroupe(),
+        titre: 'Participation',
+        description: '',
+        ordre: 0,
+        questions: [rating, choice],
+      },
+      {
+        id: this.nouvelIdGroupe(),
+        titre: 'Votre avis',
+        description: '',
+        ordre: 1,
+        questions: [nps, comment],
+      },
+    ];
     this.erreur = '';
   }
 
-  ajouterQuestion(type: AssessmentQuestionType = 'SINGLE_CHOICE'): void {
-    this.questionEditor.addQuestion(this.questions, type, 'SURVEY');
-  }
-
-  supprimerQuestion(index: number): void {
-    this.questionEditor.removeQuestion(this.questions, index);
-  }
-
-  deplacerQuestion(index: number, direction: -1 | 1): void {
-    this.questionEditor.moveQuestion(this.questions, index, direction);
-  }
-
-  changerTypeQuestion(question: AssessmentQuestionDraft): void {
-    this.questionEditor.changeQuestionType(question, 'SURVEY');
-  }
-
-  ajouterOption(question: AssessmentQuestionDraft): void {
-    this.questionEditor.addOption(question, 'SURVEY');
-  }
-
-  ajouterElementMatrice(question: AssessmentQuestionDraft, axis: 'row' | 'column'): void {
-    this.questionEditor.addMatrixElement(question, axis);
-  }
-
-  supprimerElementMatrice(
-    question: AssessmentQuestionDraft,
-    axis: 'row' | 'column',
-    index: number,
-  ): void {
-    this.questionEditor.removeMatrixElement(question, axis, index);
-  }
-
-  deplacerOption(question: AssessmentQuestionDraft, index: number, direction: -1 | 1): void {
-    this.questionEditor.moveOption(question, index, direction);
-  }
-
-  supprimerOption(question: AssessmentQuestionDraft, index: number): void {
-    this.questionEditor.removeOption(question, index);
-  }
-
-  get payloadSondage(): AssessmentDraftPayload<SurveyEditorSettings> {
+  get payloadSondage(): SurveyDraftPayload<SurveyEditorSettings> {
     const managerCreation = this.creationInitiale
       ? {
           classification: {
@@ -254,8 +244,21 @@ export class SondagePage implements OnChanges {
         ...question,
         options: question.options.map((option) => ({ ...option })),
         matrixRows: question.matrixRows.map((option) => ({ ...option })),
+        formFields: question.formFields.map((field) => ({ ...field })),
         matrixColumns: question.matrixColumns.map((option) => ({ ...option })),
         correctOptionIds: [],
+      })),
+      groups: this.groupes.map((groupe, index) => ({
+        ...groupe,
+        ordre: index,
+        questions: groupe.questions.map((question) => ({
+          ...question,
+          options: question.options.map((option) => ({ ...option })),
+          matrixRows: question.matrixRows.map((option) => ({ ...option })),
+          formFields: question.formFields.map((field) => ({ ...field })),
+          matrixColumns: question.matrixColumns.map((option) => ({ ...option })),
+          correctOptionIds: [],
+        })),
       })),
     };
   }
@@ -334,11 +337,21 @@ export class SondagePage implements OnChanges {
   ouvrirSondage(sondage: SurveyListItem): void {
     if (sondage.status !== 'Brouillon' && sondage.status !== 'Correction requise') return;
     this.sondageSettings = { ...sondage.payload.settings };
-    this.questions = sondage.payload.questions.map((question) => ({
-      ...question,
-      options: question.options.map((option) => ({ ...option })),
-      correctOptionIds: [...question.correctOptionIds],
-    }));
+    this.groupes = sondage.payload.groups?.length
+      ? sondage.payload.groups.map((groupe, index) => ({
+          ...groupe,
+          ordre: index,
+          questions: groupe.questions.map((question) => this.copierQuestion(question)),
+        }))
+      : [
+          {
+            id: this.nouvelIdGroupe(),
+            titre: 'Section 1',
+            description: '',
+            ordre: 0,
+            questions: sondage.payload.questions.map((question) => this.copierQuestion(question)),
+          },
+        ];
     this.editeurOuvert = true;
     this.sondageIdEnCours = sondage.id;
     this.commentaireCorrectionSondage = sondage.commentaireCorrection ?? '';

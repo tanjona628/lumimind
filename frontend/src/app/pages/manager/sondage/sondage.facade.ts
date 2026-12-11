@@ -2,15 +2,15 @@ import { Injectable } from '@angular/core';
 import { Observable, map } from 'rxjs';
 
 import {
-  AssessmentDraftPayload,
   ApiService,
   SurveyEditorSettings,
+  SurveyDraftPayload,
   SurveyRecord,
 } from '../../../services/api/api.services';
 
 export interface SurveyListItem {
   id: string;
-  payload: AssessmentDraftPayload<SurveyEditorSettings>;
+  payload: SurveyDraftPayload<SurveyEditorSettings>;
   status:
     | 'Brouillon'
     | 'En attente'
@@ -35,7 +35,7 @@ export class SondageFacade {
 
   save(
     id: string | null,
-    payload: AssessmentDraftPayload<SurveyEditorSettings>,
+    payload: SurveyDraftPayload<SurveyEditorSettings>,
   ): Observable<SurveyListItem> {
     const request = id ? this.api.updateSurvey(id, payload) : this.api.createSurvey(payload);
     return request.pipe(map((survey) => this.toListItem(survey)));
@@ -76,6 +76,18 @@ export class SondageFacade {
         kind: survey.kind,
         settings: { ...survey.settings },
         questions: survey.questions,
+        groups: survey.groups?.map((group) => ({
+          ...group,
+          questions: group.questions.map((question) => ({
+            ...question,
+            options: (question.options ?? []).map((option) => ({ ...option })),
+            formFields: (question.formFields ?? []).map((field) => ({ ...field })),
+            matrixRows: (question.matrixRows ?? []).map((row) => ({ ...row })),
+            matrixColumns: (question.matrixColumns ?? []).map((column) => ({ ...column })),
+            correctOptionIds: [...(question.correctOptionIds ?? [])],
+            correctMatrix: question.correctMatrix ? { ...question.correctMatrix } : undefined,
+          })),
+        })),
       },
       status,
       commentaireCorrection: survey.commentaire_correction,

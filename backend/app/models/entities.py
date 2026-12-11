@@ -590,6 +590,45 @@ class Survey(Base):
     mis_a_jour_le: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
     )
+    groups: Mapped[list[SurveyGroup]] = relationship(
+        back_populates="survey",
+        cascade="all, delete-orphan",
+        order_by="SurveyGroup.ordre",
+    )
+
+
+class SurveyGroup(Base):
+    __tablename__ = "sondage_groupes"
+    __table_args__ = (
+        UniqueConstraint("sondage_id", "ordre", name="uq_sondage_groupes_ordre"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uuid_value)
+    sondage_id: Mapped[str] = mapped_column(ForeignKey("sondages.id", ondelete="CASCADE"), nullable=False)
+    titre: Mapped[str] = mapped_column(String(255), nullable=False)
+    description: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    ordre: Mapped[int] = mapped_column(Integer, nullable=False)
+    survey: Mapped[Survey] = relationship(back_populates="groups")
+    questions: Mapped[list[SurveyQuestion]] = relationship(
+        back_populates="group",
+        cascade="all, delete-orphan",
+        order_by="SurveyQuestion.ordre",
+    )
+
+
+class SurveyQuestion(Base):
+    __tablename__ = "sondage_questions"
+    __table_args__ = (
+        UniqueConstraint("groupe_id", "question_id", name="uq_sondage_questions_id_groupe"),
+        UniqueConstraint("groupe_id", "ordre", name="uq_sondage_questions_ordre"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uuid_value)
+    groupe_id: Mapped[str] = mapped_column(ForeignKey("sondage_groupes.id", ondelete="CASCADE"), nullable=False)
+    question_id: Mapped[str] = mapped_column(String(100), nullable=False)
+    contenu: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    ordre: Mapped[int] = mapped_column(Integer, nullable=False)
+    group: Mapped[SurveyGroup] = relationship(back_populates="questions")
 
 
 class EvaluationTest(Base):

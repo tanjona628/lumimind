@@ -1,0 +1,555 @@
+<section class="survey-builder" aria-label="Constructeur de sondage">
+  <header class="builder-header">
+    <div class="builder-brand">
+      <span class="builder-logo" aria-hidden="true">L</span>
+      <input
+        aria-label="Titre du sondage"
+        [(ngModel)]="settings.title"
+        maxlength="255"
+        placeholder="Titre du sondage"
+        class="builder-title"
+      />
+    </div>
+
+    <nav class="builder-tabs" aria-label="Sections du constructeur">
+      <button type="button" [class.active]="onglet === 'questions'" (click)="choisirOnglet('questions')">
+        Questions
+      </button>
+      <button type="button" [class.active]="onglet === 'apercu'" (click)="choisirOnglet('apercu')">
+        Aperçu
+      </button>
+      <button type="button" [class.active]="onglet === 'parametres'" (click)="choisirOnglet('parametres')">
+        Réglages
+      </button>
+    </nav>
+
+    <div class="builder-header-actions">
+      <button type="button" class="button button-quiet" (click)="cancelRequested.emit()">Retour</button>
+      <button
+        type="button"
+        class="button button-primary"
+        [disabled]="chargement"
+        (click)="saveRequested.emit()"
+      >
+        {{ chargement ? 'Enregistrement...' : 'Enregistrer' }}
+      </button>
+    </div>
+  </header>
+
+  @if (commentaireCorrection) {
+    <div class="builder-notice" role="note">
+      <strong>Corrections demandées par l’administrateur</strong>
+      <span>{{ commentaireCorrection }}</span>
+    </div>
+  }
+
+  @if (erreur) {
+    <p class="builder-message error-message" role="alert">{{ erreur }}</p>
+  }
+  @if (message) {
+    <p class="builder-message success-message" role="status">{{ message }}</p>
+  }
+
+  <div
+    class="builder-layout"
+    [class.preview-layout]="onglet !== 'questions'"
+    [class.has-active-question]="!!questionActive"
+  >
+    @if (onglet === 'questions') {
+      <aside class="builder-structure" aria-label="Structure du sondage">
+        <div class="structure-heading">
+          <strong>Structure</strong>
+          <span>{{ questions.length }} question(s)</span>
+        </div>
+
+        <div cdkDropList [cdkDropListData]="groupes" (cdkDropListDropped)="reordonnerGroupes($event)">
+          @for (group of groupes; track group.id) {
+            <section class="structure-group" cdkDrag>
+              <div class="group-title">
+                <button type="button" class="drag-handle" cdkDragHandle aria-label="Déplacer la section">⠿</button>
+                <input [(ngModel)]="group.titre" aria-label="Nom de la section" />
+                <button
+                  type="button"
+                  class="icon-button group-action"
+                  [attr.aria-label]="'Dupliquer ' + group.titre"
+                  (click)="dupliquerGroupe(group)"
+                >⧉</button>
+                <button
+                  type="button"
+                  class="icon-button group-action"
+                  [attr.aria-label]="'Supprimer ' + group.titre"
+                  (click)="supprimerGroupe(group)"
+                >×</button>
+              </div>
+              <div
+                class="group-questions"
+                [id]="'survey-questions-' + group.id"
+                cdkDropList
+                [cdkDropListData]="group.questions"
+                [cdkDropListConnectedTo]="identifiantsListesQuestions"
+                (cdkDropListDropped)="deplacerQuestionParGlisser($event, group)"
+              >
+                @for (question of group.questions; track question.id; let index = $index) {
+                  <button
+                    type="button"
+                    class="structure-question"
+                    [class.selected]="questionSelectionneeId === question.id"
+                    cdkDrag
+                    (click)="groupeSelectionneId = group.id; questionSelectionneeId = question.id"
+                  >
+                    <span class="drag-handle question-drag-handle" cdkDragHandle aria-hidden="true">⠿</span>
+                    <span class="question-number">{{ index + 1 }}</span>
+                    <span class="structure-question-copy">
+                      <span class="structure-question-title">{{ question.title || 'Question sans titre' }}</span>
+                      <span class="structure-question-type">{{ libelleType(question.type) }}</span>
+                    </span>
+                  </button>
+                }
+              </div>
+              <button
+                type="button"
+                class="text-action add-structure-question"
+                (click)="ouvrirSelecteurPourGroupe(group)"
+              >
+                + Ajouter une question
+              </button>
+            </section>
+          }
+        </div>
+        <button type="button" class="new-group-button" (click)="ajouterGroupe()">+ Nouvelle section</button>
+      </aside>
+    }
+
+    <main class="builder-main">
+      @if (onglet === 'questions') {
+        @if (questionActive; as question) {
+          <div class="question-editor">
+            <article class="question-card">
+              <span class="eyebrow">Question {{ indexQuestionActive + 1 }}</span>
+              <div class="question-title-row">
+                <input
+                  aria-label="Énoncé de la question"
+                  [(ngModel)]="question.title"
+                  placeholder="Votre question"
+                  class="question-title-input"
+                />
+                <button type="button" class="type-chip" (click)="ouvrirSelecteurType()">
+                  {{ libelleType(question.type) }} <span aria-hidden="true">⌄</span>
+                </button>
+              </div>
+
+              @if (typesAvecOptions(question.type)) {
+                <div class="editor-options">
+                  <span class="eyebrow">Réponses</span>
+                  @for (option of question.options; track option.id; let optionIndex = $index) {
+                    <div class="editor-option">
+                      <span class="option-marker" [class.checkbox-marker]="question.type === 'MULTIPLE_CHOICE'"></span>
+                      @if (question.type === 'RANKING') {
+                        <button
+                          type="button"
+                          class="rank-move"
+                          [disabled]="optionIndex === 0"
+                          aria-label="Monter la réponse"
+                          (click)="deplacerOption(question, optionIndex, -1)"
+                        >↑</button>
+                        <button
+                          type="button"
+                          class="rank-move"
+                          [disabled]="optionIndex === question.options.length - 1"
+                          aria-label="Descendre la réponse"
+                          (click)="deplacerOption(question, optionIndex, 1)"
+                        >↓</button>
+                      }
+                      <input
+                        [attr.aria-label]="'Réponse ' + (optionIndex + 1)"
+                        [(ngModel)]="option.label"
+                        [placeholder]="'Réponse ' + (optionIndex + 1)"
+                      />
+                      <button
+                        type="button"
+                        class="icon-button"
+                        [attr.aria-label]="'Supprimer la réponse ' + (optionIndex + 1)"
+                        (click)="supprimerOption(question, optionIndex)"
+                      >×</button>
+                    </div>
+                  }
+                  <button type="button" class="text-action" (click)="ajouterOption(question)">+ Ajouter</button>
+                </div>
+              } @else if (question.type === 'MATRIX') {
+                <div class="matrix-editor">
+                  <div class="editor-options">
+                    <span class="eyebrow">Lignes</span>
+                    @for (row of question.matrixRows; track row.id; let rowIndex = $index) {
+                      <div class="editor-option">
+                        <input [(ngModel)]="row.label" [placeholder]="'Élément ' + (rowIndex + 1)" />
+                        <button
+                          type="button"
+                          class="icon-button"
+                          [attr.aria-label]="'Supprimer la ligne ' + (rowIndex + 1)"
+                          (click)="supprimerElementMatrice(question, 'row', rowIndex)"
+                        >×</button>
+                      </div>
+                    }
+                    <button type="button" class="text-action" (click)="ajouterElementMatrice(question, 'row')">
+                      + Ajouter une ligne
+                    </button>
+                  </div>
+                  <div class="editor-options">
+                    <span class="eyebrow">Colonnes</span>
+                    @for (column of question.matrixColumns; track column.id; let columnIndex = $index) {
+                      <div class="editor-option">
+                        <input [(ngModel)]="column.label" [placeholder]="'Choix ' + (columnIndex + 1)" />
+                        <button
+                          type="button"
+                          class="icon-button"
+                          [attr.aria-label]="'Supprimer la colonne ' + (columnIndex + 1)"
+                          (click)="supprimerElementMatrice(question, 'column', columnIndex)"
+                        >×</button>
+                      </div>
+                    }
+                    <button type="button" class="text-action" (click)="ajouterElementMatrice(question, 'column')">
+                      + Ajouter une colonne
+                    </button>
+                  </div>
+                </div>
+              } @else if (question.type === 'RATING' || question.type === 'NPS') {
+                <div class="scale-editor">
+                  <span class="eyebrow">Échelle</span>
+                  <label>
+                    <span>De</span>
+                    <input type="number" [(ngModel)]="question.minimum" aria-label="Valeur minimale" />
+                  </label>
+                  <label>
+                    <span>à</span>
+                    <input type="number" [(ngModel)]="question.maximum" aria-label="Valeur maximale" />
+                  </label>
+                </div>
+              } @else {
+                <div class="question-type-hint">
+                  {{ question.type === 'SHORT_TEXT' ? 'Réponse sur une ligne' :
+                     question.type === 'LONG_TEXT' ? 'Réponse sur plusieurs lignes' :
+                     question.type === 'DATE' ? 'Sélecteur de date' : 'Saisissez la réponse attendue.' }}
+                </div>
+              }
+            </article>
+
+            <span class="eyebrow live-preview-label">Aperçu en direct</span>
+            <article class="live-preview-card">
+              <strong>{{ question.title || 'Votre question' }}@if (question.required) { <span class="required-mark">*</span> }</strong>
+              @if (question.description) {
+                <span class="preview-help">{{ question.description }}</span>
+              }
+              @if (question.type === 'DROPDOWN') {
+                <select disabled class="preview-select">
+                  <option>Choisissez une réponse</option>
+                  @for (option of question.options; track option.id) {
+                    <option>{{ option.label }}</option>
+                  }
+                </select>
+              } @else if (question.type === 'RANKING') {
+                <ol class="preview-ranking">
+                  @for (option of question.options; track option.id; let index = $index) {
+                    <li>{{ option.label || 'Réponse ' + (index + 1) }}</li>
+                  }
+                </ol>
+              } @else if (typesAvecOptions(question.type)) {
+                <div class="preview-options">
+                  @for (option of question.options; track option.id; let index = $index) {
+                    <div class="preview-option">
+                      <span class="option-marker" [class.checkbox-marker]="question.type === 'MULTIPLE_CHOICE'"></span>
+                      {{ option.label || 'Réponse ' + (index + 1) }}
+                    </div>
+                  }
+                </div>
+              } @else if (question.type === 'MATRIX') {
+                <div class="preview-matrix-scroll">
+                  <table class="preview-matrix">
+                    <thead>
+                      <tr>
+                        <th></th>
+                        @for (column of question.matrixColumns; track column.id) {
+                          <th>{{ column.label }}</th>
+                        }
+                      </tr>
+                    </thead>
+                    <tbody>
+                      @for (row of question.matrixRows; track row.id) {
+                        <tr>
+                          <th>{{ row.label }}</th>
+                          @for (column of question.matrixColumns; track column.id) {
+                            <td><span class="option-marker"></span></td>
+                          }
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+                </div>
+              } @else if (question.type === 'LONG_TEXT') {
+                <textarea disabled rows="3" placeholder="Votre réponse"></textarea>
+              } @else if (question.type === 'RATING' || question.type === 'NPS') {
+                <div class="preview-scale">
+                  @for (value of valeursEchelle(question); track value) {
+                    <span>{{ value }}</span>
+                  }
+                </div>
+              } @else {
+                <input disabled [type]="question.type === 'DATE' ? 'date' : 'text'" placeholder="Votre réponse" />
+              }
+            </article>
+          </div>
+        } @else {
+          <div class="empty-editor">
+            <p>Choisissez une question à gauche, ou ajoutez-en une.</p>
+            <button type="button" class="button button-primary" (click)="selecteurTypeOuvert = true">
+              + Ajouter une question
+            </button>
+          </div>
+        }
+      } @else if (onglet === 'parametres') {
+        <div class="settings-card">
+          <label class="builder-field">
+            <span>Catégorie</span>
+            <input [(ngModel)]="settings.category" placeholder="Formation, qualité, sécurité…" />
+          </label>
+          <label class="builder-field">
+            <span>Description</span>
+            <textarea [(ngModel)]="settings.description" rows="3" placeholder="Décrivez l’objectif du sondage"></textarea>
+          </label>
+          <label class="builder-field">
+            <span>Message de bienvenue</span>
+            <textarea [(ngModel)]="settings.welcomeMessage" rows="3"></textarea>
+          </label>
+          <label class="builder-field">
+            <span>Message de fin</span>
+            <textarea [(ngModel)]="settings.completionMessage" rows="3"></textarea>
+          </label>
+          <div class="settings-grid">
+            <label class="builder-field">
+              <span>Accès au questionnaire</span>
+              <select [(ngModel)]="settings.access">
+                <option value="PUBLIC">Public</option>
+                <option value="LINK">Toute personne avec le lien</option>
+                <option value="AUTHENTICATED">Utilisateurs connectés</option>
+              </select>
+            </label>
+            <label class="builder-field">
+              <span>Confidentialité</span>
+              <select [(ngModel)]="settings.responseMode">
+                <option value="ANONYMOUS">Réponses anonymes</option>
+                <option value="IDENTIFIED">Réponses identifiées</option>
+              </select>
+            </label>
+            <label class="builder-field">
+              <span>Nombre maximal de réponses</span>
+              <input type="number" min="1" [(ngModel)]="settings.responseLimit" placeholder="Illimité" />
+            </label>
+            <label class="builder-field">
+              <span>Ouverture du sondage</span>
+              <input type="datetime-local" [(ngModel)]="settings.availableFrom" />
+            </label>
+            <label class="builder-field">
+              <span>Fermeture du sondage</span>
+              <input type="datetime-local" [(ngModel)]="settings.availableUntil" />
+            </label>
+          </div>
+          <div class="settings-toggles">
+            <label><input type="checkbox" [(ngModel)]="settings.oneResponsePerParticipant" /> Une réponse par participant</label>
+            <label><input type="checkbox" [(ngModel)]="settings.allowResponseEditing" /> Autoriser la modification après envoi</label>
+            <label><input type="checkbox" [(ngModel)]="settings.randomizeQuestions" /> Mélanger les questions</label>
+            <label><input type="checkbox" [(ngModel)]="settings.showProgressBar" /> Afficher la progression</label>
+          </div>
+          <button type="button" class="text-action example-action" (click)="loadExampleRequested.emit()">
+            Charger l’exemple de sondage
+          </button>
+        </div>
+      } @else {
+        <div class="preview-toolbar">
+          <button type="button" class="text-action" (click)="apercuMobile = !apercuMobile">
+            {{ apercuMobile ? 'Vue ordinateur' : 'Vue mobile' }}
+          </button>
+        </div>
+        <section class="respondent-preview" [class.mobile-preview]="apercuMobile">
+          <h1>{{ settings.title || 'Titre du sondage' }}</h1>
+          @if (settings.welcomeMessage) {
+            <p class="preview-help">{{ settings.welcomeMessage }}</p>
+          }
+          @if (settings.showProgressBar) {
+            <div class="progress-track"><span></span></div>
+          }
+          @for (question of questions; track question.id; let index = $index) {
+            <article class="live-preview-card">
+              <strong>{{ index + 1 }}. {{ question.title || 'Question sans titre' }}@if (question.required) { <span class="required-mark">*</span> }</strong>
+              @if (question.description) {
+                <span class="preview-help">{{ question.description }}</span>
+              }
+              @if (question.type === 'DROPDOWN') {
+                <select disabled class="preview-select">
+                  <option>Choisissez une réponse</option>
+                  @for (option of question.options; track option.id) {
+                    <option>{{ option.label }}</option>
+                  }
+                </select>
+              } @else if (question.type === 'RANKING') {
+                <ol class="preview-ranking">
+                  @for (option of question.options; track option.id; let optionIndex = $index) {
+                    <li>{{ option.label || 'Réponse ' + (optionIndex + 1) }}</li>
+                  }
+                </ol>
+              } @else if (typesAvecOptions(question.type)) {
+                <div class="preview-options">
+                  @for (option of question.options; track option.id; let optionIndex = $index) {
+                    <div class="preview-option">
+                      <span class="option-marker" [class.checkbox-marker]="question.type === 'MULTIPLE_CHOICE'"></span>
+                      {{ option.label || 'Réponse ' + (optionIndex + 1) }}
+                    </div>
+                  }
+                </div>
+              } @else if (question.type === 'MATRIX') {
+                <div class="preview-matrix-scroll">
+                  <table class="preview-matrix">
+                    <thead>
+                      <tr>
+                        <th></th>
+                        @for (column of question.matrixColumns; track column.id) {
+                          <th>{{ column.label }}</th>
+                        }
+                      </tr>
+                    </thead>
+                    <tbody>
+                      @for (row of question.matrixRows; track row.id) {
+                        <tr>
+                          <th>{{ row.label }}</th>
+                          @for (column of question.matrixColumns; track column.id) {
+                            <td><span class="option-marker"></span></td>
+                          }
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+                </div>
+              } @else if (question.type === 'LONG_TEXT') {
+                <textarea disabled rows="3" placeholder="Votre réponse"></textarea>
+              } @else if (question.type === 'RATING' || question.type === 'NPS') {
+                <div class="preview-scale">
+                  @for (value of valeursEchelle(question); track value) {
+                    <span>{{ value }}</span>
+                  }
+                </div>
+              } @else {
+                <input disabled [type]="question.type === 'DATE' ? 'date' : 'text'" placeholder="Votre réponse" />
+              }
+            </article>
+          }
+          @if (settings.completionMessage) {
+            <p class="preview-help">{{ settings.completionMessage }}</p>
+          }
+        </section>
+      }
+    </main>
+
+    @if (onglet === 'questions') {
+      @if (questionActive; as question) {
+      <aside class="builder-settings" aria-label="Réglages de la question">
+        <div class="settings-heading">Réglages · Question {{ indexQuestionActive + 1 }}</div>
+        <section class="settings-section">
+          <h2>Réponse</h2>
+          <label class="toggle-row">
+            <span>Obligatoire</span>
+            <input type="checkbox" [(ngModel)]="question.required" />
+          </label>
+        </section>
+        <section class="settings-section">
+          <h2>Texte d’aide</h2>
+          <textarea
+            aria-label="Texte d’aide"
+            rows="3"
+            [(ngModel)]="question.description"
+            placeholder="Précision affichée sous la question"
+          ></textarea>
+        </section>
+        <section class="settings-section">
+          <h2>Logique d’affichage</h2>
+          @if (questionsPrecedentes.length === 0) {
+            <p class="settings-hint">Disponible après une question précédente.</p>
+          } @else {
+            <label class="builder-field compact-field">
+              <span>Afficher si</span>
+              <select
+                [ngModel]="question.showIfQuestionId"
+                (ngModelChange)="changerQuestionCondition(question, $event)"
+              >
+                <option value="">Toujours afficher</option>
+                @for (previous of questionsPrecedentes; track previous.id; let index = $index) {
+                  <option [value]="previous.id">Question {{ index + 1 }} · {{ previous.title || 'Sans titre' }}</option>
+                }
+              </select>
+            </label>
+            @if (question.showIfQuestionId) {
+              @if (optionsCondition(question).length) {
+                <label class="builder-field compact-field">
+                  <span>Si la réponse est</span>
+                  <select [(ngModel)]="question.showIfValue">
+                    @for (value of optionsCondition(question); track value) {
+                      <option [value]="value">{{ value }}</option>
+                    }
+                  </select>
+                </label>
+              } @else {
+                <label class="builder-field compact-field">
+                  <span>Si la réponse est</span>
+                  <input [(ngModel)]="question.showIfValue" placeholder="Valeur attendue" />
+                </label>
+              }
+            }
+          }
+        </section>
+        <section class="settings-actions">
+          <button type="button" class="button button-outline" [disabled]="indexQuestionGroupeActif === 0" (click)="deplacerQuestion(indexQuestionGroupeActif, -1)">
+            ↑ Monter
+          </button>
+          <button type="button" class="button button-outline" [disabled]="indexQuestionGroupeActif < 0 || indexQuestionGroupeActif >= (groupeActif?.questions.length ?? 0) - 1" (click)="deplacerQuestion(indexQuestionGroupeActif, 1)">
+            ↓ Descendre
+          </button>
+          <button type="button" class="button button-outline" (click)="dupliquerQuestion()">Dupliquer</button>
+          <button type="button" class="button button-danger" (click)="supprimerQuestionActive()">Supprimer</button>
+        </section>
+      </aside>
+      }
+    }
+  </div>
+
+  @if (selecteurTypeOuvert) {
+    <div class="modal-backdrop" (click)="selecteurTypeOuvert = false">
+      <section
+        class="type-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="type-modal-title"
+        (click)="$event.stopPropagation()"
+      >
+        <div class="modal-heading">
+          <h2 id="type-modal-title">Type de question</h2>
+          <button type="button" class="icon-button modal-close" aria-label="Fermer" (click)="selecteurTypeOuvert = false">
+            ×
+          </button>
+        </div>
+        <nav class="category-tabs" aria-label="Catégories de questions">
+          @for (category of categoriesTypes; track category.nom) {
+            <button
+              type="button"
+              [class.active]="categorieTypeActive === category.nom"
+              (click)="categorieTypeActive = category.nom"
+            >
+              {{ category.nom }}
+            </button>
+          }
+        </nav>
+        <div class="type-options">
+          @for (type of typesCategorieActive; track type) {
+            <button type="button" (click)="choisirType(type)">{{ libelleType(type) }}</button>
+          }
+        </div>
+      </section>
+    </div>
+  }
+</section>

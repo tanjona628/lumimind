@@ -12,15 +12,17 @@ from app.core.base import obtenir_session
 from app.dependencies import RoleChecker, decode_access_token
 from app.models.entities import Survey, User
 from app.schemas.entities import (
-    AssessmentDraftCreate,
-    AssessmentRead,
     PublicationScheduleUpdate,
+    SurveyDraftCreate,
+    SurveyRead,
     SurveyCorrectionRequest,
 )
 from app.services.assessments.assessment_publication_service import (
     publish_survey_now,
     update_survey_schedule,
 )
+from app.routers.survey_structure import router as survey_structure_router
+from app.services.assessments.survey_hierarchy_service import replace_groups, serialize_groups
 
 router = APIRouter(prefix="/api/surveys", tags=["Sondages"])
 allow_manager = RoleChecker(["manager", "admin", "superadmin"])
@@ -40,9 +42,9 @@ def _creator_id(payload: dict[str, Any], db: Session) -> str:
     return user.id
 
 
-def _parse_draft(payload: dict[str, Any]) -> AssessmentDraftCreate:
+def _parse_draft(payload: dict[str, Any]) -> SurveyDraftCreate:
     try:
-        draft = AssessmentDraftCreate.model_validate(payload)
+        draft = SurveyDraftCreate.model_validate(payload)
     except ValidationError as error:
         raise HTTPException(status_code=422, detail=error.errors(include_context=False)) from error
     if not str(draft.settings.get("title", "")).strip():
@@ -85,10 +87,22 @@ def _parse_draft(payload: dict[str, Any]) -> AssessmentDraftCreate:
                 status_code=422,
                 detail="La date de fermeture doit être postérieure à la date d’ouverture.",
             )
-    question_ids = [question.id for question in draft.questions]
+    questions = (
+        [question for group in draft.groups for question in group.questions]
+        if draft.groups
+        else draft.questions
+    )
+    flat_question_ids = [question.id for question in draft.questions]
+    grouped_question_ids = [question.id for question in questions]
+    if draft.groups and draft.questions and flat_question_ids != grouped_question_ids:
+        raise HTTPException(
+            status_code=422,
+            detail="La liste des questions doit correspondre à l’ordre des sections.",
+        )
+    question_ids = [question.id for question in questions]
     if len(question_ids) != len(set(question_ids)):
         raise HTTPException(status_code=422, detail="Chaque question doit avoir un identifiant unique.")
-    for index, question in enumerate(draft.questions, start=1):
+    for index, question in enumerate(questions, start=1):
         if question.type in {"VISUAL_IDENTIFICATION", "FORM"}:
             raise HTTPException(
                 status_code=422,
@@ -123,7 +137,7 @@ def _parse_draft(payload: dict[str, Any]) -> AssessmentDraftCreate:
                     detail=f"La question {index} doit avoir au moins deux choix renseignés.",
                 )
         if question.showIfQuestionId:
-            preceding_ids = {item.id for item in draft.questions[: index - 1]}
+            preceding_ids = {item.id for item in questions[: index - 1]}
             if question.showIfQuestionId not in preceding_ids or not question.showIfValue.strip():
                 raise HTTPException(
                     status_code=422,
@@ -137,12 +151,16 @@ def _parse_draft(payload: dict[str, Any]) -> AssessmentDraftCreate:
                 )
             if question.type == "NPS" and (question.minimum != 0 or question.maximum != 10):
                 raise HTTPException(status_code=422, detail="Une échelle NPS doit aller de 0 à 10.")
+    if not draft.questions:
+        draft.questions = questions
     return draft
 
 
-def _read(survey: Survey) -> AssessmentRead:
+def _read(survey: Survey) -> SurveyRead:
     settings = {key: value for key, value in survey.settings.items() if key != "courseId"}
-    return AssessmentRead.model_validate(
+    groups = serialize_groups(survey)
+    questions = [question for group in groups for question in group["questions"]]
+    return SurveyRead.model_validate(
         {
             "id": survey.id,
             "cours_id": None,
@@ -150,7 +168,8 @@ def _read(survey: Survey) -> AssessmentRead:
             "standard": "LUMIMIND_ASSESSMENT_V1",
             "kind": "SURVEY",
             "settings": settings,
-            "questions": survey.questions,
+            "questions": questions,
+            "groups": groups,
             "statut": survey.statut,
             "date_publication_prevue": survey.date_publication_prevue,
             "publie_le": survey.publie_le,
@@ -163,7 +182,7 @@ def _read(survey: Survey) -> AssessmentRead:
 
 
 @router.get("", dependencies=[Depends(allow_assessment_reader)])
-def list_surveys(db: Session = Depends(obtenir_session)) -> list[AssessmentRead]:
+def list_surveys(db: Session = Depends(obtenir_session)) -> list[SurveyRead]:
     surveys = db.scalars(select(Survey).order_by(Survey.mis_a_jour_le.desc())).all()
     return [_read(survey) for survey in surveys]
 
@@ -172,7 +191,7 @@ def list_surveys(db: Session = Depends(obtenir_session)) -> list[AssessmentRead]
 def list_my_surveys(
     db: Session = Depends(obtenir_session),
     token: dict[str, Any] = Depends(decode_access_token),
-) -> list[AssessmentRead]:
+) -> list[SurveyRead]:
     surveys = db.scalars(
         select(Survey)
         .where(Survey.cree_par == _creator_id(token, db))
@@ -186,7 +205,7 @@ def create_survey(
     payload: dict[str, Any],
     db: Session = Depends(obtenir_session),
     token: dict[str, Any] = Depends(decode_access_token),
-) -> AssessmentRead:
+) -> SurveyRead:
     draft = _parse_draft(payload)
     settings = {key: value for key, value in draft.settings.items() if key != "courseId"}
     title = str(settings["title"]).strip()
@@ -194,15 +213,16 @@ def create_survey(
         titre=title,
         description=str(settings.get("description") or ""),
         settings=settings,
-        questions=[question.model_dump() for question in draft.questions],
+        questions=[question.model_dump(mode="json") for question in draft.questions],
         statut="BROUILLON",
         cree_par=_creator_id(token, db),
     )
     db.add(survey)
+    db.flush()
+    _replace_survey_groups(db, survey, draft)
     db.commit()
     db.refresh(survey)
     return _read(survey)
-
 
 
 @router.put("/{survey_id}", dependencies=[Depends(allow_manager)])
@@ -210,7 +230,7 @@ def update_survey(
     survey_id: str,
     payload: dict[str, Any],
     db: Session = Depends(obtenir_session),
-) -> AssessmentRead:
+) -> SurveyRead:
     survey = db.get(Survey, survey_id)
     if survey is None:
         raise HTTPException(status_code=404, detail="Sondage introuvable.")
@@ -221,7 +241,7 @@ def update_survey(
     survey.titre = str(draft.settings["title"]).strip()
     survey.description = str(settings.get("description") or "")
     survey.settings = settings
-    survey.questions = [question.model_dump() for question in draft.questions]
+    _replace_survey_groups(db, survey, draft)
     survey.statut = "BROUILLON"
     db.commit()
     db.refresh(survey)
@@ -234,7 +254,7 @@ def schedule_survey_publication(
     schedule: PublicationScheduleUpdate,
     db: Session = Depends(obtenir_session),
     token: dict[str, Any] = Depends(decode_access_token),
-) -> AssessmentRead:
+) -> SurveyRead:
     try:
         survey = update_survey_schedule(db, survey_id, _creator_id(token, db), schedule)
     except ValueError as error:
@@ -247,7 +267,7 @@ def publish_survey(
     survey_id: str,
     db: Session = Depends(obtenir_session),
     token: dict[str, Any] = Depends(decode_access_token),
-) -> AssessmentRead:
+) -> SurveyRead:
     try:
         survey = publish_survey_now(db, survey_id, _creator_id(token, db))
     except ValueError as error:
@@ -256,7 +276,7 @@ def publish_survey(
 
 
 @router.post("/{survey_id}/soumettre-validation", dependencies=[Depends(allow_manager)])
-def submit_survey_for_validation(survey_id: str, db: Session = Depends(obtenir_session)) -> AssessmentRead:
+def submit_survey_for_validation(survey_id: str, db: Session = Depends(obtenir_session)) -> SurveyRead:
     survey = db.get(Survey, survey_id)
     if survey is None:
         raise HTTPException(status_code=404, detail="Sondage introuvable.")
@@ -277,7 +297,7 @@ def request_survey_correction(
     survey_id: str,
     correction: SurveyCorrectionRequest,
     db: Session = Depends(obtenir_session),
-) -> AssessmentRead:
+) -> SurveyRead:
     survey = db.get(Survey, survey_id)
     if survey is None:
         raise HTTPException(status_code=404, detail="Sondage introuvable.")
@@ -292,7 +312,7 @@ def request_survey_correction(
 
 
 @router.post("/{survey_id}/valider", dependencies=[Depends(RoleChecker(["admin", "superadmin"]))])
-def validate_survey(survey_id: str, db: Session = Depends(obtenir_session)) -> AssessmentRead:
+def validate_survey(survey_id: str, db: Session = Depends(obtenir_session)) -> SurveyRead:
     survey = db.get(Survey, survey_id)
     if survey is None:
         raise HTTPException(status_code=404, detail="Sondage introuvable.")
@@ -314,3 +334,12 @@ def delete_survey(survey_id: str, db: Session = Depends(obtenir_session)) -> Non
     db.delete(survey)
     db.commit()
 
+
+def _replace_survey_groups(db: Session, survey: Survey, draft: SurveyDraftCreate) -> None:
+    try:
+        replace_groups(db, survey, draft.groups, draft.questions)
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+
+
+router.include_router(survey_structure_router)

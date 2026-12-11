@@ -1,0 +1,351 @@
+import { CommonModule } from '@angular/common';
+import { Component, EventEmitter, Input, OnChanges, Output, SimpleChanges } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import {
+  CdkDragDrop,
+  DragDropModule,
+  moveItemInArray,
+  transferArrayItem,
+} from '@angular/cdk/drag-drop';
+
+import {
+  AssessmentQuestionDraft,
+  AssessmentQuestionType,
+  SurveyEditorSettings,
+  SurveyGroupDraft,
+} from '../../../services/api/api.services';
+import { AssessmentQuestionEditorService } from '../shared/assessment-question-editor.service';
+
+type SurveyEditorTab = 'questions' | 'apercu' | 'parametres';
+
+@Component({
+  selector: 'app-sondage-builder',
+  standalone: true,
+  imports: [CommonModule, FormsModule, DragDropModule],
+  templateUrl: './sondage-builder.component.html',
+  styleUrl: './sondage-builder.component.css',
+})
+export class SondageBuilderComponent implements OnChanges {
+  @Input() settings!: SurveyEditorSettings;
+  @Input() groupes: SurveyGroupDraft[] = [];
+  @Input() onglet: SurveyEditorTab = 'questions';
+  @Input() sondageId: string | null = null;
+  @Input() commentaireCorrection = '';
+  @Input() chargement = false;
+  @Input() erreur = '';
+  @Input() message = '';
+
+  @Output() ongletChange = new EventEmitter<SurveyEditorTab>();
+  @Output() saveRequested = new EventEmitter<void>();
+  @Output() cancelRequested = new EventEmitter<void>();
+  @Output() loadExampleRequested = new EventEmitter<void>();
+
+  questionSelectionneeId: string | null = null;
+  groupeSelectionneId: string | null = null;
+  selecteurTypeOuvert = false;
+  categorieTypeActive = 'Choix';
+  apercuMobile = false;
+
+  readonly categoriesTypes: Array<{ nom: string; types: AssessmentQuestionType[] }> = [
+    { nom: 'Choix', types: ['SINGLE_CHOICE', 'MULTIPLE_CHOICE', 'DROPDOWN', 'RANKING'] },
+    { nom: 'Texte', types: ['SHORT_TEXT', 'LONG_TEXT'] },
+    { nom: 'Notation', types: ['RATING', 'NPS'] },
+    { nom: 'Autres', types: ['DATE', 'MATRIX'] },
+  ];
+
+  private readonly libellesTypes: Record<AssessmentQuestionType, string> = {
+    SINGLE_CHOICE: 'Choix unique',
+    MULTIPLE_CHOICE: 'Choix multiples',
+    VISUAL_IDENTIFICATION: 'Identification visuelle',
+    FORM: 'Formulaire',
+    TRUE_FALSE: 'Vrai / faux',
+    FILL_IN_THE_BLANK: 'Texte à trous',
+    SHORT_TEXT: 'Texte court',
+    LONG_TEXT: 'Texte long',
+    NUMERIC: 'Réponse numérique',
+    RATING: 'Échelle de notation',
+    NPS: 'Recommandation (NPS)',
+    DATE: 'Date',
+    DROPDOWN: 'Liste déroulante',
+    RANKING: 'Classement',
+    MATRIX: 'Matrice',
+  };
+
+  constructor(private readonly questionEditor: AssessmentQuestionEditorService) {}
+
+  ngOnChanges(changes: SimpleChanges): void {
+    if (changes['groupes']) {
+      if (!this.groupes.some((group) => group.id === this.groupeSelectionneId)) {
+        this.groupeSelectionneId = this.groupes[0]?.id ?? null;
+      }
+      if (!this.questions.some((question) => question.id === this.questionSelectionneeId)) {
+        this.questionSelectionneeId = this.questions[0]?.id ?? null;
+      }
+    }
+  }
+
+  get questions(): AssessmentQuestionDraft[] {
+    return this.groupes.flatMap((group) => group.questions);
+  }
+
+  get groupeActif(): SurveyGroupDraft | undefined {
+    return this.groupes.find((group) => group.id === this.groupeSelectionneId);
+  }
+
+  get questionActive(): AssessmentQuestionDraft | undefined {
+    return this.groupeActif?.questions.find((question) => question.id === this.questionSelectionneeId) ??
+      this.questions.find((question) => question.id === this.questionSelectionneeId);
+  }
+
+  get indexQuestionActive(): number {
+    return this.questions.findIndex((question) => question.id === this.questionSelectionneeId);
+  }
+
+  get indexQuestionGroupeActif(): number {
+    return this.groupeActif?.questions.findIndex(
+      (question) => question.id === this.questionSelectionneeId,
+    ) ?? -1;
+  }
+
+  get questionsPrecedentes(): AssessmentQuestionDraft[] {
+    return this.questions.slice(0, Math.max(this.indexQuestionActive, 0));
+  }
+
+  get typesCategorieActive(): AssessmentQuestionType[] {
+    return this.categoriesTypes.find((category) => category.nom === this.categorieTypeActive)?.types ?? [];
+  }
+
+  get identifiantsListesQuestions(): string[] {
+    return this.groupes.map((group) => `survey-questions-${group.id}`);
+  }
+
+  libelleType(type: AssessmentQuestionType): string {
+    return this.libellesTypes[type];
+  }
+
+  typesAvecOptions(type: AssessmentQuestionType): boolean {
+    return ['SINGLE_CHOICE', 'MULTIPLE_CHOICE', 'DROPDOWN', 'RANKING'].includes(type);
+  }
+
+  choisirOnglet(tab: SurveyEditorTab): void {
+    this.ongletChange.emit(tab);
+  }
+
+  ajouterQuestion(type: AssessmentQuestionType = 'SINGLE_CHOICE'): void {
+    let group = this.groupeActif;
+    if (!group) {
+      this.ajouterGroupe();
+      group = this.groupeActif;
+    }
+    if (!group) return;
+    this.questionEditor.addQuestion(group.questions, type, 'SURVEY');
+    const newQuestion = group.questions[group.questions.length - 1];
+    if (newQuestion) {
+      newQuestion.id = this.nouvelIdQuestion();
+      this.questionSelectionneeId = newQuestion.id;
+    }
+    this.selecteurTypeOuvert = false;
+    this.choisirOnglet('questions');
+  }
+
+  ouvrirSelecteurPourGroupe(group: SurveyGroupDraft): void {
+    this.groupeSelectionneId = group.id;
+    this.questionSelectionneeId = null;
+    this.selecteurTypeOuvert = true;
+  }
+
+  choisirType(type: AssessmentQuestionType): void {
+    const question = this.questionActive;
+    if (!question) {
+      this.ajouterQuestion(type);
+      return;
+    }
+    question.type = type;
+    this.questionEditor.changeQuestionType(question, 'SURVEY');
+    this.selecteurTypeOuvert = false;
+  }
+
+  ouvrirSelecteurType(): void {
+    const type = this.questionActive?.type;
+    this.categorieTypeActive =
+      this.categoriesTypes.find((category) => type && category.types.includes(type))?.nom ?? 'Choix';
+    this.selecteurTypeOuvert = true;
+  }
+
+  ajouterOption(question: AssessmentQuestionDraft): void {
+    this.questionEditor.addOption(question, 'SURVEY');
+  }
+
+  supprimerOption(question: AssessmentQuestionDraft, index: number): void {
+    this.questionEditor.removeOption(question, index);
+  }
+
+  deplacerOption(question: AssessmentQuestionDraft, index: number, direction: -1 | 1): void {
+    this.questionEditor.moveOption(question, index, direction);
+  }
+
+  ajouterElementMatrice(question: AssessmentQuestionDraft, axis: 'row' | 'column'): void {
+    this.questionEditor.addMatrixElement(question, axis);
+  }
+
+  supprimerElementMatrice(
+    question: AssessmentQuestionDraft,
+    axis: 'row' | 'column',
+    index: number,
+  ): void {
+    this.questionEditor.removeMatrixElement(question, axis, index);
+  }
+
+  deplacerQuestion(_index: number, direction: -1 | 1): void {
+    const group = this.groupes.find((item) =>
+      item.questions.some((question) => question.id === this.questionSelectionneeId),
+    );
+    if (!group) return;
+    const questionIndex = group.questions.findIndex((question) => question.id === this.questionSelectionneeId);
+    this.questionEditor.moveQuestion(group.questions, questionIndex, direction);
+  }
+
+  dupliquerQuestion(): void {
+    const source = this.questionActive;
+    const group = this.groupeActif;
+    if (!source || !group) return;
+    const sourceIndex = group.questions.findIndex((question) => question.id === source.id);
+    const copy = this.duplicateQuestionContent(source);
+    group.questions.splice(sourceIndex + 1, 0, copy);
+    this.questionSelectionneeId = copy.id;
+  }
+
+  supprimerQuestionActive(): void {
+    const group = this.groupeActif;
+    const index = group?.questions.findIndex((question) => question.id === this.questionSelectionneeId) ?? -1;
+    if (!group || index < 0) return;
+    this.questionEditor.removeQuestion(group.questions, index);
+    this.questionSelectionneeId = group.questions[Math.min(index, group.questions.length - 1)]?.id ?? null;
+  }
+
+  ajouterGroupe(): void {
+    const group: SurveyGroupDraft = {
+      id: this.nouvelId('group'),
+      titre: `Section ${this.groupes.length + 1}`,
+      description: '',
+      ordre: this.groupes.length,
+      questions: [],
+    };
+    this.groupes.push(group);
+    this.groupeSelectionneId = group.id;
+    this.questionSelectionneeId = null;
+    this.choisirOnglet('questions');
+  }
+
+  dupliquerGroupe(group: SurveyGroupDraft): void {
+    const copy: SurveyGroupDraft = {
+      ...group,
+      id: this.nouvelId('group'),
+      titre: `${group.titre} (copie)`,
+      questions: [],
+    };
+    const index = this.groupes.findIndex((item) => item.id === group.id);
+    this.groupes.splice(index + 1, 0, copy);
+    for (const question of group.questions) {
+      copy.questions.push(this.duplicateQuestionContent(question));
+    }
+    this.normaliserOrdreGroupes();
+    this.groupeSelectionneId = copy.id;
+    this.questionSelectionneeId = copy.questions[0]?.id ?? null;
+  }
+
+  supprimerGroupe(group: SurveyGroupDraft): void {
+    this.groupes.splice(this.groupes.findIndex((item) => item.id === group.id), 1);
+    if (this.groupes.length === 0) this.ajouterGroupe();
+    this.normaliserOrdreGroupes();
+    this.groupeSelectionneId = this.groupes[0]?.id ?? null;
+    this.questionSelectionneeId = this.groupeActif?.questions[0]?.id ?? null;
+  }
+
+  reordonnerGroupes(event: CdkDragDrop<SurveyGroupDraft[]>): void {
+    if (event.previousIndex === event.currentIndex) return;
+    moveItemInArray(this.groupes, event.previousIndex, event.currentIndex);
+    this.normaliserOrdreGroupes();
+  }
+
+  deplacerQuestionParGlisser(
+    event: CdkDragDrop<AssessmentQuestionDraft[]>,
+    destination: SurveyGroupDraft,
+  ): void {
+    if (event.previousContainer === event.container) {
+      moveItemInArray(destination.questions, event.previousIndex, event.currentIndex);
+    } else {
+      transferArrayItem(
+        event.previousContainer.data,
+        destination.questions,
+        event.previousIndex,
+        event.currentIndex,
+      );
+    }
+    this.groupeSelectionneId = destination.id;
+    this.questionSelectionneeId = destination.questions[event.currentIndex]?.id ?? null;
+    this.normaliserOrdreGroupes();
+  }
+
+  changerQuestionCondition(question: AssessmentQuestionDraft, questionId: string): void {
+    question.showIfQuestionId = questionId;
+    question.showIfValue = '';
+  }
+
+  optionsCondition(question: AssessmentQuestionDraft): string[] {
+    return this.questions.find((previous) => previous.id === question.showIfQuestionId)?.options
+      .map((option) => option.label)
+      .filter(Boolean) ?? [];
+  }
+
+  valeursEchelle(question: AssessmentQuestionDraft): number[] {
+    const min = question.minimum ?? (question.type === 'NPS' ? 0 : 1);
+    const max = question.maximum ?? (question.type === 'NPS' ? 10 : 5);
+    const count = Math.max(0, Math.min(max - min + 1, 21));
+    return Array.from({ length: count }, (_value, index) => min + index);
+  }
+
+  private duplicateQuestionContent(source: AssessmentQuestionDraft): AssessmentQuestionDraft {
+    const id = this.nouvelIdQuestion();
+    const optionIds = new Map(source.options.map((option) => [option.id, this.nouvelId(id)]));
+    const rowIds = new Map(source.matrixRows.map((row) => [row.id, this.nouvelId(id)]));
+    const columnIds = new Map(source.matrixColumns.map((column) => [column.id, this.nouvelId(id)]));
+    return {
+      ...source,
+      id,
+      options: source.options.map((option) => ({ ...option, id: optionIds.get(option.id) ?? this.nouvelId(id) })),
+      formFields: source.formFields.map((field) => ({ ...field, id: this.nouvelId(id) })),
+      matrixRows: source.matrixRows.map((row) => ({ ...row, id: rowIds.get(row.id) ?? this.nouvelId(id) })),
+      matrixColumns: source.matrixColumns.map((column) => ({
+        ...column,
+        id: columnIds.get(column.id) ?? this.nouvelId(id),
+      })),
+      correctOptionIds: source.correctOptionIds.map((optionId) => optionIds.get(optionId) ?? optionId),
+      correctMatrix: source.correctMatrix
+        ? Object.fromEntries(
+            Object.entries(source.correctMatrix).map(([rowId, columnId]) => [
+              rowIds.get(rowId) ?? rowId,
+              columnIds.get(columnId) ?? columnId,
+            ]),
+          )
+        : undefined,
+    };
+  }
+
+  private normaliserOrdreGroupes(): void {
+    this.groupes.forEach((group, index) => {
+      group.ordre = index;
+    });
+  }
+
+  private nouvelIdQuestion(): string {
+    const usedIds = new Set(this.questions.map((question) => question.id));
+    let order = 1;
+    while (usedIds.has(`Q${String(order).padStart(4, '0')}`)) order += 1;
+    return `Q${String(order).padStart(4, '0')}`;
+  }
+
+  private nouvelId(prefix: string): string {
+    return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  }
+}
