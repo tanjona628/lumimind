@@ -493,6 +493,45 @@ describe('QuizPage', () => {
     expect(quizsModifies).toHaveBeenCalledOnce();
   });
 
+  it('demande confirmation avant de supprimer une question de la banque', () => {
+    component.modePage = 'banque';
+    component.coursContextuelId = 'course-1';
+    component.questions = [{
+      id: 'question-bank-1',
+      type: 'SINGLE_CHOICE',
+      title: 'Question à supprimer',
+      description: '',
+      required: true,
+      points: 1,
+      options: [],
+      imageUrl: null,
+      formFields: [],
+      matrixRows: [],
+      matrixColumns: [],
+      correctOptionIds: [],
+      correctAnswer: '',
+      feedbackCorrect: '',
+      feedbackIncorrect: '',
+      showIfQuestionId: '',
+      showIfValue: '',
+    }];
+
+    component.traiterActionEditeur({ type: 'delete-question', index: 0 });
+
+    expect(component.questionSuppressionEnAttente).toBe(0);
+    expect(component.questions).toHaveLength(1);
+    expect(component.messageSuppressionQuestion).toContain('Question à supprimer');
+
+    component.annulerSuppressionQuestion();
+    expect(component.questions).toHaveLength(1);
+
+    component.traiterActionEditeur({ type: 'delete-question', index: 0 });
+    component.confirmerSuppressionQuestion();
+
+    expect(component.questionSuppressionEnAttente).toBeNull();
+    expect(component.questions).toHaveLength(0);
+  });
+
   it('répartit le total aléatoire de manière équilibrée entre les questions', () => {
     component.quizSettings.scoreMode = 'RANDOM';
     component.quizSettings.maxScore = 20;

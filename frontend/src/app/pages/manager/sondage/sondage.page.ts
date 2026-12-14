@@ -11,6 +11,12 @@ import { AssessmentQuestionEditorService } from '../shared/assessment-question-e
 import { AssessmentCreationContext } from '../shared/assessment-creation-context';
 import { SondageBuilderComponent } from './sondage-builder.component';
 import { SondageFacade, SurveyListItem } from './sondage.facade';
+import { ManagerGlobalSaveAction } from '../shared/manager-global-save-action';
+import {
+  typeSondageAvecOptions,
+  typeSondageMatrice,
+  typeSondageMultiChamp,
+} from './question-type-preview/sondage-question-types';
 
 @Component({
   selector: 'app-manager-sondage',
@@ -57,6 +63,21 @@ export class SondagePage implements OnChanges {
 
   get questions(): AssessmentQuestionDraft[] {
     return this.groupes.flatMap((groupe) => groupe.questions);
+  }
+
+  get globalSaveAction(): ManagerGlobalSaveAction | null {
+    if (!this.editeurOuvert || this.sondageSelectionne) return null;
+    return {
+      label: 'Enregistrer',
+      savingLabel: 'Enregistrement…',
+      disabled: this.chargement,
+      saving: this.chargement,
+    };
+  }
+
+  enregistrerGlobalement(): void {
+    if (this.globalSaveAction?.disabled) return;
+    this.preparerBrouillon();
   }
 
   readonly filtres = ['Tous', 'Brouillon', 'En attente', 'Correction requise', 'Actif', 'Archivé'];
@@ -109,6 +130,7 @@ export class SondagePage implements OnChanges {
       formFields: (question.formFields ?? []).map((field) => ({ ...field })),
       matrixRows: (question.matrixRows ?? []).map((row) => ({ ...row })),
       matrixColumns: (question.matrixColumns ?? []).map((column) => ({ ...column })),
+      subQuestions: (question.subQuestions ?? []).map((item) => ({ ...item })),
       correctOptionIds: [...(question.correctOptionIds ?? [])],
       correctMatrix: question.correctMatrix ? { ...question.correctMatrix } : undefined,
     };
@@ -246,6 +268,7 @@ export class SondagePage implements OnChanges {
         matrixRows: question.matrixRows.map((option) => ({ ...option })),
         formFields: question.formFields.map((field) => ({ ...field })),
         matrixColumns: question.matrixColumns.map((option) => ({ ...option })),
+        subQuestions: (question.subQuestions ?? []).map((item) => ({ ...item })),
         correctOptionIds: [],
       })),
       groups: this.groupes.map((groupe, index) => ({
@@ -257,6 +280,7 @@ export class SondagePage implements OnChanges {
           matrixRows: question.matrixRows.map((option) => ({ ...option })),
           formFields: question.formFields.map((field) => ({ ...field })),
           matrixColumns: question.matrixColumns.map((option) => ({ ...option })),
+          subQuestions: (question.subQuestions ?? []).map((item) => ({ ...item })),
           correctOptionIds: [],
         })),
       })),
@@ -295,20 +319,45 @@ export class SondagePage implements OnChanges {
     }
     if (
       this.questions.some((question) => {
-        if (question.type === 'MATRIX') {
+        if (typeSondageMatrice(question.type)) {
+          const rowOnly = question.type === 'MATRIX_NUMBERS' || question.type === 'MATRIX_TEXTS';
           return (
             question.matrixRows.length < 2 ||
-            question.matrixColumns.length < 2 ||
-            [...question.matrixRows, ...question.matrixColumns].some((item) => !item.label.trim())
+            question.matrixRows.some((item) => !item.label.trim()) ||
+            (!rowOnly &&
+              (question.matrixColumns.length < 2 ||
+                question.matrixColumns.some((item) => !item.label.trim()))) ||
+            (question.type === 'MATRIX_5_RADIO' && question.matrixColumns.length !== 5) ||
+            (question.type === 'MATRIX_10_RADIO' && question.matrixColumns.length !== 10) ||
+            (['MATRIX_INCREASE_NOCHANGE_DECREASE', 'MATRIX_YES_NO_NA'].includes(question.type) &&
+              question.matrixColumns.length !== 3) ||
+            (question.type === 'MATRIX_DOUBLE_SCALE' && question.matrixColumns.length !== 2)
           );
         }
-        return (
-          ['SINGLE_CHOICE', 'MULTIPLE_CHOICE', 'DROPDOWN', 'RANKING'].includes(question.type) &&
-          (question.options.length < 2 || question.options.some((option) => !option.label.trim()))
-        );
+        if (typeSondageAvecOptions(question.type)) {
+          return (
+            question.options.length < 2 ||
+            question.options.some((option) => !option.label.trim()) ||
+            (question.type === 'FIVE_RADIO' && question.options.length !== 5)
+          );
+        }
+        if (typeSondageMultiChamp(question.type)) {
+          return (
+            (question.subQuestions?.length ?? 0) < 2 ||
+            (question.subQuestions ?? []).some((item) => !item.label.trim())
+          );
+        }
+        if (question.type === 'NUMERIC') {
+          return (
+            question.minimum === undefined ||
+            question.maximum === undefined ||
+            question.minimum >= question.maximum
+          );
+        }
+        return false;
       })
     ) {
-      this.erreur = 'Complétez au moins deux choix pour chaque question à options.';
+      this.erreur = 'Vérifiez les choix, champs et échelles de chaque question.';
       this.ongletEditeur = 'questions';
       return;
     }

@@ -1,40 +1,15 @@
 <section class="survey-builder" aria-label="Constructeur de sondage">
-  <header class="builder-header">
-    <div class="builder-brand">
-      <span class="builder-logo" aria-hidden="true">L</span>
-      <input
-        aria-label="Titre du sondage"
-        [(ngModel)]="settings.title"
-        maxlength="255"
-        placeholder="Titre du sondage"
-        class="builder-title"
-      />
-    </div>
-
-    <nav class="builder-tabs" aria-label="Sections du constructeur">
-      <button type="button" [class.active]="onglet === 'questions'" (click)="choisirOnglet('questions')">
-        Questions
-      </button>
-      <button type="button" [class.active]="onglet === 'apercu'" (click)="choisirOnglet('apercu')">
-        Aperçu
-      </button>
-      <button type="button" [class.active]="onglet === 'parametres'" (click)="choisirOnglet('parametres')">
-        Réglages
-      </button>
-    </nav>
-
-    <div class="builder-header-actions">
-      <button type="button" class="button button-quiet" (click)="cancelRequested.emit()">Retour</button>
-      <button
-        type="button"
-        class="button button-primary"
-        [disabled]="chargement"
-        (click)="saveRequested.emit()"
-      >
-        {{ chargement ? 'Enregistrement...' : 'Enregistrer' }}
-      </button>
-    </div>
-  </header>
+  <nav class="builder-tabs builder-tabs-floating" aria-label="Sections du constructeur">
+    <button type="button" [class.active]="onglet === 'questions'" (click)="choisirOnglet('questions')">
+      Questions
+    </button>
+    <button type="button" [class.active]="onglet === 'apercu'" (click)="choisirOnglet('apercu')">
+      Aperçu
+    </button>
+    <button type="button" [class.active]="onglet === 'parametres'" (click)="choisirOnglet('parametres')">
+      Réglages
+    </button>
+  </nav>
 
   @if (commentaireCorrection) {
     <div class="builder-notice" role="note">
@@ -70,7 +45,7 @@
                 <input [(ngModel)]="group.titre" aria-label="Nom de la section" />
                 <button
                   type="button"
-                  class="icon-button group-action"
+                  class="icon-button group-action delete-action"
                   [attr.aria-label]="'Dupliquer ' + group.titre"
                   (click)="dupliquerGroupe(group)"
                 >⧉</button>
@@ -121,6 +96,17 @@
     }
 
     <main class="builder-main">
+      <label class="survey-title-field">
+        <span class="builder-eyebrow">Titre du sondage</span>
+        <input
+          aria-label="Titre du sondage"
+          [(ngModel)]="settings.title"
+          maxlength="255"
+          placeholder="Titre du sondage"
+          class="builder-title"
+        />
+      </label>
+
       @if (onglet === 'questions') {
         @if (questionActive; as question) {
           <div class="question-editor">
@@ -134,16 +120,33 @@
                   class="question-title-input"
                 />
                 <button type="button" class="type-chip" (click)="ouvrirSelecteurType()">
-                  {{ libelleType(question.type) }} <span aria-hidden="true">⌄</span>
+                  {{ libelleType(question.type) }}
+                  <svg
+                    class="type-chip-icon"
+                    aria-hidden="true"
+                    viewBox="0 0 20 20"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                  >
+                    <path d="m5 7.5 5 5 5-5" stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
                 </button>
               </div>
+
+              @if (descriptionType(question.type); as typeDescription) {
+                <p class="question-type-description">{{ typeDescription }}</p>
+              }
 
               @if (typesAvecOptions(question.type)) {
                 <div class="editor-options">
                   <span class="eyebrow">Réponses</span>
                   @for (option of question.options; track option.id; let optionIndex = $index) {
                     <div class="editor-option">
-                      <span class="option-marker" [class.checkbox-marker]="question.type === 'MULTIPLE_CHOICE'"></span>
+                      <span
+                        class="option-marker"
+                        [class.checkbox-marker]="question.type === 'MULTIPLE_CHOICE' || question.type === 'MULTIPLE_CHOICE_COMMENT'"
+                      ></span>
                       @if (question.type === 'RANKING') {
                         <button
                           type="button"
@@ -167,7 +170,7 @@
                       />
                       <button
                         type="button"
-                        class="icon-button"
+                        class="icon-button delete-action"
                         [attr.aria-label]="'Supprimer la réponse ' + (optionIndex + 1)"
                         (click)="supprimerOption(question, optionIndex)"
                       >×</button>
@@ -175,7 +178,7 @@
                   }
                   <button type="button" class="text-action" (click)="ajouterOption(question)">+ Ajouter</button>
                 </div>
-              } @else if (question.type === 'MATRIX') {
+              } @else if (typeEstMatrice(question.type)) {
                 <div class="matrix-editor">
                   <div class="editor-options">
                     <span class="eyebrow">Lignes</span>
@@ -184,7 +187,7 @@
                         <input [(ngModel)]="row.label" [placeholder]="'Élément ' + (rowIndex + 1)" />
                         <button
                           type="button"
-                          class="icon-button"
+                          class="icon-button delete-action"
                           [attr.aria-label]="'Supprimer la ligne ' + (rowIndex + 1)"
                           (click)="supprimerElementMatrice(question, 'row', rowIndex)"
                         >×</button>
@@ -194,25 +197,47 @@
                       + Ajouter une ligne
                     </button>
                   </div>
-                  <div class="editor-options">
-                    <span class="eyebrow">Colonnes</span>
-                    @for (column of question.matrixColumns; track column.id; let columnIndex = $index) {
-                      <div class="editor-option">
-                        <input [(ngModel)]="column.label" [placeholder]="'Choix ' + (columnIndex + 1)" />
-                        <button
-                          type="button"
-                          class="icon-button"
-                          [attr.aria-label]="'Supprimer la colonne ' + (columnIndex + 1)"
-                          (click)="supprimerElementMatrice(question, 'column', columnIndex)"
-                        >×</button>
-                      </div>
-                    }
-                    <button type="button" class="text-action" (click)="ajouterElementMatrice(question, 'column')">
-                      + Ajouter une colonne
-                    </button>
-                  </div>
+                  @if (matriceAvecColonnes(question.type)) {
+                    <div class="editor-options">
+                      <span class="eyebrow">Colonnes</span>
+                      @for (column of question.matrixColumns; track column.id; let columnIndex = $index) {
+                        <div class="editor-option">
+                          <input [(ngModel)]="column.label" [placeholder]="'Choix ' + (columnIndex + 1)" />
+                          <button
+                            type="button"
+                            class="icon-button delete-action"
+                            [attr.aria-label]="'Supprimer la colonne ' + (columnIndex + 1)"
+                            (click)="supprimerElementMatrice(question, 'column', columnIndex)"
+                          >×</button>
+                        </div>
+                      }
+                      <button type="button" class="text-action" (click)="ajouterElementMatrice(question, 'column')">
+                        + Ajouter une colonne
+                      </button>
+                    </div>
+                  }
                 </div>
-              } @else if (question.type === 'RATING' || question.type === 'NPS') {
+              } @else if (typeEstMultiChamp(question.type)) {
+                <div class="editor-options">
+                  <span class="eyebrow">Champs à remplir</span>
+                  @for (field of question.subQuestions ?? []; track field.id; let fieldIndex = $index) {
+                    <div class="editor-option">
+                      <input
+                        [(ngModel)]="field.label"
+                        [attr.aria-label]="'Libellé du champ ' + (fieldIndex + 1)"
+                        [placeholder]="'Champ ' + (fieldIndex + 1)"
+                      />
+                      <button
+                        type="button"
+                        class="icon-button delete-action"
+                        [attr.aria-label]="'Supprimer le champ ' + (fieldIndex + 1)"
+                        (click)="supprimerSousQuestion(question, fieldIndex)"
+                      >×</button>
+                    </div>
+                  }
+                  <button type="button" class="text-action" (click)="ajouterSousQuestion(question)">+ Ajouter un champ</button>
+                </div>
+              } @else if (question.type === 'RATING' || question.type === 'NPS' || question.type === 'NUMERIC') {
                 <div class="scale-editor">
                   <span class="eyebrow">Échelle</span>
                   <label>
@@ -224,78 +249,39 @@
                     <input type="number" [(ngModel)]="question.maximum" aria-label="Valeur maximale" />
                   </label>
                 </div>
+              } @else if (question.type === 'FILE_UPLOAD') {
+                <div class="scale-editor">
+                  <label>
+                    <span>Formats autorisés (séparés par des virgules)</span>
+                    <input
+                      [ngModel]="(question.fileTypes ?? []).join(', ')"
+                      (ngModelChange)="modifierFileTypes(question, $event)"
+                      placeholder="image/*, application/pdf"
+                    />
+                  </label>
+                  <label>
+                    <span>Taille maximale (Mo)</span>
+                    <input type="number" min="1" max="100" [(ngModel)]="question.maxFileSizeMb" />
+                  </label>
+                </div>
+              } @else if (question.type === 'EQUATION') {
+                <label class="builder-field">
+                  <span>Formule</span>
+                  <textarea [(ngModel)]="question.formula" rows="3" placeholder="Ex. {prix} * {quantité}"></textarea>
+                </label>
               } @else {
                 <div class="question-type-hint">
                   {{ question.type === 'SHORT_TEXT' ? 'Réponse sur une ligne' :
                      question.type === 'LONG_TEXT' ? 'Réponse sur plusieurs lignes' :
-                     question.type === 'DATE' ? 'Sélecteur de date' : 'Saisissez la réponse attendue.' }}
+                     question.type === 'VERY_LONG_TEXT' ? 'Grande zone pour une réponse détaillée' :
+                     question.type === 'DATETIME' ? 'Sélecteur de date et d’heure' :
+                     question.type === 'TEXT_DISPLAY' ? 'Ajoutez le texte à afficher dans le texte d’aide.' :
+                     question.type === 'LANGUAGE_CHANGE' ? 'Le sélecteur proposera les langues configurées pour le sondage.' :
+                     'Réponse libre.' }}
                 </div>
               }
             </article>
 
-            <span class="eyebrow live-preview-label">Aperçu en direct</span>
-            <article class="live-preview-card">
-              <strong>{{ question.title || 'Votre question' }}@if (question.required) { <span class="required-mark">*</span> }</strong>
-              @if (question.description) {
-                <span class="preview-help">{{ question.description }}</span>
-              }
-              @if (question.type === 'DROPDOWN') {
-                <select disabled class="preview-select">
-                  <option>Choisissez une réponse</option>
-                  @for (option of question.options; track option.id) {
-                    <option>{{ option.label }}</option>
-                  }
-                </select>
-              } @else if (question.type === 'RANKING') {
-                <ol class="preview-ranking">
-                  @for (option of question.options; track option.id; let index = $index) {
-                    <li>{{ option.label || 'Réponse ' + (index + 1) }}</li>
-                  }
-                </ol>
-              } @else if (typesAvecOptions(question.type)) {
-                <div class="preview-options">
-                  @for (option of question.options; track option.id; let index = $index) {
-                    <div class="preview-option">
-                      <span class="option-marker" [class.checkbox-marker]="question.type === 'MULTIPLE_CHOICE'"></span>
-                      {{ option.label || 'Réponse ' + (index + 1) }}
-                    </div>
-                  }
-                </div>
-              } @else if (question.type === 'MATRIX') {
-                <div class="preview-matrix-scroll">
-                  <table class="preview-matrix">
-                    <thead>
-                      <tr>
-                        <th></th>
-                        @for (column of question.matrixColumns; track column.id) {
-                          <th>{{ column.label }}</th>
-                        }
-                      </tr>
-                    </thead>
-                    <tbody>
-                      @for (row of question.matrixRows; track row.id) {
-                        <tr>
-                          <th>{{ row.label }}</th>
-                          @for (column of question.matrixColumns; track column.id) {
-                            <td><span class="option-marker"></span></td>
-                          }
-                        </tr>
-                      }
-                    </tbody>
-                  </table>
-                </div>
-              } @else if (question.type === 'LONG_TEXT') {
-                <textarea disabled rows="3" placeholder="Votre réponse"></textarea>
-              } @else if (question.type === 'RATING' || question.type === 'NPS') {
-                <div class="preview-scale">
-                  @for (value of valeursEchelle(question); track value) {
-                    <span>{{ value }}</span>
-                  }
-                </div>
-              } @else {
-                <input disabled [type]="question.type === 'DATE' ? 'date' : 'text'" placeholder="Votre réponse" />
-              }
-            </article>
           </div>
         } @else {
           <div class="empty-editor">
@@ -399,44 +385,81 @@
                 <div class="preview-options">
                   @for (option of question.options; track option.id; let optionIndex = $index) {
                     <div class="preview-option">
-                      <span class="option-marker" [class.checkbox-marker]="question.type === 'MULTIPLE_CHOICE'"></span>
+                      <span
+                        class="option-marker"
+                        [class.checkbox-marker]="question.type === 'MULTIPLE_CHOICE' || question.type === 'MULTIPLE_CHOICE_COMMENT'"
+                      ></span>
                       {{ option.label || 'Réponse ' + (optionIndex + 1) }}
                     </div>
                   }
                 </div>
-              } @else if (question.type === 'MATRIX') {
+                @if (question.type === 'SINGLE_CHOICE_COMMENT' || question.type === 'MULTIPLE_CHOICE_COMMENT') {
+                  <textarea disabled rows="2" placeholder="Votre commentaire"></textarea>
+                }
+              } @else if (typeEstMatrice(question.type)) {
                 <div class="preview-matrix-scroll">
-                  <table class="preview-matrix">
-                    <thead>
-                      <tr>
-                        <th></th>
-                        @for (column of question.matrixColumns; track column.id) {
-                          <th>{{ column.label }}</th>
-                        }
-                      </tr>
-                    </thead>
-                    <tbody>
+                  @if (question.type === 'MATRIX_NUMBERS' || question.type === 'MATRIX_TEXTS') {
+                    <div class="preview-options">
                       @for (row of question.matrixRows; track row.id) {
+                        <label class="preview-multi-field">
+                          <span>{{ row.label || 'Élément' }}</span>
+                          <input disabled [type]="question.type === 'MATRIX_NUMBERS' ? 'number' : 'text'" />
+                        </label>
+                      }
+                    </div>
+                  } @else {
+                    <table class="preview-matrix">
+                      <thead>
                         <tr>
-                          <th>{{ row.label }}</th>
+                          <th></th>
                           @for (column of question.matrixColumns; track column.id) {
-                            <td><span class="option-marker"></span></td>
+                            <th>{{ column.label }}</th>
                           }
                         </tr>
-                      }
-                    </tbody>
-                  </table>
+                      </thead>
+                      <tbody>
+                        @for (row of question.matrixRows; track row.id) {
+                          <tr>
+                            <th>{{ row.label }}</th>
+                            @for (column of question.matrixColumns; track column.id) {
+                              <td><span class="option-marker"></span></td>
+                            }
+                          </tr>
+                        }
+                      </tbody>
+                    </table>
+                  }
                 </div>
-              } @else if (question.type === 'LONG_TEXT') {
-                <textarea disabled rows="3" placeholder="Votre réponse"></textarea>
+              } @else if (typeEstMultiChamp(question.type)) {
+                @for (field of question.subQuestions ?? []; track field.id) {
+                  <label class="preview-multi-field">
+                    <span>{{ field.label || 'Champ à remplir' }}</span>
+                    <input disabled [type]="question.type === 'MULTIPLE_NUMERIC' ? 'number' : 'text'" />
+                  </label>
+                }
+              } @else if (question.type === 'LONG_TEXT' || question.type === 'VERY_LONG_TEXT') {
+                <textarea disabled [rows]="question.type === 'VERY_LONG_TEXT' ? 7 : 3" placeholder="Votre réponse"></textarea>
               } @else if (question.type === 'RATING' || question.type === 'NPS') {
                 <div class="preview-scale">
                   @for (value of valeursEchelle(question); track value) {
                     <span>{{ value }}</span>
                   }
                 </div>
+              } @else if (question.type === 'FILE_UPLOAD') {
+                <input disabled type="file" [attr.accept]="(question.fileTypes ?? []).join(',')" />
+                <small>Maximum : {{ question.maxFileSizeMb ?? 10 }} Mo</small>
+              } @else if (question.type === 'TEXT_DISPLAY') {
+                <p class="preview-help">{{ question.description || 'Texte informatif affiché aux participants.' }}</p>
+              } @else if (question.type === 'LANGUAGE_CHANGE') {
+                <select disabled class="preview-select"><option>Français</option><option>English</option></select>
+              } @else if (question.type === 'EQUATION') {
+                <output class="equation-preview">{{ question.formula || 'La valeur calculée apparaîtra ici.' }}</output>
               } @else {
-                <input disabled [type]="question.type === 'DATE' ? 'date' : 'text'" placeholder="Votre réponse" />
+                <input
+                  disabled
+                  [type]="question.type === 'DATE' ? 'date' : question.type === 'DATETIME' ? 'datetime-local' : question.type === 'NUMERIC' ? 'number' : 'text'"
+                  placeholder="Votre réponse"
+                />
               }
             </article>
           }
@@ -546,7 +569,19 @@
         </nav>
         <div class="type-options">
           @for (type of typesCategorieActive; track type) {
-            <button type="button" (click)="choisirType(type)">{{ libelleType(type) }}</button>
+            <button
+              type="button"
+              class="type-option"
+              [attr.aria-describedby]="'survey-type-preview-' + type"
+              (click)="choisirType(type)"
+            >
+              <span>{{ libelleType(type) }}</span>
+              <span class="type-preview-tooltip" [id]="'survey-type-preview-' + type" role="tooltip">
+                <strong>{{ libelleType(type) }}</strong>
+                <p>{{ descriptionType(type) }}</p>
+                <app-sondage-question-type-preview [type]="type" />
+              </span>
+            </button>
           }
         </div>
       </section>

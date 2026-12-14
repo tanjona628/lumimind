@@ -7,13 +7,17 @@ import {
 
 export type AssessmentQuestionContext = 'QUIZ' | 'SURVEY';
 
-const FEEDBACK_PAR_TYPE: Record<
+const FEEDBACK_PAR_TYPE: Partial<Record<
   AssessmentQuestionType,
   { correct: string; incorrect: string }
-> = {
+>> = {
   SINGLE_CHOICE: {
     correct: 'Votre réponse est correcte.',
     incorrect: 'Votre réponse est incorrecte. Vérifiez l’option attendue.',
+  },
+  SINGLE_CHOICE_COMMENT: {
+    correct: 'Votre réponse est correcte.',
+    incorrect: 'Votre réponse est incorrecte.',
   },
   VISUAL_IDENTIFICATION: {
     correct: 'Votre réponse est correcte.',
@@ -27,9 +31,17 @@ const FEEDBACK_PAR_TYPE: Record<
     correct: 'Les réponses sélectionnées sont correctes.',
     incorrect: 'Certaines réponses sont incorrectes ou manquantes.',
   },
+  MULTIPLE_CHOICE_COMMENT: {
+    correct: 'Vos réponses sont enregistrées.',
+    incorrect: 'Certaines réponses sont incorrectes.',
+  },
   TRUE_FALSE: {
     correct: 'Votre réponse est correcte : vous avez bien évalué l’affirmation.',
     incorrect: 'Votre réponse est incorrecte. Vérifiez si l’affirmation est vraie ou fausse.',
+  },
+  YES_NO: {
+    correct: 'Votre réponse est correcte.',
+    incorrect: 'Votre réponse est incorrecte.',
   },
   FILL_IN_THE_BLANK: {
     correct: 'Les mots saisis complètent correctement la phrase.',
@@ -39,6 +51,10 @@ const FEEDBACK_PAR_TYPE: Record<
     correct: 'Votre réponse est correcte.',
     incorrect: 'Votre réponse ne correspond pas à la réponse attendue.',
   },
+  VERY_LONG_TEXT: {
+    correct: 'Votre réponse contient les éléments attendus.',
+    incorrect: 'Votre réponse ne contient pas encore tous les éléments attendus.',
+  },
   LONG_TEXT: {
     correct: 'Votre réponse contient les éléments attendus.',
     incorrect: 'Votre réponse ne contient pas encore tous les éléments attendus.',
@@ -46,6 +62,10 @@ const FEEDBACK_PAR_TYPE: Record<
   NUMERIC: {
     correct: 'La valeur numérique saisie est correcte.',
     incorrect: 'La valeur numérique saisie est incorrecte. Vérifiez votre calcul.',
+  },
+  MULTIPLE_NUMERIC: {
+    correct: 'Vos valeurs numériques sont correctes.',
+    incorrect: 'Certaines valeurs numériques sont incorrectes.',
   },
   RATING: {
     correct: 'Votre évaluation est correcte.',
@@ -58,6 +78,10 @@ const FEEDBACK_PAR_TYPE: Record<
   DATE: {
     correct: 'La date saisie est correcte.',
     incorrect: 'La date saisie est incorrecte. Vérifiez la date attendue.',
+  },
+  DATETIME: {
+    correct: 'La date et l’heure saisies sont correctes.',
+    incorrect: 'La date ou l’heure saisie est incorrecte.',
   },
   DROPDOWN: {
     correct: 'L’option choisie est correcte.',
@@ -80,23 +104,72 @@ export class AssessmentQuestionEditorService {
     context: AssessmentQuestionContext = 'QUIZ',
   ): AssessmentQuestionDraft {
     const id = `question-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-    const options =
-      type === 'TRUE_FALSE' && context === 'QUIZ'
+    const optionLabels =
+      type === 'YES_NO'
+        ? ['Oui', 'Non']
+        : type === 'FIVE_RADIO'
+          ? ['1', '2', '3', '4', '5']
+          : type === 'GENDER'
+            ? ['Femme', 'Homme', 'Non binaire', 'Préfère ne pas répondre']
+            : type === 'TRUE_FALSE' && context === 'QUIZ'
+              ? ['Vrai', 'Faux']
+              : type === 'MATRIX'
+                ? []
+                : [
+                    'SINGLE_CHOICE',
+                    'SINGLE_CHOICE_COMMENT',
+                    'MULTIPLE_CHOICE',
+                    'MULTIPLE_CHOICE_COMMENT',
+                    'DROPDOWN',
+                    'RANKING',
+                  ].includes(type)
+                  ? ['', '']
+                  : type === 'VISUAL_IDENTIFICATION'
+                    ? ['']
+                    : [];
+    const options = optionLabels.map((label, index) => ({
+      id: type === 'TRUE_FALSE' && context === 'QUIZ' ? `${id}-${index === 0 ? 'true' : 'false'}` : `${id}-option-${index + 1}`,
+      label,
+      ...(context === 'QUIZ' ? { score: type === 'TRUE_FALSE' && index === 0 ? 1 : 0 } : {}),
+    }));
+    const matrixColumns =
+      type === 'MATRIX_5_RADIO'
+        ? ['1', '2', '3', '4', '5']
+        : type === 'MATRIX_10_RADIO'
+          ? ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10']
+          : type === 'MATRIX_INCREASE_NOCHANGE_DECREASE'
+            ? ['Augmenter', 'Sans changement', 'Diminuer']
+            : type === 'MATRIX_YES_NO_NA'
+              ? ['Oui', 'Non', 'Indifférent']
+              : type === 'MATRIX_DOUBLE_SCALE'
+                ? ['Échelle 1', 'Échelle 2']
+                : ['MATRIX', 'MATRIX_BY_COLUMN'].includes(type)
+                  ? ['', '']
+                  : [];
+    const hasMatrixRows = [
+      'MATRIX',
+      'MATRIX_5_RADIO',
+      'MATRIX_10_RADIO',
+      'MATRIX_INCREASE_NOCHANGE_DECREASE',
+      'MATRIX_YES_NO_NA',
+      'MATRIX_NUMBERS',
+      'MATRIX_TEXTS',
+      'MATRIX_DOUBLE_SCALE',
+      'MATRIX_BY_COLUMN',
+    ].includes(type);
+    const matrixRows =
+      hasMatrixRows
         ? [
-            { id: `${id}-true`, label: 'Vrai', score: 1 },
-            { id: `${id}-false`, label: 'Faux', score: 0 },
+            { id: `${id}-row-a`, label: '' },
+            { id: `${id}-row-b`, label: '' },
           ]
-        : type === 'VISUAL_IDENTIFICATION'
-          ? [{ id: `${id}-a`, label: '', ...(context === 'QUIZ' ? { score: 0 } : {}) }]
-        : type === 'SINGLE_CHOICE' ||
-            type === 'MULTIPLE_CHOICE' ||
-            type === 'DROPDOWN' ||
-            type === 'RANKING'
-          ? [
-              { id: `${id}-a`, label: '', ...(context === 'QUIZ' ? { score: 0 } : {}) },
-              { id: `${id}-b`, label: '', ...(context === 'QUIZ' ? { score: 0 } : {}) },
-            ]
-          : [];
+        : [];
+    const subQuestions = ['MULTIPLE_SHORT_TEXT', 'MULTIPLE_NUMERIC'].includes(type)
+      ? [
+          { id: `${id}-field-a`, label: '' },
+          { id: `${id}-field-b`, label: '' },
+        ]
+      : [];
 
     return {
       id,
@@ -108,28 +181,20 @@ export class AssessmentQuestionEditorService {
       options,
       imageUrl: null,
       formFields: [],
-      matrixRows:
-        type === 'MATRIX'
-          ? [
-              { id: `${id}-row-a`, label: '' },
-              { id: `${id}-row-b`, label: '' },
-            ]
-          : [],
-      matrixColumns:
-        type === 'MATRIX'
-          ? [
-              { id: `${id}-column-a`, label: '' },
-              { id: `${id}-column-b`, label: '' },
-            ]
-          : [],
+      matrixRows,
+      matrixColumns: matrixColumns.map((label, index) => ({
+        id: `${id}-column-${index + 1}`,
+        label,
+      })),
+      subQuestions,
       correctOptionIds: [],
       correctAnswer: '',
-      feedbackCorrect: context === 'QUIZ' ? FEEDBACK_PAR_TYPE[type].correct : '',
-      feedbackIncorrect: context === 'QUIZ' ? FEEDBACK_PAR_TYPE[type].incorrect : '',
+      feedbackCorrect: context === 'QUIZ' ? FEEDBACK_PAR_TYPE[type]?.correct ?? '' : '',
+      feedbackIncorrect: context === 'QUIZ' ? FEEDBACK_PAR_TYPE[type]?.incorrect ?? '' : '',
       minimum:
         type === 'RATING'
           ? 1
-          : type === 'NPS' || (type === 'NUMERIC' && context === 'QUIZ')
+          : type === 'NPS' || type === 'NUMERIC'
             ? 0
             : undefined,
       maximum:
@@ -137,9 +202,12 @@ export class AssessmentQuestionEditorService {
           ? 5
           : type === 'NPS'
             ? 10
-            : type === 'NUMERIC' && context === 'QUIZ'
+            : type === 'NUMERIC'
               ? 100
               : undefined,
+      fileTypes: type === 'FILE_UPLOAD' ? ['image/*', 'application/pdf'] : [],
+      maxFileSizeMb: type === 'FILE_UPLOAD' ? 10 : undefined,
+      formula: '',
       showIfQuestionId: '',
       showIfValue: '',
     };
@@ -154,8 +222,12 @@ export class AssessmentQuestionEditorService {
     question.formFields = replacement.formFields;
     question.matrixRows = replacement.matrixRows;
     question.matrixColumns = replacement.matrixColumns;
+    question.subQuestions = replacement.subQuestions;
     question.minimum = replacement.minimum;
     question.maximum = replacement.maximum;
+    question.fileTypes = replacement.fileTypes;
+    question.maxFileSizeMb = replacement.maxFileSizeMb;
+    question.formula = replacement.formula;
     if (context === 'QUIZ') {
       question.correctOptionIds = [];
       question.correctAnswer = '';
@@ -167,6 +239,7 @@ export class AssessmentQuestionEditorService {
   applyDefaultFeedback(question: AssessmentQuestionDraft, context: AssessmentQuestionContext): void {
     if (context !== 'QUIZ') return;
     const feedback = FEEDBACK_PAR_TYPE[question.type];
+    if (!feedback) return;
     if (!question.feedbackCorrect.trim()) question.feedbackCorrect = feedback.correct;
     if (!question.feedbackIncorrect.trim()) question.feedbackIncorrect = feedback.incorrect;
   }
@@ -218,7 +291,8 @@ export class AssessmentQuestionEditorService {
     return (
       valeur !== '' &&
       Object.values(FEEDBACK_PAR_TYPE).every(
-        ({ correct, incorrect }) => valeur !== correct && valeur !== incorrect,
+        (feedback) =>
+          !feedback || (valeur !== feedback.correct && valeur !== feedback.incorrect),
       )
     );
   }

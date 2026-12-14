@@ -295,20 +295,41 @@ class AssessmentOption(ApiModel):
 
 AssessmentQuestionType = Literal[
     "SINGLE_CHOICE",
+    "SINGLE_CHOICE_COMMENT",
     "MULTIPLE_CHOICE",
+    "MULTIPLE_CHOICE_COMMENT",
     "VISUAL_IDENTIFICATION",
     "FORM",
     "TRUE_FALSE",
+    "YES_NO",
+    "FIVE_RADIO",
+    "GENDER",
     "FILL_IN_THE_BLANK",
     "SHORT_TEXT",
     "LONG_TEXT",
+    "VERY_LONG_TEXT",
+    "MULTIPLE_SHORT_TEXT",
     "NUMERIC",
+    "MULTIPLE_NUMERIC",
+    "FILE_UPLOAD",
     "RATING",
     "NPS",
     "DATE",
+    "DATETIME",
     "DROPDOWN",
     "RANKING",
     "MATRIX",
+    "MATRIX_5_RADIO",
+    "MATRIX_10_RADIO",
+    "MATRIX_INCREASE_NOCHANGE_DECREASE",
+    "MATRIX_YES_NO_NA",
+    "MATRIX_NUMBERS",
+    "MATRIX_TEXTS",
+    "MATRIX_DOUBLE_SCALE",
+    "MATRIX_BY_COLUMN",
+    "TEXT_DISPLAY",
+    "LANGUAGE_CHANGE",
+    "EQUATION",
 ]
 
 AssessmentFormFieldType = Literal["TEXT", "TEXTAREA", "NUMBER", "DATE"]
@@ -333,6 +354,7 @@ class AssessmentQuestion(ApiModel):
     formFields: list[AssessmentFormField] = Field(default_factory=list, max_length=50)
     matrixRows: list[AssessmentOption] = Field(default_factory=list, max_length=100)
     matrixColumns: list[AssessmentOption] = Field(default_factory=list, max_length=50)
+    subQuestions: list[AssessmentOption] = Field(default_factory=list, max_length=50)
     correctMatrix: dict[str, str] = Field(default_factory=dict)
     correctOptionIds: list[str] = Field(default_factory=list)
     correctAnswer: str = ""
@@ -340,6 +362,9 @@ class AssessmentQuestion(ApiModel):
     feedbackIncorrect: str = ""
     minimum: float | None = None
     maximum: float | None = None
+    fileTypes: list[str] = Field(default_factory=list, max_length=20)
+    maxFileSizeMb: int | None = Field(default=None, ge=1, le=100)
+    formula: str = Field(default="", max_length=2000)
     showIfQuestionId: str = ""
     showIfValue: str = ""
     source: "AssessmentQuestionSource | None" = None

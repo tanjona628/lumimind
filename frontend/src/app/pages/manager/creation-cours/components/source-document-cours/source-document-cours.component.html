@@ -6,6 +6,7 @@
       titre="Supprimer ce document ?"
       [message]="'Le document « ' + documentSuppressionDemandee.name + ' » sera retiré des consignes. Cette action est définitive.'"
       texteConfirmer="Supprimer"
+      [danger]="true"
       (confirmer)="confirmerSuppressionDocument()"
       (annuler)="annulerSuppressionDocument()"
     />

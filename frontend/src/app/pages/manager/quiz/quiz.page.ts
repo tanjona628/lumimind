@@ -4,7 +4,7 @@ import { FormsModule } from '@angular/forms';
 import type { Course, CourseModule, Quiz } from '../../../services/api/api.services';
 import { QuizFacade } from './quiz.facade';
 import { AssessmentQuestionEditorService } from '../shared/assessment-question-editor.service';
-import { QuizEditorComponent } from './editor/quiz-editor.component';
+import { QuizEditorComponent, type QuizEditorAction } from './editor/quiz-editor.component';
 import { QuizPreviewComponent } from './quiz-preview.component';
 import { QuizQuestionSelectionComponent } from './selection/quiz-question-selection.component';
 import { QuizListComponent } from './list/quiz-list.component';
@@ -55,6 +55,7 @@ export class QuizPage extends QuizPageManagementWorkflow implements OnChanges {
   @Input() override demarrerCreationQuizInitiale = false;
   @Input() override titreQuizInitial = '';
   @Input() override titreIntroductionQuizInitial = '';
+  questionSuppressionEnAttente: number | null = null;
   @ViewChild(QuizEditorComponent)
   set quizEditorView(editor: QuizEditorComponent | undefined) {
     this.quizEditor = editor;
@@ -66,5 +67,31 @@ export class QuizPage extends QuizPageManagementWorkflow implements OnChanges {
     changeDetector: ChangeDetectorRef,
   ) {
     super(quizFacade, questionEditor, changeDetector);
+  }
+
+  override traiterActionEditeur(action: QuizEditorAction): void {
+    if (action.type === 'delete-question' && this.editionBanqueQuestions) {
+      this.questionSuppressionEnAttente = action.index;
+      return;
+    }
+    super.traiterActionEditeur(action);
+  }
+
+  get messageSuppressionQuestion(): string {
+    const index = this.questionSuppressionEnAttente;
+    const question = index === null ? undefined : this.questions[index];
+    const titre = question?.title?.trim() || 'cette question';
+    return `Voulez-vous vraiment supprimer « ${titre} » de la banque de questions ? Cette action est définitive.`;
+  }
+
+  annulerSuppressionQuestion(): void {
+    this.questionSuppressionEnAttente = null;
+  }
+
+  confirmerSuppressionQuestion(): void {
+    const index = this.questionSuppressionEnAttente;
+    this.questionSuppressionEnAttente = null;
+    if (index === null || !this.questions[index]) return;
+    super.traiterActionEditeur({ type: 'delete-question', index });
   }
 }

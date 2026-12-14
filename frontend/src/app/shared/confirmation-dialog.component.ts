@@ -32,7 +32,11 @@ import { Component, EventEmitter, Input, Output } from '@angular/core';
           </button>
           <button
             type="button"
-            class="rounded-[10px] border border-[#2e6d4d] bg-[#2e6d4d] px-[16px] py-[10px] text-body-sm font-semibold text-white transition hover:bg-[#24583e]"
+            [class]="
+              danger
+                ? 'rounded-[10px] border border-[#a3342a] bg-[#a3342a] px-[16px] py-[10px] text-body-sm font-semibold text-white transition hover:bg-[#852820]'
+                : 'rounded-[10px] border border-[#2e6d4d] bg-[#2e6d4d] px-[16px] py-[10px] text-body-sm font-semibold text-white transition hover:bg-[#24583e]'
+            "
             (click)="confirmer.emit()"
           >
             {{ texteConfirmer }}
@@ -51,6 +55,7 @@ export class ConfirmationDialogComponent {
   @Input() message = '';
   @Input() texteConfirmer = 'Confirmer';
   @Input() texteAnnuler = 'Annuler';
+  @Input() danger = false;
   @Output() confirmer = new EventEmitter<void>();
   @Output() annuler = new EventEmitter<void>();
 }

@@ -51,6 +51,16 @@
       (annuler)="annulerDepublicationQuiz()"
     />
   }
+  @if (questionSuppressionEnAttente !== null) {
+    <app-confirmation-dialog
+      titre="Supprimer cette question ?"
+      [message]="messageSuppressionQuestion"
+      texteConfirmer="Supprimer la question"
+      [danger]="true"
+      (confirmer)="confirmerSuppressionQuestion()"
+      (annuler)="annulerSuppressionQuestion()"
+    />
+  }
   @if (quizCreationModuleId || creationQuizCoursOuverte) {
     <app-quiz-question-selection
       [quizCreationModuleId]="quizCreationModuleId"

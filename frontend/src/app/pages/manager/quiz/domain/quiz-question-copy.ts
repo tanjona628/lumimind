@@ -45,6 +45,10 @@ export function copierQuestionAvecIdentifiant(
     formFields: question.formFields?.map((field) => ({ ...field })) ?? [],
     matrixRows,
     matrixColumns,
+    subQuestions: (question.subQuestions ?? []).map((item, index) => ({
+      ...item,
+      id: `${id}-field-${index + 1}`,
+    })),
     correctMatrix,
     correctOptionIds: sourceCorrectOptionIds
       .map((optionId) => optionIds.get(optionId))

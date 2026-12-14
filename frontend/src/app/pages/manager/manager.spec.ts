@@ -96,6 +96,28 @@ describe('Manager', () => {
     expect(fixture.nativeElement.textContent).toContain('Banque de questions');
   });
 
+  it('places the survey save action in the manager header and delegates it to the editor', () => {
+    const enregistrer = vi.fn();
+    const action = {
+      label: 'Enregistrer',
+      savingLabel: 'Enregistrement…',
+      disabled: false,
+      saving: false,
+    };
+    Object.defineProperty(component, 'sondagePage', {
+      configurable: true,
+      value: {
+        globalSaveAction: action,
+        enregistrerGlobalement: enregistrer,
+      },
+    });
+    component.menuActif = 'Sondages';
+
+    expect(component.globalSaveAction).toEqual(action);
+    component.enregistrerDepuisHeader();
+    expect(enregistrer).toHaveBeenCalledOnce();
+  });
+
   it('restores the learner consignes submenu after returning from the reader', () => {
     fixture.destroy();
     retourMenu = { menuActif: 'Mes consignes & QCM' };

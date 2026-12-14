@@ -69,6 +69,7 @@ import { ManagerGlobalSaveAction } from './shared/manager-global-save-action';
 export class ManagerComponent {
   @ViewChild(CreationCoursPage) private creationCoursPage?: CreationCoursPage;
   @ViewChild(CoursPage) private coursPage?: CoursPage;
+  @ViewChild(SondagePage) private sondagePage?: SondagePage;
 
   //#region État de navigation
   homeNavigationRequest = 0;
@@ -245,12 +246,19 @@ export class ManagerComponent {
         saving: false,
       };
     }
+    if (this.menuActif === 'Sondages') {
+      return this.sondagePage?.globalSaveAction ?? null;
+    }
     return this.coursPage?.globalSaveAction ?? null;
   }
 
   enregistrerDepuisHeader(): void {
     if (this.creationCoursOuverte) {
       this.creationCoursPage?.enregistrerGlobalement();
+      return;
+    }
+    if (this.menuActif === 'Sondages') {
+      this.sondagePage?.enregistrerGlobalement();
       return;
     }
     this.coursPage?.enregistrerGlobalement();

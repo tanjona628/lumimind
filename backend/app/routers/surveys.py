@@ -111,30 +111,83 @@ def _parse_draft(payload: dict[str, Any]) -> SurveyDraftCreate:
         choice_ids = [item.id for item in question.options]
         row_ids = [item.id for item in question.matrixRows]
         column_ids = [item.id for item in question.matrixColumns]
+        sub_question_ids = [item.id for item in question.subQuestions]
         if (
             len(choice_ids) != len(set(choice_ids))
             or len(row_ids) != len(set(row_ids))
             or len(column_ids) != len(set(column_ids))
+            or len(sub_question_ids) != len(set(sub_question_ids))
         ):
             raise HTTPException(
                 status_code=422,
                 detail=f"Les choix et éléments de la question {index} doivent avoir des identifiants uniques.",
             )
-        if question.type == "MATRIX":
+        matrix_types = {
+            "MATRIX",
+            "MATRIX_5_RADIO",
+            "MATRIX_10_RADIO",
+            "MATRIX_INCREASE_NOCHANGE_DECREASE",
+            "MATRIX_YES_NO_NA",
+            "MATRIX_NUMBERS",
+            "MATRIX_TEXTS",
+            "MATRIX_DOUBLE_SCALE",
+            "MATRIX_BY_COLUMN",
+        }
+        if question.type in matrix_types:
+            row_only = question.type in {"MATRIX_NUMBERS", "MATRIX_TEXTS"}
+            expected_columns = {
+                "MATRIX_5_RADIO": 5,
+                "MATRIX_10_RADIO": 10,
+                "MATRIX_INCREASE_NOCHANGE_DECREASE": 3,
+                "MATRIX_YES_NO_NA": 3,
+                "MATRIX_DOUBLE_SCALE": 2,
+            }.get(question.type)
             if (
                 len(question.matrixRows) < 2
-                or len(question.matrixColumns) < 2
-                or any(not item.label.strip() for item in question.matrixRows + question.matrixColumns)
+                or any(not item.label.strip() for item in question.matrixRows)
+                or (
+                    not row_only
+                    and (
+                        len(question.matrixColumns) < 2
+                        or any(not item.label.strip() for item in question.matrixColumns)
+                        or (expected_columns is not None and len(question.matrixColumns) != expected_columns)
+                    )
+                )
             ):
                 raise HTTPException(
                     status_code=422,
-                    detail=f"La matrice de la question {index} doit avoir au moins deux lignes et colonnes renseignées.",
+                    detail=f"Le tableau de la question {index} doit avoir des lignes et colonnes renseignées.",
                 )
-        elif question.type in {"SINGLE_CHOICE", "MULTIPLE_CHOICE", "DROPDOWN", "RANKING"}:
+        elif question.type in {
+            "SINGLE_CHOICE",
+            "SINGLE_CHOICE_COMMENT",
+            "MULTIPLE_CHOICE",
+            "MULTIPLE_CHOICE_COMMENT",
+            "DROPDOWN",
+            "YES_NO",
+            "FIVE_RADIO",
+            "GENDER",
+            "RANKING",
+        }:
+            expected_options = 5 if question.type == "FIVE_RADIO" else None
             if len(question.options) < 2 or any(not option.label.strip() for option in question.options):
                 raise HTTPException(
                     status_code=422,
                     detail=f"La question {index} doit avoir au moins deux choix renseignés.",
+                )
+            if expected_options is not None and len(question.options) != expected_options:
+                raise HTTPException(
+                    status_code=422,
+                    detail=f"La question {index} doit contenir exactement cinq choix.",
+                )
+        if question.type in {"MULTIPLE_SHORT_TEXT", "MULTIPLE_NUMERIC"}:
+            if (
+                len(question.subQuestions) < 2
+                or any(not item.label.strip() for item in question.subQuestions)
+            ):
+                raise HTTPException(
+                    status_code=422,
+                    detail=f"La question {index} doit contenir au moins deux champs renseignés.",
                 )
         if question.showIfQuestionId:
             preceding_ids = {item.id for item in questions[: index - 1]}

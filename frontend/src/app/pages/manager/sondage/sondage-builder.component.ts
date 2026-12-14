@@ -15,13 +15,21 @@ import {
   SurveyGroupDraft,
 } from '../../../services/api/api.services';
 import { AssessmentQuestionEditorService } from '../shared/assessment-question-editor.service';
+import { SondageQuestionTypePreviewComponent } from './question-type-preview/sondage-question-type-preview.component';
+import {
+  getSondageQuestionTypeDefinition,
+  SONDAGE_TYPE_CATEGORIES,
+  typeSondageAvecOptions,
+  typeSondageMatrice,
+  typeSondageMultiChamp,
+} from './question-type-preview/sondage-question-types';
 
 type SurveyEditorTab = 'questions' | 'apercu' | 'parametres';
 
 @Component({
   selector: 'app-sondage-builder',
   standalone: true,
-  imports: [CommonModule, FormsModule, DragDropModule],
+  imports: [CommonModule, FormsModule, DragDropModule, SondageQuestionTypePreviewComponent],
   templateUrl: './sondage-builder.component.html',
   styleUrl: './sondage-builder.component.css',
 })
@@ -36,39 +44,23 @@ export class SondageBuilderComponent implements OnChanges {
   @Input() message = '';
 
   @Output() ongletChange = new EventEmitter<SurveyEditorTab>();
-  @Output() saveRequested = new EventEmitter<void>();
-  @Output() cancelRequested = new EventEmitter<void>();
   @Output() loadExampleRequested = new EventEmitter<void>();
 
   questionSelectionneeId: string | null = null;
   groupeSelectionneId: string | null = null;
   selecteurTypeOuvert = false;
-  categorieTypeActive = 'Choix';
+  categorieTypeActive = 'Choix unique';
   apercuMobile = false;
 
-  readonly categoriesTypes: Array<{ nom: string; types: AssessmentQuestionType[] }> = [
-    { nom: 'Choix', types: ['SINGLE_CHOICE', 'MULTIPLE_CHOICE', 'DROPDOWN', 'RANKING'] },
-    { nom: 'Texte', types: ['SHORT_TEXT', 'LONG_TEXT'] },
-    { nom: 'Notation', types: ['RATING', 'NPS'] },
-    { nom: 'Autres', types: ['DATE', 'MATRIX'] },
-  ];
-
-  private readonly libellesTypes: Record<AssessmentQuestionType, string> = {
-    SINGLE_CHOICE: 'Choix unique',
-    MULTIPLE_CHOICE: 'Choix multiples',
+  readonly categoriesTypes = SONDAGE_TYPE_CATEGORIES;
+  private readonly libellesTypesAnciens: Partial<Record<AssessmentQuestionType, string>> = {
     VISUAL_IDENTIFICATION: 'Identification visuelle',
     FORM: 'Formulaire',
     TRUE_FALSE: 'Vrai / faux',
     FILL_IN_THE_BLANK: 'Texte à trous',
-    SHORT_TEXT: 'Texte court',
-    LONG_TEXT: 'Texte long',
-    NUMERIC: 'Réponse numérique',
     RATING: 'Échelle de notation',
     NPS: 'Recommandation (NPS)',
     DATE: 'Date',
-    DROPDOWN: 'Liste déroulante',
-    RANKING: 'Classement',
-    MATRIX: 'Matrice',
   };
 
   constructor(private readonly questionEditor: AssessmentQuestionEditorService) {}
@@ -120,11 +112,46 @@ export class SondageBuilderComponent implements OnChanges {
   }
 
   libelleType(type: AssessmentQuestionType): string {
-    return this.libellesTypes[type];
+    return getSondageQuestionTypeDefinition(type)?.label ?? this.libellesTypesAnciens[type] ?? type;
   }
 
   typesAvecOptions(type: AssessmentQuestionType): boolean {
-    return ['SINGLE_CHOICE', 'MULTIPLE_CHOICE', 'DROPDOWN', 'RANKING'].includes(type);
+    return typeSondageAvecOptions(type);
+  }
+
+  typeEstMatrice(type: AssessmentQuestionType): boolean {
+    return typeSondageMatrice(type);
+  }
+
+  matriceAvecColonnes(type: AssessmentQuestionType): boolean {
+    return !['MATRIX_NUMBERS', 'MATRIX_TEXTS'].includes(type);
+  }
+
+  typeEstMultiChamp(type: AssessmentQuestionType): boolean {
+    return typeSondageMultiChamp(type);
+  }
+
+  ajouterSousQuestion(question: AssessmentQuestionDraft): void {
+    question.subQuestions ??= [];
+    question.subQuestions.push({
+      id: this.nouvelId('field'),
+      label: '',
+    });
+  }
+
+  supprimerSousQuestion(question: AssessmentQuestionDraft, index: number): void {
+    question.subQuestions?.splice(index, 1);
+  }
+
+  modifierFileTypes(question: AssessmentQuestionDraft, value: string): void {
+    question.fileTypes = value
+      .split(',')
+      .map((item) => item.trim())
+      .filter(Boolean);
+  }
+
+  descriptionType(type: AssessmentQuestionType): string {
+    return getSondageQuestionTypeDefinition(type)?.description ?? '';
   }
 
   choisirOnglet(tab: SurveyEditorTab): void {
@@ -168,7 +195,7 @@ export class SondageBuilderComponent implements OnChanges {
   ouvrirSelecteurType(): void {
     const type = this.questionActive?.type;
     this.categorieTypeActive =
-      this.categoriesTypes.find((category) => type && category.types.includes(type))?.nom ?? 'Choix';
+      this.categoriesTypes.find((category) => type && category.types.includes(type))?.nom ?? 'Choix unique';
     this.selecteurTypeOuvert = true;
   }
 
@@ -319,6 +346,10 @@ export class SondageBuilderComponent implements OnChanges {
       matrixColumns: source.matrixColumns.map((column) => ({
         ...column,
         id: columnIds.get(column.id) ?? this.nouvelId(id),
+      })),
+      subQuestions: (source.subQuestions ?? []).map((item) => ({
+        ...item,
+        id: this.nouvelId(id),
       })),
       correctOptionIds: source.correctOptionIds.map((optionId) => optionIds.get(optionId) ?? optionId),
       correctMatrix: source.correctMatrix

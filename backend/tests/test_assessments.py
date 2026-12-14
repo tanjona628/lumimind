@@ -2819,3 +2819,97 @@ def test_survey_rejects_invalid_matrix_and_date_range(assessment_client: TestCli
     payload["settings"]["availableUntil"] = "2026-10-09T12:00"
     response = assessment_client.post("/api/surveys", json=payload)
     assert response.status_code == 422
+
+
+def test_survey_accepts_all_question_types_in_the_builder_catalog(
+    assessment_client: TestClient,
+):
+    question_types = [
+        "SINGLE_CHOICE",
+        "DROPDOWN",
+        "SINGLE_CHOICE_COMMENT",
+        "YES_NO",
+        "FIVE_RADIO",
+        "GENDER",
+        "MULTIPLE_CHOICE",
+        "MULTIPLE_CHOICE_COMMENT",
+        "SHORT_TEXT",
+        "LONG_TEXT",
+        "MULTIPLE_SHORT_TEXT",
+        "VERY_LONG_TEXT",
+        "NUMERIC",
+        "DATETIME",
+        "FILE_UPLOAD",
+        "MULTIPLE_NUMERIC",
+        "MATRIX",
+        "RANKING",
+        "MATRIX_5_RADIO",
+        "MATRIX_10_RADIO",
+        "MATRIX_INCREASE_NOCHANGE_DECREASE",
+        "MATRIX_YES_NO_NA",
+        "MATRIX_NUMBERS",
+        "MATRIX_TEXTS",
+        "MATRIX_DOUBLE_SCALE",
+        "MATRIX_BY_COLUMN",
+        "TEXT_DISPLAY",
+        "LANGUAGE_CHANGE",
+        "EQUATION",
+    ]
+    questions = []
+    for index, question_type in enumerate(question_types, start=1):
+        question = {
+            "id": f"catalog-{index}",
+            "type": question_type,
+            "title": f"Question {index}",
+            "options": [
+                {"id": f"option-{index}-1", "label": "Option 1"},
+                {"id": f"option-{index}-2", "label": "Option 2"},
+            ],
+        }
+        if question_type == "FIVE_RADIO":
+            question["options"] = [
+                {"id": f"option-{index}-{value}", "label": str(value)}
+                for value in range(1, 6)
+            ]
+        if question_type in {
+            "MATRIX",
+            "MATRIX_5_RADIO",
+            "MATRIX_10_RADIO",
+            "MATRIX_INCREASE_NOCHANGE_DECREASE",
+            "MATRIX_YES_NO_NA",
+            "MATRIX_NUMBERS",
+            "MATRIX_TEXTS",
+            "MATRIX_DOUBLE_SCALE",
+            "MATRIX_BY_COLUMN",
+        }:
+            question["matrixRows"] = [
+                {"id": f"row-{index}-1", "label": "Ligne 1"},
+                {"id": f"row-{index}-2", "label": "Ligne 2"},
+            ]
+            column_count = {
+                "MATRIX_5_RADIO": 5,
+                "MATRIX_10_RADIO": 10,
+                "MATRIX_INCREASE_NOCHANGE_DECREASE": 3,
+                "MATRIX_YES_NO_NA": 3,
+                "MATRIX_DOUBLE_SCALE": 2,
+            }.get(question_type, 0 if question_type in {"MATRIX_NUMBERS", "MATRIX_TEXTS"} else 2)
+            question["matrixColumns"] = [
+                {"id": f"column-{index}-{column}", "label": f"Colonne {column}"}
+                for column in range(1, column_count + 1)
+            ]
+        if question_type in {"MULTIPLE_SHORT_TEXT", "MULTIPLE_NUMERIC"}:
+            question["subQuestions"] = [
+                {"id": f"field-{index}-1", "label": "Champ 1"},
+                {"id": f"field-{index}-2", "label": "Champ 2"},
+            ]
+        if question_type == "NUMERIC":
+            question["minimum"] = 0
+            question["maximum"] = 100
+        questions.append(question)
+
+    payload = _survey_payload()
+    payload["questions"] = questions
+    response = assessment_client.post("/api/surveys", json=payload)
+
+    assert response.status_code == 201
+    assert [question["type"] for question in response.json()["questions"]] == question_types

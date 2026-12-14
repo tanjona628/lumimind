@@ -978,20 +978,41 @@ export interface AssessmentQuestionSource {
 
 export type AssessmentQuestionType =
   | 'SINGLE_CHOICE'
+  | 'SINGLE_CHOICE_COMMENT'
   | 'MULTIPLE_CHOICE'
+  | 'MULTIPLE_CHOICE_COMMENT'
   | 'VISUAL_IDENTIFICATION'
   | 'FORM'
   | 'TRUE_FALSE'
+  | 'YES_NO'
+  | 'FIVE_RADIO'
+  | 'GENDER'
   | 'FILL_IN_THE_BLANK'
   | 'SHORT_TEXT'
   | 'LONG_TEXT'
+  | 'VERY_LONG_TEXT'
+  | 'MULTIPLE_SHORT_TEXT'
   | 'NUMERIC'
+  | 'MULTIPLE_NUMERIC'
+  | 'FILE_UPLOAD'
   | 'RATING'
   | 'NPS'
   | 'DATE'
+  | 'DATETIME'
   | 'DROPDOWN'
   | 'RANKING'
-  | 'MATRIX';
+  | 'MATRIX'
+  | 'MATRIX_5_RADIO'
+  | 'MATRIX_10_RADIO'
+  | 'MATRIX_INCREASE_NOCHANGE_DECREASE'
+  | 'MATRIX_YES_NO_NA'
+  | 'MATRIX_NUMBERS'
+  | 'MATRIX_TEXTS'
+  | 'MATRIX_DOUBLE_SCALE'
+  | 'MATRIX_BY_COLUMN'
+  | 'TEXT_DISPLAY'
+  | 'LANGUAGE_CHANGE'
+  | 'EQUATION';
 
 export interface AssessmentAnswerOption {
   id: string;
@@ -1021,6 +1042,7 @@ export interface AssessmentQuestionDraft {
   formFields: AssessmentFormField[];
   matrixRows: AssessmentAnswerOption[];
   matrixColumns: AssessmentAnswerOption[];
+  subQuestions?: AssessmentAnswerOption[];
   correctMatrix?: Record<string, string>;
   correctOptionIds: string[];
   correctAnswer: string;
@@ -1028,6 +1050,9 @@ export interface AssessmentQuestionDraft {
   feedbackIncorrect: string;
   minimum?: number;
   maximum?: number;
+  fileTypes?: string[];
+  maxFileSizeMb?: number;
+  formula?: string;
   showIfQuestionId: string;
   showIfValue: string;
   source?: AssessmentQuestionSource | null;
