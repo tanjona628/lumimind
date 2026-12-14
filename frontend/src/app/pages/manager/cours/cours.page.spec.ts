@@ -3,7 +3,7 @@ import { SimpleChange } from '@angular/core';
 import { of } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { ApiService, Quiz } from '../../../services/api/api.services';
+import { ApiService, Course, Quiz } from '../../../services/api/api.services';
 import { CoursCatalogue, CoursCatalogueFacade } from './cours-catalogue.facade';
 import { CoursPage } from './cours.page';
 import { GlobalContentExportService } from './global-content-export.service';
@@ -121,6 +121,27 @@ describe('CoursPage', () => {
     expect(component.popupCreationQuizOuvert).toBe(false);
     expect(component.audiencePlanificationOuverte).toBe(false);
     expect(fixture.nativeElement.textContent).toContain('Consignes & QCM');
+  });
+
+  it('refreshes course publication status when returning to the catalog', () => {
+    const publishedCourse: Course = {
+      id: 'course-1',
+      titre: 'Cours publié',
+      processus_id: 'process-1',
+      ligne_id: null,
+      plan_id: null,
+      fonction_id: null,
+      statut: 'PUBLIE',
+      cree_par: 'manager-1',
+      cree_le: '2026-12-14T00:00:00Z',
+    };
+    vi.spyOn(api, 'getCourses').mockReturnValue(of([publishedCourse]));
+
+    component.selectedCourse = { id: publishedCourse.id, titre: publishedCourse.titre } as CoursCatalogue;
+    component.retourAccueil();
+
+    expect(component.cours()[0].statut).toBe('PUBLIE');
+    expect(component.libelleStatut(component.cours()[0].statut)).toBe('Publié');
   });
 
   it('ouvre le module cliqué et replie le précédent, ou replie le module déjà ouvert', () => {

@@ -403,6 +403,7 @@ export class CoursPage implements OnInit, OnChanges, OnDestroy {
     this.audiencePlanificationOuverte = false;
     this.quizPublieConfirmation = null;
     this.coursASupprimer = null;
+    this.chargerCours();
   }
 
   chargerCours(): void {
