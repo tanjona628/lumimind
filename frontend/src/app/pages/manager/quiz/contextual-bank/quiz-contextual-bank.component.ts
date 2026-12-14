@@ -1,6 +1,7 @@
 import { CommonModule } from '@angular/common';
 import { Component, EventEmitter, Input, Output } from '@angular/core';
-import type { CourseModule, Quiz } from '../../../../services/api/api.services';
+import type { CourseModule, Quiz, QuizQuestion } from '../../../../services/api/api.services';
+import { AssessmentOptionImageComponent } from '../../shared/assessment-option-image.component';
 import { estBanqueDeQuestions, peutGererQuiz } from '../list/quiz-list-display';
 
 export interface QuizModuleBankGroup {
@@ -14,7 +15,7 @@ export interface QuizModuleBankGroup {
 @Component({
   selector: 'app-quiz-contextual-bank',
   standalone: true,
-  imports: [CommonModule],
+  imports: [CommonModule, AssessmentOptionImageComponent],
   templateUrl: './quiz-contextual-bank.component.html',
 })
 export class QuizContextualBankComponent {
@@ -42,5 +43,9 @@ export class QuizContextualBankComponent {
 
   peutGerer(quiz: Quiz): boolean {
     return peutGererQuiz(quiz);
+  }
+
+  typeQuestion(question: QuizQuestion): string {
+    return question.type ?? question.type_question;
   }
 }

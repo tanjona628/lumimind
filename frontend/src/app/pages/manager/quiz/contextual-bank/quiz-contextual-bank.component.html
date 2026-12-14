@@ -99,7 +99,37 @@
               <p class="m-0 text-body-sm font-semibold leading-[1.55] text-[#1e1e1e]">
                 {{ questionIndex + 1 }}. {{ question.title || question.enonce }}
               </p>
-              @if (question.propositions.length) {
+              @if (typeQuestion(question) === 'VISUAL_IDENTIFICATION' && question.options?.length) {
+                <div class="mt-[10px] grid grid-cols-1 gap-[10px] sm:grid-cols-2 lg:grid-cols-3">
+                  @for (option of question.options; track option.id; let optionIndex = $index) {
+                    <div class="rounded-[9px] border border-[#edf1ef] bg-white p-[8px]">
+                      @if (option.imageUrl) {
+                        <app-assessment-option-image
+                          class="flex h-[140px] items-center justify-center"
+                          [imageUrl]="option.imageUrl"
+                          [alt]="'Image proposée ' + (optionIndex + 1)"
+                        />
+                      } @else if (option.label) {
+                        <p class="m-0 text-body-sm text-[#53615c]">{{ option.label }}</p>
+                      }
+                      @if (question.correctOptionIds?.includes(option.id)) {
+                        <span class="mt-[6px] inline-block text-caption font-bold text-[#267342]">
+                          Bonne réponse
+                        </span>
+                      }
+                    </div>
+                  }
+                </div>
+              } @else if (typeQuestion(question) === 'FORM' && question.formFields?.length) {
+                <ul class="mt-[8px] space-y-[6px] text-body-sm leading-[1.5] text-[#53615c]">
+                  @for (field of question.formFields; track field.id) {
+                    <li class="rounded-[8px] bg-[#f8faf8] px-[10px] py-[8px]">
+                      <span class="font-semibold">{{ field.label }}</span>
+                      <span class="text-caption"> · {{ field.correctAnswer || 'Réponse attendue non renseignée' }}</span>
+                    </li>
+                  }
+                </ul>
+              } @else if (question.propositions.length) {
                 <ul class="mt-[8px] list-disc space-y-[5px] pl-[22px] text-body-sm leading-[1.5] text-[#53615c]">
                   @for (proposition of question.propositions; track proposition) {
                     <li>{{ proposition }}</li>
@@ -238,7 +268,37 @@
                         <p class="m-0 text-body-sm font-semibold leading-[1.55] text-[#1e1e1e]">
                           {{ questionIndex + 1 }}. {{ question.title || question.enonce }}
                         </p>
-                        @if (question.propositions.length) {
+                        @if (typeQuestion(question) === 'VISUAL_IDENTIFICATION' && question.options?.length) {
+                          <div class="mt-[10px] grid grid-cols-1 gap-[10px] sm:grid-cols-2 lg:grid-cols-3">
+                            @for (option of question.options; track option.id; let optionIndex = $index) {
+                              <div class="rounded-[9px] border border-[#edf1ef] bg-white p-[8px]">
+                                @if (option.imageUrl) {
+                                  <app-assessment-option-image
+                                    class="flex h-[140px] items-center justify-center"
+                                    [imageUrl]="option.imageUrl"
+                                    [alt]="'Image proposée ' + (optionIndex + 1)"
+                                  />
+                                } @else if (option.label) {
+                                  <p class="m-0 text-body-sm text-[#53615c]">{{ option.label }}</p>
+                                }
+                                @if (question.correctOptionIds?.includes(option.id)) {
+                                  <span class="mt-[6px] inline-block text-caption font-bold text-[#267342]">
+                                    Bonne réponse
+                                  </span>
+                                }
+                              </div>
+                            }
+                          </div>
+                        } @else if (typeQuestion(question) === 'FORM' && question.formFields?.length) {
+                          <ul class="mt-[8px] space-y-[6px] text-body-sm leading-[1.5] text-[#53615c]">
+                            @for (field of question.formFields; track field.id) {
+                              <li class="rounded-[8px] bg-[#f8faf8] px-[10px] py-[8px]">
+                                <span class="font-semibold">{{ field.label }}</span>
+                                <span class="text-caption"> · {{ field.correctAnswer || 'Réponse attendue non renseignée' }}</span>
+                              </li>
+                            }
+                          </ul>
+                        } @else if (question.propositions.length) {
                           <ul class="mt-[8px] list-disc space-y-[5px] pl-[22px] text-body-sm leading-[1.5] text-[#53615c]">
                             @for (proposition of question.propositions; track proposition) {
                               <li>{{ proposition }}</li>

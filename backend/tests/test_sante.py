@@ -1,5 +1,3 @@
-import logging
-
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 import pytest
