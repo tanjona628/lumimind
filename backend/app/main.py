@@ -2,7 +2,6 @@ import asyncio
 import logging
 from contextlib import asynccontextmanager, suppress
 
-from botocore.exceptions import BotoCoreError, ClientError
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.exc import OperationalError, ProgrammingError
@@ -11,8 +10,8 @@ from app.config import settings
 from app.core.base import sessionLocale
 from app.routers import courses, manager, parametrage, quizzes, surveys, tests_evaluation, user
 from app.services.assessments.assessment_publication_service import publish_due_assessments
-from app.services.assessments.quiz_attempt_service import finaliser_tentatives_quiz_expirees
-from app.services.assessments.quiz_publication_service import (
+from app.services.assessments.quiz.attempt import finaliser_tentatives_quiz_expirees
+from app.services.assessments.quiz.publication import (
     publish_due_quizzes,
     unpublish_expired_quizzes,
 )
@@ -61,13 +60,7 @@ async def _publier_cours_programmes() -> None:
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    try:
-        verify_storage_ready()
-    except (BotoCoreError, ClientError, RuntimeError, ValueError):
-        logger.exception(
-            "MinIO est indisponible au démarrage. L’API démarre quand même; "
-            "les opérations nécessitant le stockage échoueront tant qu’il ne sera pas rétabli."
-        )
+    verify_storage_ready()
     parametrage.precharger_tables()
     scheduler = asyncio.create_task(_publier_cours_programmes())
     try:

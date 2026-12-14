@@ -33,15 +33,15 @@ from app.models.entities import (
     UserRoleAssignment,
 )
 from app.routers import quizzes as quizzes_router
-from app.services.assessments import quiz_generation
-from app.services.assessments import quiz_image_storage
+from app.services.assessments.quiz import generation as quiz_generation
+from app.services.assessments.quiz import image_storage as quiz_image_storage
 from app.services.storage import object_storage
-from app.services.assessments.quiz_generation_context import (
+from app.services.assessments.quiz.generation_context import (
     MAX_QUIZ_CONTEXT_CHARACTERS,
     build_module_quiz_context,
 )
-from app.services.assessments.quiz_attempt_service import finaliser_tentatives_quiz_expirees
-from app.services.assessments.quiz_publication_service import publish_due_quizzes
+from app.services.assessments.quiz.attempt import finaliser_tentatives_quiz_expirees
+from app.services.assessments.quiz.publication import publish_due_quizzes
 
 
 def test_quiz_acceptance_threshold_is_an_absolute_score():

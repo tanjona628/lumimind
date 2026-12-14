@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 from app.core.base import Base
 from app.models.entities import Quiz, User
 from app.schemas.entities import QuizPublicationScheduleUpdate
-from app.services.assessments.quiz_publication_service import (
+from app.services.assessments.quiz.publication import (
     unpublish_expired_quizzes,
     update_quiz_schedule,
 )
