@@ -270,7 +270,7 @@ export class ApiService {
 
   // Quiz
   getQuizzes(): Observable<Quiz[]> {
-    return this.http.get<Quiz[]>(this.endpoint('/quizzes'));
+    return this.http.get<Quiz[]>(this.endpoint('/quizzes/'));
   }
 
   getMyQuizzes(): Observable<Quiz[]> {
@@ -351,7 +351,7 @@ export class ApiService {
   }
 
   createQuiz(quiz: QuizCreate): Observable<Quiz> {
-    return this.http.post<Quiz>(this.endpoint('/quizzes'), quiz);
+    return this.http.post<Quiz>(this.endpoint('/quizzes/'), quiz);
   }
 
   getTests(): Observable<EvaluationTestRecord[]> {
@@ -391,7 +391,7 @@ export class ApiService {
   }
 
   createAssessmentQuiz(quiz: AssessmentDraftPayload<QuizEditorSettings>): Observable<Quiz> {
-    return this.http.post<Quiz>(this.endpoint('/quizzes'), quiz);
+    return this.http.post<Quiz>(this.endpoint('/quizzes/'), quiz);
   }
 
   updateQuiz(id: string, quiz: AssessmentDraftPayload<QuizEditorSettings>): Observable<Quiz> {
