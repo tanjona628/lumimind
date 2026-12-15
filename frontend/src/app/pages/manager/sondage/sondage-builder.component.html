@@ -1,4 +1,5 @@
 <section class="survey-builder" aria-label="Constructeur de sondage">
+  @if (!modeRepondant) {
   <nav class="builder-tabs builder-tabs-floating" aria-label="Sections du constructeur">
     <button type="button" [class.active]="onglet === 'questions'" (click)="choisirOnglet('questions')">
       Questions
@@ -10,6 +11,7 @@
       Réglages
     </button>
   </nav>
+  }
 
   @if (commentaireCorrection) {
     <div class="builder-notice" role="note">
@@ -27,8 +29,9 @@
 
   <div
     class="builder-layout"
-    [class.preview-layout]="onglet === 'apercu'"
+    [class.preview-layout]="onglet === 'apercu' && !modeRepondant"
     [class.settings-layout]="onglet === 'parametres'"
+    [class.respondent-layout]="modeRepondant"
     [class.has-active-question]="!!questionActive"
   >
     @if (onglet === 'questions') {
@@ -57,6 +60,16 @@
                   (click)="supprimerGroupe(group)"
                 >×</button>
               </div>
+              @if (!modeRepondant) {
+                <details class="group-visibility">
+                  <summary>Logique d’affichage de la section</summary>
+                  <app-survey-condition-editor
+                    [condition]="group.visibleIf ?? null"
+                    [questions]="questionsAvantGroupe(group)"
+                    (conditionChange)="changerConditionGroupe(group, $event)"
+                  />
+                </details>
+              }
               <div
                 class="group-questions"
                 [id]="'survey-questions-' + group.id"
@@ -96,6 +109,7 @@
       </aside>
     }
     @if (onglet === 'apercu') {
+      @if (!modeRepondant) {
       <aside class="builder-structure preview-structure" aria-label="Sections et questions du sondage">
         <div class="structure-heading">
           <strong>Structure</strong>
@@ -126,9 +140,11 @@
           }
         </div>
       </aside>
+      }
     }
 
     <main class="builder-main">
+      @if (!modeRepondant || onglet !== 'apercu') {
       <label class="survey-title-field">
         <span class="builder-eyebrow">Titre du sondage</span>
         <input
@@ -139,6 +155,7 @@
           class="builder-title"
         />
       </label>
+      }
 
       @if (onglet === 'questions') {
         @if (questionActive; as question) {
@@ -212,7 +229,66 @@
                   <button type="button" class="text-action" (click)="ajouterOption(question)">+ Ajouter</button>
                 </div>
               } @else if (typeEstMatrice(question.type)) {
-                <div class="matrix-editor">
+                @if (matriceAvecColonnes(question.type)) {
+                  <div class="matrix-builder-scroll">
+                    <table class="matrix-builder-table">
+                      <thead>
+                        <tr>
+                          <th scope="col">Lignes / Colonnes</th>
+                          @for (column of question.matrixColumns; track column.id; let columnIndex = $index) {
+                            <th scope="col">
+                              <div class="matrix-label-control">
+                                <input
+                                  [(ngModel)]="column.label"
+                                  [attr.aria-label]="'Libellé de la colonne ' + (columnIndex + 1)"
+                                  [placeholder]="'Choix ' + (columnIndex + 1)"
+                                />
+                                <button
+                                  type="button"
+                                  class="icon-button delete-action"
+                                  [attr.aria-label]="'Supprimer la colonne ' + (columnIndex + 1)"
+                                  (click)="supprimerElementMatrice(question, 'column', columnIndex)"
+                                >×</button>
+                              </div>
+                            </th>
+                          }
+                        </tr>
+                      </thead>
+                      <tbody>
+                        @for (row of question.matrixRows; track row.id; let rowIndex = $index) {
+                          <tr>
+                            <th scope="row">
+                              <div class="matrix-label-control">
+                                <input
+                                  [(ngModel)]="row.label"
+                                  [attr.aria-label]="'Libellé de la ligne ' + (rowIndex + 1)"
+                                  [placeholder]="'Élément ' + (rowIndex + 1)"
+                                />
+                                <button
+                                  type="button"
+                                  class="icon-button delete-action"
+                                  [attr.aria-label]="'Supprimer la ligne ' + (rowIndex + 1)"
+                                  (click)="supprimerElementMatrice(question, 'row', rowIndex)"
+                                >×</button>
+                              </div>
+                            </th>
+                            @for (column of question.matrixColumns; track column.id) {
+                              <td><span class="matrix-cell-marker" aria-hidden="true"></span></td>
+                            }
+                          </tr>
+                        }
+                      </tbody>
+                    </table>
+                  </div>
+                  <div class="matrix-builder-actions">
+                    <button type="button" class="text-action" (click)="ajouterElementMatrice(question, 'row')">
+                      + Ajouter une ligne
+                    </button>
+                    <button type="button" class="text-action" (click)="ajouterElementMatrice(question, 'column')">
+                      + Ajouter une colonne
+                    </button>
+                  </div>
+                } @else {
                   <div class="editor-options">
                     <span class="eyebrow">Lignes</span>
                     @for (row of question.matrixRows; track row.id; let rowIndex = $index) {
@@ -230,26 +306,7 @@
                       + Ajouter une ligne
                     </button>
                   </div>
-                  @if (matriceAvecColonnes(question.type)) {
-                    <div class="editor-options">
-                      <span class="eyebrow">Colonnes</span>
-                      @for (column of question.matrixColumns; track column.id; let columnIndex = $index) {
-                        <div class="editor-option">
-                          <input [(ngModel)]="column.label" [placeholder]="'Choix ' + (columnIndex + 1)" />
-                          <button
-                            type="button"
-                            class="icon-button delete-action"
-                            [attr.aria-label]="'Supprimer la colonne ' + (columnIndex + 1)"
-                            (click)="supprimerElementMatrice(question, 'column', columnIndex)"
-                          >×</button>
-                        </div>
-                      }
-                      <button type="button" class="text-action" (click)="ajouterElementMatrice(question, 'column')">
-                        + Ajouter une colonne
-                      </button>
-                    </div>
-                  }
-                </div>
+                }
               } @else if (typeEstMultiChamp(question.type)) {
                 <div class="editor-options">
                   <span class="eyebrow">Champs à remplir</span>
@@ -388,16 +445,24 @@
           </button>
         </div>
         <section class="respondent-preview" [class.mobile-preview]="apercuMobile">
-          <h1>{{ settings.title || 'Titre du sondage' }}</h1>
+          @if (!modeRepondant) {
+            <h1>{{ settings.title || 'Titre du sondage' }}</h1>
+          }
           @if (settings.welcomeMessage) {
             <p class="preview-help">{{ settings.welcomeMessage }}</p>
           }
           @if (settings.showProgressBar) {
             <div class="progress-track"><span></span></div>
           }
-          @for (question of questions; track question.id; let index = $index) {
+          @for (group of groupes; track group.id) {
+            @if (groupeVisibleApercu(group)) {
+              @if (groupes.length > 1 && group.titre) {
+                <h2 class="preview-group-title">{{ group.titre }}</h2>
+              }
+              @for (question of group.questions; track question.id) {
+                @if (questionVisibleApercu(question)) {
             <article class="live-preview-card" [id]="'survey-preview-question-' + question.id">
-              <strong>{{ index + 1 }}. {{ question.title || 'Question sans titre' }}@if (question.required) { <span class="required-mark">*</span> }</strong>
+              <strong>{{ questions.indexOf(question) + 1 }}. {{ question.title || 'Question sans titre' }}@if (question.required) { <span class="required-mark">*</span> }</strong>
               @if (question.description) {
                 <span class="preview-help">{{ question.description }}</span>
               }
@@ -615,9 +680,28 @@
                 />
               }
             </article>
+                }
+              }
+            }
+          }
+          @if (modeRepondant && !questions.length) {
+            <p class="preview-help">Ce questionnaire ne contient aucune question à afficher.</p>
           }
           @if (settings.completionMessage) {
             <p class="preview-help">{{ settings.completionMessage }}</p>
+          }
+          @if (modeRepondant) {
+            @if (erreurApercu) {
+              <p class="response-validation-error" role="alert">{{ erreurApercu }}</p>
+            }
+            <button
+              type="button"
+              class="button button-primary response-submit"
+              [disabled]="chargement"
+              (click)="envoyerReponseApercu()"
+            >
+              {{ chargement ? 'Enregistrement…' : 'Envoyer mes réponses' }}
+            </button>
           }
         </section>
       }
@@ -648,35 +732,11 @@
           @if (questionsPrecedentes.length === 0) {
             <p class="settings-hint">Disponible après une question précédente.</p>
           } @else {
-            <label class="builder-field compact-field">
-              <span>Afficher si</span>
-              <select
-                [ngModel]="question.showIfQuestionId"
-                (ngModelChange)="changerQuestionCondition(question, $event)"
-              >
-                <option value="">Toujours afficher</option>
-                @for (previous of questionsPrecedentes; track previous.id; let index = $index) {
-                  <option [value]="previous.id">Question {{ index + 1 }} · {{ previous.title || 'Sans titre' }}</option>
-                }
-              </select>
-            </label>
-            @if (question.showIfQuestionId) {
-              @if (optionsCondition(question).length) {
-                <label class="builder-field compact-field">
-                  <span>Si la réponse est</span>
-                  <select [(ngModel)]="question.showIfValue">
-                    @for (value of optionsCondition(question); track value) {
-                      <option [value]="value">{{ value }}</option>
-                    }
-                  </select>
-                </label>
-              } @else {
-                <label class="builder-field compact-field">
-                  <span>Si la réponse est</span>
-                  <input [(ngModel)]="question.showIfValue" placeholder="Valeur attendue" />
-                </label>
-              }
-            }
+            <app-survey-condition-editor
+              [condition]="question.visibleIf ?? null"
+              [questions]="questionsPrecedentes"
+              (conditionChange)="changerConditionQuestion(question, $event)"
+            />
           }
         </section>
         <section class="settings-actions">

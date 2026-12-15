@@ -362,6 +362,32 @@ class AssessmentFormField(ApiModel):
     correctAnswer: str = Field(min_length=1, max_length=2000)
 
 
+class SurveyConditionRule(ApiModel):
+    source: str = Field(min_length=1, max_length=100)
+    op: Literal[
+        "==",
+        "!=",
+        ">",
+        "<",
+        ">=",
+        "<=",
+        "contains",
+        "not_contains",
+        "includes",
+        "not_includes",
+        "regex",
+    ]
+    value: str | float | bool
+
+
+class SurveyConditionGroup(ApiModel):
+    logic: Literal["AND", "OR"]
+    rules: list[SurveyConditionRule | SurveyConditionGroup] = Field(min_length=1, max_length=50)
+
+
+SurveyConditionGroup.model_rebuild()
+
+
 class AssessmentQuestion(ApiModel):
     id: str = Field(min_length=1, max_length=100)
     type: AssessmentQuestionType
@@ -387,6 +413,7 @@ class AssessmentQuestion(ApiModel):
     formula: str = Field(default="", max_length=2000)
     showIfQuestionId: str = ""
     showIfValue: str = ""
+    visibleIf: SurveyConditionGroup | None = None
     source: "AssessmentQuestionSource | None" = None
 
 
@@ -435,6 +462,7 @@ class SurveyGroupDraft(ApiModel):
     description: str = Field(default="", max_length=10000)
     ordre: int = Field(ge=0)
     questions: list[AssessmentQuestion] = Field(default_factory=list, max_length=200)
+    visibleIf: SurveyConditionGroup | None = None
 
 
 class SurveyDraftCreate(ApiModel):
@@ -482,6 +510,7 @@ class SurveyGroupRead(ApiModel):
     description: str
     ordre: int
     questions: list[dict[str, Any]]
+    visibleIf: SurveyConditionGroup | None = None
 
 
 class SurveyRead(AssessmentRead):
@@ -497,6 +526,10 @@ class SurveyCorrectionRequest(ApiModel):
         if not self.commentaire:
             raise ValueError("Le commentaire de correction est obligatoire.")
         return self
+
+
+class SurveyResponseSubmission(ApiModel):
+    answers: dict[str, Any] = Field(max_length=1000)
 
 
 class PublicationScheduleUpdate(ApiModel):

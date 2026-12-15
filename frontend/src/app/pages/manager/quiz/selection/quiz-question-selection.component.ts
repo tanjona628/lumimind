@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, EventEmitter, Input, Output } from '@angular/core';
+import { Component, ElementRef, EventEmitter, Input, Output, ViewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import {
   AssessmentQuestionDraft,
@@ -19,6 +19,8 @@ import {
   templateUrl: './quiz-question-selection.component.html',
 })
 export class QuizQuestionSelectionComponent {
+  private focusTitreAuRendu = false;
+
   @Input() quizCreationModuleId: string | null = null;
   @Input() creationQuizCoursOuverte = false;
   @Input() titreModule = '';
@@ -47,6 +49,20 @@ export class QuizQuestionSelectionComponent {
     points: number;
   }>();
   @Output() nouvelleQuestion = new EventEmitter<void>();
+
+  @ViewChild('titreQuizInput')
+  set titreQuizInput(element: ElementRef<HTMLInputElement> | undefined) {
+    if (!element || !this.focusTitreAuRendu) return;
+    this.focusTitreAuRendu = false;
+    element.nativeElement.focus();
+    element.nativeElement.select();
+  }
+
+  basculerEditionTitre(): void {
+    const ouvrir = !this.editionTitreQuizOuverte;
+    this.focusTitreAuRendu = ouvrir;
+    this.editionTitreChange.emit(ouvrir);
+  }
 
   get toutesQuestionsSelectionnees(): boolean {
     return (

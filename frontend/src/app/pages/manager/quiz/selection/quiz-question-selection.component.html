@@ -84,6 +84,7 @@
             <p class="m-0 text-caption font-bold uppercase tracking-[0.12em] text-[#2e6d4d]">QCM en préparation</p>
             @if (editionTitreQuizOuverte) {
               <input
+                #titreQuizInput
                 type="text"
                 [(ngModel)]="quizSettings.title"
                 aria-label="Titre du QCM"
@@ -99,7 +100,7 @@
               type="button"
               class="rounded-[8px] border border-[#dfe9e1] bg-white px-[9px] py-[6px] text-caption font-bold text-[#2e6d4d]"
               [attr.aria-expanded]="editionTitreQuizOuverte"
-              (click)="editionTitreChange.emit(!editionTitreQuizOuverte)"
+              (click)="basculerEditionTitre()"
             >
               {{ editionTitreQuizOuverte ? 'Terminer' : 'Modifier le titre' }}
             </button>

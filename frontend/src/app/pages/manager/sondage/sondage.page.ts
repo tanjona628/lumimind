@@ -29,24 +29,12 @@ import {
         display: block;
         width: 100%;
       }
-
-      .chip {
-        transition: all 180ms ease;
-      }
-
-      .chip.is-active {
-        background: linear-gradient(180deg, rgba(175, 236, 200, 0.48), rgba(175, 236, 200, 0.2));
-        border-color: rgba(117, 180, 134, 0.9);
-        color: #1e1e1e;
-      }
     `,
   ],
 })
 export class SondagePage implements OnChanges {
   @Input() creationInitiale: AssessmentCreationContext | null = null;
   @Output() creationDemandee = new EventEmitter<void>();
-  recherche = '';
-  filtreActif = 'Tous';
   editeurOuvert = false;
   ongletEditeur: 'questions' | 'apercu' | 'parametres' = 'questions';
   afficherApercuJson = false;
@@ -80,7 +68,6 @@ export class SondagePage implements OnChanges {
     this.preparerBrouillon();
   }
 
-  readonly filtres = ['Tous', 'Brouillon', 'En attente', 'Correction requise', 'Actif', 'Archivé'];
   private readonly changeDetector = inject(ChangeDetectorRef);
 
   constructor(
@@ -460,15 +447,6 @@ export class SondagePage implements OnChanges {
     link.download = 'sondage-lumimind.json';
     link.click();
     URL.revokeObjectURL(url);
-  }
-
-  get sondagesFiltres(): SurveyListItem[] {
-    const terme = this.recherche.trim().toLocaleLowerCase('fr');
-    return this.sondages.filter((sondage) => {
-      const matchStatus = this.filtreActif === 'Tous' || sondage.status === this.filtreActif;
-      const searchText = `${sondage.payload.settings.title} ${sondage.payload.settings.category} ${sondage.payload.settings.description}`;
-      return matchStatus && (!terme || searchText.toLocaleLowerCase('fr').includes(terme));
-    });
   }
 
   getStatutClass(statut: SurveyListItem['status']): string {

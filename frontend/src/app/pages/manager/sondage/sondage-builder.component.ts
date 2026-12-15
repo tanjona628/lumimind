@@ -11,11 +11,14 @@ import {
 import {
   AssessmentQuestionDraft,
   AssessmentQuestionType,
+  SurveyConditionGroup,
   SurveyEditorSettings,
   SurveyGroupDraft,
 } from '../../../services/api/api.services';
 import { AssessmentQuestionEditorService } from '../shared/assessment-question-editor.service';
 import { SondageQuestionTypePreviewComponent } from './question-type-preview/sondage-question-type-preview.component';
+import { SurveyConditionEditorComponent } from './survey-condition-editor.component';
+import { calculateSurveyVisibility } from './survey-logic';
 import {
   getSondageQuestionTypeDefinition,
   SONDAGE_TYPE_CATEGORIES,
@@ -29,7 +32,13 @@ type SurveyEditorTab = 'questions' | 'apercu' | 'parametres';
 @Component({
   selector: 'app-sondage-builder',
   standalone: true,
-  imports: [CommonModule, FormsModule, DragDropModule, SondageQuestionTypePreviewComponent],
+  imports: [
+    CommonModule,
+    FormsModule,
+    DragDropModule,
+    SondageQuestionTypePreviewComponent,
+    SurveyConditionEditorComponent,
+  ],
   templateUrl: './sondage-builder.component.html',
   styleUrl: './sondage-builder.component.css',
 })
@@ -42,16 +51,20 @@ export class SondageBuilderComponent implements OnChanges {
   @Input() chargement = false;
   @Input() erreur = '';
   @Input() message = '';
+  @Input() modeRepondant = false;
+  @Input() reponsesInitiales: Record<string, unknown> = {};
 
   @Output() ongletChange = new EventEmitter<SurveyEditorTab>();
   @Output() loadExampleRequested = new EventEmitter<void>();
+  @Output() reponseSoumise = new EventEmitter<Record<string, unknown>>();
 
   questionSelectionneeId: string | null = null;
   groupeSelectionneId: string | null = null;
   selecteurTypeOuvert = false;
   categorieTypeActive = 'Choix unique';
   apercuMobile = false;
-  readonly reponsesApercu: Record<string, unknown> = {};
+  reponsesApercu: Record<string, unknown> = {};
+  erreurApercu = '';
 
   readonly categoriesTypes = SONDAGE_TYPE_CATEGORIES;
   private readonly libellesTypesAnciens: Partial<Record<AssessmentQuestionType, string>> = {
@@ -68,6 +81,27 @@ export class SondageBuilderComponent implements OnChanges {
 
   ngOnChanges(changes: SimpleChanges): void {
     if (changes['groupes']) {
+      this.reponsesApercu = calculateSurveyVisibility(
+        this.groupes,
+        this.modeRepondant ? { ...this.reponsesInitiales } : {},
+      ).answers;
+      for (const question of this.questions) {
+        if (!question.visibleIf && question.showIfQuestionId) {
+          const legacyValue = this.questions
+            .find((item) => item.id === question.showIfQuestionId)
+            ?.options.find((option) => option.label === question.showIfValue)?.id;
+          question.visibleIf = {
+            logic: 'AND',
+            rules: [
+              {
+                source: question.showIfQuestionId,
+                op: '==',
+                value: legacyValue ?? question.showIfValue,
+              },
+            ],
+          };
+        }
+      }
       if (!this.groupes.some((group) => group.id === this.groupeSelectionneId)) {
         this.groupeSelectionneId = this.groupes[0]?.id ?? null;
       }
@@ -102,6 +136,11 @@ export class SondageBuilderComponent implements OnChanges {
 
   get questionsPrecedentes(): AssessmentQuestionDraft[] {
     return this.questions.slice(0, Math.max(this.indexQuestionActive, 0));
+  }
+
+  questionsAvantGroupe(group: SurveyGroupDraft): AssessmentQuestionDraft[] {
+    const groupIndex = this.groupes.findIndex((item) => item.id === group.id);
+    return this.groupes.slice(0, Math.max(groupIndex, 0)).flatMap((item) => item.questions);
   }
 
   get typesCategorieActive(): AssessmentQuestionType[] {
@@ -315,15 +354,19 @@ export class SondageBuilderComponent implements OnChanges {
     this.normaliserOrdreGroupes();
   }
 
-  changerQuestionCondition(question: AssessmentQuestionDraft, questionId: string): void {
-    question.showIfQuestionId = questionId;
+  changerConditionQuestion(
+    question: AssessmentQuestionDraft,
+    condition: SurveyConditionGroup | null,
+  ): void {
+    question.visibleIf = condition;
+    question.showIfQuestionId = '';
     question.showIfValue = '';
+    this.reponsesApercu = calculateSurveyVisibility(this.groupes, this.reponsesApercu).answers;
   }
 
-  optionsCondition(question: AssessmentQuestionDraft): string[] {
-    return this.questions.find((previous) => previous.id === question.showIfQuestionId)?.options
-      .map((option) => option.label)
-      .filter(Boolean) ?? [];
+  changerConditionGroupe(group: SurveyGroupDraft, condition: SurveyConditionGroup | null): void {
+    group.visibleIf = condition;
+    this.reponsesApercu = calculateSurveyVisibility(this.groupes, this.reponsesApercu).answers;
   }
 
   valeursEchelle(question: AssessmentQuestionDraft): number[] {
@@ -334,7 +377,48 @@ export class SondageBuilderComponent implements OnChanges {
   }
 
   definirReponseApercu(questionId: string, value: unknown): void {
-    this.reponsesApercu[questionId] = value;
+    this.reponsesApercu = calculateSurveyVisibility(
+      this.groupes,
+      { ...this.reponsesApercu, [questionId]: value },
+    ).answers;
+    this.erreurApercu = '';
+  }
+
+  groupeVisibleApercu(group: SurveyGroupDraft): boolean {
+    return calculateSurveyVisibility(this.groupes, this.reponsesApercu)
+      .visibleGroupIds.has(group.id);
+  }
+
+  questionVisibleApercu(question: AssessmentQuestionDraft): boolean {
+    return calculateSurveyVisibility(this.groupes, this.reponsesApercu)
+      .visibleQuestionIds.has(question.id);
+  }
+
+  envoyerReponseApercu(): void {
+    const missing = this.questions.find(
+      (question) =>
+        this.questionVisibleApercu(question) &&
+        question.required &&
+        !['TEXT_DISPLAY', 'EQUATION'].includes(question.type) &&
+        this.reponseVide(this.reponsesApercu[question.id]),
+    );
+    if (missing) {
+      this.erreurApercu = `La question « ${missing.title || 'sans titre'} » est obligatoire.`;
+      return;
+    }
+    this.erreurApercu = '';
+    this.reponseSoumise.emit(
+      calculateSurveyVisibility(this.groupes, this.reponsesApercu).answers,
+    );
+  }
+
+  private reponseVide(value: unknown): boolean {
+    if (value === null || value === undefined || value === '') return true;
+    if (Array.isArray(value)) return value.length === 0 || value.every((item) => this.reponseVide(item));
+    if (typeof value === 'object') {
+      return Object.values(value as Record<string, unknown>).every((item) => this.reponseVide(item));
+    }
+    return false;
   }
 
   cleChampApercu(questionId: string, fieldId: string): string {

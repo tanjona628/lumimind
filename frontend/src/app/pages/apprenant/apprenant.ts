@@ -16,6 +16,7 @@ import { ManagerHeaderComponent } from '../manager/components/header/header.comp
 import { ManagerSidebarComponent } from '../manager/components/sidebar/sidebar.component';
 import { ConfirmationDialogComponent } from '../../shared/confirmation-dialog.component';
 import { CourseQuizzesComponent } from './course-quizzes/course-quizzes.component';
+import { SurveyParticipantComponent } from './survey-participant.component';
 import { QuizPreviewComponent } from '../manager/quiz/quiz-preview.component';
 import type { QuizAttemptSubmission } from '../manager/quiz/quiz-preview.component';
 import { CoursCatalogueFacade } from '../manager/cours/cours-catalogue.facade';
@@ -47,6 +48,7 @@ interface OptionPlpf {
     ManagerSidebarComponent,
     ConfirmationDialogComponent,
     CourseQuizzesComponent,
+    SurveyParticipantComponent,
     QuizPreviewComponent,
   ],
   templateUrl: './apprenant.html',

@@ -27,6 +27,7 @@ def serialize_groups(survey: Survey) -> list[dict[str, Any]]:
             "titre": group.titre,
             "description": group.description,
             "ordre": group.ordre,
+            "visibleIf": deepcopy(group.visible_if),
             "questions": [
                 deepcopy(question.contenu)
                 for question in sorted(group.questions, key=lambda item: item.ordre)
@@ -78,6 +79,7 @@ def replace_groups(
                 "titre": title,
                 "description": str(group.get("description") or ""),
                 "ordre": group_index,
+                "visibleIf": deepcopy(group.get("visibleIf")),
                 "questions": normalized_questions,
             }
         )
@@ -90,6 +92,7 @@ def replace_groups(
             sondage_id=survey.id,
             titre=group["titre"],
             description=group["description"],
+            visible_if=group["visibleIf"],
             ordre=group["ordre"],
             questions=[
                 SurveyQuestion(
@@ -172,6 +175,7 @@ def clone_group(group: SurveyGroup) -> dict[str, Any]:
         "titre": f"{group.titre} (copie)",
         "description": group.description,
         "ordre": group.ordre + 1,
+        "visibleIf": deepcopy(group.visible_if),
         "questions": [
             duplicate_question_content(question.contenu)
             for question in sorted(group.questions, key=lambda item: item.ordre)

@@ -40,26 +40,10 @@
       class="mb-[14px] rounded-[10px] border border-red-200 bg-red-50 px-[12px] py-[10px] text-caption text-red-700"
       role="alert">{{ erreurChargement }}</p> }
 
-    <div
-      class="mb-[22px] flex flex-col gap-[14px] rounded-[20px] border border-[#e6ece7] bg-white p-[16px] shadow-[0_12px_24px_-20px_rgba(30,30,30,0.2)] lg:flex-row lg:items-center lg:justify-between">
-      <div class="flex flex-wrap gap-[8px]">
-        @for (filtre of filtres; track filtre) {
-        <button type="button"
-          class="chip rounded-[12px] border px-[12px] py-[7px] text-caption font-bold uppercase tracking-[0.08em]"
-          [class.is-active]="filtreActif === filtre" [class.border-[#dfe9e1]]="filtreActif !== filtre"
-          [class.bg-white]="filtreActif !== filtre" [class.text-[#4c5d56]]="filtreActif !== filtre"
-          (click)="filtreActif = filtre">{{ filtre }}</button>
-        }
-      </div>
-      <label class="relative block w-full max-w-[320px]"><span class="sr-only">Recherche</span><input
-          [(ngModel)]="recherche" type="search" placeholder="Rechercher un sondage"
-          class="w-full rounded-[12px] border border-[#dfe9e1] bg-[#f7faf8] px-[12px] py-[10px] text-caption text-[#1E1E1E] placeholder:text-[#607269]" /></label>
-    </div>
-
     @if (chargement) {
     <p class="rounded-[14px] bg-white p-[18px] text-body-sm text-[#607269]">Chargement des sondages...</p>
     } @else {
-    @if (sondagesFiltres.length > 0) {
+    @if (sondages.length > 0) {
     <div class="overflow-x-auto rounded-[14px] border border-[#dfe9e1] bg-white shadow-[0_12px_24px_-20px_rgba(30,30,30,0.2)]">
       <table class="w-full min-w-[820px] border-collapse text-left text-body-sm">
         <thead class="bg-[#f6f8f6] text-caption uppercase tracking-[0.06em] text-[#607269]">
@@ -74,7 +58,7 @@
           </tr>
         </thead>
         <tbody>
-          @for (sondage of sondagesFiltres; track sondage.id) {
+          @for (sondage of sondages; track sondage.id) {
           <tr class="border-t border-[#edf1ef] transition-colors hover:bg-[#f8faf8]">
             <td class="px-[16px] py-[14px] font-semibold text-[#1E1E1E]">{{ sondage.payload.settings.title }}</td>
             <td class="px-[16px] py-[14px] text-[#53615c]">{{ sondage.payload.settings.category || 'Sans catégorie' }}</td>
@@ -103,7 +87,7 @@
       </table>
     </div>
     }
-    @if (sondagesFiltres.length === 0) {
+    @if (sondages.length === 0) {
     <div
       class="mt-[22px] rounded-[20px] border border-dashed border-[#d7ddd8] bg-white/70 px-[18px] py-[48px] text-center">
       <h2 class="m-0 text-body-sm font-bold text-[#1E1E1E]">Aucun sondage enregistré</h2>

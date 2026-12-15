@@ -590,6 +590,38 @@ export class ApiService {
     return this.http.delete<void>(this.endpoint(`/surveys/${id}`));
   }
 
+  getPublishedSurveys(): Observable<PublishedSurveySummary[]> {
+    return this.http.get<PublishedSurveySummary[]>(this.endpoint('/surveys/publies'));
+  }
+
+  getSurveyQuestionnaire(id: string): Observable<SurveyQuestionnaireResponse> {
+    return this.http.get<SurveyQuestionnaireResponse>(
+      this.endpoint(`/surveys/${id}/questionnaire`),
+    );
+  }
+
+  submitSurveyResponse(
+    id: string,
+    answers: Record<string, unknown>,
+  ): Observable<{ completed: boolean }> {
+    return this.http.post<{ completed: boolean }>(
+      this.endpoint(`/surveys/${id}/responses`),
+      { answers },
+    );
+  }
+
+  getSurveyCompletions(id: string): Observable<SurveyCompletionSummary[]> {
+    return this.http.get<SurveyCompletionSummary[]>(
+      this.endpoint(`/surveys/${id}/responses/completions`),
+    );
+  }
+
+  getSurveyResults(id: string): Observable<SurveyResultsSummary> {
+    return this.http.get<SurveyResultsSummary>(
+      this.endpoint(`/surveys/${id}/responses/results`),
+    );
+  }
+
   generateQuiz(request: QuizGenerationRequest): Observable<QuizGenerationDraft> {
     return this.http.post<QuizGenerationDraft>(this.endpoint('/quizzes/generer'), request);
   }
@@ -841,6 +873,7 @@ export interface SurveyGroupDraft {
   description: string;
   ordre: number;
   questions: AssessmentQuestionDraft[];
+  visibleIf?: SurveyConditionGroup | null;
 }
 
 export type SurveyDraftPayload<TSettings> = AssessmentDraftPayload<TSettings> & {
@@ -857,6 +890,40 @@ export interface SurveyRecord extends SurveyDraftPayload<SurveyEditorSettings> {
   cree_par: string;
   cree_le: string;
   mis_a_jour_le: string | null;
+}
+
+export interface PublishedSurveySummary {
+  id: string;
+  title: string;
+  description: string;
+  category: string;
+  responseMode: 'ANONYMOUS' | 'IDENTIFIED';
+  completed: boolean;
+  canRespond: boolean;
+}
+
+export interface SurveyQuestionnaireResponse {
+  survey: SurveyRecord;
+  completed: boolean;
+  answers: Record<string, unknown> | null;
+}
+
+export interface SurveyCompletionSummary {
+  userId: string;
+  name: string;
+  matricule: string | null;
+  completedAt: string;
+}
+
+export interface SurveyResultsSummary {
+  responseMode: 'ANONYMOUS' | 'IDENTIFIED';
+  responseCount: number;
+  questions: Array<{
+    questionId: string;
+    title: string;
+    answeredCount: number;
+    valueCounts: Array<{ label: string; count: number }>;
+  }>;
 }
 
 export interface QuizCreate {
@@ -1065,6 +1132,30 @@ export interface AssessmentFormField {
   correctAnswer?: string;
 }
 
+export type SurveyConditionOperator =
+  | '=='
+  | '!='
+  | '>'
+  | '<'
+  | '>='
+  | '<='
+  | 'contains'
+  | 'not_contains'
+  | 'includes'
+  | 'not_includes'
+  | 'regex';
+
+export interface SurveyConditionRule {
+  source: string;
+  op: SurveyConditionOperator;
+  value: string | number | boolean;
+}
+
+export interface SurveyConditionGroup {
+  logic: 'AND' | 'OR';
+  rules: Array<SurveyConditionRule | SurveyConditionGroup>;
+}
+
 export interface AssessmentQuestionDraft {
   id: string;
   type: AssessmentQuestionType;
@@ -1090,6 +1181,7 @@ export interface AssessmentQuestionDraft {
   formula?: string;
   showIfQuestionId: string;
   showIfValue: string;
+  visibleIf?: SurveyConditionGroup | null;
   source?: AssessmentQuestionSource | null;
 }
 

@@ -1,21 +1,24 @@
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timezone
+import json
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import ValidationError
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.base import obtenir_session
-from app.dependencies import RoleChecker, decode_access_token
-from app.models.entities import Survey, User
+from app.dependencies import RoleChecker, decode_access_token, get_roles
+from app.models.entities import Survey, SurveyCompletion, SurveyResponse, User
 from app.schemas.entities import (
     PublicationScheduleUpdate,
     SurveyDraftCreate,
     SurveyRead,
     SurveyCorrectionRequest,
+    SurveyResponseSubmission,
 )
 from app.services.assessments.assessment_publication_service import (
     publish_survey_now,
@@ -23,10 +26,196 @@ from app.services.assessments.assessment_publication_service import (
 )
 from app.routers.survey_structure import router as survey_structure_router
 from app.services.assessments.survey_hierarchy_service import replace_groups, serialize_groups
+from app.services.assessments.survey_logic import validate_condition, visible_survey_items
+from app.routers.courses.dependencies import current_user
 
 router = APIRouter(prefix="/api/surveys", tags=["Sondages"])
 allow_manager = RoleChecker(["manager", "admin", "superadmin"])
 allow_assessment_reader = RoleChecker(["manager", "admin", "superadmin"])
+PRIVILEGED_ROLES = {"manager", "admin", "superadmin"}
+
+
+def _require_survey_learner(roles: list[str] = Depends(get_roles)) -> None:
+    if "apprenant" not in roles or PRIVILEGED_ROLES.intersection(roles):
+        raise HTTPException(status_code=403, detail="Cette action est réservée aux apprenants.")
+
+
+def _survey_has_access(
+    db: Session,
+    survey: Survey,
+    user: User,
+    token: dict[str, Any],
+) -> bool:
+    creation = (survey.settings or {}).get("managerCreation") or {}
+    if not isinstance(creation, dict):
+        return False
+    assignment = creation.get("assignation") or {}
+    if not isinstance(assignment, dict):
+        return False
+    user_ids = {value for value in assignment.get("userIds", []) if isinstance(value, str)}
+    excluded_ids = {value for value in assignment.get("excludedUserIds", []) if isinstance(value, str)}
+    identifiers = {user.id, user.keycloak_subject}
+    if user.matricule:
+        identifiers.add(user.matricule)
+    if identifiers.intersection(excluded_ids):
+        return False
+    if assignment.get("allUsers"):
+        return True
+    if identifiers.intersection(user_ids):
+        return True
+    group_ids = {value for value in assignment.get("groupIds", []) if isinstance(value, str)}
+    token_groups = token.get("groups", [])
+    return isinstance(token_groups, list) and bool(
+        group_ids.intersection(value for value in token_groups if isinstance(value, str))
+    )
+
+
+def _survey_available(survey: Survey) -> bool:
+    if survey.statut != "PUBLIE":
+        return False
+    now = datetime.now(timezone.utc)
+    for key, is_start in (("availableFrom", True), ("availableUntil", False)):
+        raw_value = (survey.settings or {}).get(key)
+        if not raw_value:
+            continue
+        try:
+            value = datetime.fromisoformat(str(raw_value))
+        except ValueError:
+            return False
+        value = value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value.astimezone(timezone.utc)
+        if (is_start and now < value) or (not is_start and now >= value):
+            return False
+    return True
+
+
+def _participant_survey_data(survey: Survey) -> dict[str, Any]:
+    result = _read(survey).model_dump(mode="json")
+    result["settings"].pop("managerCreation", None)
+    for group in result["groups"]:
+        for question in group["questions"]:
+            for key in (
+                "correctOptionIds",
+                "correctMatrix",
+                "correctAnswer",
+                "feedbackCorrect",
+                "feedbackIncorrect",
+            ):
+                question.pop(key, None)
+            for field in question.get("formFields", []):
+                field.pop("correctAnswer", None)
+    return result
+
+
+def _has_answer(value: Any) -> bool:
+    if value is None or value == "":
+        return False
+    if isinstance(value, dict):
+        return any(_has_answer(item) for item in value.values())
+    if isinstance(value, list):
+        return any(_has_answer(item) for item in value)
+    return True
+
+
+def _validate_response_answers(
+    groups: list[dict[str, Any]],
+    answers: dict[str, Any],
+) -> dict[str, Any]:
+    questions = [
+        question
+        for group in groups
+        for question in group.get("questions", [])
+    ]
+    questions_by_id = {question["id"]: question for question in questions}
+    allowed_keys = set(questions_by_id)
+    for question in questions:
+        question_id = question["id"]
+        if question["type"] in {"SINGLE_CHOICE_COMMENT"}:
+            allowed_keys.add(f"{question_id}::comment")
+        if question["type"] == "MULTIPLE_CHOICE_COMMENT":
+            allowed_keys.update(
+                f"{question_id}::{option['id']}"
+                for option in question.get("options", [])
+            )
+        if question["type"] in {"MULTIPLE_SHORT_TEXT", "MULTIPLE_NUMERIC"}:
+            allowed_keys.update(
+                f"{question_id}::{item['id']}"
+                for item in question.get("subQuestions", [])
+            )
+        if question["type"] in {"MATRIX_NUMBERS", "MATRIX_TEXTS"}:
+            allowed_keys.update(
+                f"{question_id}::{row['id']}"
+                for row in question.get("matrixRows", [])
+            )
+
+    if set(answers).difference(allowed_keys):
+        raise HTTPException(status_code=422, detail="Une réponse cible un champ inconnu.")
+
+    visible_groups, visible_question_ids, _ = visible_survey_items(groups, answers)
+    del visible_groups
+    hidden_keys = {
+        key for key in answers
+        if key.split("::", 1)[0] not in visible_question_ids
+    }
+    if hidden_keys:
+        raise HTTPException(
+            status_code=422,
+            detail="Une réponse a été transmise pour une question masquée.",
+        )
+
+    for question_id in visible_question_ids:
+        question = questions_by_id[question_id]
+        question_type = question.get("type")
+        value = answers.get(question_id)
+        options = {item["id"] for item in question.get("options", [])}
+        if question_type in {
+            "SINGLE_CHOICE",
+            "SINGLE_CHOICE_COMMENT",
+            "DROPDOWN",
+            "YES_NO",
+            "FIVE_RADIO",
+            "GENDER",
+        } and _has_answer(value):
+            if not isinstance(value, str) or value not in options:
+                raise HTTPException(status_code=422, detail="Une réponse à choix unique est invalide.")
+        if question_type in {"MULTIPLE_CHOICE", "MULTIPLE_CHOICE_COMMENT"} and _has_answer(value):
+            if not isinstance(value, list) or any(
+                not isinstance(option_id, str) or option_id not in options
+                for option_id in value
+            ):
+                raise HTTPException(status_code=422, detail="Une réponse à choix multiples est invalide.")
+        if question_type in {"TEXT_DISPLAY", "EQUATION"}:
+            if _has_answer(value):
+                raise HTTPException(status_code=422, detail="Ce type de question ne reçoit pas de réponse.")
+
+        if question.get("required") and question_type not in {"TEXT_DISPLAY", "EQUATION"}:
+            if question_type in {"MULTIPLE_SHORT_TEXT", "MULTIPLE_NUMERIC"}:
+                field_ids = [item["id"] for item in question.get("subQuestions", [])]
+                missing = any(not _has_answer(answers.get(f"{question_id}::{field_id}")) for field_id in field_ids)
+            elif question_type in {"MATRIX_NUMBERS", "MATRIX_TEXTS"}:
+                row_ids = [row["id"] for row in question.get("matrixRows", [])]
+                missing = any(not _has_answer(answers.get(f"{question_id}::{row_id}")) for row_id in row_ids)
+            elif question_type.startswith("MATRIX"):
+                matrix = value if isinstance(value, dict) else {}
+                missing = any(
+                    not _has_answer(matrix.get(row["id"]))
+                    for row in question.get("matrixRows", [])
+                )
+            else:
+                missing = not _has_answer(value)
+            if missing:
+                raise HTTPException(
+                    status_code=422,
+                    detail=f"La question obligatoire « {question.get('title', '')} » n’a pas de réponse.",
+                )
+
+    serialized = json.dumps(answers, ensure_ascii=False, separators=(",", ":"))
+    if len(serialized) > 1_000_000:
+        raise HTTPException(status_code=413, detail="Les réponses dépassent la taille autorisée.")
+    return {
+        key: value
+        for key, value in answers.items()
+        if key.split("::", 1)[0] in visible_question_ids
+    }
 
 
 def _creator_id(payload: dict[str, Any], db: Session) -> str:
@@ -102,6 +291,38 @@ def _parse_draft(payload: dict[str, Any]) -> SurveyDraftCreate:
     question_ids = [question.id for question in questions]
     if len(question_ids) != len(set(question_ids)):
         raise HTTPException(status_code=422, detail="Chaque question doit avoir un identifiant unique.")
+
+    preceding_ids: set[str] = set()
+    groups_to_validate = (
+        [(group.visibleIf, group.questions) for group in draft.groups]
+        if draft.groups
+        else [(None, draft.questions)]
+    )
+    for group_index, (group_condition, group_questions) in enumerate(groups_to_validate, start=1):
+        if group_condition is not None:
+            error = validate_condition(group_condition.model_dump(mode="json"), preceding_ids)
+            if error:
+                raise HTTPException(
+                    status_code=422,
+                    detail=f"La règle conditionnelle de la section {group_index} est invalide : {error}",
+                )
+        for question_index, question in enumerate(group_questions, start=1):
+            if question.visibleIf is not None:
+                error = validate_condition(question.visibleIf.model_dump(mode="json"), preceding_ids)
+                if error:
+                    raise HTTPException(
+                        status_code=422,
+                        detail=f"La règle conditionnelle de la question {question_index} est invalide : {error}",
+                    )
+            elif question.showIfQuestionId and (
+                question.showIfQuestionId not in preceding_ids or not question.showIfValue.strip()
+            ):
+                raise HTTPException(
+                    status_code=422,
+                    detail=f"La règle conditionnelle de la question {question_index} est invalide.",
+                )
+            preceding_ids.add(question.id)
+
     for index, question in enumerate(questions, start=1):
         if question.type in {"VISUAL_IDENTIFICATION", "FORM"}:
             raise HTTPException(
@@ -188,13 +409,6 @@ def _parse_draft(payload: dict[str, Any]) -> SurveyDraftCreate:
                 raise HTTPException(
                     status_code=422,
                     detail=f"La question {index} doit contenir au moins deux champs renseignés.",
-                )
-        if question.showIfQuestionId:
-            preceding_ids = {item.id for item in questions[: index - 1]}
-            if question.showIfQuestionId not in preceding_ids or not question.showIfValue.strip():
-                raise HTTPException(
-                    status_code=422,
-                    detail=f"La règle conditionnelle de la question {index} est invalide.",
                 )
         if question.type in {"RATING", "NPS", "NUMERIC"}:
             if question.minimum is None or question.maximum is None or question.minimum >= question.maximum:
@@ -375,6 +589,289 @@ def validate_survey(survey_id: str, db: Session = Depends(obtenir_session)) -> S
     db.commit()
     db.refresh(survey)
     return _read(survey)
+
+
+@router.get("/publies", dependencies=[Depends(_require_survey_learner)])
+def list_published_surveys(
+    db: Session = Depends(obtenir_session),
+    user: User = Depends(current_user),
+    token: dict[str, Any] = Depends(decode_access_token),
+) -> list[dict[str, Any]]:
+    surveys = db.scalars(
+        select(Survey).where(Survey.statut == "PUBLIE").order_by(Survey.mis_a_jour_le.desc())
+    ).all()
+    result = []
+    for survey in surveys:
+        if not user.actif or not _survey_available(survey) or not _survey_has_access(db, survey, user, token):
+            continue
+        completion = db.scalar(
+            select(SurveyCompletion).where(
+                SurveyCompletion.sondage_id == survey.id,
+                SurveyCompletion.utilisateur_id == user.id,
+            )
+        )
+        settings = survey.settings or {}
+        completed = completion is not None
+        can_respond = not completed or (
+            settings.get("oneResponsePerParticipant", True) is False
+            or (
+                settings.get("responseMode") == "IDENTIFIED"
+                and settings.get("allowResponseEditing") is True
+            )
+        )
+        result.append(
+            {
+                "id": survey.id,
+                "title": survey.titre,
+                "description": survey.description or "",
+                "category": settings.get("category") or "",
+                "responseMode": settings.get("responseMode", "ANONYMOUS"),
+                "completed": completed,
+                "canRespond": can_respond,
+            }
+        )
+    return result
+
+
+@router.get("/{survey_id}/questionnaire", dependencies=[Depends(_require_survey_learner)])
+def get_survey_questionnaire(
+    survey_id: str,
+    db: Session = Depends(obtenir_session),
+    user: User = Depends(current_user),
+    token: dict[str, Any] = Depends(decode_access_token),
+) -> dict[str, Any]:
+    survey = db.get(Survey, survey_id)
+    if (
+        survey is None
+        or not user.actif
+        or not _survey_available(survey)
+        or not _survey_has_access(db, survey, user, token)
+    ):
+        raise HTTPException(status_code=404, detail="Sondage introuvable.")
+
+    completion = db.scalar(
+        select(SurveyCompletion).where(
+            SurveyCompletion.sondage_id == survey.id,
+            SurveyCompletion.utilisateur_id == user.id,
+        )
+    )
+    response_mode = (survey.settings or {}).get("responseMode", "ANONYMOUS")
+    allow_editing = (
+        response_mode == "IDENTIFIED"
+        and (survey.settings or {}).get("allowResponseEditing") is True
+    )
+    previous_response = None
+    if completion and allow_editing:
+        previous_response = db.scalar(
+            select(SurveyResponse).where(
+                SurveyResponse.sondage_id == survey.id,
+                SurveyResponse.utilisateur_id == user.id,
+            ).order_by(SurveyResponse.soumise_le.desc())
+        )
+    return {
+        "survey": _participant_survey_data(survey),
+        "completed": completion is not None,
+        "answers": previous_response.reponses if previous_response else None,
+    }
+
+
+@router.post("/{survey_id}/responses", dependencies=[Depends(_require_survey_learner)])
+def submit_survey_response(
+    survey_id: str,
+    payload: SurveyResponseSubmission,
+    db: Session = Depends(obtenir_session),
+    user: User = Depends(current_user),
+    token: dict[str, Any] = Depends(decode_access_token),
+) -> dict[str, bool]:
+    survey = db.get(Survey, survey_id)
+    if (
+        survey is None
+        or not user.actif
+        or not _survey_available(survey)
+        or not _survey_has_access(db, survey, user, token)
+    ):
+        raise HTTPException(status_code=404, detail="Sondage introuvable.")
+
+    groups = serialize_groups(survey)
+    answers = _validate_response_answers(groups, payload.answers)
+    settings = survey.settings or {}
+    response_mode = settings.get("responseMode", "ANONYMOUS")
+    completion = db.scalar(
+        select(SurveyCompletion).where(
+            SurveyCompletion.sondage_id == survey.id,
+            SurveyCompletion.utilisateur_id == user.id,
+        )
+    )
+    one_response = settings.get("oneResponsePerParticipant", True) is not False
+    allow_editing = response_mode == "IDENTIFIED" and settings.get("allowResponseEditing") is True
+    existing_response = None
+    if completion and allow_editing:
+        existing_response = db.scalar(
+            select(SurveyResponse).where(
+                SurveyResponse.sondage_id == survey.id,
+                SurveyResponse.utilisateur_id == user.id,
+            ).order_by(SurveyResponse.soumise_le.desc())
+        )
+
+    if completion and one_response and not existing_response:
+        raise HTTPException(status_code=409, detail="Vous avez déjà répondu à ce sondage.")
+    if completion and one_response and not allow_editing:
+        raise HTTPException(status_code=409, detail="Vous avez déjà répondu à ce sondage.")
+
+    if existing_response is not None:
+        existing_response.reponses = answers
+        existing_response.soumise_le = datetime.now(timezone.utc)
+    else:
+        db.add(
+            SurveyResponse(
+                sondage_id=survey.id,
+                utilisateur_id=user.id if response_mode == "IDENTIFIED" else None,
+                reponses=answers,
+                soumise_le=datetime.now(timezone.utc) if response_mode == "IDENTIFIED" else None,
+            )
+        )
+    if completion is None:
+        db.add(SurveyCompletion(sondage_id=survey.id, utilisateur_id=user.id))
+    try:
+        db.commit()
+    except IntegrityError as error:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Vous avez déjà répondu à ce sondage.") from error
+    return {"completed": True}
+
+
+@router.get(
+    "/{survey_id}/responses/completions",
+    dependencies=[Depends(allow_assessment_reader)],
+)
+def list_survey_completions(
+    survey_id: str,
+    db: Session = Depends(obtenir_session),
+) -> list[dict[str, Any]]:
+    if db.get(Survey, survey_id) is None:
+        raise HTTPException(status_code=404, detail="Sondage introuvable.")
+    rows = db.execute(
+        select(SurveyCompletion, User)
+        .join(User, User.id == SurveyCompletion.utilisateur_id)
+        .where(SurveyCompletion.sondage_id == survey_id)
+        .order_by(SurveyCompletion.completed_at.desc())
+    ).all()
+    return [
+        {
+            "userId": user.id,
+            "name": f"{user.prenom or ''} {user.nom}".strip(),
+            "matricule": user.matricule,
+            "completedAt": completion.completed_at.isoformat(),
+        }
+        for completion, user in rows
+    ]
+
+
+@router.get(
+    "/{survey_id}/responses/results",
+    dependencies=[Depends(allow_assessment_reader)],
+)
+def get_survey_results(
+    survey_id: str,
+    db: Session = Depends(obtenir_session),
+) -> dict[str, Any]:
+    survey = db.get(Survey, survey_id)
+    if survey is None:
+        raise HTTPException(status_code=404, detail="Sondage introuvable.")
+    responses = db.scalars(
+        select(SurveyResponse).where(SurveyResponse.sondage_id == survey.id)
+    ).all()
+    questions = [
+        question
+        for group in serialize_groups(survey)
+        for question in group.get("questions", [])
+    ]
+    free_text_types = {
+        "SHORT_TEXT",
+        "LONG_TEXT",
+        "VERY_LONG_TEXT",
+        "MULTIPLE_SHORT_TEXT",
+        "MATRIX_TEXTS",
+    }
+    stats = []
+    for question in questions:
+        question_id = question["id"]
+        counts: dict[str, int] = {}
+        answered_count = 0
+        labels = {
+            item["id"]: item["label"]
+            for item in question.get("options", [])
+        }
+        labels.update(
+            {
+                item["id"]: item["label"]
+                for item in question.get("matrixColumns", [])
+            }
+        )
+        for response in responses:
+            answer = response.reponses.get(question_id)
+            if not _has_answer(answer):
+                continue
+            answered_count += 1
+            if question.get("type") in free_text_types:
+                continue
+            values = answer if isinstance(answer, list) else (
+                list(answer.values()) if isinstance(answer, dict) else [answer]
+            )
+            for value in values:
+                if not _has_answer(value):
+                    continue
+                label = labels.get(value, str(value))
+                counts[label] = counts.get(label, 0) + 1
+        stats.append(
+            {
+                "questionId": question_id,
+                "title": question.get("title", ""),
+                "answeredCount": answered_count,
+                "valueCounts": [
+                    {"label": label, "count": count}
+                    for label, count in sorted(counts.items())
+                ],
+            }
+        )
+    return {
+        "responseMode": (survey.settings or {}).get("responseMode", "ANONYMOUS"),
+        "responseCount": len(responses),
+        "questions": stats,
+    }
+
+
+@router.get(
+    "/{survey_id}/responses/identified",
+    dependencies=[Depends(allow_assessment_reader)],
+)
+def list_identified_survey_responses(
+    survey_id: str,
+    db: Session = Depends(obtenir_session),
+) -> list[dict[str, Any]]:
+    survey = db.get(Survey, survey_id)
+    if survey is None:
+        raise HTTPException(status_code=404, detail="Sondage introuvable.")
+    if (survey.settings or {}).get("responseMode") != "IDENTIFIED":
+        raise HTTPException(
+            status_code=403,
+            detail="Les réponses individuelles ne sont pas accessibles pour un sondage anonyme.",
+        )
+    rows = db.execute(
+        select(SurveyResponse, User)
+        .join(User, User.id == SurveyResponse.utilisateur_id)
+        .where(SurveyResponse.sondage_id == survey_id)
+        .order_by(SurveyResponse.soumise_le.desc())
+    ).all()
+    return [
+        {
+            "userId": user.id,
+            "name": f"{user.prenom or ''} {user.nom}".strip(),
+            "matricule": user.matricule,
+            "answers": response.reponses,
+        }
+        for response, user in rows
+    ]
 
 
 @router.delete("/{survey_id}", status_code=status.HTTP_204_NO_CONTENT, dependencies=[Depends(allow_manager)])

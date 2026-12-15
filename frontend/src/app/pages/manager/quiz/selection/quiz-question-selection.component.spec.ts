@@ -1,5 +1,6 @@
 import '@angular/compiler';
-import { describe, expect, it } from 'vitest';
+import { ElementRef } from '@angular/core';
+import { describe, expect, it, vi } from 'vitest';
 import {
   AssessmentQuestionDraft,
   QuizEditorSettings,
@@ -31,6 +32,22 @@ function question(id: string): AssessmentQuestionDraft {
 }
 
 describe('QuizQuestionSelectionComponent', () => {
+  it('focuses and selects the title input when opening title editing', () => {
+    const component = new QuizQuestionSelectionComponent();
+    const focus = vi.fn();
+    const select = vi.fn();
+    const titleInput = { focus, select } as unknown as HTMLInputElement;
+    const emittedValues: boolean[] = [];
+    component.editionTitreChange.subscribe((value) => emittedValues.push(value));
+
+    component.basculerEditionTitre();
+    component.titreQuizInput = new ElementRef(titleInput);
+
+    expect(emittedValues).toEqual([true]);
+    expect(focus).toHaveBeenCalledOnce();
+    expect(select).toHaveBeenCalledOnce();
+  });
+
   it('calcule la sélection partielle et le barème affiché', () => {
     const component = new QuizQuestionSelectionComponent();
     const firstEntry = { key: 'first', question: question('first') };

@@ -677,6 +677,7 @@ class SurveyGroup(Base):
     sondage_id: Mapped[str] = mapped_column(ForeignKey("sondages.id", ondelete="CASCADE"), nullable=False)
     titre: Mapped[str] = mapped_column(String(255), nullable=False)
     description: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    visible_if: Mapped[dict[str, Any] | None] = mapped_column(JSON)
     ordre: Mapped[int] = mapped_column(Integer, nullable=False)
     survey: Mapped[Survey] = relationship(back_populates="groups")
     questions: Mapped[list[SurveyQuestion]] = relationship(
@@ -699,6 +700,44 @@ class SurveyQuestion(Base):
     contenu: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
     ordre: Mapped[int] = mapped_column(Integer, nullable=False)
     group: Mapped[SurveyGroup] = relationship(back_populates="questions")
+
+
+class SurveyResponse(Base):
+    __tablename__ = "sondage_reponses"
+    __table_args__ = (Index("ix_sondage_reponses_sondage", "sondage_id"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uuid_value)
+    sondage_id: Mapped[str] = mapped_column(
+        ForeignKey("sondages.id", ondelete="CASCADE"), nullable=False
+    )
+    utilisateur_id: Mapped[str | None] = mapped_column(
+        ForeignKey("utilisateurs.id", ondelete="SET NULL")
+    )
+    reponses: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    soumise_le: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class SurveyCompletion(Base):
+    __tablename__ = "sondage_completions"
+    __table_args__ = (
+        UniqueConstraint(
+            "sondage_id",
+            "utilisateur_id",
+            name="uq_sondage_completions_sondage_utilisateur",
+        ),
+        Index("ix_sondage_completions_sondage", "sondage_id"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uuid_value)
+    sondage_id: Mapped[str] = mapped_column(
+        ForeignKey("sondages.id", ondelete="CASCADE"), nullable=False
+    )
+    utilisateur_id: Mapped[str] = mapped_column(
+        ForeignKey("utilisateurs.id", ondelete="CASCADE"), nullable=False
+    )
+    completed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
 
 
 class EvaluationTest(Base):

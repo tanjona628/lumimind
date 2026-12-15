@@ -76,10 +76,21 @@ describe('QuizEditorComponent', () => {
     fixture.detectChanges();
 
     const content = fixture.nativeElement.textContent as string;
+    const titleInput = fixture.nativeElement.querySelector<HTMLInputElement>(
+      'input[aria-label="Nom du QCM"]',
+    );
     expect(content).toContain('Questions (0)');
+    expect(titleInput?.value).toBe('Test');
     expect(content).not.toContain('Comportement et notation');
     expect(content).not.toContain('Note maximale');
     expect(content).not.toContain('Personnes qui pourront faire le QCM');
+
+    if (titleInput) {
+      titleInput.value = 'QCM renommé';
+      titleInput.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+    }
+    expect(fixture.componentInstance.quizSettings.title).toBe('QCM renommé');
 
     fixture.destroy();
     TestBed.resetTestingModule();
