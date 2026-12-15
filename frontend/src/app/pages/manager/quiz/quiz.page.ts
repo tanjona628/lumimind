@@ -143,6 +143,11 @@ export class QuizPage extends QuizPageManagementWorkflow implements OnChanges {
   confirmerSuppressionAction(): void {
     const action = this.actionSuppressionEnAttente;
     this.actionSuppressionEnAttente = null;
+    if (action?.type === 'delete-form-field') {
+      const field = action.question.formFields.find((item) => item.id === action.fieldId);
+      if (field) this.quizEditor?.confirmerSuppressionChampFormulaire(action.question, field);
+      return;
+    }
     if (action) super.traiterActionEditeur(action);
   }
 

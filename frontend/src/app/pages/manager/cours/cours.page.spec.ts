@@ -105,6 +105,35 @@ describe('CoursPage', () => {
     expect(exportGlobal).toHaveBeenCalledOnce();
   });
 
+  it('hides the course description label when no objective is set', () => {
+    component.selectedCourse = {
+      id: 'course-without-description',
+      titre: 'Cours sans description',
+      description: '',
+      statut: 'BROUILLON',
+      categorie: '',
+      ligneId: '',
+      planId: '',
+      fonctionId: '',
+      processusLabel: '',
+      ligneLabel: '',
+      planLabel: '',
+      fonctionLabel: '',
+      duree: '',
+      nombreDocuments: 0,
+      objectifs: [],
+      modules: [],
+      image: '',
+      courseModules: [],
+    } satisfies CoursCatalogue;
+
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.textContent).not.toContain('Description :');
+    expect(fixture.nativeElement.textContent).not.toContain('Aucune description pour le moment.');
+    expect(fixture.nativeElement.textContent).toContain('Ajouter une description');
+  });
+
   it('returns from a nested course view to the course catalog', () => {
     component.selectedCourse = { id: 'course-1', titre: 'Cours test' } as CoursCatalogue;
     component.ouvrirSuiviCours();

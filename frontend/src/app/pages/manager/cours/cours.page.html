@@ -288,17 +288,15 @@
           </div>
         </div>
 
-        <section class="mb-[18px] flex flex-wrap items-end justify-between gap-x-[14px] gap-y-[8px]" aria-labelledby="course-description-title">
-          <p class="m-0 min-w-0 flex-1 text-left text-caption text-[#58655d]">
-            <span id="course-description-title" class="font-bold text-[#18201b]">Description :</span>
-            @if (selectedCourse.objectifs?.length) {
+        <section class="mb-[18px] flex flex-wrap items-end justify-between gap-x-[14px] gap-y-[8px]" aria-label="Description du cours">
+          @if (selectedCourse.objectifs?.length) {
+            <p class="m-0 min-w-0 flex-1 text-left text-caption text-[#58655d]">
+              <span class="font-bold text-[#18201b]">Description :</span>
               @for (objectif of selectedCourse.objectifs; track objectif; let last = $last) {
                 <span class="ml-[6px]">{{ objectif }}{{ last ? '' : ' ·' }}</span>
               }
-            } @else {
-              <span class="ml-[6px]">Aucune description pour le moment.</span>
-            }
-          </p>
+            </p>
+          }
           @if (!ajoutObjectifOuvert) {
             <button type="button" class="min-h-[44px] shrink-0 rounded-full px-[10px] text-caption font-bold text-[#17603a] underline decoration-[#aeedc8] underline-offset-4 hover:bg-[#f0f8f2] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#17603a]" (click)="ouvrirAjoutObjectif()">
               + Ajouter une description

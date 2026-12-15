@@ -93,9 +93,6 @@ export abstract class QuizPageEditorWorkflow extends QuizPageGenerationWorkflow 
       case 'delete-matrix-element':
         this.supprimerElementMatrice(action.question, action.axis, action.index);
         break;
-      case 'delete-form-field':
-        this.supprimerChampFormulaire(action.question, action.fieldId);
-        break;
       case 'toggle-correct-answer':
         this.basculerBonneReponse(action.question, action.optionId);
         break;
@@ -194,9 +191,6 @@ export abstract class QuizPageEditorWorkflow extends QuizPageGenerationWorkflow 
   }
   supprimerOption(question: AssessmentQuestionDraft, index: number): void {
     this.questionEditor.removeOption(question, index);
-  }
-  supprimerChampFormulaire(question: AssessmentQuestionDraft, fieldId: string): void {
-    question.formFields = question.formFields.filter((field) => field.id !== fieldId);
   }
   basculerBonneReponse(question: AssessmentQuestionDraft, optionId: string): void {
     this.questionEditor.toggleCorrectAnswer(question, optionId);
