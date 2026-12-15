@@ -51,6 +51,26 @@
       (annuler)="annulerDepublicationQuiz()"
     />
   }
+  @if (quizASupprimer; as quiz) {
+    <app-confirmation-dialog
+      titre="Supprimer ce QCM ?"
+      [message]="messageSuppressionQuiz"
+      texteConfirmer="Supprimer le QCM"
+      [danger]="true"
+      (confirmer)="confirmerSuppressionQuiz()"
+      (annuler)="annulerSuppressionQuiz()"
+    />
+  }
+  @if (actionSuppressionEnAttente) {
+    <app-confirmation-dialog
+      titre="Supprimer cet élément ?"
+      [message]="messageSuppressionAction"
+      texteConfirmer="Supprimer"
+      [danger]="true"
+      (confirmer)="confirmerSuppressionAction()"
+      (annuler)="annulerSuppressionAction()"
+    />
+  }
   @if (questionSuppressionEnAttente !== null) {
     <app-confirmation-dialog
       titre="Supprimer cette question ?"

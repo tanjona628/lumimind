@@ -521,6 +521,11 @@ class Quiz(Base):
     tentatives: Mapped[list[QuizAttempt]] = relationship(
         back_populates="quiz", cascade="all, delete-orphan"
     )
+    cycles_publication: Mapped[list[QuizPublicationCycle]] = relationship(
+        back_populates="quiz",
+        cascade="all, delete-orphan",
+        order_by="QuizPublicationCycle.numero",
+    )
 
 
 class QuizAssignment(Base):
@@ -535,16 +540,68 @@ class QuizAssignment(Base):
     quiz: Mapped[Quiz] = relationship(back_populates="assignations")
 
 
+class QuizPublicationCycle(Base):
+    __tablename__ = "quiz_cycles_publication"
+    __table_args__ = (
+        UniqueConstraint("quiz_id", "numero", name="uq_quiz_cycle_publication_numero"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uuid_value)
+    quiz_id: Mapped[str] = mapped_column(ForeignKey("quiz.id", ondelete="CASCADE"), nullable=False)
+    numero: Mapped[int] = mapped_column(Integer, nullable=False)
+    titre: Mapped[str] = mapped_column(String(255), nullable=False)
+    questions: Mapped[list[dict[str, Any]]] = mapped_column(JSON, nullable=False)
+    settings: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    publie_le: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    depublie_le: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    historique_incomplet: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    quiz: Mapped[Quiz] = relationship(back_populates="cycles_publication")
+    assignations: Mapped[list[QuizPublicationCycleAssignment]] = relationship(
+        back_populates="cycle",
+        cascade="all, delete-orphan",
+        order_by="QuizPublicationCycleAssignment.nom",
+    )
+    tentatives: Mapped[list[QuizAttempt]] = relationship(back_populates="cycle_publication")
+    sessions: Mapped[list[QuizAttemptSession]] = relationship(
+        back_populates="cycle_publication"
+    )
+
+
+class QuizPublicationCycleAssignment(Base):
+    __tablename__ = "quiz_cycles_publication_assignations"
+    __table_args__ = (
+        UniqueConstraint(
+            "cycle_publication_id",
+            "utilisateur_id",
+            name="uq_quiz_cycle_publication_assignation_utilisateur",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uuid_value)
+    cycle_publication_id: Mapped[str] = mapped_column(
+        ForeignKey("quiz_cycles_publication.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    utilisateur_id: Mapped[str] = mapped_column(String(255), nullable=False)
+    matricule: Mapped[str | None] = mapped_column(String(100))
+    nom: Mapped[str] = mapped_column(String(255), nullable=False)
+    cycle: Mapped[QuizPublicationCycle] = relationship(back_populates="assignations")
+
+
 class QuizAttempt(Base):
     __tablename__ = "quiz_tentatives"
     __table_args__ = (
         Index("ix_quiz_tentatives_quiz_utilisateur", "quiz_id", "utilisateur_id"),
+        Index("ix_quiz_tentatives_cycle_publication", "cycle_publication_id"),
     )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uuid_value)
     quiz_id: Mapped[str] = mapped_column(ForeignKey("quiz.id", ondelete="CASCADE"), nullable=False)
     utilisateur_id: Mapped[str] = mapped_column(
         ForeignKey("utilisateurs.id", ondelete="CASCADE"), nullable=False
+    )
+    cycle_publication_id: Mapped[str | None] = mapped_column(
+        ForeignKey("quiz_cycles_publication.id", ondelete="SET NULL")
     )
     reponses: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
     note_sur_20: Mapped[float] = mapped_column(Numeric(5, 2), nullable=False)
@@ -552,12 +609,19 @@ class QuizAttempt(Base):
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
     quiz: Mapped[Quiz] = relationship(back_populates="tentatives")
+    cycle_publication: Mapped[QuizPublicationCycle | None] = relationship(
+        back_populates="tentatives"
+    )
 
 
 class QuizAttemptSession(Base):
     __tablename__ = "quiz_tentatives_sessions"
     __table_args__ = (
         Index("ix_quiz_tentatives_sessions_quiz_user", "quiz_id", "utilisateur_id"),
+        Index(
+            "ix_quiz_tentatives_sessions_cycle_publication",
+            "cycle_publication_id",
+        ),
     )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uuid_value)
@@ -565,10 +629,16 @@ class QuizAttemptSession(Base):
     utilisateur_id: Mapped[str] = mapped_column(
         ForeignKey("utilisateurs.id", ondelete="CASCADE"), nullable=False
     )
+    cycle_publication_id: Mapped[str | None] = mapped_column(
+        ForeignKey("quiz_cycles_publication.id", ondelete="SET NULL")
+    )
     demarree_le: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
     soumise_le: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    cycle_publication: Mapped[QuizPublicationCycle | None] = relationship(
+        back_populates="sessions"
+    )
 
 
 class Survey(Base):

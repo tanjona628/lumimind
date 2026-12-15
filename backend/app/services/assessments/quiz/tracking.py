@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 
 from typing import Any
 
-from app.models.entities import Quiz, QuizAttempt
+from app.models.entities import Quiz, QuizAttempt, QuizPublicationCycle
 
 from app.services.assessments.quiz.scoring import _quiz_question_tracking
 
@@ -36,7 +36,7 @@ def _effective_quiz_grade(
     return float(attempt.note_sur_20), attempt
 
 def _effective_question_tracking(
-    quiz: Quiz,
+    quiz: Quiz | QuizPublicationCycle,
     attempts: list[QuizAttempt],
     grading_method: str,
 ) -> list[dict[str, Any]]:

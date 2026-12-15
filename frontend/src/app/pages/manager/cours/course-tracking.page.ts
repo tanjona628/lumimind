@@ -9,6 +9,7 @@ import {
   CourseQuizQuestionFailure,
   CourseQuizTrackingParticipant,
   CourseQuizTrackingRow,
+  QuizPublicationCycleTracking,
 } from '../../../services/api/api.services';
 
 @Component({
@@ -39,10 +40,16 @@ export class CourseTrackingPage implements OnInit, OnDestroy {
   readonly questionFailuresLoading = signal(false);
   readonly questionFailuresError = signal('');
   readonly failedParticipantsQuestionId = signal<string | null>(null);
+  readonly historyQuiz = signal<CourseQuizTrackingRow | null>(null);
+  readonly publicationCycles = signal<QuizPublicationCycleTracking[]>([]);
+  readonly publicationCyclesLoading = signal(false);
+  readonly publicationCyclesError = signal('');
+  readonly selectedCycle = signal<QuizPublicationCycleTracking | null>(null);
 
   private participantsRequest: Subscription | null = null;
   private pendingParticipantsRequest: Subscription | null = null;
   private questionFailuresRequest: Subscription | null = null;
+  private publicationCyclesRequest: Subscription | null = null;
 
   constructor(private readonly api: ApiService) {}
 
@@ -54,6 +61,7 @@ export class CourseTrackingPage implements OnInit, OnDestroy {
     this.participantsRequest?.unsubscribe();
     this.pendingParticipantsRequest?.unsubscribe();
     this.questionFailuresRequest?.unsubscribe();
+    this.publicationCyclesRequest?.unsubscribe();
   }
 
   loadTracking(): void {
@@ -73,15 +81,71 @@ export class CourseTrackingPage implements OnInit, OnDestroy {
       });
   }
 
-  openParticipants(quiz: CourseQuizTrackingRow): void {
+  openPublicationHistory(quiz: CourseQuizTrackingRow): void {
+    this.publicationCyclesRequest?.unsubscribe();
+    this.historyQuiz.set(quiz);
+    this.publicationCycles.set([]);
+    this.publicationCyclesError.set('');
+    this.publicationCyclesLoading.set(true);
+    this.publicationCyclesRequest = this.api
+      .getCourseQuizPublicationCycles(this.courseId, quiz.quiz_id)
+      .pipe(
+        timeout({ first: 20_000 }),
+        take(1),
+        finalize(() => this.publicationCyclesLoading.set(false)),
+      )
+      .subscribe({
+        next: (cycles) => this.publicationCycles.set(cycles),
+        error: (error: unknown) =>
+          this.publicationCyclesError.set(
+            this.errorMessage(error, 'Impossible de charger l’historique des publications.'),
+          ),
+      });
+  }
+
+  closePublicationHistory(): void {
+    this.publicationCyclesRequest?.unsubscribe();
+    this.publicationCyclesRequest = null;
+    this.historyQuiz.set(null);
+    this.publicationCycles.set([]);
+    this.publicationCyclesError.set('');
+  }
+
+  openCycleParticipants(cycle: QuizPublicationCycleTracking): void {
+    const quiz = this.historyQuiz();
+    if (!quiz) return;
+    this.closePublicationHistory();
+    this.openParticipants(quiz, cycle.id, cycle);
+  }
+
+  openCyclePendingParticipants(cycle: QuizPublicationCycleTracking): void {
+    const quiz = this.historyQuiz();
+    if (!quiz) return;
+    this.closePublicationHistory();
+    this.openPendingParticipants(quiz, cycle.id, cycle);
+  }
+
+  openCycleQuestionFailures(cycle: QuizPublicationCycleTracking): void {
+    const quiz = this.historyQuiz();
+    if (!quiz) return;
+    this.closePublicationHistory();
+    this.openQuestionFailures(quiz, cycle.id, cycle);
+  }
+
+  openParticipants(
+    quiz: CourseQuizTrackingRow,
+    cycleId?: string,
+    cycle: QuizPublicationCycleTracking | null = null,
+  ): void {
     this.participantsRequest?.unsubscribe();
     this.selectedQuiz.set(quiz);
+    this.selectedCycle.set(cycle);
     this.participants.set([]);
     this.participantsError.set('');
     this.participantsLoading.set(true);
     this.selectedParticipant.set(null);
     this.participantsRequest = this.api
-      .getCourseQuizTrackingParticipants(this.courseId, quiz.quiz_id)
+      .getCourseQuizTrackingParticipants(this.courseId, quiz.quiz_id, cycleId)
       .pipe(
         timeout({ first: 20_000 }),
         take(1),
@@ -96,14 +160,19 @@ export class CourseTrackingPage implements OnInit, OnDestroy {
       });
   }
 
-  openPendingParticipants(quiz: CourseQuizTrackingRow): void {
+  openPendingParticipants(
+    quiz: CourseQuizTrackingRow,
+    cycleId?: string,
+    cycle: QuizPublicationCycleTracking | null = null,
+  ): void {
     this.pendingParticipantsRequest?.unsubscribe();
     this.pendingQuiz.set(quiz);
+    this.selectedCycle.set(cycle);
     this.pendingParticipants.set([]);
     this.pendingParticipantsError.set('');
     this.pendingParticipantsLoading.set(true);
     this.pendingParticipantsRequest = this.api
-      .getCourseQuizPendingParticipants(this.courseId, quiz.quiz_id)
+      .getCourseQuizPendingParticipants(this.courseId, quiz.quiz_id, cycleId)
       .pipe(
         timeout({ first: 20_000 }),
         take(1),
@@ -122,17 +191,23 @@ export class CourseTrackingPage implements OnInit, OnDestroy {
     this.pendingParticipantsRequest?.unsubscribe();
     this.pendingParticipantsRequest = null;
     this.pendingQuiz.set(null);
+    this.selectedCycle.set(null);
   }
 
-  openQuestionFailures(quiz: CourseQuizTrackingRow): void {
+  openQuestionFailures(
+    quiz: CourseQuizTrackingRow,
+    cycleId?: string,
+    cycle: QuizPublicationCycleTracking | null = null,
+  ): void {
     this.questionFailuresRequest?.unsubscribe();
     this.questionFailuresQuiz.set(quiz);
+    this.selectedCycle.set(cycle);
     this.questionFailures.set([]);
     this.failedParticipantsQuestionId.set(null);
     this.questionFailuresError.set('');
     this.questionFailuresLoading.set(true);
     this.questionFailuresRequest = this.api
-      .getCourseQuizQuestionFailures(this.courseId, quiz.quiz_id)
+      .getCourseQuizQuestionFailures(this.courseId, quiz.quiz_id, cycleId)
       .pipe(
         timeout({ first: 20_000 }),
         take(1),
@@ -152,6 +227,7 @@ export class CourseTrackingPage implements OnInit, OnDestroy {
     this.questionFailuresRequest = null;
     this.questionFailuresQuiz.set(null);
     this.failedParticipantsQuestionId.set(null);
+    this.selectedCycle.set(null);
   }
 
   toggleFailedParticipants(questionId: string): void {
@@ -230,6 +306,7 @@ export class CourseTrackingPage implements OnInit, OnDestroy {
     this.participantsRequest = null;
     this.selectedQuiz.set(null);
     this.selectedParticipant.set(null);
+    this.selectedCycle.set(null);
   }
 
   openParticipantQuestions(participant: CourseQuizTrackingParticipant): void {

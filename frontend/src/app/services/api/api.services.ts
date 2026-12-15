@@ -319,13 +319,24 @@ export class ApiService {
     );
   }
 
+  getCourseQuizPublicationCycles(
+    courseId: string,
+    quizId: string,
+  ): Observable<QuizPublicationCycleTracking[]> {
+    return this.http.get<QuizPublicationCycleTracking[]>(
+      this.endpoint(`/quizzes/cours/${courseId}/quiz/${quizId}/cycles`),
+    );
+  }
+
   getCourseQuizTrackingParticipants(
     courseId: string,
     quizId: string,
+    cycleId?: string,
   ): Observable<CourseQuizTrackingParticipant[]> {
     return this.http
       .get<{ participants: CourseQuizTrackingParticipant[] }>(
         this.endpoint(`/quizzes/cours/${courseId}/quiz/${quizId}/participants`),
+        { params: cycleId ? { cycle_id: cycleId } : {} },
       )
       .pipe(map((response) => response.participants));
   }
@@ -333,10 +344,12 @@ export class ApiService {
   getCourseQuizPendingParticipants(
     courseId: string,
     quizId: string,
+    cycleId?: string,
   ): Observable<CourseQuizPendingParticipant[]> {
     return this.http
       .get<{ participants: CourseQuizPendingParticipant[] }>(
         this.endpoint(`/quizzes/cours/${courseId}/quiz/${quizId}/pending`),
+        { params: cycleId ? { cycle_id: cycleId } : {} },
       )
       .pipe(map((response) => response.participants));
   }
@@ -344,9 +357,11 @@ export class ApiService {
   getCourseQuizQuestionFailures(
     courseId: string,
     quizId: string,
+    cycleId?: string,
   ): Observable<CourseQuizQuestionFailure[]> {
     return this.http.get<CourseQuizQuestionFailure[]>(
       this.endpoint(`/quizzes/cours/${courseId}/quiz/${quizId}/questions`),
+      { params: cycleId ? { cycle_id: cycleId } : {} },
     );
   }
 
@@ -929,6 +944,26 @@ export interface CourseQuizTrackingRow {
   quiz_id: string;
   titre: string;
   nombre_questions: number;
+  nombre_apprenants: number;
+  participation: number;
+  en_attente: number;
+  note_min: number | null;
+  note_max: number | null;
+  note_moyenne: number | null;
+  cycle_publication_id?: string | null;
+  numero_cycle?: number | null;
+  cycle_publie_le?: string | null;
+  cycle_depublie_le?: string | null;
+}
+
+export interface QuizPublicationCycleTracking {
+  id: string;
+  numero: number;
+  titre: string;
+  nombre_questions: number;
+  publie_le: string;
+  depublie_le: string | null;
+  historique_incomplet: boolean;
   nombre_apprenants: number;
   participation: number;
   en_attente: number;

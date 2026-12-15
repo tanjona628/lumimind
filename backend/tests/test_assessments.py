@@ -884,6 +884,135 @@ def test_scheduled_course_quiz_publication_publishes_its_course(
     session_generator.close()
 
 
+def test_republishing_quiz_creates_separate_tracking_cycle_without_resetting_attempt_limit(
+    assessment_client: TestClient,
+):
+    course_response = assessment_client.post(
+        "/api/courses/",
+        json={"processus_id": "test-processus", "titre": "Cours avec historique QCM"},
+    )
+    assert course_response.status_code == 201
+    course_id = course_response.json()["id"]
+
+    payload = _quiz_payload()
+    payload["settings"]["courseId"] = course_id
+    payload["settings"]["attemptsAllowed"] = 1
+    created = assessment_client.post("/api/quizzes", json=payload)
+    assert created.status_code == 201, created.text
+    quiz_id = created.json()["id"]
+
+    session_generator = app.dependency_overrides[obtenir_session]()
+    session = next(session_generator)
+    quiz = session.get(Quiz, quiz_id)
+    learner = session.get(User, "test-learner")
+    assert quiz is not None
+    assert learner is not None
+    quiz.assignations = [
+        QuizAssignment(
+            utilisateur_id=learner.id,
+            matricule=learner.matricule,
+            nom=learner.nom,
+        )
+    ]
+    session.commit()
+    session_generator.close()
+
+    published = assessment_client.post(f"/api/quizzes/{quiz_id}/publier")
+    assert published.status_code == 200, published.text
+
+    session_generator = app.dependency_overrides[obtenir_session]()
+    session = next(session_generator)
+    quiz = session.get(Quiz, quiz_id)
+    learner = session.get(User, "test-learner")
+    assert quiz is not None
+    assert learner is not None
+    first_cycle = quiz.cycles_publication[0]
+    original_title = first_cycle.titre
+    original_question_title = first_cycle.questions[0]["title"]
+    session.add(
+        QuizAttempt(
+            quiz_id=quiz_id,
+            utilisateur_id=learner.id,
+            cycle_publication_id=first_cycle.id,
+            reponses={"q-1": "o-1"},
+            note_sur_20=20,
+        )
+    )
+    session.commit()
+    session_generator.close()
+
+    unpublished = assessment_client.post(f"/api/quizzes/{quiz_id}/depublier")
+    assert unpublished.status_code == 200, unpublished.text
+    session_generator = app.dependency_overrides[obtenir_session]()
+    session = next(session_generator)
+    quiz = session.get(Quiz, quiz_id)
+    assert quiz is not None
+    quiz.titre = "QCM version modifiée"
+    quiz.questions = [
+        {**quiz.questions[0], "title": "Question version modifiée"}
+    ]
+    quiz.settings = {**quiz.settings, "gradingMethod": "FIRST"}
+    session.commit()
+    session_generator.close()
+
+    republished = assessment_client.post(f"/api/quizzes/{quiz_id}/publier")
+    assert republished.status_code == 200, republished.text
+
+    history = assessment_client.get(
+        f"/api/quizzes/cours/{course_id}/quiz/{quiz_id}/cycles"
+    )
+    assert history.status_code == 200, history.text
+    cycles = history.json()
+    assert len(cycles) == 2
+    assert cycles[0]["numero"] == 2
+    assert cycles[0]["titre"] == "QCM version modifiée"
+    assert cycles[0]["participation"] == 0
+    assert cycles[1]["numero"] == 1
+    assert cycles[1]["titre"] == original_title
+    assert cycles[1]["nombre_questions"] == 1
+    assert cycles[1]["participation"] == 1
+    assert cycles[1]["depublie_le"] is not None
+
+    current_tracking = assessment_client.get(f"/api/quizzes/cours/{course_id}/suivi")
+    assert current_tracking.status_code == 200, current_tracking.text
+    current_quiz_tracking = next(
+        row for row in current_tracking.json() if row["quiz_id"] == quiz_id
+    )
+    assert current_quiz_tracking["numero_cycle"] == 2
+    assert current_quiz_tracking["participation"] == 0
+
+    old_cycle_participants = assessment_client.get(
+        f"/api/quizzes/cours/{course_id}/quiz/{quiz_id}/participants",
+        params={"cycle_id": cycles[1]["id"]},
+    )
+    assert old_cycle_participants.status_code == 200, old_cycle_participants.text
+    old_participant = old_cycle_participants.json()["participants"][0]
+    assert old_participant["questions"][0]["enonce"] == original_question_title
+    current_cycle_participants = assessment_client.get(
+        f"/api/quizzes/cours/{course_id}/quiz/{quiz_id}/participants",
+        params={"cycle_id": cycles[0]["id"]},
+    )
+    assert current_cycle_participants.status_code == 200, current_cycle_participants.text
+    assert current_cycle_participants.json()["participants"] == []
+
+    old_cycle_question_failures = assessment_client.get(
+        f"/api/quizzes/cours/{course_id}/quiz/{quiz_id}/questions",
+        params={"cycle_id": cycles[1]["id"]},
+    )
+    assert old_cycle_question_failures.status_code == 200, old_cycle_question_failures.text
+    assert old_cycle_question_failures.json()[0]["enonce"] == original_question_title
+
+    learner_token = _roles("apprenant")
+    learner_token["sub"] = "test-learner-subject"
+    app.dependency_overrides[dependencies.decode_access_token] = lambda: learner_token
+    exhausted_attempt = assessment_client.post(
+        f"/api/quizzes/{quiz_id}/tentatives",
+        json={"answers": {}, "skippedQuestionIds": []},
+    )
+    assert exhausted_attempt.status_code == 409
+    assert "nombre de tentatives autorisé" in exhausted_attempt.json()["detail"]
+
+
 def test_unpublishing_last_published_quiz_unpublishes_its_course(
     assessment_client: TestClient,
 ):

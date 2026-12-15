@@ -1,10 +1,17 @@
+from copy import deepcopy
 import secrets
 from datetime import datetime, timezone
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.models.entities import Course, Quiz, QuizAssignment
+from app.models.entities import (
+    Course,
+    Quiz,
+    QuizAssignment,
+    QuizPublicationCycle,
+    QuizPublicationCycleAssignment,
+)
 from app.schemas.entities import QuizPublicationScheduleUpdate
 
 
@@ -48,6 +55,70 @@ def _prepare_random_question_points(quiz: Quiz) -> None:
         question["id"]: point for question, point in zip(questions, points)
     }
     quiz.settings = settings
+
+
+def _demarrer_cycle_publication(
+    db: Session,
+    quiz: Quiz,
+    published_at: datetime,
+) -> QuizPublicationCycle:
+    last_number = db.scalar(
+        select(func.max(QuizPublicationCycle.numero)).where(
+            QuizPublicationCycle.quiz_id == quiz.id
+        )
+    ) or 0
+    cycle = QuizPublicationCycle(
+        quiz_id=quiz.id,
+        numero=last_number + 1,
+        titre=quiz.titre,
+        questions=deepcopy(quiz.questions or []),
+        settings=deepcopy(quiz.settings or {}),
+        publie_le=published_at,
+    )
+    cycle.assignations = [
+        QuizPublicationCycleAssignment(
+            utilisateur_id=assignment.utilisateur_id,
+            matricule=assignment.matricule,
+            nom=assignment.nom,
+        )
+        for assignment in quiz.assignations
+    ]
+    db.add(cycle)
+    db.flush()
+    return cycle
+
+
+def _terminer_cycle_publication(
+    db: Session,
+    quiz: Quiz,
+    unpublished_at: datetime,
+) -> None:
+    cycle = db.scalar(
+        select(QuizPublicationCycle)
+        .where(
+            QuizPublicationCycle.quiz_id == quiz.id,
+            QuizPublicationCycle.depublie_le.is_(None),
+        )
+        .order_by(QuizPublicationCycle.numero.desc())
+        .limit(1)
+    )
+    if cycle is not None:
+        cycle.depublie_le = unpublished_at
+
+
+def cycle_publication_actif(
+    db: Session,
+    quiz: Quiz,
+) -> QuizPublicationCycle | None:
+    return db.scalar(
+        select(QuizPublicationCycle)
+        .where(
+            QuizPublicationCycle.quiz_id == quiz.id,
+            QuizPublicationCycle.depublie_le.is_(None),
+        )
+        .order_by(QuizPublicationCycle.numero.desc())
+        .limit(1)
+    )
 
 
 def _publish_associated_course(
@@ -184,6 +255,7 @@ def publish_quiz_now(db: Session, quiz_id: str) -> Quiz:
     published_at = datetime.now(timezone.utc)
     quiz.publie_le = published_at
     quiz.date_publication_prevue = None
+    _demarrer_cycle_publication(db, quiz, published_at)
     _publish_associated_course(db, quiz, published_at)
     db.commit()
     db.refresh(quiz)
@@ -201,6 +273,7 @@ def unpublish_quiz(db: Session, quiz_id: str) -> Quiz:
     quiz.publie_le = None
     quiz.date_publication_prevue = None
     quiz.date_fin_publication = None
+    _terminer_cycle_publication(db, quiz, datetime.now(timezone.utc))
     _unpublish_associated_course_if_no_published_quizzes(db, quiz)
     db.commit()
     db.refresh(quiz)
@@ -222,6 +295,7 @@ def publish_due_quizzes(db: Session, now: datetime | None = None) -> int:
         quiz.statut = "PUBLIE"
         quiz.publie_le = published_at
         quiz.date_publication_prevue = None
+        _demarrer_cycle_publication(db, quiz, published_at)
         _publish_associated_course(db, quiz, published_at)
     db.commit()
     return len(quizzes)
@@ -237,10 +311,12 @@ def unpublish_expired_quizzes(db: Session, now: datetime | None = None) -> int:
         )
     ).all()
     for quiz in quizzes:
+        unpublished_at = _utc(quiz.date_fin_publication)
         quiz.statut = "VALIDE_N1"
         quiz.publie_le = None
         quiz.date_publication_prevue = None
         quiz.date_fin_publication = None
+        _terminer_cycle_publication(db, quiz, unpublished_at)
     for quiz in quizzes:
         _unpublish_associated_course_if_no_published_quizzes(db, quiz)
     db.commit()

@@ -1182,6 +1182,11 @@ describe('QuizPage', () => {
 
     page.preparerBrouillon();
 
+    expect(api.deleteQuiz).not.toHaveBeenCalled();
+    expect(page.quizASupprimer?.id).toBe(quiz.id);
+
+    page.confirmerSuppressionQuiz();
+
     expect(api.deleteQuiz).toHaveBeenCalledWith(quiz.id);
     expect(api.updateQuiz).not.toHaveBeenCalled();
     expect(page.quizs).toEqual([]);

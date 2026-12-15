@@ -7,6 +7,7 @@ import type {
   CourseQuizPendingParticipant,
   CourseQuizQuestionFailure,
   CourseQuizTrackingRow,
+  QuizPublicationCycleTracking,
 } from '../../../services/api/api.services';
 import { CourseTrackingPage } from './course-tracking.page';
 
@@ -74,9 +75,62 @@ describe('CourseTrackingPage', () => {
 
     component.openPendingParticipants(quiz);
 
-    expect(getCourseQuizPendingParticipants).toHaveBeenCalledWith('course-1', 'quiz-1');
+    expect(getCourseQuizPendingParticipants).toHaveBeenCalledWith(
+      'course-1',
+      'quiz-1',
+      undefined,
+    );
     expect(component.pendingQuiz()).toBe(quiz);
     expect(component.pendingParticipants()).toEqual(participants);
     expect(component.pendingParticipantsLoading()).toBe(false);
+  });
+
+  it('loads publication cycles and opens participants for the selected cycle', () => {
+    const cycle: QuizPublicationCycleTracking = {
+      id: 'cycle-2',
+      numero: 2,
+      titre: 'QCM publié',
+      nombre_questions: 3,
+      publie_le: '2026-12-10T09:00:00Z',
+      depublie_le: null,
+      historique_incomplet: false,
+      nombre_apprenants: 2,
+      participation: 1,
+      en_attente: 1,
+      note_min: 12,
+      note_max: 12,
+      note_moyenne: 12,
+    };
+    const quiz: CourseQuizTrackingRow = {
+      quiz_id: 'quiz-1',
+      titre: 'QCM test',
+      nombre_questions: 2,
+      nombre_apprenants: 2,
+      participation: 1,
+      en_attente: 1,
+      note_min: 12,
+      note_max: 12,
+      note_moyenne: 12,
+    };
+    const getCourseQuizPublicationCycles = vi.fn(() => of([cycle]));
+    const getCourseQuizTrackingParticipants = vi.fn(() => of([]));
+    const component = new CourseTrackingPage({
+      getCourseQuizPublicationCycles,
+      getCourseQuizTrackingParticipants,
+    } as unknown as ApiService);
+    component.courseId = 'course-1';
+
+    component.openPublicationHistory(quiz);
+    expect(getCourseQuizPublicationCycles).toHaveBeenCalledWith('course-1', 'quiz-1');
+    expect(component.publicationCycles()).toEqual([cycle]);
+
+    component.openCycleParticipants(cycle);
+    expect(getCourseQuizTrackingParticipants).toHaveBeenCalledWith(
+      'course-1',
+      'quiz-1',
+      cycle.id,
+    );
+    expect(component.selectedCycle()).toBe(cycle);
+    expect(component.participants()).toEqual([]);
   });
 });

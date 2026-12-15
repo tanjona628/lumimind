@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 
 from sqlalchemy import or_, select
 
@@ -8,11 +8,27 @@ from sqlalchemy.orm import Session
 
 from app.core.base import obtenir_session
 
-from app.models.entities import Course, Quiz, QuizAssignment, QuizAttempt, QuizAttemptSession, User
+from app.models.entities import (
+    Course,
+    Quiz,
+    QuizAssignment,
+    QuizAttempt,
+    QuizAttemptSession,
+    QuizPublicationCycle,
+    User,
+)
 
 from app.routers.courses.cours import require_course_editor
 
-from app.schemas.entities import CourseQuizPendingParticipantsRead, CourseQuizTrackingParticipantsRead, CourseQuizTrackingRead, QuizTrackingParticipantRead, QuizTrackingQuestionFailureRead, QuizTrackingQuestionRead
+from app.schemas.entities import (
+    CourseQuizPendingParticipantsRead,
+    CourseQuizTrackingParticipantsRead,
+    CourseQuizTrackingRead,
+    QuizPublicationCycleTrackingRead,
+    QuizTrackingParticipantRead,
+    QuizTrackingQuestionFailureRead,
+    QuizTrackingQuestionRead,
+)
 
 from .dependencies import allow_manager
 
@@ -23,6 +39,25 @@ from app.services.assessments.quiz.tracking import (_effective_question_tracking
 
 
 router = APIRouter()
+
+
+def _cycle_for_tracking(
+    db: Session,
+    quiz: Quiz,
+    cycle_id: str | None,
+) -> QuizPublicationCycle | None:
+    statement = select(QuizPublicationCycle).where(
+        QuizPublicationCycle.quiz_id == quiz.id
+    )
+    if cycle_id:
+        statement = statement.where(QuizPublicationCycle.id == cycle_id)
+    else:
+        statement = statement.order_by(QuizPublicationCycle.numero.desc()).limit(1)
+    cycle = db.scalar(statement)
+    if cycle_id and cycle is None:
+        raise HTTPException(status_code=404, detail="Cycle de publication introuvable.")
+    return cycle
+
 
 @router.get(
     "/cours/{course_id}/suivi",
@@ -44,6 +79,13 @@ def get_course_quiz_tracking(
         return []
 
     quiz_ids = [quiz.id for quiz in quizzes]
+    latest_cycles = {}
+    for cycle in db.scalars(
+        select(QuizPublicationCycle)
+        .where(QuizPublicationCycle.quiz_id.in_(quiz_ids))
+        .order_by(QuizPublicationCycle.numero.desc())
+    ).all():
+        latest_cycles.setdefault(cycle.quiz_id, cycle)
     course = db.get(Course, course_id)
     course_assignee_ids = (
         {assignment.utilisateur_id for assignment in course.assignations}
@@ -72,18 +114,36 @@ def get_course_quiz_tracking(
 
     tracking = []
     for quiz in quizzes:
-        grading_method = (quiz.settings or {}).get("gradingMethod", "HIGHEST")
+        cycle = latest_cycles.get(quiz.id)
+        cycle_settings = cycle.settings if cycle is not None else quiz.settings or {}
+        cycle_questions = cycle.questions if cycle is not None else quiz.questions or []
+        grading_method = cycle_settings.get("gradingMethod", "HIGHEST")
+        quiz_attempts = attempts_by_quiz_user.get(quiz.id, {})
+        if cycle is not None:
+            quiz_attempts = {
+                user_id: [
+                    attempt
+                    for attempt in attempts
+                    if attempt.cycle_publication_id == cycle.id
+                ]
+                for user_id, attempts in quiz_attempts.items()
+            }
         learner_grades = [
             _effective_quiz_grade(attempts, grading_method)[0]
-            for attempts in attempts_by_quiz_user.get(quiz.id, {}).values()
+            for attempts in quiz_attempts.values()
+            if attempts
         ]
         learner_count = len(learner_grades)
-        audience_count = audience_counts.get(quiz.id, 0)
+        audience_count = (
+            len(cycle.assignations)
+            if cycle is not None
+            else audience_counts.get(quiz.id, 0)
+        )
         tracking.append(
             CourseQuizTrackingRead(
                 quiz_id=quiz.id,
-                titre=quiz.titre,
-                nombre_questions=len(quiz.questions or []),
+                titre=cycle.titre if cycle is not None else quiz.titre,
+                nombre_questions=len(cycle_questions),
                 nombre_apprenants=audience_count,
                 participation=learner_count,
                 en_attente=max(0, audience_count - learner_count),
@@ -92,9 +152,79 @@ def get_course_quiz_tracking(
                 note_moyenne=round(sum(learner_grades) / learner_count, 2)
                 if learner_count
                 else None,
+                cycle_publication_id=cycle.id if cycle is not None else None,
+                numero_cycle=cycle.numero if cycle is not None else None,
+                cycle_publie_le=cycle.publie_le if cycle is not None else None,
+                cycle_depublie_le=cycle.depublie_le if cycle is not None else None,
             )
         )
     return tracking
+
+
+@router.get(
+    "/cours/{course_id}/quiz/{quiz_id}/cycles",
+    response_model=list[QuizPublicationCycleTrackingRead],
+    dependencies=[Depends(allow_manager), Depends(require_course_editor)],
+)
+def get_course_quiz_publication_cycles(
+    course_id: str,
+    quiz_id: str,
+    db: Session = Depends(obtenir_session),
+) -> list[QuizPublicationCycleTrackingRead]:
+    quiz = db.get(Quiz, quiz_id)
+    if (
+        quiz is None
+        or quiz.cours_id != course_id
+        or (quiz.settings or {}).get("questionBank") is True
+    ):
+        raise HTTPException(status_code=404, detail="Quiz introuvable pour ce cours.")
+
+    cycles = db.scalars(
+        select(QuizPublicationCycle)
+        .where(QuizPublicationCycle.quiz_id == quiz_id)
+        .order_by(QuizPublicationCycle.numero.desc())
+    ).all()
+    attempts = db.scalars(
+        select(QuizAttempt)
+        .where(QuizAttempt.quiz_id == quiz_id)
+        .order_by(QuizAttempt.soumise_le)
+    ).all()
+    attempts_by_cycle_user: dict[str, dict[str, list[QuizAttempt]]] = {}
+    for attempt in attempts:
+        if attempt.cycle_publication_id:
+            attempts_by_cycle_user.setdefault(
+                attempt.cycle_publication_id, {}
+            ).setdefault(attempt.utilisateur_id, []).append(attempt)
+
+    result = []
+    for cycle in cycles:
+        grading_method = (cycle.settings or {}).get("gradingMethod", "HIGHEST")
+        grades = [
+            _effective_quiz_grade(user_attempts, grading_method)[0]
+            for user_attempts in attempts_by_cycle_user.get(cycle.id, {}).values()
+        ]
+        participants = len(grades)
+        audience = len(cycle.assignations)
+        result.append(
+            QuizPublicationCycleTrackingRead(
+                id=cycle.id,
+                numero=cycle.numero,
+                titre=cycle.titre,
+                nombre_questions=len(cycle.questions or []),
+                publie_le=cycle.publie_le,
+                depublie_le=cycle.depublie_le,
+                historique_incomplet=cycle.historique_incomplet,
+                nombre_apprenants=audience,
+                participation=participants,
+                en_attente=max(0, audience - participants),
+                note_min=round(min(grades), 2) if grades else None,
+                note_max=round(max(grades), 2) if grades else None,
+                note_moyenne=round(sum(grades) / participants, 2)
+                if participants
+                else None,
+            )
+        )
+    return result
 
 @router.get(
     "/cours/{course_id}/quiz/{quiz_id}/questions",
@@ -105,27 +235,42 @@ def get_course_quiz_question_failures(
     course_id: str,
     quiz_id: str,
     db: Session = Depends(obtenir_session),
+    cycle_id: str | None = Query(default=None),
 ) -> list[QuizTrackingQuestionFailureRead]:
     quiz = db.get(Quiz, quiz_id)
     if quiz is None or quiz.cours_id != course_id or (quiz.settings or {}).get("questionBank") is True:
         raise HTTPException(status_code=404, detail="Quiz introuvable pour ce cours.")
 
-    attempt_rows = db.execute(
+    cycle = _cycle_for_tracking(db, quiz, cycle_id)
+    attempt_query = (
         select(QuizAttempt, User)
         .join(User, User.id == QuizAttempt.utilisateur_id)
         .where(QuizAttempt.quiz_id == quiz_id)
-        .order_by(QuizAttempt.soumise_le)
+    )
+    if cycle is not None:
+        attempt_query = attempt_query.where(
+            QuizAttempt.cycle_publication_id == cycle.id
+        )
+    attempt_rows = db.execute(
+        attempt_query.order_by(QuizAttempt.soumise_le)
     ).all()
     attempts_by_user: dict[str, tuple[User, list[QuizAttempt]]] = {}
     for attempt, user in attempt_rows:
         attempts_by_user.setdefault(user.id, (user, []))[1].append(attempt)
-    assignments = db.scalars(
-        select(QuizAssignment).where(QuizAssignment.quiz_id == quiz_id)
-    ).all()
+    assignments = (
+        cycle.assignations
+        if cycle is not None
+        else db.scalars(
+            select(QuizAssignment).where(QuizAssignment.quiz_id == quiz_id)
+        ).all()
+    )
     assignment_by_user = {assignment.utilisateur_id: assignment for assignment in assignments}
 
-    grading_method = (quiz.settings or {}).get("gradingMethod", "HIGHEST")
-    failures_by_question = {str(question["id"]): 0 for question in quiz.questions or []}
+    tracking_quiz = cycle or quiz
+    grading_method = (tracking_quiz.settings or {}).get("gradingMethod", "HIGHEST")
+    failures_by_question = {
+        str(question["id"]): 0 for question in tracking_quiz.questions or []
+    }
     failed_participants_by_question: dict[str, list[dict[str, str]]] = {
         question_id: [] for question_id in failures_by_question
     }
@@ -134,7 +279,7 @@ def get_course_quiz_question_failures(
             effective_attempts = user_attempts
         else:
             effective_attempts = [_effective_quiz_grade(user_attempts, grading_method)[1]]
-        for question in quiz.questions or []:
+        for question in tracking_quiz.questions or []:
             question_id = str(question["id"])
             if any(
                 not _question_is_correct(
@@ -172,7 +317,7 @@ def get_course_quiz_question_failures(
             else 0.0,
             apprenants_en_echec=failed_participants_by_question[str(question["id"])],
         )
-        for question in quiz.questions or []
+        for question in tracking_quiz.questions or []
     ]
 
 @router.get(
@@ -184,38 +329,54 @@ def get_course_quiz_tracking_participants(
     course_id: str,
     quiz_id: str,
     db: Session = Depends(obtenir_session),
+    cycle_id: str | None = Query(default=None),
 ) -> CourseQuizTrackingParticipantsRead:
     quiz = db.get(Quiz, quiz_id)
     if quiz is None or quiz.cours_id != course_id or (quiz.settings or {}).get("questionBank") is True:
         raise HTTPException(status_code=404, detail="Quiz introuvable pour ce cours.")
 
-    attempt_rows = db.execute(
+    cycle = _cycle_for_tracking(db, quiz, cycle_id)
+    attempt_query = (
         select(QuizAttempt, User)
         .join(User, User.id == QuizAttempt.utilisateur_id)
         .where(QuizAttempt.quiz_id == quiz_id)
-        .order_by(QuizAttempt.soumise_le)
+    )
+    if cycle is not None:
+        attempt_query = attempt_query.where(
+            QuizAttempt.cycle_publication_id == cycle.id
+        )
+    attempt_rows = db.execute(
+        attempt_query.order_by(QuizAttempt.soumise_le)
     ).all()
     attempts_by_user: dict[str, tuple[User, list[QuizAttempt]]] = {}
     for attempt, user in attempt_rows:
         attempts_by_user.setdefault(user.id, (user, []))[1].append(attempt)
 
-    assignments = db.scalars(
-        select(QuizAssignment).where(QuizAssignment.quiz_id == quiz_id)
-    ).all()
+    assignments = (
+        cycle.assignations
+        if cycle is not None
+        else db.scalars(
+            select(QuizAssignment).where(QuizAssignment.quiz_id == quiz_id)
+        ).all()
+    )
     assignment_by_user = {assignment.utilisateur_id: assignment for assignment in assignments}
     sessions_by_user: dict[str, list[QuizAttemptSession]] = {}
-    for attempt_session in db.scalars(
-        select(QuizAttemptSession)
-        .where(
-            QuizAttemptSession.quiz_id == quiz_id,
-            QuizAttemptSession.soumise_le.is_not(None),
+    session_query = select(QuizAttemptSession).where(
+        QuizAttemptSession.quiz_id == quiz_id,
+        QuizAttemptSession.soumise_le.is_not(None),
+    )
+    if cycle is not None:
+        session_query = session_query.where(
+            QuizAttemptSession.cycle_publication_id == cycle.id
         )
-        .order_by(QuizAttemptSession.demarree_le)
+    for attempt_session in db.scalars(
+        session_query.order_by(QuizAttemptSession.demarree_le)
     ).all():
         sessions_by_user.setdefault(attempt_session.utilisateur_id, []).append(
             attempt_session
         )
-    grading_method = (quiz.settings or {}).get("gradingMethod", "HIGHEST")
+    tracking_quiz = cycle or quiz
+    grading_method = (tracking_quiz.settings or {}).get("gradingMethod", "HIGHEST")
     participants = []
     for user, attempts in attempts_by_user.values():
         grade, selected_attempt = _effective_quiz_grade(attempts, grading_method)
@@ -261,7 +422,7 @@ def get_course_quiz_tracking_participants(
                 questions=[
                     QuizTrackingQuestionRead.model_validate(question)
                     for question in _effective_question_tracking(
-                        quiz,
+                        tracking_quiz,
                         attempts,
                         grading_method,
                     )
@@ -285,26 +446,39 @@ def get_course_quiz_pending_participants(
     course_id: str,
     quiz_id: str,
     db: Session = Depends(obtenir_session),
+    cycle_id: str | None = Query(default=None),
 ) -> CourseQuizPendingParticipantsRead:
     quiz = db.get(Quiz, quiz_id)
     if quiz is None or quiz.cours_id != course_id or (quiz.settings or {}).get("questionBank") is True:
         raise HTTPException(status_code=404, detail="Quiz introuvable pour ce cours.")
 
+    cycle = _cycle_for_tracking(db, quiz, cycle_id)
     course = db.get(Course, course_id)
     course_assignee_ids = (
         {assignment.utilisateur_id for assignment in course.assignations}
         if course is not None
         else set()
     )
-    assignments = db.scalars(
-        select(QuizAssignment)
-        .where(QuizAssignment.quiz_id == quiz_id)
-        .order_by(QuizAssignment.nom, QuizAssignment.matricule)
-    ).all()
-    attempt_rows = db.execute(
+    assignments = (
+        sorted(cycle.assignations, key=lambda assignment: (assignment.nom, assignment.matricule or ""))
+        if cycle is not None
+        else db.scalars(
+            select(QuizAssignment)
+            .where(QuizAssignment.quiz_id == quiz_id)
+            .order_by(QuizAssignment.nom, QuizAssignment.matricule)
+        ).all()
+    )
+    attempt_query = (
         select(QuizAttempt.utilisateur_id, User.matricule)
         .join(User, User.id == QuizAttempt.utilisateur_id)
         .where(QuizAttempt.quiz_id == quiz_id)
+    )
+    if cycle is not None:
+        attempt_query = attempt_query.where(
+            QuizAttempt.cycle_publication_id == cycle.id
+        )
+    attempt_rows = db.execute(
+        attempt_query
     ).all()
     attempted_user_ids = {user_id for user_id, _ in attempt_rows}
     attempted_matricules = {
@@ -316,7 +490,8 @@ def get_course_quiz_pending_participants(
         if assignment.utilisateur_id not in attempted_user_ids
         and (not assignment.matricule or assignment.matricule not in attempted_matricules)
         and (
-            not course_assignee_ids
+            cycle is not None
+            or not course_assignee_ids
             or assignment.utilisateur_id in course_assignee_ids
         )
     ]

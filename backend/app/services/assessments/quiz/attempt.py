@@ -34,6 +34,7 @@ def finaliser_tentatives_quiz_expirees(
             QuizAttempt(
                 quiz_id=quiz.id,
                 utilisateur_id=session.utilisateur_id,
+                cycle_publication_id=session.cycle_publication_id,
                 reponses={},
                 note_sur_20=0,
                 soumise_le=deadline,

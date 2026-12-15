@@ -255,6 +255,26 @@ class CourseQuizTrackingRead(ApiModel):
     note_min: float | None = None
     note_max: float | None = None
     note_moyenne: float | None = None
+    cycle_publication_id: str | None = None
+    numero_cycle: int | None = None
+    cycle_publie_le: datetime | None = None
+    cycle_depublie_le: datetime | None = None
+
+
+class QuizPublicationCycleTrackingRead(ApiModel):
+    id: str
+    numero: int
+    titre: str
+    nombre_questions: int
+    publie_le: datetime
+    depublie_le: datetime | None = None
+    historique_incomplet: bool
+    nombre_apprenants: int
+    participation: int
+    en_attente: int
+    note_min: float | None = None
+    note_max: float | None = None
+    note_moyenne: float | None = None
 
 
 class QuizTrackingQuestionFailureParticipantRead(ApiModel):

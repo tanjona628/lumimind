@@ -8,7 +8,7 @@ from typing import Any
 
 from app.config import settings
 
-from app.models.entities import Quiz
+from app.models.entities import Quiz, QuizPublicationCycle
 
 
 
@@ -106,7 +106,10 @@ def _feedback_incorrect_avec_bonne_reponse(question: dict[str, Any]) -> str:
     )
     return " ".join(part for part in (feedback, correction) if part)
 
-def _quiz_question_points(quiz: Quiz, answers: dict[str, Any]) -> list[tuple[dict[str, Any], float, bool]]:
+def _quiz_question_points(
+    quiz: Quiz | QuizPublicationCycle,
+    answers: dict[str, Any],
+) -> list[tuple[dict[str, Any], float, bool]]:
     settings = quiz.settings or {}
     random_points = settings.get("questionPoints", {})
     weighted_points: list[tuple[dict[str, Any], float, bool]] = []
@@ -198,7 +201,10 @@ def _form_field_results(
         })
     return results
 
-def _quiz_question_tracking(quiz: Quiz, answers: dict[str, Any]) -> list[dict[str, Any]]:
+def _quiz_question_tracking(
+    quiz: Quiz | QuizPublicationCycle,
+    answers: dict[str, Any],
+) -> list[dict[str, Any]]:
     result = []
     for question, possible_points, correct in _quiz_question_points(quiz, answers):
         prompt = question.get("title") or question.get("enonce") or question.get("question") or ""

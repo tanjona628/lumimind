@@ -20,6 +20,8 @@ from app.schemas.entities import QuizAttemptRead, QuizAttemptSessionRead, QuizAt
 
 from app.services.assessments.quiz.attempt import finaliser_tentatives_quiz_expirees
 
+from app.services.assessments.quiz.publication import cycle_publication_actif
+
 from .dependencies import allow_user
 
 from app.services.assessments.quiz.access import _ensure_attempts_remaining, _quiz_currently_available, _quiz_has_access
@@ -107,6 +109,9 @@ def start_quiz_attempt(
         raise HTTPException(status_code=404, detail="Quiz introuvable.")
     if not _quiz_currently_available(quiz):
         raise HTTPException(status_code=404, detail="Quiz introuvable.")
+    cycle = cycle_publication_actif(db, quiz)
+    if cycle is None:
+        raise HTTPException(status_code=409, detail="Aucun cycle de publication actif pour ce QCM.")
     _ensure_attempts_remaining(db, quiz, user)
     if quiz.duree_minutes and quiz.duree_minutes >= 1:
         finaliser_tentatives_quiz_expirees(db)
@@ -118,6 +123,7 @@ def start_quiz_attempt(
         .where(
             QuizAttemptSession.quiz_id == quiz.id,
             QuizAttemptSession.utilisateur_id == user.id,
+            QuizAttemptSession.cycle_publication_id == cycle.id,
             QuizAttemptSession.soumise_le.is_(None),
         )
         .order_by(QuizAttemptSession.demarree_le.desc())
@@ -126,6 +132,7 @@ def start_quiz_attempt(
         session = QuizAttemptSession(
             quiz_id=quiz.id,
             utilisateur_id=user.id,
+            cycle_publication_id=cycle.id,
             demarree_le=datetime.now(timezone.utc),
         )
         db.add(session)
@@ -157,6 +164,9 @@ def submit_quiz_attempt(
         raise HTTPException(status_code=404, detail="Quiz introuvable.")
     if not _quiz_currently_available(quiz):
         raise HTTPException(status_code=409, detail="Ce quiz n’est pas disponible à cette date.")
+    cycle = cycle_publication_actif(db, quiz)
+    if cycle is None:
+        raise HTTPException(status_code=409, detail="Aucun cycle de publication actif pour ce QCM.")
     if quiz.duree_minutes:
         finaliser_tentatives_quiz_expirees(db)
     _ensure_attempts_remaining(db, quiz, user)
@@ -176,6 +186,7 @@ def submit_quiz_attempt(
             .where(
                 QuizAttemptSession.quiz_id == quiz.id,
                 QuizAttemptSession.utilisateur_id == user.id,
+                QuizAttemptSession.cycle_publication_id == cycle.id,
                 QuizAttemptSession.soumise_le.is_(None),
             )
             .order_by(QuizAttemptSession.demarree_le.desc())
@@ -222,6 +233,7 @@ def submit_quiz_attempt(
     attempt = QuizAttempt(
         quiz_id=quiz.id,
         utilisateur_id=user.id,
+        cycle_publication_id=cycle.id,
         reponses=answers,
         note_sur_20=_score_quiz(quiz, answers),
     )

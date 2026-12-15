@@ -56,6 +56,8 @@ export class QuizPage extends QuizPageManagementWorkflow implements OnChanges {
   @Input() override titreQuizInitial = '';
   @Input() override titreIntroductionQuizInitial = '';
   questionSuppressionEnAttente: number | null = null;
+  actionSuppressionEnAttente: QuizEditorAction | null = null;
+  quizASupprimer: Quiz | null = null;
   @ViewChild(QuizEditorComponent)
   set quizEditorView(editor: QuizEditorComponent | undefined) {
     this.quizEditor = editor;
@@ -74,7 +76,74 @@ export class QuizPage extends QuizPageManagementWorkflow implements OnChanges {
       this.questionSuppressionEnAttente = action.index;
       return;
     }
+    if (
+      action.type === 'delete-question'
+      || action.type === 'delete-option'
+      || action.type === 'delete-matrix-element'
+      || action.type === 'delete-form-field'
+    ) {
+      this.actionSuppressionEnAttente = action;
+      return;
+    }
     super.traiterActionEditeur(action);
+  }
+
+  override supprimerQuiz(quiz: Quiz): void {
+    if (!this.peutGererQuiz(quiz)) return;
+    this.quizASupprimer = quiz;
+  }
+
+  get messageSuppressionQuiz(): string {
+    const quiz = this.quizASupprimer;
+    return quiz
+      ? `Voulez-vous vraiment supprimer le QCM « ${quiz.titre.trim() || 'Sans titre'} » ? Cette action est définitive.`
+      : '';
+  }
+
+  annulerSuppressionQuiz(): void {
+    this.quizASupprimer = null;
+  }
+
+  confirmerSuppressionQuiz(): void {
+    const quiz = this.quizASupprimer;
+    this.quizASupprimer = null;
+    if (quiz) super.supprimerQuiz(quiz);
+  }
+
+  get messageSuppressionAction(): string {
+    const action = this.actionSuppressionEnAttente;
+    if (!action) return '';
+    if (action.type === 'delete-question') {
+      const titre = this.questions[action.index]?.title?.trim() || 'cette question';
+      return `Voulez-vous vraiment supprimer « ${titre} » du QCM ? Cette action est définitive.`;
+    }
+    if (action.type === 'delete-option') {
+      const label = action.question.options[action.index]?.label?.trim() || 'ce choix';
+      return `Voulez-vous vraiment supprimer « ${label} » ? Cette action est définitive.`;
+    }
+    if (action.type === 'delete-matrix-element') {
+      const elements = action.axis === 'row'
+        ? action.question.matrixRows
+        : action.question.matrixColumns;
+      const label = elements[action.index]?.label?.trim()
+        || (action.axis === 'row' ? 'cette ligne' : 'cette colonne');
+      return `Voulez-vous vraiment supprimer « ${label} » du tableau ? Cette action est définitive.`;
+    }
+    if (action.type === 'delete-form-field') {
+      const field = action.question.formFields.find((item) => item.id === action.fieldId);
+      return `Voulez-vous vraiment supprimer « ${field?.label?.trim() || 'ce champ'} » du formulaire ? Cette action est définitive.`;
+    }
+    return '';
+  }
+
+  annulerSuppressionAction(): void {
+    this.actionSuppressionEnAttente = null;
+  }
+
+  confirmerSuppressionAction(): void {
+    const action = this.actionSuppressionEnAttente;
+    this.actionSuppressionEnAttente = null;
+    if (action) super.traiterActionEditeur(action);
   }
 
   get messageSuppressionQuestion(): string {
