@@ -51,6 +51,7 @@ export class SondageBuilderComponent implements OnChanges {
   selecteurTypeOuvert = false;
   categorieTypeActive = 'Choix unique';
   apercuMobile = false;
+  readonly reponsesApercu: Record<string, unknown> = {};
 
   readonly categoriesTypes = SONDAGE_TYPE_CATEGORIES;
   private readonly libellesTypesAnciens: Partial<Record<AssessmentQuestionType, string>> = {
@@ -330,6 +331,83 @@ export class SondageBuilderComponent implements OnChanges {
     const max = question.maximum ?? (question.type === 'NPS' ? 10 : 5);
     const count = Math.max(0, Math.min(max - min + 1, 21));
     return Array.from({ length: count }, (_value, index) => min + index);
+  }
+
+  definirReponseApercu(questionId: string, value: unknown): void {
+    this.reponsesApercu[questionId] = value;
+  }
+
+  cleChampApercu(questionId: string, fieldId: string): string {
+    return `${questionId}::${fieldId}`;
+  }
+
+  optionSelectionneeApercu(questionId: string, optionId: string): boolean {
+    const value = this.reponsesApercu[questionId];
+    return Array.isArray(value) && value.includes(optionId);
+  }
+
+  basculerOptionApercu(questionId: string, optionId: string, selected: boolean): void {
+    const current = this.reponsesApercu[questionId];
+    const selectedIds = Array.isArray(current)
+      ? current.filter((value): value is string => typeof value === 'string')
+      : [];
+    this.reponsesApercu[questionId] = selected
+      ? [...new Set([...selectedIds, optionId])]
+      : selectedIds.filter((value) => value !== optionId);
+  }
+
+  reponseMatriceApercu(questionId: string, rowId: string): string {
+    const value = this.reponsesApercu[questionId];
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return '';
+    const rowValue = (value as Record<string, unknown>)[rowId];
+    return typeof rowValue === 'string' ? rowValue : '';
+  }
+
+  matriceSansReponseApercu(questionId: string, rowId: string): boolean {
+    const value = this.reponsesApercu[questionId];
+    return !!value
+      && typeof value === 'object'
+      && !Array.isArray(value)
+      && Object.prototype.hasOwnProperty.call(value, rowId)
+      && (value as Record<string, unknown>)[rowId] === '';
+  }
+
+  definirReponseMatriceApercu(questionId: string, rowId: string, columnId: string): void {
+    const current = this.reponsesApercu[questionId];
+    const matrix = current && typeof current === 'object' && !Array.isArray(current)
+      ? { ...(current as Record<string, unknown>) }
+      : {};
+    matrix[rowId] = columnId;
+    this.reponsesApercu[questionId] = matrix;
+  }
+
+  optionsClassementApercu(question: AssessmentQuestionDraft): AssessmentQuestionDraft['options'] {
+    const value = this.reponsesApercu[question.id];
+    if (!Array.isArray(value)) return question.options;
+    const byId = new Map(question.options.map((option) => [option.id, option]));
+    const ordered = value
+      .filter((id): id is string => typeof id === 'string')
+      .map((id) => byId.get(id))
+      .filter((option): option is AssessmentQuestionDraft['options'][number] => !!option);
+    for (const option of question.options) {
+      if (!ordered.some((item) => item.id === option.id)) ordered.push(option);
+    }
+    return ordered;
+  }
+
+  deplacerClassementApercu(question: AssessmentQuestionDraft, index: number, direction: -1 | 1): void {
+    const ordered = [...this.optionsClassementApercu(question)];
+    const target = index + direction;
+    if (target < 0 || target >= ordered.length) return;
+    [ordered[index], ordered[target]] = [ordered[target], ordered[index]];
+    this.reponsesApercu[question.id] = ordered.map((option) => option.id);
+  }
+
+  allerAQuestionApercu(questionId: string | undefined): void {
+    if (!questionId || typeof document === 'undefined') return;
+    document
+      .getElementById(`survey-preview-question-${questionId}`)
+      ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   }
 
   private duplicateQuestionContent(source: AssessmentQuestionDraft): AssessmentQuestionDraft {

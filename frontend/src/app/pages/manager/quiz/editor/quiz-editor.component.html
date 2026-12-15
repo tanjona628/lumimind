@@ -342,10 +342,10 @@
   <p class="mt-[12px] rounded-[9px] bg-red-50 p-[10px] text-caption text-red-700" role="alert">{{ erreur }}</p>
   }
   @if (formulaireQuestionEnEdition; as questionFormulaire) {
-  <div class="fixed inset-0 z-[130] flex items-center justify-center bg-[#16231b]/65 p-[12px] backdrop-blur-[3px] sm:p-[24px]"
+  <div class="fixed inset-0 z-[130] flex items-center justify-center bg-[#16231b]/65 p-[12px] backdrop-blur-[3px] sm:p-[16px]"
     role="presentation">
     <section
-      class="flex h-[92vh] min-h-0 w-full max-w-[1180px] flex-col overflow-hidden rounded-[20px] border border-[#e1ebe3] bg-white shadow-[0_30px_100px_rgba(0,0,0,0.3)]"
+      class="flex h-[calc(100vh-24px)] min-h-0 w-[calc(100vw-24px)] max-w-[1600px] flex-col overflow-hidden rounded-[20px] border border-[#e1ebe3] bg-white shadow-[0_30px_100px_rgba(0,0,0,0.3)] sm:h-[calc(100vh-32px)] sm:w-[calc(100vw-32px)]"
       role="dialog" aria-modal="true" aria-labelledby="form-builder-title">
       <header class="flex items-center justify-between gap-[12px] border-b border-[#e8eee9] bg-[#fbfdfb] px-[18px] py-[14px] sm:px-[24px]">
         <div>
@@ -356,7 +356,7 @@
           class="flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-full border border-[#dfe9e1] text-body font-semibold text-[#526057] transition hover:bg-[#eef7ef]"
           (click)="fermerFormulaire()" aria-label="Fermer le constructeur">×</button>
       </header>
-      <div class="grid min-h-0 flex-1 grid-rows-[minmax(0,0.8fr)_minmax(0,1.2fr)] overflow-hidden lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)] lg:grid-rows-1">
+      <div class="grid min-h-0 flex-1 grid-rows-[minmax(0,0.8fr)_minmax(0,1.2fr)] overflow-hidden lg:grid-cols-[minmax(0,1.3fr)_minmax(0,0.7fr)] lg:grid-rows-1">
         <div class="flex min-h-0 flex-col overflow-hidden border-b border-[#e8eee9] bg-[#f7faf8] p-[14px] sm:p-[20px] lg:border-b-0 lg:border-r lg:p-[24px]">
           <div class="mb-[10px] shrink-0">
             <h3 class="m-0 text-body-sm font-bold text-[#1e1e1e]">Image de référence</h3>

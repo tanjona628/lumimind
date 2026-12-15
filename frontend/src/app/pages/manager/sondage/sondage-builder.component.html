@@ -27,7 +27,8 @@
 
   <div
     class="builder-layout"
-    [class.preview-layout]="onglet !== 'questions'"
+    [class.preview-layout]="onglet === 'apercu'"
+    [class.settings-layout]="onglet === 'parametres'"
     [class.has-active-question]="!!questionActive"
   >
     @if (onglet === 'questions') {
@@ -92,6 +93,38 @@
           }
         </div>
         <button type="button" class="new-group-button" (click)="ajouterGroupe()">+ Nouvelle section</button>
+      </aside>
+    }
+    @if (onglet === 'apercu') {
+      <aside class="builder-structure preview-structure" aria-label="Sections et questions du sondage">
+        <div class="structure-heading">
+          <strong>Structure</strong>
+          <span>{{ questions.length }} question(s)</span>
+        </div>
+        <div class="preview-outline-groups">
+          @for (group of groupes; track group.id) {
+            <section class="preview-outline-group">
+              <button
+                type="button"
+                class="preview-outline-section"
+                [disabled]="!group.questions.length"
+                (click)="allerAQuestionApercu(group.questions[0]?.id)"
+              >
+                {{ group.titre || 'Section' }}
+              </button>
+              @for (question of group.questions; track question.id; let index = $index) {
+                <button
+                  type="button"
+                  class="preview-outline-question"
+                  (click)="allerAQuestionApercu(question.id)"
+                >
+                  <span>{{ questions.indexOf(question) + 1 }}</span>
+                  <span>{{ question.title || 'Question sans titre' }}</span>
+                </button>
+              }
+            </section>
+          }
+        </div>
       </aside>
     }
 
@@ -363,38 +396,91 @@
             <div class="progress-track"><span></span></div>
           }
           @for (question of questions; track question.id; let index = $index) {
-            <article class="live-preview-card">
+            <article class="live-preview-card" [id]="'survey-preview-question-' + question.id">
               <strong>{{ index + 1 }}. {{ question.title || 'Question sans titre' }}@if (question.required) { <span class="required-mark">*</span> }</strong>
               @if (question.description) {
                 <span class="preview-help">{{ question.description }}</span>
               }
               @if (question.type === 'DROPDOWN') {
-                <select disabled class="preview-select">
-                  <option>Choisissez une réponse</option>
+                <select
+                  class="preview-select"
+                  [name]="'preview-' + question.id"
+                  [ngModel]="reponsesApercu[question.id]"
+                  (ngModelChange)="definirReponseApercu(question.id, $event)"
+                >
+                  <option value="">Veuillez choisir...</option>
                   @for (option of question.options; track option.id) {
-                    <option>{{ option.label }}</option>
+                    <option [value]="option.id">{{ option.label }}</option>
                   }
                 </select>
               } @else if (question.type === 'RANKING') {
                 <ol class="preview-ranking">
-                  @for (option of question.options; track option.id; let optionIndex = $index) {
-                    <li>{{ option.label || 'Réponse ' + (optionIndex + 1) }}</li>
+                  @for (option of optionsClassementApercu(question); track option.id; let optionIndex = $index) {
+                    <li class="preview-ranking-item">
+                      <span>{{ option.label || 'Réponse ' + (optionIndex + 1) }}</span>
+                      <span class="preview-ranking-actions">
+                        <button
+                          type="button"
+                          [disabled]="optionIndex === 0"
+                          [attr.aria-label]="'Monter ' + (option.label || 'la réponse ' + (optionIndex + 1))"
+                          (click)="deplacerClassementApercu(question, optionIndex, -1)"
+                        >↑</button>
+                        <button
+                          type="button"
+                          [disabled]="optionIndex === question.options.length - 1"
+                          [attr.aria-label]="'Descendre ' + (option.label || 'la réponse ' + (optionIndex + 1))"
+                          (click)="deplacerClassementApercu(question, optionIndex, 1)"
+                        >↓</button>
+                      </span>
+                    </li>
                   }
                 </ol>
               } @else if (typesAvecOptions(question.type)) {
                 <div class="preview-options">
                   @for (option of question.options; track option.id; let optionIndex = $index) {
-                    <div class="preview-option">
-                      <span
-                        class="option-marker"
-                        [class.checkbox-marker]="question.type === 'MULTIPLE_CHOICE' || question.type === 'MULTIPLE_CHOICE_COMMENT'"
-                      ></span>
-                      {{ option.label || 'Réponse ' + (optionIndex + 1) }}
+                    <div class="preview-choice-item">
+                      <label class="preview-option">
+                        @if (question.type === 'MULTIPLE_CHOICE' || question.type === 'MULTIPLE_CHOICE_COMMENT') {
+                          <input
+                            type="checkbox"
+                            [name]="'preview-' + question.id + '-' + option.id"
+                            [checked]="optionSelectionneeApercu(question.id, option.id)"
+                            (change)="basculerOptionApercu(question.id, option.id, $any($event.target).checked)"
+                          />
+                        } @else {
+                          <input
+                            type="radio"
+                            [name]="'preview-' + question.id"
+                            [value]="option.id"
+                            [ngModel]="reponsesApercu[question.id]"
+                            (ngModelChange)="definirReponseApercu(question.id, $event)"
+                          />
+                        }
+                        {{ option.label || 'Réponse ' + (optionIndex + 1) }}
+                      </label>
+                      @if (question.type === 'MULTIPLE_CHOICE_COMMENT' && optionSelectionneeApercu(question.id, option.id)) {
+                        <input
+                          class="preview-input preview-option-comment"
+                          type="text"
+                          [name]="'preview-comment-' + question.id + '-' + option.id"
+                          [ngModel]="reponsesApercu[cleChampApercu(question.id, option.id)]"
+                          (ngModelChange)="definirReponseApercu(cleChampApercu(question.id, option.id), $event)"
+                          [attr.aria-label]="'Commentaire pour ' + (option.label || 'la réponse ' + (optionIndex + 1))"
+                          placeholder="Votre commentaire"
+                        />
+                      }
                     </div>
                   }
                 </div>
-                @if (question.type === 'SINGLE_CHOICE_COMMENT' || question.type === 'MULTIPLE_CHOICE_COMMENT') {
-                  <textarea disabled rows="2" placeholder="Votre commentaire"></textarea>
+                @if (question.type === 'SINGLE_CHOICE_COMMENT') {
+                  <textarea
+                    class="preview-input"
+                    rows="2"
+                    [name]="'preview-comment-' + question.id"
+                    [ngModel]="reponsesApercu[cleChampApercu(question.id, 'comment')]"
+                    (ngModelChange)="definirReponseApercu(cleChampApercu(question.id, 'comment'), $event)"
+                    placeholder="Votre commentaire"
+                  ></textarea>
                 }
               } @else if (typeEstMatrice(question.type)) {
                 <div class="preview-matrix-scroll">
@@ -403,7 +489,13 @@
                       @for (row of question.matrixRows; track row.id) {
                         <label class="preview-multi-field">
                           <span>{{ row.label || 'Élément' }}</span>
-                          <input disabled [type]="question.type === 'MATRIX_NUMBERS' ? 'number' : 'text'" />
+                          <input
+                            class="preview-input"
+                            [type]="question.type === 'MATRIX_NUMBERS' ? 'number' : 'text'"
+                            [name]="'preview-' + question.id + '-' + row.id"
+                            [ngModel]="reponsesApercu[cleChampApercu(question.id, row.id)]"
+                            (ngModelChange)="definirReponseApercu(cleChampApercu(question.id, row.id), $event)"
+                          />
                         </label>
                       }
                     </div>
@@ -415,6 +507,9 @@
                           @for (column of question.matrixColumns; track column.id) {
                             <th>{{ column.label }}</th>
                           }
+                          @if (!question.required) {
+                            <th>Sans réponse</th>
+                          }
                         </tr>
                       </thead>
                       <tbody>
@@ -422,7 +517,28 @@
                           <tr>
                             <th>{{ row.label }}</th>
                             @for (column of question.matrixColumns; track column.id) {
-                              <td><span class="option-marker"></span></td>
+                              <td>
+                                <input
+                                  type="radio"
+                                  [name]="'preview-' + question.id + '-' + row.id"
+                                  [value]="column.id"
+                                  [checked]="reponseMatriceApercu(question.id, row.id) === column.id"
+                                  (change)="definirReponseMatriceApercu(question.id, row.id, column.id)"
+                                  [attr.aria-label]="row.label + ' : ' + column.label"
+                                />
+                              </td>
+                            }
+                            @if (!question.required) {
+                              <td>
+                                <input
+                                  type="radio"
+                                  [name]="'preview-' + question.id + '-' + row.id"
+                                  value=""
+                                  [checked]="matriceSansReponseApercu(question.id, row.id)"
+                                  (change)="definirReponseMatriceApercu(question.id, row.id, '')"
+                                  [attr.aria-label]="row.label + ' : Sans réponse'"
+                                />
+                              </td>
                             }
                           </tr>
                         }
@@ -434,30 +550,67 @@
                 @for (field of question.subQuestions ?? []; track field.id) {
                   <label class="preview-multi-field">
                     <span>{{ field.label || 'Champ à remplir' }}</span>
-                    <input disabled [type]="question.type === 'MULTIPLE_NUMERIC' ? 'number' : 'text'" />
+                    <input
+                      class="preview-input"
+                      [type]="question.type === 'MULTIPLE_NUMERIC' ? 'number' : 'text'"
+                      [name]="'preview-' + question.id + '-' + field.id"
+                      [ngModel]="reponsesApercu[cleChampApercu(question.id, field.id)]"
+                      (ngModelChange)="definirReponseApercu(cleChampApercu(question.id, field.id), $event)"
+                    />
                   </label>
                 }
               } @else if (question.type === 'LONG_TEXT' || question.type === 'VERY_LONG_TEXT') {
-                <textarea disabled [rows]="question.type === 'VERY_LONG_TEXT' ? 7 : 3" placeholder="Votre réponse"></textarea>
+                <textarea
+                  class="preview-input"
+                  [rows]="question.type === 'VERY_LONG_TEXT' ? 7 : 3"
+                  [name]="'preview-' + question.id"
+                  [ngModel]="reponsesApercu[question.id]"
+                  (ngModelChange)="definirReponseApercu(question.id, $event)"
+                  placeholder="Votre réponse"
+                ></textarea>
               } @else if (question.type === 'RATING' || question.type === 'NPS') {
                 <div class="preview-scale">
                   @for (value of valeursEchelle(question); track value) {
-                    <span>{{ value }}</span>
+                    <button
+                      type="button"
+                      [class.selected]="reponsesApercu[question.id] === value"
+                      [attr.aria-pressed]="reponsesApercu[question.id] === value"
+                      [attr.aria-label]="'Note ' + value"
+                      (click)="definirReponseApercu(question.id, value)"
+                    >{{ value }}</button>
                   }
                 </div>
               } @else if (question.type === 'FILE_UPLOAD') {
-                <input disabled type="file" [attr.accept]="(question.fileTypes ?? []).join(',')" />
+                <input
+                  class="preview-input"
+                  type="file"
+                  [name]="'preview-' + question.id"
+                  [attr.accept]="(question.fileTypes ?? []).join(',')"
+                />
                 <small>Maximum : {{ question.maxFileSizeMb ?? 10 }} Mo</small>
               } @else if (question.type === 'TEXT_DISPLAY') {
                 <p class="preview-help">{{ question.description || 'Texte informatif affiché aux participants.' }}</p>
               } @else if (question.type === 'LANGUAGE_CHANGE') {
-                <select disabled class="preview-select"><option>Français</option><option>English</option></select>
+                <select
+                  class="preview-select"
+                  [name]="'preview-' + question.id"
+                  [ngModel]="reponsesApercu[question.id] || settings.language"
+                  (ngModelChange)="definirReponseApercu(question.id, $event)"
+                >
+                  <option value="fr">Français</option>
+                  <option value="en">English</option>
+                </select>
               } @else if (question.type === 'EQUATION') {
                 <output class="equation-preview">{{ question.formula || 'La valeur calculée apparaîtra ici.' }}</output>
               } @else {
                 <input
-                  disabled
+                  class="preview-input"
                   [type]="question.type === 'DATE' ? 'date' : question.type === 'DATETIME' ? 'datetime-local' : question.type === 'NUMERIC' ? 'number' : 'text'"
+                  [name]="'preview-' + question.id"
+                  [min]="question.type === 'NUMERIC' ? question.minimum : null"
+                  [max]="question.type === 'NUMERIC' ? question.maximum : null"
+                  [ngModel]="reponsesApercu[question.id]"
+                  (ngModelChange)="definirReponseApercu(question.id, $event)"
                   placeholder="Votre réponse"
                 />
               }
