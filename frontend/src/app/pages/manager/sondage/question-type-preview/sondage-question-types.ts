@@ -1,5 +1,7 @@
 import type { AssessmentQuestionType } from '../../../../services/api/api.services';
 
+export const SONDAGE_OTHER_OPTION_ID = '__OTHER__';
+
 export interface SondageQuestionTypeDefinition {
   type: AssessmentQuestionType;
   category: string;

@@ -33,6 +33,17 @@ router = APIRouter(prefix="/api/surveys", tags=["Sondages"])
 allow_manager = RoleChecker(["manager", "admin", "superadmin"])
 allow_assessment_reader = RoleChecker(["manager", "admin", "superadmin"])
 PRIVILEGED_ROLES = {"manager", "admin", "superadmin"}
+OTHER_OPTION_ID = "__OTHER__"
+SINGLE_CHOICE_TYPES = {
+    "SINGLE_CHOICE",
+    "SINGLE_CHOICE_COMMENT",
+    "DROPDOWN",
+    "YES_NO",
+    "FIVE_RADIO",
+    "GENDER",
+}
+MULTIPLE_CHOICE_TYPES = {"MULTIPLE_CHOICE", "MULTIPLE_CHOICE_COMMENT"}
+OTHER_OPTION_TYPES = SINGLE_CHOICE_TYPES | MULTIPLE_CHOICE_TYPES
 
 
 def _require_survey_learner(roles: list[str] = Depends(get_roles)) -> None:
@@ -129,6 +140,9 @@ def _validate_response_answers(
     allowed_keys = set(questions_by_id)
     for question in questions:
         question_id = question["id"]
+        question_type = question.get("type")
+        if question.get("allowOther") is True and question_type in OTHER_OPTION_TYPES:
+            allowed_keys.add(f"{question_id}::other")
         if question["type"] in {"SINGLE_CHOICE_COMMENT"}:
             allowed_keys.add(f"{question_id}::comment")
         if question["type"] == "MULTIPLE_CHOICE_COMMENT":
@@ -167,22 +181,32 @@ def _validate_response_answers(
         question_type = question.get("type")
         value = answers.get(question_id)
         options = {item["id"] for item in question.get("options", [])}
-        if question_type in {
-            "SINGLE_CHOICE",
-            "SINGLE_CHOICE_COMMENT",
-            "DROPDOWN",
-            "YES_NO",
-            "FIVE_RADIO",
-            "GENDER",
-        } and _has_answer(value):
-            if not isinstance(value, str) or value not in options:
+        allow_other = question.get("allowOther") is True and question_type in OTHER_OPTION_TYPES
+        allowed_options = options | ({OTHER_OPTION_ID} if allow_other else set())
+        if question_type in SINGLE_CHOICE_TYPES and _has_answer(value):
+            if not isinstance(value, str) or value not in allowed_options:
                 raise HTTPException(status_code=422, detail="Une réponse à choix unique est invalide.")
-        if question_type in {"MULTIPLE_CHOICE", "MULTIPLE_CHOICE_COMMENT"} and _has_answer(value):
+        if question_type in MULTIPLE_CHOICE_TYPES and _has_answer(value):
             if not isinstance(value, list) or any(
-                not isinstance(option_id, str) or option_id not in options
+                not isinstance(option_id, str) or option_id not in allowed_options
                 for option_id in value
             ):
                 raise HTTPException(status_code=422, detail="Une réponse à choix multiples est invalide.")
+        other_key = f"{question_id}::other"
+        other_selected = value == OTHER_OPTION_ID or (
+            isinstance(value, list) and OTHER_OPTION_ID in value
+        )
+        if other_selected:
+            other_text = answers.get(other_key)
+            if not isinstance(other_text, str) or not other_text.strip():
+                raise HTTPException(status_code=422, detail="Veuillez préciser votre réponse « Autre ».")
+            if len(other_text) > 2000:
+                raise HTTPException(status_code=422, detail="La réponse « Autre » est trop longue.")
+        elif other_key in answers:
+            raise HTTPException(
+                status_code=422,
+                detail="Une précision « Autre » doit être associée à ce choix.",
+            )
         if question_type in {"TEXT_DISPLAY", "EQUATION"}:
             if _has_answer(value):
                 raise HTTPException(status_code=422, detail="Ce type de question ne reçoit pas de réponse.")
@@ -802,6 +826,8 @@ def get_survey_results(
             item["id"]: item["label"]
             for item in question.get("options", [])
         }
+        if question.get("allowOther") is True and question.get("type") in OTHER_OPTION_TYPES:
+            labels[OTHER_OPTION_ID] = "Autre"
         labels.update(
             {
                 item["id"]: item["label"]

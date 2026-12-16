@@ -80,7 +80,6 @@ export class QuizPage extends QuizPageManagementWorkflow implements OnChanges {
       action.type === 'delete-question'
       || action.type === 'delete-option'
       || action.type === 'delete-matrix-element'
-      || action.type === 'delete-form-field'
     ) {
       this.actionSuppressionEnAttente = action;
       return;
@@ -129,10 +128,6 @@ export class QuizPage extends QuizPageManagementWorkflow implements OnChanges {
         || (action.axis === 'row' ? 'cette ligne' : 'cette colonne');
       return `Voulez-vous vraiment supprimer « ${label} » du tableau ? Cette action est définitive.`;
     }
-    if (action.type === 'delete-form-field') {
-      const field = action.question.formFields.find((item) => item.id === action.fieldId);
-      return `Voulez-vous vraiment supprimer « ${field?.label?.trim() || 'ce champ'} » du formulaire ? Cette action est définitive.`;
-    }
     return '';
   }
 
@@ -143,11 +138,6 @@ export class QuizPage extends QuizPageManagementWorkflow implements OnChanges {
   confirmerSuppressionAction(): void {
     const action = this.actionSuppressionEnAttente;
     this.actionSuppressionEnAttente = null;
-    if (action?.type === 'delete-form-field') {
-      const field = action.question.formFields.find((item) => item.id === action.fieldId);
-      if (field) this.quizEditor?.confirmerSuppressionChampFormulaire(action.question, field);
-      return;
-    }
     if (action) super.traiterActionEditeur(action);
   }
 

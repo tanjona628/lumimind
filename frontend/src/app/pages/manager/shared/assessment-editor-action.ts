@@ -25,9 +25,4 @@ export type AssessmentEditorAction =
       question: AssessmentQuestionDraft;
       axis: 'row' | 'column';
       index: number;
-    }
-  | {
-      type: 'delete-form-field';
-      question: AssessmentQuestionDraft;
-      fieldId: string;
     };

@@ -21,6 +21,7 @@ import { SurveyConditionEditorComponent } from './survey-condition-editor.compon
 import { calculateSurveyVisibility } from './survey-logic';
 import {
   getSondageQuestionTypeDefinition,
+  SONDAGE_OTHER_OPTION_ID,
   SONDAGE_TYPE_CATEGORIES,
   typeSondageAvecOptions,
   typeSondageMatrice,
@@ -61,12 +62,44 @@ export class SondageBuilderComponent implements OnChanges {
   questionSelectionneeId: string | null = null;
   groupeSelectionneId: string | null = null;
   selecteurTypeOuvert = false;
+  readonly optionAutreId = SONDAGE_OTHER_OPTION_ID;
   categorieTypeActive = 'Choix unique';
   apercuMobile = false;
   reponsesApercu: Record<string, unknown> = {};
   erreurApercu = '';
 
   readonly categoriesTypes = SONDAGE_TYPE_CATEGORIES;
+  private readonly iconesTypes: Partial<Record<AssessmentQuestionType, string>> = {
+    SINGLE_CHOICE: '☷',
+    DROPDOWN: '⌄',
+    SINGLE_CHOICE_COMMENT: '▤',
+    YES_NO: '↔',
+    FIVE_RADIO: '•••',
+    GENDER: '♀',
+    MULTIPLE_CHOICE: '☑',
+    MULTIPLE_CHOICE_COMMENT: '☷',
+    SHORT_TEXT: 'T',
+    LONG_TEXT: '¶',
+    MULTIPLE_SHORT_TEXT: 'T+',
+    VERY_LONG_TEXT: '¶',
+    NUMERIC: '123',
+    DATETIME: '◷',
+    FILE_UPLOAD: '↑',
+    MULTIPLE_NUMERIC: '123+',
+    MATRIX: '▦',
+    RANKING: '↕',
+    MATRIX_5_RADIO: '▦',
+    MATRIX_10_RADIO: '▦',
+    MATRIX_INCREASE_NOCHANGE_DECREASE: '↗',
+    MATRIX_YES_NO_NA: '☑',
+    MATRIX_NUMBERS: '123',
+    MATRIX_TEXTS: 'T',
+    MATRIX_DOUBLE_SCALE: '▦',
+    MATRIX_BY_COLUMN: '▦',
+    TEXT_DISPLAY: 'i',
+    LANGUAGE_CHANGE: '文',
+    EQUATION: 'Σ',
+  };
   private readonly libellesTypesAnciens: Partial<Record<AssessmentQuestionType, string>> = {
     VISUAL_IDENTIFICATION: 'Identification visuelle',
     FORM: 'Formulaire',
@@ -159,6 +192,10 @@ export class SondageBuilderComponent implements OnChanges {
     return typeSondageAvecOptions(type);
   }
 
+  typePeutAvoirAutre(type: AssessmentQuestionType): boolean {
+    return type !== 'RANKING' && typeSondageAvecOptions(type);
+  }
+
   typeEstMatrice(type: AssessmentQuestionType): boolean {
     return typeSondageMatrice(type);
   }
@@ -192,6 +229,10 @@ export class SondageBuilderComponent implements OnChanges {
 
   descriptionType(type: AssessmentQuestionType): string {
     return getSondageQuestionTypeDefinition(type)?.description ?? '';
+  }
+
+  iconeType(type: AssessmentQuestionType): string {
+    return this.iconesTypes[type] ?? '☷';
   }
 
   choisirOnglet(tab: SurveyEditorTab): void {
@@ -228,6 +269,7 @@ export class SondageBuilderComponent implements OnChanges {
       return;
     }
     question.type = type;
+    if (!this.typePeutAvoirAutre(type)) question.allowOther = false;
     this.questionEditor.changeQuestionType(question, 'SURVEY');
     this.selecteurTypeOuvert = false;
   }
@@ -263,30 +305,28 @@ export class SondageBuilderComponent implements OnChanges {
     this.questionEditor.removeMatrixElement(question, axis, index);
   }
 
-  deplacerQuestion(_index: number, direction: -1 | 1): void {
-    const group = this.groupes.find((item) =>
-      item.questions.some((question) => question.id === this.questionSelectionneeId),
-    );
-    if (!group) return;
-    const questionIndex = group.questions.findIndex((question) => question.id === this.questionSelectionneeId);
+  deplacerQuestion(group: SurveyGroupDraft, question: AssessmentQuestionDraft, direction: -1 | 1): void {
+    const questionIndex = group.questions.findIndex((item) => item.id === question.id);
+    if (questionIndex < 0) return;
     this.questionEditor.moveQuestion(group.questions, questionIndex, direction);
+    this.groupeSelectionneId = group.id;
+    this.questionSelectionneeId = question.id;
   }
 
-  dupliquerQuestion(): void {
-    const source = this.questionActive;
-    const group = this.groupeActif;
-    if (!source || !group) return;
+  dupliquerQuestion(group: SurveyGroupDraft, source: AssessmentQuestionDraft): void {
     const sourceIndex = group.questions.findIndex((question) => question.id === source.id);
+    if (sourceIndex < 0) return;
     const copy = this.duplicateQuestionContent(source);
     group.questions.splice(sourceIndex + 1, 0, copy);
+    this.groupeSelectionneId = group.id;
     this.questionSelectionneeId = copy.id;
   }
 
-  supprimerQuestionActive(): void {
-    const group = this.groupeActif;
-    const index = group?.questions.findIndex((question) => question.id === this.questionSelectionneeId) ?? -1;
-    if (!group || index < 0) return;
+  supprimerQuestion(group: SurveyGroupDraft, question: AssessmentQuestionDraft): void {
+    const index = group.questions.findIndex((item) => item.id === question.id);
+    if (index < 0) return;
     this.questionEditor.removeQuestion(group.questions, index);
+    this.groupeSelectionneId = group.id;
     this.questionSelectionneeId = group.questions[Math.min(index, group.questions.length - 1)]?.id ?? null;
   }
 
@@ -377,9 +417,17 @@ export class SondageBuilderComponent implements OnChanges {
   }
 
   definirReponseApercu(questionId: string, value: unknown): void {
+    const answers = { ...this.reponsesApercu, [questionId]: value };
+    const question = this.questions.find((item) => item.id === questionId);
+    if (
+      question?.allowOther &&
+      !(Array.isArray(value) ? value.includes(this.optionAutreId) : value === this.optionAutreId)
+    ) {
+      delete answers[this.cleChampApercu(questionId, 'other')];
+    }
     this.reponsesApercu = calculateSurveyVisibility(
       this.groupes,
-      { ...this.reponsesApercu, [questionId]: value },
+      answers,
     ).answers;
     this.erreurApercu = '';
   }
@@ -395,6 +443,18 @@ export class SondageBuilderComponent implements OnChanges {
   }
 
   envoyerReponseApercu(): void {
+    const missingOther = this.questions.find(
+      (question) => {
+        if (!question.allowOther || !this.autreOptionSelectionnee(question.id)) return false;
+        const answer = this.reponsesApercu[this.cleChampApercu(question.id, 'other')];
+        return typeof answer !== 'string' || !answer.trim();
+      },
+    );
+    if (missingOther) {
+      this.erreurApercu = `Précisez votre réponse « Autre » pour « ${missingOther.title || 'cette question'} ».`;
+      return;
+    }
+
     const missing = this.questions.find(
       (question) =>
         this.questionVisibleApercu(question) &&
@@ -427,7 +487,11 @@ export class SondageBuilderComponent implements OnChanges {
 
   optionSelectionneeApercu(questionId: string, optionId: string): boolean {
     const value = this.reponsesApercu[questionId];
-    return Array.isArray(value) && value.includes(optionId);
+    return Array.isArray(value) ? value.includes(optionId) : value === optionId;
+  }
+
+  autreOptionSelectionnee(questionId: string): boolean {
+    return this.optionSelectionneeApercu(questionId, this.optionAutreId);
   }
 
   basculerOptionApercu(questionId: string, optionId: string, selected: boolean): void {
@@ -435,9 +499,12 @@ export class SondageBuilderComponent implements OnChanges {
     const selectedIds = Array.isArray(current)
       ? current.filter((value): value is string => typeof value === 'string')
       : [];
-    this.reponsesApercu[questionId] = selected
-      ? [...new Set([...selectedIds, optionId])]
-      : selectedIds.filter((value) => value !== optionId);
+    this.definirReponseApercu(
+      questionId,
+      selected
+        ? [...new Set([...selectedIds, optionId])]
+        : selectedIds.filter((value) => value !== optionId),
+    );
   }
 
   reponseMatriceApercu(questionId: string, rowId: string): string {

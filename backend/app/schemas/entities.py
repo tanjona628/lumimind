@@ -394,6 +394,7 @@ class AssessmentQuestion(ApiModel):
     title: str = Field(min_length=1, max_length=5000)
     description: str = ""
     required: bool = False
+    allowOther: bool = False
     points: float = Field(default=0, ge=0)
     options: list[AssessmentOption] = Field(default_factory=list, max_length=100)
     imageUrl: str | None = Field(default=None, max_length=500)

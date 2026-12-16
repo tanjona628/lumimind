@@ -79,20 +79,60 @@
                 (cdkDropListDropped)="deplacerQuestionParGlisser($event, group)"
               >
                 @for (question of group.questions; track question.id; let index = $index) {
-                  <button
-                    type="button"
+                  <div
                     class="structure-question"
                     [class.selected]="questionSelectionneeId === question.id"
                     cdkDrag
-                    (click)="groupeSelectionneId = group.id; questionSelectionneeId = question.id"
                   >
-                    <span class="drag-handle question-drag-handle" cdkDragHandle aria-hidden="true">⠿</span>
-                    <span class="question-number">{{ index + 1 }}</span>
-                    <span class="structure-question-copy">
-                      <span class="structure-question-title">{{ question.title || 'Question sans titre' }}</span>
-                      <span class="structure-question-type">{{ libelleType(question.type) }}</span>
-                    </span>
-                  </button>
+                    <button
+                      type="button"
+                      class="structure-question-select"
+                      (click)="groupeSelectionneId = group.id; questionSelectionneeId = question.id"
+                    >
+                      <span class="drag-handle question-drag-handle" cdkDragHandle aria-hidden="true">⠿</span>
+                      <span class="question-number">{{ index + 1 }}</span>
+                      <span class="structure-question-copy">
+                        <span class="structure-question-title">{{ question.title || 'Question sans titre' }}</span>
+                        <span class="structure-question-type">{{ libelleType(question.type) }}</span>
+                      </span>
+                    </button>
+                    <div
+                      class="structure-question-actions"
+                      role="group"
+                      [attr.aria-label]="'Actions pour ' + (question.title || 'la question ' + (index + 1))"
+                    >
+                      <button
+                        type="button"
+                        class="question-action"
+                        [attr.aria-label]="'Monter ' + (question.title || 'la question ' + (index + 1))"
+                        title="Monter"
+                        [disabled]="index === 0"
+                        (click)="deplacerQuestion(group, question, -1)"
+                      >↑</button>
+                      <button
+                        type="button"
+                        class="question-action"
+                        [attr.aria-label]="'Descendre ' + (question.title || 'la question ' + (index + 1))"
+                        title="Descendre"
+                        [disabled]="index === group.questions.length - 1"
+                        (click)="deplacerQuestion(group, question, 1)"
+                      >↓</button>
+                      <button
+                        type="button"
+                        class="question-action"
+                        [attr.aria-label]="'Dupliquer ' + (question.title || 'la question ' + (index + 1))"
+                        title="Dupliquer"
+                        (click)="dupliquerQuestion(group, question)"
+                      >⧉</button>
+                      <button
+                        type="button"
+                        class="question-action delete-question-action"
+                        [attr.aria-label]="'Supprimer ' + (question.title || 'la question ' + (index + 1))"
+                        title="Supprimer"
+                        (click)="supprimerQuestion(group, question)"
+                      >×</button>
+                    </div>
+                  </div>
                 }
               </div>
               <button
@@ -477,7 +517,21 @@
                   @for (option of question.options; track option.id) {
                     <option [value]="option.id">{{ option.label }}</option>
                   }
+                  @if (question.allowOther) {
+                    <option [value]="optionAutreId">Autre</option>
+                  }
                 </select>
+                @if (question.allowOther && autreOptionSelectionnee(question.id)) {
+                  <input
+                    class="preview-input preview-other-answer"
+                    type="text"
+                    [name]="'preview-other-' + question.id"
+                    [ngModel]="reponsesApercu[cleChampApercu(question.id, 'other')]"
+                    (ngModelChange)="definirReponseApercu(cleChampApercu(question.id, 'other'), $event)"
+                    aria-label="Précisez votre réponse"
+                    placeholder="Précisez votre réponse"
+                  />
+                }
               } @else if (question.type === 'RANKING') {
                 <ol class="preview-ranking">
                   @for (option of optionsClassementApercu(question); track option.id; let optionIndex = $index) {
@@ -532,6 +586,40 @@
                           (ngModelChange)="definirReponseApercu(cleChampApercu(question.id, option.id), $event)"
                           [attr.aria-label]="'Commentaire pour ' + (option.label || 'la réponse ' + (optionIndex + 1))"
                           placeholder="Votre commentaire"
+                        />
+                      }
+                    </div>
+                  }
+                  @if (typePeutAvoirAutre(question.type) && question.allowOther) {
+                    <div class="preview-choice-item">
+                      <label class="preview-option">
+                        @if (question.type === 'MULTIPLE_CHOICE' || question.type === 'MULTIPLE_CHOICE_COMMENT') {
+                          <input
+                            type="checkbox"
+                            [name]="'preview-' + question.id + '-other'"
+                            [checked]="autreOptionSelectionnee(question.id)"
+                            (change)="basculerOptionApercu(question.id, optionAutreId, $any($event.target).checked)"
+                          />
+                        } @else {
+                          <input
+                            type="radio"
+                            [name]="'preview-' + question.id"
+                            [value]="optionAutreId"
+                            [ngModel]="reponsesApercu[question.id]"
+                            (ngModelChange)="definirReponseApercu(question.id, $event)"
+                          />
+                        }
+                        Autre
+                      </label>
+                      @if (autreOptionSelectionnee(question.id)) {
+                        <input
+                          class="preview-input preview-option-comment"
+                          type="text"
+                          [name]="'preview-other-' + question.id"
+                          [ngModel]="reponsesApercu[cleChampApercu(question.id, 'other')]"
+                          (ngModelChange)="definirReponseApercu(cleChampApercu(question.id, 'other'), $event)"
+                          aria-label="Précisez votre réponse"
+                          placeholder="Précisez votre réponse"
                         />
                       }
                     </div>
@@ -727,6 +815,16 @@
             placeholder="Précision affichée sous la question"
           ></textarea>
         </section>
+        @if (typePeutAvoirAutre(question.type)) {
+          <section class="settings-section">
+            <h2>Options de réponse</h2>
+            <label class="toggle-row">
+              <span>Autoriser « Autre » avec une précision</span>
+              <input type="checkbox" [(ngModel)]="question.allowOther" />
+            </label>
+            <p class="settings-hint">Les répondants pourront saisir une réponse qui n’est pas dans la liste.</p>
+          </section>
+        }
         <section class="settings-section">
           <h2>Logique d’affichage</h2>
           @if (questionsPrecedentes.length === 0) {
@@ -738,16 +836,6 @@
               (conditionChange)="changerConditionQuestion(question, $event)"
             />
           }
-        </section>
-        <section class="settings-actions">
-          <button type="button" class="button button-outline" [disabled]="indexQuestionGroupeActif === 0" (click)="deplacerQuestion(indexQuestionGroupeActif, -1)">
-            ↑ Monter
-          </button>
-          <button type="button" class="button button-outline" [disabled]="indexQuestionGroupeActif < 0 || indexQuestionGroupeActif >= (groupeActif?.questions.length ?? 0) - 1" (click)="deplacerQuestion(indexQuestionGroupeActif, 1)">
-            ↓ Descendre
-          </button>
-          <button type="button" class="button button-outline" (click)="dupliquerQuestion()">Dupliquer</button>
-          <button type="button" class="button button-danger" (click)="supprimerQuestionActive()">Supprimer</button>
         </section>
       </aside>
       }
@@ -769,33 +857,45 @@
             ×
           </button>
         </div>
-        <nav class="category-tabs" aria-label="Catégories de questions">
-          @for (category of categoriesTypes; track category.nom) {
-            <button
-              type="button"
-              [class.active]="categorieTypeActive === category.nom"
-              (click)="categorieTypeActive = category.nom"
-            >
-              {{ category.nom }}
-            </button>
-          }
-        </nav>
-        <div class="type-options">
-          @for (type of typesCategorieActive; track type) {
-            <button
-              type="button"
-              class="type-option"
-              [attr.aria-describedby]="'survey-type-preview-' + type"
-              (click)="choisirType(type)"
-            >
-              <span>{{ libelleType(type) }}</span>
-              <span class="type-preview-tooltip" [id]="'survey-type-preview-' + type" role="tooltip">
-                <strong>{{ libelleType(type) }}</strong>
-                <p>{{ descriptionType(type) }}</p>
-                <app-sondage-question-type-preview [type]="type" />
-              </span>
-            </button>
-          }
+        <div class="type-modal-content">
+          <nav class="category-tabs" aria-label="Catégories de questions">
+            @for (category of categoriesTypes; track category.nom) {
+              <button
+                type="button"
+                [class.active]="categorieTypeActive === category.nom"
+                [attr.aria-pressed]="categorieTypeActive === category.nom"
+                (click)="categorieTypeActive = category.nom"
+              >
+                {{ category.nom }}
+              </button>
+            }
+          </nav>
+          <div class="type-options">
+            @for (type of typesCategorieActive; track type) {
+              <button
+                type="button"
+                class="type-option"
+                [attr.aria-describedby]="'survey-type-preview-' + type"
+                [class.selected]="questionActive?.type === type"
+                [attr.aria-pressed]="questionActive?.type === type"
+                (click)="choisirType(type)"
+              >
+                <span class="type-option-icon" aria-hidden="true">{{ iconeType(type) }}</span>
+                <span class="type-option-copy">
+                  <strong>{{ libelleType(type) }}</strong>
+                  <small>{{ descriptionType(type) }}</small>
+                </span>
+                @if (questionActive?.type === type) {
+                  <span class="type-option-check" aria-hidden="true">✓</span>
+                }
+                <span class="type-preview-tooltip" [id]="'survey-type-preview-' + type" role="tooltip">
+                  <strong>{{ libelleType(type) }}</strong>
+                  <p>{{ descriptionType(type) }}</p>
+                  <app-sondage-question-type-preview [type]="type" />
+                </span>
+              </button>
+            }
+          </div>
         </div>
       </section>
     </div>

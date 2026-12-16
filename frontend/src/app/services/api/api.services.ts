@@ -1162,6 +1162,7 @@ export interface AssessmentQuestionDraft {
   title: string;
   description: string;
   required: boolean;
+  allowOther?: boolean;
   points: number;
   options: AssessmentAnswerOption[];
   imageUrl?: string | null;

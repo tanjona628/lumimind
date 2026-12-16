@@ -173,7 +173,7 @@ describe('QuizEditorComponent', () => {
     expect(input.value).toBe('');
   });
 
-  it('opens the large form editor for a new form question and adds fields', () => {
+  it('adds, edits and immediately removes fields in the form editor', () => {
     const editor = new AssessmentQuestionEditorService();
     const component = new QuizEditorComponent(
       editor,
@@ -203,6 +203,9 @@ describe('QuizEditorComponent', () => {
 
     component.ouvrirChampFormulaire(field);
     expect(component.champFormulaireReplie(field)).toBe(false);
+
+    component.supprimerChampFormulaire(question!, field);
+    expect(question?.formFields).toHaveLength(0);
   });
 
   it('uses the form title instead of the generic statement and context fields', async () => {

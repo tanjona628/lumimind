@@ -202,14 +202,6 @@ export class QuizEditorComponent {
   }
 
   supprimerChampFormulaire(question: AssessmentQuestionDraft, field: AssessmentFormField): void {
-    this.action.emit({
-      type: 'delete-form-field',
-      question,
-      fieldId: field.id,
-    });
-  }
-
-  confirmerSuppressionChampFormulaire(question: AssessmentQuestionDraft, field: AssessmentFormField): void {
     question.formFields = question.formFields.filter((item) => item.id !== field.id);
     this.champsFormulaireReplis.delete(field.id);
     if (this.champFormulaireEnEditionId === field.id) this.champFormulaireEnEditionId = null;

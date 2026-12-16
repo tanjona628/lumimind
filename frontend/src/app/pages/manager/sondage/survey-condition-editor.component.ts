@@ -8,6 +8,7 @@ import {
   SurveyConditionOperator,
   SurveyConditionRule,
 } from '../../../services/api/api.services';
+import { SONDAGE_OTHER_OPTION_ID, typeSondageAvecOptions } from './question-type-preview/sondage-question-types';
 import { isSurveyConditionGroup } from './survey-logic';
 
 type SurveyConditionNode = SurveyConditionGroup | SurveyConditionRule;
@@ -84,9 +85,12 @@ const OPERATORS: Array<{ value: SurveyConditionOperator; label: string }> = [
                 (ngModelChange)="changerSource(rule, $event)"
               >
                 <option value="">Choisir une question</option>
-                @for (question of questions; track question.id; let questionIndex = $index) {
-                  <option [value]="question.id">
-                    Q{{ questionIndex + 1 }} · {{ question.title || 'Sans titre' }}
+                @for (question of sourcesDisponibles(rule); track question.id) {
+                  <option
+                    [value]="question.id"
+                    [disabled]="sourceDejaUtilisee(rule, question.id)"
+                  >
+                    Q{{ questions.indexOf(question) + 1 }} · {{ question.title || 'Sans titre' }}
                   </option>
                 }
               </select>
@@ -135,7 +139,13 @@ const OPERATORS: Array<{ value: SurveyConditionOperator; label: string }> = [
         }
 
         <div class="flex flex-wrap gap-[8px]">
-          <button type="button" class="text-caption font-semibold text-[#2e6d4d]" (click)="ajouterRegle()">
+          <button
+            type="button"
+            class="text-caption font-semibold text-[#2e6d4d] disabled:cursor-not-allowed disabled:opacity-50"
+            [disabled]="!peutAjouterRegle()"
+            title="Une question ne peut être utilisée qu’une fois dans cette logique."
+            (click)="ajouterRegle()"
+          >
             + Ajouter une condition
           </button>
           @if (depth < 7) {
@@ -169,7 +179,38 @@ export class SurveyConditionEditorComponent {
   optionsFor(node: SurveyConditionNode): AssessmentQuestionDraft['options'] {
     const source = this.questions.find((question) => question.id === this.asRule(node).source);
     if (!source) return [];
-    return source.options;
+    return source.allowOther && source.type !== 'RANKING' && typeSondageAvecOptions(source.type)
+      ? [...source.options, { id: SONDAGE_OTHER_OPTION_ID, label: 'Autre' }]
+      : source.options;
+  }
+
+  sourceDejaUtilisee(node: SurveyConditionNode, sourceId: string): boolean {
+    if (!this.condition) return false;
+    const currentRule = this.asRule(node);
+    return this.condition.rules.some(
+      (sibling) =>
+        !this.isGroup(sibling) &&
+        sibling !== currentRule &&
+        this.asRule(sibling).source === sourceId,
+    );
+  }
+
+  sourcesDisponibles(node: SurveyConditionNode): AssessmentQuestionDraft[] {
+    const currentSource = this.asRule(node).source;
+    return this.questions.filter(
+      (question) =>
+        question.id === currentSource || !this.sourceDejaUtilisee(node, question.id),
+    );
+  }
+
+  peutAjouterRegle(): boolean {
+    if (!this.condition) return this.questions.length > 0;
+    return this.questions.some(
+      (question) =>
+        !this.condition?.rules.some(
+          (rule) => !this.isGroup(rule) && this.asRule(rule).source === question.id,
+        ),
+    );
   }
 
   operatorsFor(node: SurveyConditionNode): Array<{ value: SurveyConditionOperator; label: string }> {
@@ -202,7 +243,9 @@ export class SurveyConditionEditorComponent {
 
   ajouterRegle(): void {
     if (!this.condition) return this.ajouterCondition();
-    this.condition.rules.push(this.nouvelleRegle());
+    const rule = this.nouvelleRegle(this.condition.rules);
+    if (!rule.source) return;
+    this.condition.rules.push(rule);
     this.emit();
   }
 
@@ -222,6 +265,7 @@ export class SurveyConditionEditorComponent {
   }
 
   changerSource(node: SurveyConditionNode, source: string): void {
+    if (source && this.sourceDejaUtilisee(node, source)) return;
     const rule = this.asRule(node);
     rule.source = source;
     const firstOption = this.optionsFor(rule)[0];
@@ -265,11 +309,17 @@ export class SurveyConditionEditorComponent {
     this.emit();
   }
 
-  private nouvelleRegle(): SurveyConditionRule {
+  private nouvelleRegle(usedRules: SurveyConditionNode[] = []): SurveyConditionRule {
+    const availableSource = this.questions.find(
+      (question) =>
+        !usedRules.some(
+          (rule) => !this.isGroup(rule) && this.asRule(rule).source === question.id,
+        ),
+    );
     return {
-      source: this.questions[0]?.id ?? '',
+      source: availableSource?.id ?? '',
       op: '==',
-      value: this.questions[0]?.options[0]?.id ?? '',
+      value: availableSource?.options[0]?.id ?? '',
     };
   }
 
