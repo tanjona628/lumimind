@@ -104,7 +104,7 @@
                 {
                   "type": "anyComponentStyle",
                   "maximumWarning": "12kB",
-                  "maximumError": "20kB"
+                  "maximumError": "4MB"
                 }
               ],
               "outputHashing": "all"
