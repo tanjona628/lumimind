@@ -674,10 +674,11 @@ export abstract class QuizPageBankWorkflow extends QuizPageState {
   }
   mettreAJourPointsQuestion(question: AssessmentQuestionDraft, points: number): void {
     if (!Number.isFinite(points)) return;
+    const questionActuelle = this.questions.find((current) => current.id === question.id);
+    if (!questionActuelle) return;
     const maxScore = Number(this.quizSettings.maxScore ?? 20);
-    const totalPropose = this.totalPointsAttribues() - this.pointsAttribuesQuestion(question) + points;
-    if (points > maxScore || totalPropose > maxScore + 0.000001) {
-      this.erreurBareme = `Le total des points (${totalPropose.toLocaleString('fr-FR')}) dépasserait la note maximale configurée (${maxScore.toLocaleString('fr-FR')}). Réduisez les points d’une question ou augmentez la note maximale.`;
+    if (points < 0.01 || points > maxScore) {
+      this.erreurBareme = `Les points d’une question doivent être compris entre 0,01 et la note maximale configurée (${maxScore.toLocaleString('fr-FR')}).`;
       return;
     }
     if (this.quizSettings.scoreMode === 'RANDOM') {
@@ -687,9 +688,28 @@ export abstract class QuizPageBankWorkflow extends QuizPageState {
       }));
       this.quizSettings.scoreMode = 'CUSTOM';
       delete this.quizSettings.questionPoints;
+      this.quizSettings = { ...this.quizSettings };
     }
-    const questionMiseAJour = this.questions.find((current) => current.id === question.id);
-    if (questionMiseAJour) questionMiseAJour.points = points;
+    this.questions = this.questions.map((current) =>
+      current.id === question.id ? { ...current, points } : current,
+    );
+    const pointsParQuestion = new Map(
+      this.questions.map((current) => [current.id, current.points]),
+    );
+    const memoriserPoints = (selectedQuestion: AssessmentQuestionDraft) => {
+      const pointsSelectionnes = pointsParQuestion.get(selectedQuestion.id);
+      return pointsSelectionnes === undefined
+        ? selectedQuestion
+        : { ...selectedQuestion, points: pointsSelectionnes };
+    };
+    this.questionBanqueSelectionnees = new Map(
+      [...this.questionBanqueSelectionnees].map(([key, selectedQuestion]) => [
+        key,
+        memoriserPoints(selectedQuestion),
+      ]),
+    );
+    this.questionsHorsBanqueSelectionnees =
+      this.questionsHorsBanqueSelectionnees.map(memoriserPoints);
     this.verifierTotalBareme();
   }
   maxPointsQuestion(question: AssessmentQuestionDraft): number {
@@ -709,10 +729,13 @@ export abstract class QuizPageBankWorkflow extends QuizPageState {
     }
     const maxScore = Number(this.quizSettings.maxScore ?? 20);
     const totalPoints = this.totalPointsAttribues();
-    this.erreurBareme =
-      Number.isFinite(maxScore) && Math.abs(totalPoints - maxScore) > 0.001
-        ? `Le total attribué aux questions (${totalPoints.toLocaleString('fr-FR')}) doit être égal à la note maximale configurée (${maxScore.toLocaleString('fr-FR')}). Ajustez les points des questions.`
-        : '';
+    if (!Number.isFinite(maxScore) || Math.abs(totalPoints - maxScore) <= 0.001) {
+      this.erreurBareme = '';
+    } else if (totalPoints > maxScore) {
+      this.erreurBareme = `Le total des points (${totalPoints.toLocaleString('fr-FR')}) dépasse la note maximale configurée (${maxScore.toLocaleString('fr-FR')}). Réduisez les points d’une question ou augmentez la note maximale.`;
+    } else {
+      this.erreurBareme = `Le total attribué aux questions (${totalPoints.toLocaleString('fr-FR')}) doit être égal à la note maximale configurée (${maxScore.toLocaleString('fr-FR')}). Ajustez les points des questions.`;
+    }
   }
   protected repartitionAleatoireValide(): boolean {
     return repartitionAleatoireValide(

@@ -111,7 +111,7 @@ export class CreationCoursWorkspaceComponent implements OnChanges {
     if (this.sourcesDocuments.length > 1) {
       return structureContientModuleEtChapitre(this.modules);
     }
-    if (this.peutRognerPdf && this.vue === 'source') {
+    if (this.vue === 'source' && this.documentSelectionPeutExtraire) {
       return structureContientModuleEtChapitre(this.modules);
     }
     const structure = this.documentSourceOffice
@@ -745,9 +745,7 @@ export class CreationCoursWorkspaceComponent implements OnChanges {
       return;
     }
     if (this.peutImporterContenusDocx) {
-      this.vue = 'docx';
-      this.assurerCibleNavigationPdfValide();
-      this.changeDetectorRef.markForCheck();
+      this.sauvegardeDepuisApercuDemandee.emit();
       return;
     }
     this.sauvegardeDemandee.emit();

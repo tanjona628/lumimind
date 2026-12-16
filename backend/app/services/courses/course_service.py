@@ -184,7 +184,13 @@ class CourseService:
                 "fonction": "plan_id",
             }[key]
             if getattr(reference, foreign_key) != parent.id:
-                raise ValueError(f"La référence {key} n'appartient pas au parent sélectionné")
+                if gpao is None or not reference.source_gpao_id:
+                    raise ValueError(
+                        f"La référence {key} n'appartient pas au parent sélectionné"
+                    )
+                reference = sync_reference(
+                    db, gpao, key, reference.source_gpao_id, parent
+                )
         return reference
 
     @staticmethod

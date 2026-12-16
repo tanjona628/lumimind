@@ -1,8 +1,8 @@
-"""Génère et insère les données fictives des trois jeux SPC de l’export détaillé.
+"""Génère et insère les données fictives des jeux SPC et du QCM de démonstration de l’export détaillé.
 
 Depuis le dossier backend :
   python -m app.seed.seed --print
-  python -m app.seed.seed --json app/seed/generated
+  python -m app.seed.seed --json app/seed/generated  # cinq fichiers, un par QCM
   infisical run -- python -m app.seed.seed --insert
 """
 from __future__ import annotations
@@ -49,6 +49,8 @@ GAME_SPECS = {
     3: ("quiz-ameliore", "QCM-3 — MEILLEUR"),
     4: ("quiz-orange", "QCM-4 — ORANGE"),
 }
+DEMO_GAME_KEY = "quiz-demo-50"
+DEMO_GAME_TITLE = "QCM Démonstration — 50 apprenants"
 INTEGER_COLUMNS = (
     "Matricule",
     "Note QCM",
@@ -326,6 +328,56 @@ def load_seed_games(
     return result
 
 
+def build_50_learner_demo_game() -> SeedGame:
+    """Construit un QCM autonome de 50 faux apprenants, avec des notes de 0 à 20."""
+    scores = tuple(range(MAX_SCORE + 1)) * 2 + (3, 6, 9, 12, 15, 18, 19, 20)
+    attempts = []
+    for index, score in enumerate(scores, start=1):
+        matricule = f"{990000 + index}"
+        started_at = datetime(2026, 1, 1, 9, tzinfo=timezone.utc) + timedelta(days=index - 1)
+        elapsed_seconds = 12 * 60 + ((index - 1) * 83) % (45 * 60)
+        submitted_at = started_at + timedelta(seconds=elapsed_seconds)
+        question_points = tuple(
+            max(0, min(2, score - 2 * question_index))
+            for question_index in range(QUESTION_COUNT)
+        )
+        if len(question_points) != QUESTION_COUNT or sum(question_points) != score:
+            raise ValueError(f"Impossible de répartir la note fictive du matricule {matricule}.")
+
+        row = {
+            "Nom cours": "Formation Qualité",
+            "Nom QCM": DEMO_GAME_TITLE,
+            "Processus": "Administration",
+            "Matricule": matricule,
+            "Nom et prénom": f"Apprenant fictif {index:03d}",
+            "Date début": started_at.strftime("%d/%m/%Y %H:%M"),
+            "Date fin": submitted_at.strftime("%d/%m/%Y %H:%M"),
+            "Temps utilisé": (
+                f"{elapsed_seconds // 3600:02}:"
+                f"{elapsed_seconds % 3600 // 60:02}:"
+                f"{elapsed_seconds % 60:02}"
+            ),
+            "Statut": "Terminé",
+            "Note QCM": str(MAX_SCORE),
+            "Seuil note": str(PASSING_SCORE),
+            "Total note": str(score),
+            **{
+                f"Q{question_index}": str(points)
+                for question_index, points in enumerate(question_points, start=1)
+            },
+        }
+        attempts.append(
+            SeedAttempt(
+                row=row,
+                started_at=started_at,
+                submitted_at=submitted_at,
+                elapsed_seconds=elapsed_seconds,
+                question_points=question_points,
+            )
+        )
+    return SeedGame(5, DEMO_GAME_KEY, DEMO_GAME_TITLE, tuple(attempts))
+
+
 def _stable_id(key: str) -> str:
     return str(uuid.uuid5(SEED_NAMESPACE, key))
 
@@ -435,7 +487,7 @@ def _ensure_course(db: Any, Course: Any, process: Any, creator: Any, published_a
     values = {
         "titre": "Formation Qualité",
         "description": "Données entièrement fictives destinées à valider l’export détaillé et les cartes SPC.",
-        "objectifs": "Tester quatre distributions de notes et les points attribués par question.",
+        "objectifs": "Tester quatre distributions SPC et un QCM de démonstration à 50 apprenants.",
         "public_cible": "Participants fictifs de test",
         "niveau": "INTERMEDIAIRE",
         "processus_id": process.id,
@@ -613,6 +665,7 @@ def seed_export_test_data(
         "course_id": course.id,
         "quiz_ids": quiz_ids,
         "fake_user_count": len(fake_users_by_matricule) + 1,
+        "participant_counts_per_quiz": [len(game.attempts) for game in games],
         "assigned_count_per_quiz": min(len(game.attempts) for game in games),
         "submitted_count_per_quiz": min(len(game.attempts) for game in games),
         "pending_count_per_quiz": 0,
@@ -684,14 +737,13 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    games = load_seed_games()
+    games = (*load_seed_games(), build_50_learner_demo_game())
     if args.insert:
         summary = insert_into_db(games)
         print(
             f"Cours {summary['course_id']} créé/actualisé avec {len(summary['quiz_ids'])} QCM, "
             f"{summary['fake_user_count']} comptes fictifs (créateur inclus), "
-            f"{summary['submitted_count_per_quiz']} tentatives et "
-            f"{summary['pending_count_per_quiz']} personnes en attente par QCM."
+            f"{summary['participant_counts_per_quiz']} tentatives terminées par QCM."
         )
     elif args.json:
         paths = write_json_games(Path(args.json), games)

@@ -16,7 +16,7 @@ import { ApiService, ParametrageOption } from '../../../../../services/api/api.s
           Processus :
           <strong>{{ processusSelectionne?.label ?? processusFallback }}</strong>.
           @if (estProduction) {
-            Complétez ligne, plan et fonction avant l’enregistrement.
+            Complétez la ligne et le plan avant l’enregistrement. La fonction est facultative.
           } @else {
             Sélectionnez une ligne avant l’enregistrement.
           }
@@ -48,7 +48,7 @@ import { ApiService, ParametrageOption } from '../../../../../services/api/api.s
               />
             </label>
             <label class="text-caption font-bold uppercase tracking-[0.08em] text-[#44524c]">
-              Fonction
+              Fonction (facultative)
               <app-plpf-select
                 class="mt-[6px]"
                 [options]="fonctions"
@@ -210,7 +210,14 @@ export class ClassificationCoursComponent implements OnChanges {
         }
       },
       complete: () => {
-        if (requete === this.requeteFonctions) this.chargement = null;
+        if (requete !== this.requeteFonctions) return;
+        this.chargement = null;
+        if (
+          this.fonction &&
+          !this.fonctions.some((option) => String(option.id) === this.fonction)
+        ) {
+          this.fonctionChange.emit('');
+        }
       },
     });
   }

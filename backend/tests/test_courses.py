@@ -36,6 +36,7 @@ from app.services.courses import (
     course_pdf_crop,
     course_pdf_storage,
 )
+from app.services.courses.course_service import CourseService
 from app.services.courses.course_pdf_crop import _tableau_textuel_coherent
 from app.services.identity import keycloak as keycloak_service
 from app.services.integrations.plpf_references import ADMINISTRATION_LINES
@@ -1275,6 +1276,68 @@ def test_creation_cours_resout_les_identifiants_sources_gpao(cours_client: TestC
     assert course["ligne_id"] == "ligne-locale"
     assert course["plan_id"] == "plan-local"
     assert course["fonction_id"] == "fonction-locale"
+
+
+def test_resout_une_fonction_locale_dont_le_parent_est_desynchronise(
+    tmp_path, monkeypatch: pytest.MonkeyPatch
+):
+    engine = create_engine(f"sqlite:///{tmp_path / 'plpf-reference-test.db'}")
+    Base.metadata.create_all(engine)
+    sessions = sessionmaker(bind=engine, autoflush=False, autocommit=False)
+
+    with sessions() as session:
+        processus = Processus(
+            id="processus", source_gpao_id="p", code="P", libelle="Production"
+        )
+        ligne = LigneProduction(
+            id="ligne", processus_id=processus.id, source_gpao_id="l", code="L", libelle="Ligne"
+        )
+        plan = Plan(
+            id="plan-courant",
+            ligne_id=ligne.id,
+            source_gpao_id="pl",
+            code="PL",
+            libelle="Plan courant",
+        )
+        plan_stale = Plan(
+            id="plan-stale",
+            ligne_id=ligne.id,
+            source_gpao_id="pl-stale",
+            code="PLS",
+            libelle="Ancien plan",
+        )
+        fonction = Fonction(
+            id="fonction",
+            plan_id=plan_stale.id,
+            source_gpao_id="f",
+            code="F",
+            libelle="Fonction",
+        )
+        session.add_all([processus, ligne, plan, plan_stale, fonction])
+        session.flush()
+
+        def resynchroniser_reference(db, gpao, key, source_id, parent):
+            assert (gpao, key, source_id, parent) == (
+                "gpao",
+                "fonction",
+                "f",
+                plan,
+            )
+            fonction.plan_id = parent.id
+            db.flush()
+            return fonction
+
+        monkeypatch.setattr(
+            "app.services.courses.course_service.sync_reference",
+            resynchroniser_reference,
+        )
+
+        resultat = CourseService._resolve_reference(
+            session, "gpao", Fonction, "fonction", "f", plan
+        )
+
+        assert resultat is fonction
+        assert fonction.plan_id == plan.id
 
 
 def test_update_cours_resout_les_identifiants_sources_gpao(cours_client: TestClient):

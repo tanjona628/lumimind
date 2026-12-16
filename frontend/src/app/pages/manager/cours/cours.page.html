@@ -386,7 +386,7 @@
 
             <section class="flex max-h-[236px] min-h-[74px] flex-col overflow-hidden rounded-[20px] bg-white p-[16px]" aria-labelledby="course-quizzes-title">
               <div class="mb-[10px] flex items-center justify-between gap-[10px]">
-                <h2 id="course-quizzes-title" class="m-0 text-body-sm font-bold text-[#18201b]">QCM du cours</h2>
+                <h2 id="course-quizzes-title" class="m-0 text-body-sm font-bold text-[#18201b]">QCM du consigne</h2>
                 @if (nombreQuiz(selectedCourse.id) > 2) {
                   <button
                     type="button"
@@ -430,13 +430,13 @@
               <header class="shrink-0 border-b border-[#e5ece7] px-[18px] py-[16px]">
                 <div class="flex items-center justify-between gap-[12px]">
                   <div>
-                    <h2 id="course-documents-title" class="m-0 text-body font-bold text-[#18201b]">Documents du cours</h2>
+                    <h2 id="course-documents-title" class="m-0 text-body font-bold text-[#18201b]">Documents du consigne</h2>
                     <p class="m-0 mt-[3px] text-caption text-[#58655d]">Choisissez un document pour consulter sa table des matières.</p>
                   </div>
                   <span class="flex h-[36px] min-w-[36px] items-center justify-center rounded-full bg-[#f0f4f1] px-[10px] text-caption font-bold text-[#17603a]">{{ selectedCourse.documentsApercu?.length ?? 0 }}</span>
                 </div>
               </header>
-              <nav class="min-h-0 flex-1 space-y-[7px] overflow-y-auto p-[12px]" aria-label="Documents du cours">
+              <nav class="min-h-0 flex-1 space-y-[7px] overflow-y-auto p-[12px]" aria-label="Documents du consignes">
                 @for (document of (selectedCourse.documentsApercu ?? []); track document.key) {
                   <button
                     type="button"

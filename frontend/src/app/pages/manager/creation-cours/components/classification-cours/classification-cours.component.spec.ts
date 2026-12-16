@@ -52,6 +52,32 @@ describe('ClassificationCoursComponent', () => {
     expect(component.fonctions).toEqual([]);
   });
 
+  it('efface une fonction facultative qui ne correspond plus au plan chargé', () => {
+    const api = {
+      getProcessus: vi.fn(() => of([])),
+      getLignesProduction: vi.fn(() => of([])),
+      getPlans: vi.fn(() => of([])),
+      getFonctions: vi.fn(() => of([{ id: 'fonction-plan-2', label: 'Fonction 2' }])),
+    };
+    const component = new ClassificationCoursComponent(api as any);
+    const fonctionChange = vi.spyOn(component.fonctionChange, 'emit');
+    component.estProduction = true;
+    component.plan = 'plan-2';
+    component.fonction = 'fonction-plan-1';
+
+    component.ngOnChanges({
+      plan: {
+        currentValue: 'plan-2',
+        previousValue: 'plan-1',
+        firstChange: false,
+        isFirstChange: () => false,
+      },
+    });
+
+    expect(api.getFonctions).toHaveBeenCalledWith('plan-2');
+    expect(fonctionChange).toHaveBeenCalledWith('');
+  });
+
   it('charge la ligne locale Administration sans charger de plan ni de fonction', () => {
     const api = {
       getProcessus: vi.fn(() => of([{ id: 'admin-process', label: 'Administration' }])),

@@ -593,23 +593,35 @@ describe('QuizPage', () => {
 
   it('utilise la répartition aléatoire par défaut et conserve les points ajustés par question', () => {
     expect(component.quizSettings.scoreMode).toBe('RANDOM');
-    component.questions = [
+    const questions = [
       { id: 'q1', points: 1 } as AssessmentQuestionDraft,
       { id: 'q2', points: 1 } as AssessmentQuestionDraft,
     ];
+    component.questions = questions;
+    component.questionBanqueSelectionnees = new Map(
+      questions.map((question) => [question.id, { ...question }]),
+    );
     component.recalculerRepartitionAleatoire();
     const pointsInitiaux = component.questions.map((question) =>
       component.pointsAttribuesQuestion(question),
     );
 
-    component.mettreAJourPointsQuestion(component.questions[0], 7);
+    component.mettreAJourPointsQuestion(questions[0], 7);
 
     expect(component.quizSettings.scoreMode).toBe('CUSTOM');
     expect(component.quizSettings.questionPoints).toBeUndefined();
     expect(component.questions.map((question) => question.points)).toEqual([7, pointsInitiaux[1]]);
+    expect([...component.questionBanqueSelectionnees.values()].map((question) => question.points))
+      .toEqual([7, pointsInitiaux[1]]);
+
+    component.mettreAJourPointsQuestion(questions[0], 8);
+
+    expect(component.totalPointsAttribues()).toBe(8 + pointsInitiaux[1]);
+    expect([...component.questionBanqueSelectionnees.values()].map((question) => question.points))
+      .toEqual([8, pointsInitiaux[1]]);
   });
 
-  it('refuse une saisie qui ferait dépasser le total de la note maximale et affiche une alerte', () => {
+  it('conserve les modifications intermédiaires au-dessus du total et affiche une alerte', () => {
     component.quizSettings.scoreMode = 'CUSTOM';
     component.quizSettings.maxScore = 5;
     component.quizSettings.passingScore = 5;
@@ -620,18 +632,19 @@ describe('QuizPage', () => {
 
     component.mettreAJourPointsQuestion(component.questions[0], 4);
 
-    expect(component.questions[0].points).toBe(2);
+    expect(component.questions[0].points).toBe(4);
+    expect(component.totalPointsAttribues()).toBe(6);
     expect(component.baremeValide).toBe(false);
-    expect(component.erreurBareme).toContain('dépasserait la note maximale configurée');
+    expect(component.erreurBareme).toContain('dépasse la note maximale configurée');
 
-    component.mettreAJourPointsQuestion(component.questions[1], 3);
+    component.mettreAJourPointsQuestion(component.questions[1], 1);
 
     expect(component.totalPointsAttribues()).toBe(5);
     expect(component.baremeValide).toBe(true);
     expect(component.erreurBareme).toBe('');
   });
 
-  it('désactive le barème aléatoire après une saisie refusée supérieure au maximum', () => {
+  it('refuse une valeur de question supérieure à la note maximale', () => {
     component.quizSettings.scoreMode = 'RANDOM';
     component.quizSettings.maxScore = 20;
     component.questions = [
@@ -643,7 +656,7 @@ describe('QuizPage', () => {
     component.mettreAJourPointsQuestion(component.questions[0], 44);
 
     expect(component.totalPointsAttribues()).toBeCloseTo(20, 2);
-    expect(component.erreurBareme).toContain('dépasserait la note maximale configurée');
+    expect(component.erreurBareme).toContain('doivent être compris');
     expect(component.baremeValide).toBe(false);
   });
 

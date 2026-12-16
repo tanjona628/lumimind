@@ -15,7 +15,9 @@ from app.models.entities import (
 )
 from app.routers.quizzes import _quiz_question_tracking, _score_quiz
 from app.seed.seed import (
+    DEMO_GAME_TITLE,
     EXPORT_COLUMNS,
+    build_50_learner_demo_game,
     calculate_spc_statistics,
     load_seed_games,
     seed_export_test_data,
@@ -137,5 +139,41 @@ def test_export_seed_creates_only_fake_data_and_is_idempotent():
                 assert int(
                     (attempt_session.soumise_le - attempt_session.demarree_le).total_seconds()
                 ) == seed_attempt.elapsed_seconds
+
+    engine.dispose()
+
+
+def test_seed_adds_50_learner_demo_quiz_with_varied_scores(tmp_path):
+    demo_game = build_50_learner_demo_game()
+    scores = [attempt.total_note for attempt in demo_game.attempts]
+    assert len(demo_game.attempts) == 50
+    assert set(range(21)).issubset(scores)
+    assert all(sum(attempt.question_points) == attempt.total_note for attempt in demo_game.attempts)
+
+    output_paths = write_json_games(tmp_path, (demo_game,))
+    exported = json.loads(output_paths[0].read_text(encoding="utf-8"))
+    assert len(exported) == 50
+    assert {row["Total note"] for row in exported} >= set(range(21))
+    assert all(row["Note QCM"] == 20 for row in exported)
+
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    session_factory = sessionmaker(bind=engine, autoflush=False, autocommit=False)
+    games = (*load_seed_games(), demo_game)
+    with session_factory.begin() as db:
+        first = seed_export_test_data(db, games)
+        second = seed_export_test_data(db, games)
+        assert first == second
+        assert first["participant_counts_per_quiz"] == [21, 21, 21, 21, 50]
+        assert db.scalar(select(func.count(Quiz.id))) == 5
+
+        quiz_id = first["quiz_ids"][-1]
+        quiz = db.get(Quiz, quiz_id)
+        assert quiz is not None
+        attempts = db.scalars(select(QuizAttempt).where(QuizAttempt.quiz_id == quiz_id)).all()
+        assert len(attempts) == 50
+        assert {int(attempt.note_sur_20) for attempt in attempts} == set(range(21))
+        assert all(_score_quiz(quiz, attempt.reponses) == attempt.note_sur_20 for attempt in attempts)
+        assert quiz.titre == DEMO_GAME_TITLE
 
     engine.dispose()

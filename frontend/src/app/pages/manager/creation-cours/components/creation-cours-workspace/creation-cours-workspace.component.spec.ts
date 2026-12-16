@@ -444,20 +444,51 @@ describe('CreationCoursWorkspaceComponent', () => {
     expect(workspace.vue).toBe('pdf');
   });
 
-  it('ouvre l’import du contenu DOCX après la validation de la structure retenue', () => {
+  it('enregistre immédiatement le DOCX après la validation de sa structure', () => {
+    workspace.vue = 'source';
+    workspace.documentSelection = new File(['docx'], 'cours.docx');
+    workspace.documentSelectionPeutExtraire = true;
     workspace.peutImporterContenusDocx = true;
-    workspace.modulesGestion = [
+    workspace.modules = [
       {
         code: '01',
         titre: 'Module retenu',
         lecons: [{ code: '01.1', titre: 'Chapitre retenu', complete: false, contenu: '' }],
       },
     ];
+    const sauvegardeDepuisApercu = vi.fn();
+    workspace.sauvegardeDepuisApercuDemandee.subscribe(sauvegardeDepuisApercu);
 
     workspace.enregistrerDepuisStructure();
 
-    expect(workspace.vue).toBe('docx');
-    expect(workspace.vueParcoursDocument).toBe('docx');
+    expect(workspace.vue).toBe('source');
+    expect(sauvegardeDepuisApercu).toHaveBeenCalledOnce();
+  });
+
+  it('déclenche la sauvegarde directe du DOCX depuis le bouton global', () => {
+    workspace.vue = 'source';
+    workspace.documentSelection = new File(['docx'], 'cours.docx');
+    workspace.documentSelectionPeutExtraire = true;
+    workspace.peutImporterContenusDocx = true;
+    workspace.modules = [
+      {
+        code: '01',
+        titre: 'Module DOCX',
+        lecons: [{ code: '01.1', titre: 'Chapitre DOCX', complete: false, contenu: '' }],
+      },
+    ];
+    const structureValidee = vi.fn();
+    const sauvegardeDepuisApercu = vi.fn();
+    workspace.structureValidee.subscribe(structureValidee);
+    workspace.sauvegardeDepuisApercuDemandee.subscribe(sauvegardeDepuisApercu);
+
+    expect(workspace.structureSuffisante).toBe(true);
+
+    workspace.enregistrerGlobalement();
+
+    expect(workspace.vue).toBe('source');
+    expect(structureValidee).toHaveBeenCalledOnce();
+    expect(sauvegardeDepuisApercu).toHaveBeenCalledOnce();
   });
 
   it('migre toute la table vers les sources récupérées sans quitter la sélection', () => {
