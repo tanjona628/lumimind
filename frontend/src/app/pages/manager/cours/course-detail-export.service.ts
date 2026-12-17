@@ -620,7 +620,8 @@ function updateApplicationChartRanges(xml: string, lastDataRow: number): string 
       /((?:'Données'|Données)!\$[A-Z]{1,3}\$4:\$[A-Z]{1,3}\$)\d+/g,
       `$1${lastDataRow}`,
     )
-    .replace(/<c:(?:numCache|strCache)>[\s\S]*?<\/c:(?:numCache|strCache)>/g, '');
+    // Keep series-name caches so WPS respects the template's hidden legend entries.
+    .replace(/<c:numCache>[\s\S]*?<\/c:numCache>/g, '');
 }
 
 function writeDetailedRows(xml: string, rows: DetailedExportRow[]): string {

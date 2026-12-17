@@ -108,7 +108,7 @@ function createApplicationTemplate(): Uint8Array {
     'xl/tables/table4.xml': strToU8('<table ref="A3:U5"><autoFilter ref="A3:U5"/></table>'),
     'xl/workbook.xml': strToU8('<workbook><calcPr calcId="1"/></workbook>'),
     'xl/charts/chart1.xml': strToU8(
-      '<chart><c:f>\'Données\'!$A$4:$A$24</c:f><c:numCache><c:ptCount val="21"/></c:numCache></chart>',
+      '<chart><c:legend><c:legendEntry><c:idx val="0"/><c:delete val="1"/></c:legendEntry></c:legend><c:ser><c:tx><c:strRef><c:f>Données!$J$3</c:f><c:strCache><c:ptCount val="1"/><c:pt idx="0"><c:v>Zone rouge_1</c:v></c:pt></c:strCache></c:strRef></c:tx></c:ser><c:f>\'Données\'!$A$4:$A$24</c:f><c:numCache><c:ptCount val="21"/></c:numCache></chart>',
     ),
   });
 }
@@ -129,6 +129,17 @@ describe('buildDetailedWorkbook', () => {
     expect(
       acceptedThresholdForQuiz(createQuiz({ maxScore: 12, passingGrade: 50 })),
     ).toBe(6);
+  });
+
+  it('preserves chart series names and hidden legend entries while clearing stale values', () => {
+    const result = unzipSync(
+      buildDetailedWorkbook(createApplicationTemplate(), [], 'Cours', 'QCM'),
+    );
+    const chart = strFromU8(result['xl/charts/chart1.xml']);
+
+    expect(chart).toContain('Zone rouge_1');
+    expect(chart).toContain('<c:delete val="1"/>');
+    expect(chart).not.toContain('numCache');
   });
 
   it('uses the detailed application template and writes only the selected quiz data', () => {
@@ -214,6 +225,8 @@ describe('buildDetailedWorkbook', () => {
     expect(strFromU8(result['xl/tables/table4.xml'])).toContain('ref="A3:U4"');
     expect(strFromU8(result['xl/charts/chart1.xml'])).toContain('$A$4:$A$4');
     expect(strFromU8(result['xl/charts/chart1.xml'])).not.toContain('numCache');
+    expect(strFromU8(result['xl/charts/chart1.xml'])).toContain('Zone rouge_1');
+    expect(strFromU8(result['xl/charts/chart1.xml'])).toContain('<c:delete val="1"/>');
   });
 
   it('fills the current detailed table and recalculates the control card from real learners', () => {

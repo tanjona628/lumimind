@@ -3,7 +3,7 @@
 Depuis le dossier backend :
   python -m app.seed.seed --print
   python -m app.seed.seed --json app/seed/generated  # cinq fichiers, un par QCM
-  infisical run -- python -m app.seed.seed --insert
+  infisical run --env=dev -- python -m app.seed.seed --insert
 """
 from __future__ import annotations
 
