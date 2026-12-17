@@ -714,6 +714,8 @@ class SurveyResponse(Base):
         ForeignKey("utilisateurs.id", ondelete="SET NULL")
     )
     reponses: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    date_lancement: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    adresse_ip: Mapped[str | None] = mapped_column(String(45))
     soumise_le: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 

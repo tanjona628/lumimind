@@ -4,7 +4,7 @@ from sqlalchemy import update
 from sqlalchemy.orm import Session
 
 from app.models.entities import EvaluationTest, Survey
-from app.schemas.entities import PublicationScheduleUpdate
+from app.schemas.entities import PublicationScheduleUpdate, SurveyPublicationScheduleUpdate
 
 
 def _utc(value: datetime) -> datetime:
@@ -15,13 +15,15 @@ def update_survey_schedule(
     db: Session,
     survey_id: str,
     manager_id: str,
-    schedule: PublicationScheduleUpdate,
+    schedule: SurveyPublicationScheduleUpdate,
 ) -> Survey:
     survey = db.get(Survey, survey_id)
     if survey is None or survey.cree_par != manager_id:
         raise ValueError("Sondage introuvable ou vous n'en êtes pas le créateur.")
     if survey.statut == "PUBLIE":
         raise ValueError("Un sondage déjà publié ne peut pas être reprogrammé.")
+    if not schedule.allUsers and not schedule.assignedUserIds and not schedule.assignedGroupIds:
+        raise ValueError("Assignez au moins un destinataire avant la publication.")
 
     publication_date = schedule.date_publication_prevue
     if publication_date is not None:
@@ -34,7 +36,45 @@ def update_survey_schedule(
     elif survey.statut == "PLANIFIE":
         survey.statut = "VALIDE_N1"
 
+    end_date_supplied = "date_fin_publication" in schedule.model_fields_set
+    end_date = schedule.date_fin_publication
+    if end_date_supplied and end_date is not None:
+        end_date = _utc(end_date)
+        if end_date <= datetime.now(timezone.utc):
+            raise ValueError("La date de fin doit être dans le futur.")
+        if publication_date is not None and end_date <= publication_date:
+            raise ValueError("La date de fin doit être postérieure à la date de publication.")
+
     survey.date_publication_prevue = publication_date
+    settings = dict(survey.settings or {})
+    if end_date_supplied:
+        settings["availableUntil"] = end_date.isoformat() if end_date else ""
+    if "welcomeMessage" in schedule.model_fields_set:
+        settings["welcomeMessage"] = schedule.welcomeMessage or ""
+    if "completionMessage" in schedule.model_fields_set:
+        settings["completionMessage"] = schedule.completionMessage or ""
+    if "responseMode" in schedule.model_fields_set and schedule.responseMode is not None:
+        settings["responseMode"] = schedule.responseMode
+    if (
+        "allowSurveyEditingAfterPublication" in schedule.model_fields_set
+        and schedule.allowSurveyEditingAfterPublication is not None
+    ):
+        settings["allowSurveyEditingAfterPublication"] = (
+            schedule.allowSurveyEditingAfterPublication
+        )
+    manager_creation = settings.get("managerCreation")
+    if not isinstance(manager_creation, dict):
+        manager_creation = {}
+    settings["managerCreation"] = {
+        **manager_creation,
+        "assignation": {
+            "userIds": list(dict.fromkeys(schedule.assignedUserIds)),
+            "groupIds": list(dict.fromkeys(schedule.assignedGroupIds)),
+            "allUsers": schedule.allUsers,
+            "excludedUserIds": list(dict.fromkeys(schedule.excludedUserIds)),
+        },
+    }
+    survey.settings = settings
     db.commit()
     db.refresh(survey)
     return survey

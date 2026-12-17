@@ -59,12 +59,6 @@
         } @placeholder {
           <p class="m-0 p-[18px] text-body-sm text-muted" role="status">Chargement de l’éditeur des consignes…</p>
         }
-      } @else if (menuActif === 'Publication & planification') {
-        @defer {
-          <app-publication-planification />
-        } @placeholder {
-          <p class="m-0 p-[18px] text-body-sm text-muted" role="status">Chargement de la planification…</p>
-        }
       } @else if (menuActif === 'Tests') {
         @defer {
           <app-manager-tests

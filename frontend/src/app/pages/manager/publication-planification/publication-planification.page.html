@@ -274,13 +274,17 @@
           @if ((item.type === 'quiz' || item.type === 'cours') && publicationPossible) {
             <section class="publication-section quiz-audience-section">
               <div>
-                <h3>{{ item.type === 'cours' ? 'Personnes assignées aux consignes' : 'Personnes qui pourront faire le QCM' }}</h3>
+                <h3>
+                  {{ item.type === 'cours' ? 'Personnes assignées aux consignes' : 'Personnes qui pourront faire le QCM' }}
+                </h3>
                 <p>
                   Sélectionnez les utilisateurs ou groupes autorisés à accéder au contenu.
                 </p>
               </div>
               <app-quiz-audience-selector
                 [settings]="quizAudienceSettings"
+                [contenu]="item.type === 'cours' ? 'cours' : 'quiz'"
+                [modePlanification]="true"
                 [personnesConnues]="item.type === 'cours' ? item.cours?.assignations ?? [] : []"
               />
             </section>
@@ -291,7 +295,9 @@
               <h3>Publication du {{ nomContenu(item.type) }}</h3>
               <p>
                 Choisissez la date de début de publication.
-                @if (item.type === 'quiz') {
+                @if (item.type === 'sondage') {
+                  Le sondage sera publié automatiquement à la date choisie.
+                } @else if (item.type === 'quiz') {
                   Le jour même, le QCM est publié immédiatement.
                 } @else {
                   La date du jour lance la publication dès que le planificateur traite le contenu.
@@ -357,7 +363,9 @@
                 class="secondary-action"
                 [disabled]="
                   sauvegardeEnCours ||
-                  (!publicationPossible && !(item.type === 'quiz' && item.statut === 'PUBLIE'))
+                  (!publicationPossible &&
+                    !(item.type === 'quiz' && item.statut === 'PUBLIE') &&
+                    !(item.type === 'sondage' && !datePublication))
                 "
                 (click)="enregistrerPlanning()"
               >

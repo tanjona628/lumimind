@@ -281,7 +281,7 @@ def _survey_payload() -> dict:
             "access": "LINK",
             "responseMode": "ANONYMOUS",
             "oneResponsePerParticipant": True,
-            "allowResponseEditing": False,
+            "allowSurveyEditingAfterPublication": False,
             "randomizeQuestions": False,
             "showProgressBar": True,
             "responseLimit": 100,
@@ -2570,9 +2570,26 @@ def test_survey_create_update_publish_and_delete_are_persisted(
     assessment_client: TestClient,
 ):
     app.dependency_overrides[dependencies.decode_access_token] = lambda: _roles("manager")
-    created = assessment_client.post("/api/surveys", json=_survey_payload())
+    survey_payload = _survey_payload()
+    survey_payload["settings"]["allowSurveyEditingAfterPublication"] = True
+    survey_payload["settings"]["managerCreation"] = {
+        "classification": {
+            "processusId": "process-development",
+            "ligneId": "",
+            "planId": "",
+            "fonctionId": "",
+            "libelles": {
+                "processus": "Développement",
+                "ligne": "",
+                "plan": "",
+                "fonction": "",
+            },
+        }
+    }
+    created = assessment_client.post("/api/surveys", json=survey_payload)
     assert created.status_code == 201
     survey = created.json()
+    assert survey["settings"]["category"] == "Développement"
     assert survey["questions"][0]["matrixColumns"][2]["label"] == "Très satisfaisant"
 
     listed = assessment_client.get("/api/surveys")
@@ -2582,24 +2599,165 @@ def test_survey_create_update_publish_and_delete_are_persisted(
     assert [item["id"] for item in mine.json()] == [survey["id"]]
 
     updated_payload = _survey_payload()
+    updated_payload["settings"]["allowSurveyEditingAfterPublication"] = True
+    updated_payload["settings"]["managerCreation"] = survey_payload["settings"]["managerCreation"]
     updated_payload["settings"]["responseLimit"] = 50
     updated = assessment_client.put(f"/api/surveys/{survey['id']}", json=updated_payload)
     assert updated.status_code == 200
     assert updated.json()["settings"]["responseLimit"] == 50
+    assert updated.json()["settings"]["category"] == "Développement"
 
-    submitted = assessment_client.post(f"/api/surveys/{survey['id']}/soumettre-validation")
-    assert submitted.status_code == 200
-    app.dependency_overrides[dependencies.decode_access_token] = lambda: _roles("admin")
-    published = assessment_client.post(f"/api/surveys/{survey['id']}/valider")
-    assert published.status_code == 200
-    assert published.json()["statut"] == "VALIDE_N1"
-
-    app.dependency_overrides[dependencies.decode_access_token] = lambda: _roles("manager")
     published = assessment_client.post(f"/api/surveys/{survey['id']}/publier")
     assert published.status_code == 200
     assert published.json()["statut"] == "PUBLIE"
+
+    updated_payload["settings"]["title"] = "Retour formation mis à jour"
+    updated_payload["questions"][0]["title"] = "Question mise à jour après publication"
+    updated = assessment_client.put(
+        f"/api/surveys/{survey['id']}",
+        json=updated_payload,
+    )
+    assert updated.status_code == 200
+    assert updated.json()["statut"] == "PUBLIE"
+    assert updated.json()["settings"]["title"] == "Retour formation mis à jour"
+
+    updated_messages = assessment_client.put(
+        f"/api/surveys/{survey['id']}/messages",
+        json={
+            "welcomeMessage": "<p>Bienvenue mise à jour.</p>",
+            "completionMessage": "<p>Merci mise à jour.</p>",
+        },
+    )
+    assert updated_messages.status_code == 200
+    assert updated_messages.json()["statut"] == "PUBLIE"
+    assert updated_messages.json()["settings"]["welcomeMessage"] == (
+        "<p>Bienvenue mise à jour.</p>"
+    )
+    assert updated_messages.json()["settings"]["completionMessage"] == (
+        "<p>Merci mise à jour.</p>"
+    )
+
+    learner_token = {**_roles("apprenant"), "sub": "test-learner-subject"}
+    app.dependency_overrides[dependencies.decode_access_token] = lambda: learner_token
+    participant_view = assessment_client.get(
+        f"/api/surveys/{survey['id']}/questionnaire"
+    )
+    assert participant_view.status_code == 200
+    assert participant_view.json()["survey"]["settings"]["title"] == "Retour formation mis à jour"
+    assert participant_view.json()["survey"]["settings"]["category"] == "Développement"
+    assert participant_view.json()["survey"]["settings"]["welcomeMessage"] == (
+        "<p>Bienvenue mise à jour.</p>"
+    )
+    assert participant_view.json()["survey"]["settings"]["completionMessage"] == (
+        "<p>Merci mise à jour.</p>"
+    )
+    assert participant_view.json()["survey"]["questions"][0]["title"] == (
+        "Question mise à jour après publication"
+    )
+    assert participant_view.json()["answers"] is None
+    published_surveys = assessment_client.get("/api/surveys/publies")
+    assert published_surveys.status_code == 200
+    assert published_surveys.json()[0]["category"] == "Développement"
+
+    answers = {"s-q-1": {"row-1": "col-1", "row-2": "col-2"}}
+    first_submission = assessment_client.post(
+        f"/api/surveys/{survey['id']}/responses",
+        json={"answers": answers},
+    )
+    assert first_submission.status_code == 200
+    second_submission = assessment_client.post(
+        f"/api/surveys/{survey['id']}/responses",
+        json={"answers": {"s-q-1": {"row-1": "col-3", "row-2": "col-3"}}},
+    )
+    assert second_submission.status_code == 409
+
+    app.dependency_overrides[dependencies.decode_access_token] = lambda: _roles("manager")
+    exported = assessment_client.get(f"/api/surveys/{survey['id']}/responses/export")
+    assert exported.status_code == 200
+    anonymous_response = exported.json()["responses"][0]
+    assert exported.json()["responseMode"] == "ANONYMOUS"
+    assert anonymous_response["name"] is None
+    assert anonymous_response["matricule"] is None
+    assert anonymous_response["ipAddress"] == "testclient"
+    assert anonymous_response["startedAt"] is not None
+    assert anonymous_response["submittedAt"] is not None
+    assert anonymous_response["answers"]["s-q-1"] == (
+        "Contenu: À améliorer; Exercices: Satisfaisant"
+    )
     cannot_delete_published = assessment_client.delete(f"/api/surveys/{survey['id']}")
     assert cannot_delete_published.status_code == 409
+
+
+def test_identified_survey_export_includes_identity_and_timing(
+    assessment_client: TestClient,
+):
+    app.dependency_overrides[dependencies.decode_access_token] = lambda: _roles("manager")
+    payload = _survey_payload()
+    payload["settings"]["responseMode"] = "IDENTIFIED"
+    survey = assessment_client.post("/api/surveys", json=payload).json()
+    assert assessment_client.post(f"/api/surveys/{survey['id']}/publier").status_code == 200
+
+    app.dependency_overrides[dependencies.decode_access_token] = lambda: {
+        **_roles("apprenant"),
+        "sub": "test-learner-subject",
+    }
+    started_at = (datetime.now(timezone.utc) - timedelta(minutes=3)).isoformat()
+    submitted = assessment_client.post(
+        f"/api/surveys/{survey['id']}/responses",
+        json={
+            "startedAt": started_at,
+            "answers": {"s-q-1": {"row-1": "col-1", "row-2": "col-2"}},
+        },
+    )
+    assert submitted.status_code == 200
+
+    app.dependency_overrides[dependencies.decode_access_token] = lambda: _roles("manager")
+    exported = assessment_client.get(f"/api/surveys/{survey['id']}/responses/export")
+    assert exported.status_code == 200
+    response = exported.json()["responses"][0]
+    assert exported.json()["responseMode"] == "IDENTIFIED"
+    assert response["name"] == "Learner"
+    assert response["matricule"] == "test-matricule"
+    assert response["ipAddress"] == "testclient"
+    assert response["durationSeconds"] >= 179
+
+
+def test_published_survey_cannot_be_edited_when_setting_is_disabled(
+    assessment_client: TestClient,
+):
+    app.dependency_overrides[dependencies.decode_access_token] = lambda: _roles("manager")
+    created = assessment_client.post("/api/surveys", json=_survey_payload())
+    survey_id = created.json()["id"]
+    published = assessment_client.post(f"/api/surveys/{survey_id}/publier")
+    assert published.status_code == 200
+
+    payload = _survey_payload()
+    payload["settings"]["title"] = "Modification non autorisée"
+    response = assessment_client.put(f"/api/surveys/{survey_id}", json=payload)
+    messages = assessment_client.put(
+        f"/api/surveys/{survey_id}/messages",
+        json={"welcomeMessage": "Bienvenue.", "completionMessage": "Merci."},
+    )
+
+    assert response.status_code == 409
+    assert messages.status_code == 200
+    assert messages.json()["settings"]["welcomeMessage"] == "Bienvenue."
+
+
+def test_published_survey_cannot_be_edited_when_setting_is_disabled(
+    assessment_client: TestClient,
+):
+    app.dependency_overrides[dependencies.decode_access_token] = lambda: _roles("manager")
+    created = assessment_client.post("/api/surveys", json=_survey_payload())
+    survey_id = created.json()["id"]
+    published = assessment_client.post(f"/api/surveys/{survey_id}/publier")
+    assert published.status_code == 200
+
+    payload = _survey_payload()
+    payload["settings"]["title"] = "Modification non autorisée"
+    response = assessment_client.put(f"/api/surveys/{survey_id}", json=payload)
+
+    assert response.status_code == 409
 
 
 def test_survey_hierarchy_persists_groups_questions_and_order(
@@ -2879,16 +3037,17 @@ def test_test_requires_validation_before_scheduled_or_immediate_publication(
     assert published.json()["publie_le"] is not None
 
 
-def test_survey_can_be_scheduled_after_admin_validation(assessment_client: TestClient):
+def test_survey_is_validated_on_creation_and_can_be_scheduled(assessment_client: TestClient):
     created = assessment_client.post("/api/surveys", json=_survey_payload())
+    assert created.status_code == 201
+    assert created.json()["statut"] == "VALIDE_N1"
     survey_id = created.json()["id"]
-    submitted = assessment_client.post(f"/api/surveys/{survey_id}/soumettre-validation")
-    assert submitted.status_code == 200
 
-    app.dependency_overrides[dependencies.decode_access_token] = lambda: _roles("admin")
-    validated = assessment_client.post(f"/api/surveys/{survey_id}/valider")
-    assert validated.status_code == 200
-    assert validated.json()["statut"] == "VALIDE_N1"
+    edited_payload = _survey_payload()
+    edited_payload["settings"]["title"] = "Sondage validé modifié"
+    edited = assessment_client.put(f"/api/surveys/{survey_id}", json=edited_payload)
+    assert edited.status_code == 200
+    assert edited.json()["statut"] == "VALIDE_N1"
 
     app.dependency_overrides[dependencies.decode_access_token] = lambda: _roles("manager")
     scheduled = assessment_client.put(
@@ -2896,12 +3055,31 @@ def test_survey_can_be_scheduled_after_admin_validation(assessment_client: TestC
         json={
             "date_publication_prevue": (
                 datetime.now(timezone.utc) + timedelta(days=1)
-            ).isoformat()
+            ).isoformat(),
+            "date_fin_publication": (
+                datetime.now(timezone.utc) + timedelta(days=2)
+            ).isoformat(),
+            "assignedUserIds": ["survey-recipient"],
+            "welcomeMessage": "Bienvenue.",
+            "completionMessage": "Merci.",
+            "responseMode": "IDENTIFIED",
+            "allowSurveyEditingAfterPublication": True,
         },
     )
     assert scheduled.status_code == 200
     assert scheduled.json()["statut"] == "PLANIFIE"
     assert scheduled.json()["date_publication_prevue"] is not None
+    assert scheduled.json()["settings"]["managerCreation"]["assignation"] == {
+        "userIds": ["survey-recipient"],
+        "groupIds": [],
+        "allUsers": False,
+        "excludedUserIds": [],
+    }
+    assert scheduled.json()["settings"]["availableUntil"] is not None
+    assert scheduled.json()["settings"]["welcomeMessage"] == "Bienvenue."
+    assert scheduled.json()["settings"]["completionMessage"] == "Merci."
+    assert scheduled.json()["settings"]["responseMode"] == "IDENTIFIED"
+    assert scheduled.json()["settings"]["allowSurveyEditingAfterPublication"] is True
 
 
 def test_survey_remains_independent_from_courses(assessment_client: TestClient):

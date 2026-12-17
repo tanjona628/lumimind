@@ -117,10 +117,13 @@ export class ApiService {
     return this.http.post<Course>(this.endpoint(`/courses/${courseId}/publier`), {});
   }
 
-  updateSurveySchedule(surveyId: string, date_publication_prevue: string | null): Observable<SurveyRecord> {
+  updateSurveySchedule(
+    surveyId: string,
+    schedule: SurveyPublicationScheduleUpdate,
+  ): Observable<SurveyRecord> {
     return this.http.put<SurveyRecord>(
       this.endpoint(`/surveys/${surveyId}/planification`),
-      { date_publication_prevue },
+      schedule,
     );
   }
 
@@ -478,6 +481,16 @@ export class ApiService {
     return this.http.put<SurveyRecord>(this.endpoint(`/surveys/${id}`), survey);
   }
 
+  updateSurveyMessages(
+    id: string,
+    messages: { welcomeMessage: string; completionMessage: string },
+  ): Observable<SurveyRecord> {
+    return this.http.put<SurveyRecord>(
+      this.endpoint(`/surveys/${id}/messages`),
+      messages,
+    );
+  }
+
   getSurveyGroups(surveyId: string): Observable<SurveyGroupDraft[]> {
     return this.http.get<SurveyGroupDraft[]>(this.endpoint(`/surveys/${surveyId}/groups`));
   }
@@ -572,10 +585,6 @@ export class ApiService {
     return this.http.post<SurveyRecord>(this.endpoint(`/surveys/${id}/publier`), {});
   }
 
-  submitSurveyForValidation(id: string): Observable<SurveyRecord> {
-    return this.http.post<SurveyRecord>(this.endpoint(`/surveys/${id}/soumettre-validation`), {});
-  }
-
   validateSurvey(id: string): Observable<SurveyRecord> {
     return this.http.post<SurveyRecord>(this.endpoint(`/surveys/${id}/valider`), {});
   }
@@ -603,10 +612,11 @@ export class ApiService {
   submitSurveyResponse(
     id: string,
     answers: Record<string, unknown>,
+    startedAt?: string,
   ): Observable<{ completed: boolean }> {
     return this.http.post<{ completed: boolean }>(
       this.endpoint(`/surveys/${id}/responses`),
-      { answers },
+      { answers, startedAt },
     );
   }
 
@@ -619,6 +629,12 @@ export class ApiService {
   getSurveyResults(id: string): Observable<SurveyResultsSummary> {
     return this.http.get<SurveyResultsSummary>(
       this.endpoint(`/surveys/${id}/responses/results`),
+    );
+  }
+
+  getSurveyResponseExport(id: string): Observable<SurveyResponseExportData> {
+    return this.http.get<SurveyResponseExportData>(
+      this.endpoint(`/surveys/${id}/responses/export`),
     );
   }
 
@@ -926,6 +942,22 @@ export interface SurveyResultsSummary {
   }>;
 }
 
+export interface SurveyResponseExportData {
+  title: string;
+  responseMode: 'ANONYMOUS' | 'IDENTIFIED';
+  questions: Array<{ id: string; title: string }>;
+  responses: Array<{
+    id: string;
+    startedAt: string | null;
+    submittedAt: string | null;
+    ipAddress: string | null;
+    durationSeconds: number | null;
+    matricule: string | null;
+    name: string | null;
+    answers: Record<string, string>;
+  }>;
+}
+
 export interface QuizCreate {
   titre: string;
   description?: string;
@@ -1193,6 +1225,15 @@ export interface QuizAudienceSettings {
   excludedUserIds: string[];
 }
 
+export interface SurveyPublicationScheduleUpdate extends QuizAudienceSettings {
+  date_publication_prevue: string | null;
+  date_fin_publication: string | null;
+  welcomeMessage: string;
+  completionMessage: string;
+  responseMode: SurveyEditorSettings['responseMode'];
+  allowSurveyEditingAfterPublication: boolean;
+}
+
 export interface QuizEditorSettings extends QuizAudienceSettings {
   title: string;
   description: string;
@@ -1227,7 +1268,8 @@ export interface SurveyEditorSettings {
   access: 'PUBLIC' | 'LINK' | 'AUTHENTICATED';
   responseMode: 'ANONYMOUS' | 'IDENTIFIED';
   oneResponsePerParticipant: boolean;
-  allowResponseEditing: boolean;
+  allowSurveyEditingAfterPublication: boolean;
+  allowResponseEditing?: boolean;
   randomizeQuestions: boolean;
   showProgressBar: boolean;
   responseLimit: number | null;

@@ -531,6 +531,7 @@ class SurveyCorrectionRequest(ApiModel):
 
 class SurveyResponseSubmission(ApiModel):
     answers: dict[str, Any] = Field(max_length=1000)
+    startedAt: datetime | None = None
 
 
 class PublicationScheduleUpdate(ApiModel):
@@ -543,6 +544,23 @@ class QuizPublicationScheduleUpdate(PublicationScheduleUpdate):
     assignedGroupIds: list[str] = Field(default_factory=list)
     allUsers: bool = False
     excludedUserIds: list[str] = Field(default_factory=list)
+
+
+class SurveyPublicationScheduleUpdate(PublicationScheduleUpdate):
+    date_fin_publication: datetime | None = None
+    assignedUserIds: list[str] = Field(default_factory=list)
+    assignedGroupIds: list[str] = Field(default_factory=list)
+    allUsers: bool = False
+    excludedUserIds: list[str] = Field(default_factory=list)
+    welcomeMessage: str | None = None
+    completionMessage: str | None = None
+    responseMode: Literal["ANONYMOUS", "IDENTIFIED"] | None = None
+    allowSurveyEditingAfterPublication: bool | None = None
+
+
+class SurveyMessagesUpdate(ApiModel):
+    welcomeMessage: str = Field(default="", max_length=100000)
+    completionMessage: str = Field(default="", max_length=100000)
 
 
 class EvaluationTestCreate(ApiModel):

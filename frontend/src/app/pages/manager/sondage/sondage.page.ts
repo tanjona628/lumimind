@@ -1,8 +1,11 @@
 import { CommonModule } from '@angular/common';
 import { ChangeDetectorRef, Component, EventEmitter, Input, OnChanges, Output, SimpleChanges, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { EditorModule, TINYMCE_SCRIPT_SRC } from '@tinymce/tinymce-angular';
+import { finalize, of, switchMap, take } from 'rxjs';
 import {
   AssessmentQuestionDraft,
+  QuizAudienceSettings,
   SurveyDraftPayload,
   SurveyEditorSettings,
   SurveyGroupDraft,
@@ -12,16 +15,20 @@ import { AssessmentCreationContext } from '../shared/assessment-creation-context
 import { SondageBuilderComponent } from './sondage-builder.component';
 import { SondageFacade, SurveyListItem } from './sondage.facade';
 import { ManagerGlobalSaveAction } from '../shared/manager-global-save-action';
+import { DatePickerComponent } from '../../../shared/date-picker.component';
+import { QuizAudienceSelectorComponent } from '../quiz/editor/quiz-audience-selector.component';
 import {
   typeSondageAvecOptions,
   typeSondageMatrice,
   typeSondageMultiChamp,
 } from './question-type-preview/sondage-question-types';
+import { createSurveyResponseWorkbook, surveyExportFilename } from './survey-response-export';
 
 @Component({
   selector: 'app-manager-sondage',
   standalone: true,
-  imports: [CommonModule, FormsModule, SondageBuilderComponent],
+  imports: [CommonModule, FormsModule, EditorModule, DatePickerComponent, QuizAudienceSelectorComponent, SondageBuilderComponent],
+  providers: [{ provide: TINYMCE_SCRIPT_SRC, useValue: '/tinymce/tinymce.min.js' }],
   templateUrl: './sondage.page.html',
   styles: [
     `
@@ -33,10 +40,24 @@ import {
   ],
 })
 export class SondagePage implements OnChanges {
+  readonly messageBienvenueEditorConfig = {
+    height: '100%',
+    min_height: 120,
+    menubar: false,
+    plugins: 'lists link',
+    toolbar:
+      'undo redo | blocks | fontfamily fontsize | bold italic underline | forecolor backcolor | ' +
+      'alignleft aligncenter alignright | bullist numlist | link | removeformat',
+    toolbar_mode: 'sliding' as const,
+    branding: false,
+    statusbar: false,
+    resize: false,
+  };
+
   @Input() creationInitiale: AssessmentCreationContext | null = null;
   @Output() creationDemandee = new EventEmitter<void>();
   editeurOuvert = false;
-  ongletEditeur: 'questions' | 'apercu' | 'parametres' = 'questions';
+  ongletEditeur: 'questions' | 'apercu' = 'questions';
   afficherApercuJson = false;
   erreur = '';
   erreurChargement = '';
@@ -45,9 +66,22 @@ export class SondagePage implements OnChanges {
   chargement = false;
   actionEnCours: string | null = null;
   sondageIdEnCours: string | null = null;
+  modificationSondagePublie = false;
   sondages: SurveyListItem[] = [];
   sondageSettings: SurveyEditorSettings = this.nouveauxParametres();
   groupes: SurveyGroupDraft[] = [];
+  sondageAPlanifier: SurveyListItem | null = null;
+  modeModificationMessages = false;
+  audienceSondage: QuizAudienceSettings = this.audienceParDefaut();
+  datePublicationSondage = '';
+  dateFinPublicationSondage = '';
+  messageBienvenueSondage = '';
+  messageRemerciementSondage = '';
+  confidentialiteSondage: SurveyEditorSettings['responseMode'] = 'ANONYMOUS';
+  autoriserModificationSondagePublie = false;
+  sauvegardePlanificationEnCours = false;
+  publicationImmediateEnCours = false;
+  erreurPlanification = '';
 
   get questions(): AssessmentQuestionDraft[] {
     return this.groupes.flatMap((groupe) => groupe.questions);
@@ -56,7 +90,7 @@ export class SondagePage implements OnChanges {
   get globalSaveAction(): ManagerGlobalSaveAction | null {
     if (!this.editeurOuvert || this.sondageSelectionne) return null;
     return {
-      label: 'Enregistrer',
+      label: this.modificationSondagePublie ? 'Appliquer les modifications' : 'Enregistrer',
       savingLabel: 'Enregistrement…',
       disabled: this.chargement,
       saving: this.chargement,
@@ -85,6 +119,10 @@ export class SondagePage implements OnChanges {
 
   // État de l'aperçu détaillé
   sondageSelectionne: SurveyListItem | null = null;
+  nombreReponsesSondage: number | null = null;
+  chargementNombreReponses = false;
+  exportReponsesEnCours = false;
+  erreurExportReponses = '';
 
   private nouveauxParametres(): SurveyEditorSettings {
     return {
@@ -95,7 +133,7 @@ export class SondagePage implements OnChanges {
       access: 'LINK',
       responseMode: 'ANONYMOUS',
       oneResponsePerParticipant: true,
-      allowResponseEditing: false,
+      allowSurveyEditingAfterPublication: false,
       randomizeQuestions: false,
       showProgressBar: true,
       responseLimit: null,
@@ -155,9 +193,11 @@ export class SondagePage implements OnChanges {
     this.erreur = '';
     this.message = '';
     this.sondageIdEnCours = null;
+    this.modificationSondagePublie = false;
     this.sondageSettings = this.nouveauxParametres();
     this.sondageSettings.title = context.titre;
     this.sondageSettings.description = context.description;
+    this.sondageSettings.category = context.plpf.libelles.processus;
     this.groupes = [
       {
         id: this.nouvelIdGroupe(),
@@ -173,52 +213,104 @@ export class SondagePage implements OnChanges {
   chargerExempleSondage(): void {
     this.sondageSettings = {
       ...this.nouveauxParametres(),
-      title: 'Retour sur la formation sécurité machine',
+      title: 'Exemple — retour sur la formation sécurité machine',
       description:
-        'Questionnaire anonyme pour améliorer les prochaines sessions. Durée estimée : 2 minutes.',
+        'Questionnaire de démonstration pour tester les différents types de réponses et la logique conditionnelle.',
       category: 'Formation / Sécurité',
       access: 'LINK',
       responseMode: 'ANONYMOUS',
       oneResponsePerParticipant: true,
+      allowSurveyEditingAfterPublication: true,
       showProgressBar: true,
-      completionMessage: 'Merci, votre retour contribuera à améliorer la formation.',
+      responseLimit: 100,
+      welcomeMessage:
+        '<p>Vos réponses nous aideront à <strong>améliorer les prochaines formations</strong>.</p>',
+      completionMessage:
+        '<p><strong>Merci pour votre participation !</strong> Vos suggestions seront prises en compte.</p>',
     };
+
+    const participation = this.questionEditor.createQuestion('SINGLE_CHOICE', 'SURVEY');
+    participation.title = 'Avez-vous participé à la formation sécurité machine ?';
+    participation.options[0].label = 'Oui';
+    participation.options[1].label = 'Non';
+    participation.required = true;
+
     const rating = this.questionEditor.createQuestion('RATING', 'SURVEY');
-    rating.title = 'Dans quelle mesure la formation vous a-t-elle aidé à identifier les risques ?';
-    rating.description = '1 = pas du tout, 5 = énormément';
+    rating.title = 'Comment évaluez-vous la formation ?';
+    rating.description = '1 = pas du tout satisfait, 5 = très satisfait';
     rating.minimum = 1;
     rating.maximum = 5;
     rating.required = true;
-    const choice = this.questionEditor.createQuestion('SINGLE_CHOICE', 'SURVEY');
-    choice.title = 'Quel sujet souhaitez-vous approfondir ?';
-    choice.options = [
-      { id: `${choice.id}-a`, label: 'Consignation des énergies' },
-      { id: `${choice.id}-b`, label: 'Équipements de protection' },
-      { id: `${choice.id}-c`, label: 'Signalement des situations dangereuses' },
-      { id: `${choice.id}-d`, label: 'Aucun sujet particulier' },
+    rating.visibleIf = {
+      logic: 'AND',
+      rules: [{ source: participation.id, op: '==', value: participation.options[0].id }],
+    };
+
+    const topics = this.questionEditor.createQuestion('MULTIPLE_CHOICE', 'SURVEY');
+    topics.title = 'Quels sujets souhaitez-vous approfondir ?';
+    topics.options = [
+      { id: `${topics.id}-topic-lockout`, label: 'Consignation des énergies' },
+      { id: `${topics.id}-topic-equipment`, label: 'Équipements de protection' },
+      { id: `${topics.id}-topic-practice`, label: 'Pratique en atelier' },
+      { id: `${topics.id}-topic-reporting`, label: 'Signalement des risques' },
     ];
+    topics.visibleIf = {
+      logic: 'AND',
+      rules: [{ source: participation.id, op: '==', value: participation.options[0].id }],
+    };
+
+    const comments = this.questionEditor.createQuestion('LONG_TEXT', 'SURVEY');
+    comments.title = 'Que faudrait-il améliorer ?';
+    comments.required = false;
+    comments.visibleIf = {
+      logic: 'OR',
+      rules: [
+        { source: rating.id, op: '<=', value: 2 },
+        { source: topics.id, op: 'includes', value: `${topics.id}-topic-practice` },
+      ],
+    };
+
     const nps = this.questionEditor.createQuestion('NPS', 'SURVEY');
     nps.title = 'Recommanderiez-vous cette formation à un collègue ?';
     nps.minimum = 0;
     nps.maximum = 10;
     nps.required = true;
-    const comment = this.questionEditor.createQuestion('LONG_TEXT', 'SURVEY');
-    comment.title = 'Quel changement concret proposeriez-vous pour la prochaine session ?';
-    comment.required = false;
+    nps.visibleIf = {
+      logic: 'AND',
+      rules: [{ source: participation.id, op: '==', value: participation.options[0].id }],
+    };
+
+    const nextStep = this.questionEditor.createQuestion('SHORT_TEXT', 'SURVEY');
+    nextStep.title = 'Quelle prochaine étape ou formation vous serait utile ?';
+    nextStep.required = false;
+
     this.groupes = [
       {
         id: this.nouvelIdGroupe(),
-        titre: 'Participation',
+        titre: 'Votre expérience',
         description: '',
         ordre: 0,
-        questions: [rating, choice],
+        questions: [participation, rating, topics, comments, nps],
       },
       {
         id: this.nouvelIdGroupe(),
-        titre: 'Votre avis',
+        titre: 'La suite',
         description: '',
         ordre: 1,
-        questions: [nps, comment],
+        visibleIf: {
+          logic: 'OR',
+          rules: [
+            { source: participation.id, op: '==', value: participation.options[1].id },
+            {
+              logic: 'AND',
+              rules: [
+                { source: rating.id, op: '>=', value: 4 },
+                { source: nps.id, op: '>=', value: 8 },
+              ],
+            },
+          ],
+        },
+        questions: [nextStep],
       },
     ];
     this.erreur = '';
@@ -234,21 +326,18 @@ export class SondagePage implements OnChanges {
             fonctionId: this.creationInitiale.plpf.fonction_id,
             libelles: { ...this.creationInitiale.plpf.libelles },
           },
-          assignation: this.creationInitiale.assignation
-            ? {
-                ...this.creationInitiale.assignation,
-                userIds: [...this.creationInitiale.assignation.userIds],
-                groupIds: [...this.creationInitiale.assignation.groupIds],
-                excludedUserIds: [...this.creationInitiale.assignation.excludedUserIds],
-              }
-            : undefined,
         }
       : this.sondageSettings.managerCreation;
+    const categoriePlpf = managerCreation?.classification?.libelles?.processus?.trim();
     return {
       schemaVersion: '1.0',
       standard: 'LUMIMIND_ASSESSMENT_V1',
       kind: 'SURVEY',
-      settings: { ...this.sondageSettings, managerCreation },
+      settings: {
+        ...this.sondageSettings,
+        ...(categoriePlpf ? { category: categoriePlpf } : {}),
+        managerCreation,
+      },
       questions: this.questions.map((question) => ({
         ...question,
         options: question.options.map((option) => ({ ...option })),
@@ -361,17 +450,35 @@ export class SondagePage implements OnChanges {
         this.editeurOuvert = false;
         this.afficherApercuJson = false;
         this.sondageIdEnCours = null;
-        this.message = 'Le sondage a été enregistré en brouillon.';
+        this.message = this.modificationSondagePublie
+          ? 'Les modifications du sondage publié ont été appliquées.'
+          : 'Le sondage a été enregistré et validé.';
+        this.modificationSondagePublie = false;
+        this.changeDetector.markForCheck();
       },
       error: (error) => {
         this.chargement = false;
-        this.erreur = error.error?.detail ?? 'Impossible d’enregistrer le brouillon du sondage.';
+        this.erreur = error.error?.detail ?? 'Impossible d’enregistrer le sondage.';
+        this.changeDetector.markForCheck();
       },
     });
   }
 
   ouvrirSondage(sondage: SurveyListItem): void {
-    if (sondage.status !== 'Brouillon' && sondage.status !== 'Correction requise') return;
+    if (
+      sondage.status !== 'Brouillon' &&
+      sondage.status !== 'Validé' &&
+      sondage.status !== 'Correction requise' &&
+      sondage.status !== 'Actif'
+    ) {
+      return;
+    }
+    if (
+      sondage.status === 'Actif' &&
+      sondage.payload.settings.allowSurveyEditingAfterPublication !== true
+    ) {
+      return;
+    }
     this.sondageSettings = { ...sondage.payload.settings };
     this.groupes = sondage.payload.groups?.length
       ? sondage.payload.groups.map((groupe, index) => ({
@@ -390,9 +497,11 @@ export class SondagePage implements OnChanges {
         ];
     this.editeurOuvert = true;
     this.sondageIdEnCours = sondage.id;
+    this.modificationSondagePublie = sondage.status === 'Actif';
     this.commentaireCorrectionSondage = sondage.commentaireCorrection ?? '';
     this.ongletEditeur = 'questions';
     this.afficherApercuJson = false;
+    this.message = '';
     this.erreur = '';
   }
 
@@ -408,31 +517,20 @@ export class SondagePage implements OnChanges {
     });
   }
 
-  soumettreSondagePourValidation(sondage: SurveyListItem): void {
-    this.actionEnCours = sondage.id;
-    this.sondageFacade.submitForValidation(sondage.id).subscribe({
-      next: (updated) => {
-        this.sondages = this.sondages.map((item) => (item.id === updated.id ? updated : item));
-        this.message = 'Le sondage a été soumis à la validation.';
-        this.commentaireCorrectionSondage = '';
-        this.actionEnCours = null;
-      },
-      error: (error) => {
-        this.erreurChargement =
-          error.error?.detail ?? 'Impossible de soumettre le sondage à la validation.';
-        this.actionEnCours = null;
-      },
-    });
-  }
-
   supprimerSondage(sondage: SurveyListItem): void {
+    if (this.actionEnCours) return;
+    this.actionEnCours = sondage.id;
+    this.message = '';
+    this.erreurChargement = '';
     this.sondageFacade.delete(sondage.id).subscribe({
       next: () => {
         this.sondages = this.sondages.filter((item) => item.id !== sondage.id);
         this.message = 'Le brouillon a été supprimé.';
+        this.actionEnCours = null;
       },
       error: (error) => {
         this.erreurChargement = error.error?.detail ?? 'Impossible de supprimer le brouillon.';
+        this.actionEnCours = null;
       },
     });
   }
@@ -466,10 +564,292 @@ export class SondagePage implements OnChanges {
 
   ouvrirSondageApercu(sondage: SurveyListItem): void {
     this.sondageSelectionne = sondage;
+    this.nombreReponsesSondage = null;
+    this.erreurExportReponses = '';
+    this.chargementNombreReponses = true;
+    this.sondageFacade
+      .getResponseCount(sondage.id)
+      .pipe(
+        take(1),
+        finalize(() => {
+          this.chargementNombreReponses = false;
+          this.changeDetector.markForCheck();
+        }),
+      )
+      .subscribe({
+        next: (results) => {
+          this.nombreReponsesSondage = results.responseCount;
+          this.changeDetector.markForCheck();
+        },
+        error: (error) => {
+          this.erreurExportReponses =
+            error.error?.detail ?? 'Impossible de vérifier les réponses du sondage.';
+          this.changeDetector.markForCheck();
+        },
+      });
+  }
+
+  exporterReponsesSondage(): void {
+    const survey = this.sondageSelectionne;
+    if (!survey || this.exportReponsesEnCours || !this.nombreReponsesSondage) return;
+    this.exportReponsesEnCours = true;
+    this.erreurExportReponses = '';
+    this.sondageFacade
+      .exportResponses(survey.id)
+      .pipe(
+        take(1),
+        finalize(() => {
+          this.exportReponsesEnCours = false;
+          this.changeDetector.markForCheck();
+        }),
+      )
+      .subscribe({
+        next: (data) => {
+          const bytes = createSurveyResponseWorkbook(data);
+          const buffer = new ArrayBuffer(bytes.byteLength);
+          new Uint8Array(buffer).set(bytes);
+          const blob = new Blob([buffer], {
+            type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+          });
+          const url = URL.createObjectURL(blob);
+          const link = document.createElement('a');
+          link.href = url;
+          link.download = surveyExportFilename(data.title);
+          link.click();
+          window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+        },
+        error: (error) => {
+          this.erreurExportReponses =
+            error.error?.detail ?? 'Impossible d’exporter les réponses du sondage.';
+          this.changeDetector.markForCheck();
+        },
+      });
+  }
+
+  demanderPlanification(sondage: SurveyListItem): void {
+    if (sondage.status !== 'Validé' && sondage.status !== 'Programmée') return;
+    this.sondageAPlanifier = sondage;
+    this.modeModificationMessages = false;
+    this.datePublicationSondage = this.versDateSeuleLocale(sondage.datePublicationPrevue);
+    this.dateFinPublicationSondage = this.versDateSeuleLocale(
+      sondage.payload.settings.availableUntil,
+    );
+    this.messageBienvenueSondage = sondage.payload.settings.welcomeMessage;
+    this.messageRemerciementSondage = sondage.payload.settings.completionMessage;
+    this.confidentialiteSondage = sondage.payload.settings.responseMode;
+    this.autoriserModificationSondagePublie =
+      sondage.payload.settings.allowSurveyEditingAfterPublication ?? false;
+    const assignation = sondage.payload.settings.managerCreation?.assignation;
+    this.audienceSondage = {
+      assignedUserIds: [...(assignation?.userIds ?? [])],
+      assignedGroupIds: [...(assignation?.groupIds ?? [])],
+      allUsers: assignation?.allUsers ?? false,
+      excludedUserIds: [...(assignation?.excludedUserIds ?? [])],
+    };
+    this.erreurPlanification = '';
+  }
+
+  demanderModificationMessages(sondage: SurveyListItem): void {
+    if (sondage.status !== 'Actif') return;
+    this.sondageAPlanifier = sondage;
+    this.modeModificationMessages = true;
+    this.messageBienvenueSondage = sondage.payload.settings.welcomeMessage ?? '';
+    this.messageRemerciementSondage = sondage.payload.settings.completionMessage ?? '';
+    this.erreurPlanification = '';
+  }
+
+  fermerPlanificationSondage(): void {
+    if (this.sauvegardePlanificationEnCours) return;
+    this.sondageAPlanifier = null;
+    this.modeModificationMessages = false;
+    this.datePublicationSondage = '';
+    this.dateFinPublicationSondage = '';
+    this.messageBienvenueSondage = '';
+    this.messageRemerciementSondage = '';
+    this.confidentialiteSondage = 'ANONYMOUS';
+    this.autoriserModificationSondagePublie = false;
+    this.erreurPlanification = '';
+  }
+
+  confirmerPlanificationSondage(publicationImmediate = false): void {
+    const survey = this.sondageAPlanifier;
+    if (!survey || this.sauvegardePlanificationEnCours) return;
+    if (this.modeModificationMessages) {
+      this.enregistrerMessagesSondage(survey);
+      return;
+    }
+    if (!publicationImmediate && !this.datePublicationSondage) {
+      this.erreurPlanification = 'Choisissez une date de publication.';
+      return;
+    }
+    if (!publicationImmediate && this.datePublicationSondage < this.dateLocaleActuelle) {
+      this.erreurPlanification = 'La date de début doit être aujourd’hui ou une date future.';
+      return;
+    }
+    if (
+      !this.audienceSondage.allUsers &&
+      !this.audienceSondage.assignedUserIds.length &&
+      !this.audienceSondage.assignedGroupIds.length
+    ) {
+      this.erreurPlanification = 'Sélectionnez au moins un utilisateur ou un groupe.';
+      return;
+    }
+    const dateFinPublication = this.dateFinPublicationSondage
+      ? this.convertirDateFinPlanification(this.dateFinPublicationSondage)
+      : null;
+    const dateReferencePublication = publicationImmediate
+      ? this.dateLocaleActuelle
+      : this.datePublicationSondage;
+    if (
+      this.dateFinPublicationSondage &&
+      (!dateFinPublication ||
+        this.dateFinPublicationSondage < dateReferencePublication)
+    ) {
+      this.erreurPlanification =
+        'La date de fin doit être égale ou postérieure à la date de publication.';
+      return;
+    }
+    const publication = publicationImmediate
+      ? null
+      : this.convertirDatePlanification(this.datePublicationSondage);
+    if (!publicationImmediate && !publication) {
+      this.erreurPlanification = 'La date de publication choisie est invalide.';
+      return;
+    }
+
+    this.sauvegardePlanificationEnCours = true;
+    this.publicationImmediateEnCours = publicationImmediate;
+    this.erreurPlanification = '';
+    this.sondageFacade
+      .updateSchedule(
+        survey.id,
+        publication,
+        dateFinPublication,
+        this.messageBienvenueSondage,
+        this.messageRemerciementSondage,
+        this.confidentialiteSondage,
+        this.autoriserModificationSondagePublie,
+        this.audienceSondage,
+      )
+      .pipe(
+        switchMap((updated) =>
+          publicationImmediate ? this.sondageFacade.publish(updated.id) : of(updated),
+        ),
+        take(1),
+        finalize(() => {
+          this.sauvegardePlanificationEnCours = false;
+          this.publicationImmediateEnCours = false;
+          this.changeDetector.markForCheck();
+        }),
+      )
+      .subscribe({
+        next: (updated) => {
+          this.sondages = this.sondages.map((item) => (item.id === updated.id ? updated : item));
+          this.message = publicationImmediate
+            ? 'Le sondage est publié et disponible pour son audience.'
+            : 'La publication du sondage a été programmée.';
+          this.sondageAPlanifier = null;
+          this.datePublicationSondage = '';
+          this.dateFinPublicationSondage = '';
+          this.messageBienvenueSondage = '';
+          this.messageRemerciementSondage = '';
+          this.confidentialiteSondage = 'ANONYMOUS';
+          this.autoriserModificationSondagePublie = false;
+          this.changeDetector.markForCheck();
+        },
+        error: (error) => {
+          this.erreurPlanification =
+            error.error?.detail ?? 'Impossible de programmer la publication du sondage.';
+          this.changeDetector.markForCheck();
+        },
+      });
+  }
+
+  private enregistrerMessagesSondage(survey: SurveyListItem): void {
+    this.sauvegardePlanificationEnCours = true;
+    this.erreurPlanification = '';
+    this.sondageFacade
+      .updateMessages(
+        survey.id,
+        this.messageBienvenueSondage,
+        this.messageRemerciementSondage,
+      )
+      .pipe(
+        take(1),
+        finalize(() => {
+          this.sauvegardePlanificationEnCours = false;
+          this.changeDetector.markForCheck();
+        }),
+      )
+      .subscribe({
+        next: (updated) => {
+          this.sondages = this.sondages.map((item) => (item.id === updated.id ? updated : item));
+          this.message = 'Les messages du sondage publié ont été enregistrés.';
+          this.sondageAPlanifier = null;
+          this.modeModificationMessages = false;
+          this.messageBienvenueSondage = '';
+          this.messageRemerciementSondage = '';
+          this.changeDetector.markForCheck();
+        },
+        error: (error) => {
+          this.erreurPlanification =
+            error.error?.detail ?? 'Impossible d’enregistrer les messages du sondage.';
+          this.changeDetector.markForCheck();
+        },
+      });
+  }
+
+  get dateLocaleActuelle(): string {
+    return this.versDateSeuleLocale(new Date());
+  }
+
+  private versDateSeuleLocale(value: Date | string | null): string {
+    if (!value) return '';
+    const date = value instanceof Date ? value : new Date(value);
+    if (Number.isNaN(date.getTime())) return '';
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+  }
+
+  private convertirDatePlanification(value: string): string | null {
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+    if (!match) return null;
+    const date = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+    if (this.versDateSeuleLocale(date) !== value) return null;
+    if (value === this.dateLocaleActuelle) date.setTime(Date.now() + 60_000);
+    return date.toISOString();
+  }
+
+  private convertirDateFinPlanification(value: string): string | null {
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+    if (!match) return null;
+    const date = new Date(
+      Number(match[1]),
+      Number(match[2]) - 1,
+      Number(match[3]),
+      23,
+      59,
+      59,
+    );
+    if (this.versDateSeuleLocale(date) !== value) return null;
+    return date.toISOString();
+  }
+
+  private audienceParDefaut(): QuizAudienceSettings {
+    return {
+      assignedUserIds: [],
+      assignedGroupIds: [],
+      allUsers: false,
+      excludedUserIds: [],
+    };
   }
 
   fermerSondageApercu(): void {
     this.sondageSelectionne = null;
+    this.nombreReponsesSondage = null;
+    this.erreurExportReponses = '';
   }
 
   libelleTypeQuestion(type: string): string {

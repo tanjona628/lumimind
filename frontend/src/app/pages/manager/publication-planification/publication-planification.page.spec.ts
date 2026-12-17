@@ -128,6 +128,59 @@ describe('PublicationPlanificationPage', () => {
     expect(page.quizPublieConfirmation).toBeNull();
   });
 
+  it('programme un sondage validé sans exiger d’assignation', () => {
+    const survey = {
+      id: 'survey-audience',
+      settings: {
+        title: 'Sondage destinataires',
+        managerCreation: {
+          classification: {
+            processusId: 'process-a',
+            ligneId: '',
+            planId: '',
+            fonctionId: '',
+            libelles: { processus: 'Processus A', ligne: '', plan: '', fonction: '' },
+          },
+        },
+      },
+      statut: 'VALIDE_N1',
+    } as unknown as SurveyRecord;
+    const api = {
+      updateSurveySchedule: vi.fn(() =>
+        of({ ...survey, statut: 'PLANIFIE' as const, date_publication_prevue: '2030-01-02T10:00:00Z' }),
+      ),
+    };
+    const page = new PublicationPlanificationPage(
+      api as unknown as ApiService,
+      { markForCheck: vi.fn() } as unknown as ChangeDetectorRef,
+    );
+    page.contenuSelectionne = {
+      id: survey.id,
+      type: 'sondage',
+      titre: 'Sondage destinataires',
+      statut: survey.statut,
+      datePublication: null,
+      publieLe: null,
+      classification: 'Processus A',
+      plpf: {
+        processusId: 'process-a',
+        ligneId: '',
+        planId: '',
+        fonctionId: '',
+        processus: 'Processus A',
+        ligne: '',
+        plan: '',
+        fonction: '',
+      },
+      sondage: survey,
+    };
+    page.datePublication = '2030-01-02';
+    page.enregistrerPlanning();
+
+    expect(api.updateSurveySchedule).toHaveBeenCalledWith(survey.id, expect.any(String));
+    expect(page.message).toContain('Publication programmée');
+  });
+
   it('ouvre le modal pour le quiz demandé depuis sa fiche de cours', () => {
     const quiz: Quiz = {
       id: 'quiz-demanded',
@@ -244,6 +297,12 @@ describe('PublicationPlanificationPage', () => {
               plan: 'Plan B',
               fonction: 'Fonction B',
             },
+          },
+          assignation: {
+            userIds: ['learner-1'],
+            groupIds: [],
+            allUsers: false,
+            excludedUserIds: [],
           },
         },
       },

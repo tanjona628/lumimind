@@ -1,4 +1,8 @@
-<section class="survey-builder" aria-label="Constructeur de sondage">
+<section
+  class="survey-builder"
+  [class.respondent-mode]="modeRepondant"
+  aria-label="Constructeur de sondage"
+>
   @if (!modeRepondant) {
   <nav class="builder-tabs builder-tabs-floating" aria-label="Sections du constructeur">
     <button type="button" [class.active]="onglet === 'questions'" (click)="choisirOnglet('questions')">
@@ -7,9 +11,16 @@
     <button type="button" [class.active]="onglet === 'apercu'" (click)="choisirOnglet('apercu')">
       Aperçu
     </button>
-    <button type="button" [class.active]="onglet === 'parametres'" (click)="choisirOnglet('parametres')">
-      Réglages
-    </button>
+    @if (!sondageId) {
+      <button
+        type="button"
+        class="button button-outline"
+        title="Remplace les questions et réglages du brouillon par un exemple"
+        (click)="loadExampleRequested.emit()"
+      >
+        Charger un exemple
+      </button>
+    }
   </nav>
   }
 
@@ -30,7 +41,6 @@
   <div
     class="builder-layout"
     [class.preview-layout]="onglet === 'apercu' && !modeRepondant"
-    [class.settings-layout]="onglet === 'parametres'"
     [class.respondent-layout]="modeRepondant"
     [class.has-active-question]="!!questionActive"
   >
@@ -38,7 +48,7 @@
       <aside class="builder-structure" aria-label="Structure du sondage">
         <div class="structure-heading">
           <strong>Structure</strong>
-          <span>{{ questions.length }} question(s)</span>
+          <span>{{ questions.length }} question{{ questions.length === 1 ? '' : 's' }}</span>
         </div>
 
         <div cdkDropList [cdkDropListData]="groupes" (cdkDropListDropped)="reordonnerGroupes($event)">
@@ -149,11 +159,10 @@
       </aside>
     }
     @if (onglet === 'apercu') {
-      @if (!modeRepondant) {
       <aside class="builder-structure preview-structure" aria-label="Sections et questions du sondage">
         <div class="structure-heading">
           <strong>Structure</strong>
-          <span>{{ questions.length }} question(s)</span>
+          <span>{{ questions.length }} question{{ questions.length === 1 ? '' : 's' }}</span>
         </div>
         <div class="preview-outline-groups">
           @for (group of groupes; track group.id) {
@@ -161,7 +170,7 @@
               <button
                 type="button"
                 class="preview-outline-section"
-                [disabled]="!group.questions.length"
+                [disabled]="!group.questions.length || (modeRepondant && !groupeVisibleApercu(group))"
                 (click)="allerAQuestionApercu(group.questions[0]?.id)"
               >
                 {{ group.titre || 'Section' }}
@@ -170,6 +179,11 @@
                 <button
                   type="button"
                   class="preview-outline-question"
+                  [class.active]="modeRepondant && question.id === questionCouranteApercu?.id"
+                  [class.unavailable]="modeRepondant && !questionVisibleApercu(question)"
+                  [disabled]="modeRepondant && !questionVisibleApercu(question)"
+                  [attr.title]="modeRepondant && !questionVisibleApercu(question) ? 'Cette question apparaîtra selon vos réponses.' : null"
+                  [attr.aria-current]="modeRepondant && question.id === questionCouranteApercu?.id ? 'step' : null"
                   (click)="allerAQuestionApercu(question.id)"
                 >
                   <span>{{ questions.indexOf(question) + 1 }}</span>
@@ -180,7 +194,6 @@
           }
         </div>
       </aside>
-      }
     }
 
     <main class="builder-main">
@@ -195,6 +208,15 @@
           class="builder-title"
         />
       </label>
+      }
+      @if (modeRepondant && onglet === 'apercu') {
+        <header class="respondent-survey-heading">
+          <p>{{ settings.category || 'Sondage' }}</p>
+          <h1>{{ settings.title || 'Questionnaire' }}</h1>
+          @if (settings.description) {
+            <div class="respondent-survey-description">{{ settings.description }}</div>
+          }
+        </header>
       }
 
       @if (onglet === 'questions') {
@@ -421,88 +443,45 @@
             </button>
           </div>
         }
-      } @else if (onglet === 'parametres') {
-        <div class="settings-card">
-          <label class="builder-field">
-            <span>Catégorie</span>
-            <input [(ngModel)]="settings.category" placeholder="Formation, qualité, sécurité…" />
-          </label>
-          <label class="builder-field">
-            <span>Description</span>
-            <textarea [(ngModel)]="settings.description" rows="3" placeholder="Décrivez l’objectif du sondage"></textarea>
-          </label>
-          <label class="builder-field">
-            <span>Message de bienvenue</span>
-            <textarea [(ngModel)]="settings.welcomeMessage" rows="3"></textarea>
-          </label>
-          <label class="builder-field">
-            <span>Message de fin</span>
-            <textarea [(ngModel)]="settings.completionMessage" rows="3"></textarea>
-          </label>
-          <div class="settings-grid">
-            <label class="builder-field">
-              <span>Accès au questionnaire</span>
-              <select [(ngModel)]="settings.access">
-                <option value="PUBLIC">Public</option>
-                <option value="LINK">Toute personne avec le lien</option>
-                <option value="AUTHENTICATED">Utilisateurs connectés</option>
-              </select>
-            </label>
-            <label class="builder-field">
-              <span>Confidentialité</span>
-              <select [(ngModel)]="settings.responseMode">
-                <option value="ANONYMOUS">Réponses anonymes</option>
-                <option value="IDENTIFIED">Réponses identifiées</option>
-              </select>
-            </label>
-            <label class="builder-field">
-              <span>Nombre maximal de réponses</span>
-              <input type="number" min="1" [(ngModel)]="settings.responseLimit" placeholder="Illimité" />
-            </label>
-            <label class="builder-field">
-              <span>Ouverture du sondage</span>
-              <input type="datetime-local" [(ngModel)]="settings.availableFrom" />
-            </label>
-            <label class="builder-field">
-              <span>Fermeture du sondage</span>
-              <input type="datetime-local" [(ngModel)]="settings.availableUntil" />
-            </label>
-          </div>
-          <div class="settings-toggles">
-            <label><input type="checkbox" [(ngModel)]="settings.oneResponsePerParticipant" /> Une réponse par participant</label>
-            <label><input type="checkbox" [(ngModel)]="settings.allowResponseEditing" /> Autoriser la modification après envoi</label>
-            <label><input type="checkbox" [(ngModel)]="settings.randomizeQuestions" /> Mélanger les questions</label>
-            <label><input type="checkbox" [(ngModel)]="settings.showProgressBar" /> Afficher la progression</label>
-          </div>
-          <button type="button" class="text-action example-action" (click)="loadExampleRequested.emit()">
-            Charger l’exemple de sondage
-          </button>
-        </div>
       } @else {
-        <div class="preview-toolbar">
-          <button type="button" class="text-action" (click)="apercuMobile = !apercuMobile">
-            {{ apercuMobile ? 'Vue ordinateur' : 'Vue mobile' }}
-          </button>
-        </div>
-        <section class="respondent-preview" [class.mobile-preview]="apercuMobile">
+        <section class="respondent-preview">
           @if (!modeRepondant) {
             <h1>{{ settings.title || 'Titre du sondage' }}</h1>
           }
-          @if (settings.welcomeMessage) {
-            <p class="preview-help">{{ settings.welcomeMessage }}</p>
+          @if (settings.welcomeMessage && !modeRepondant) {
+            <div class="preview-help survey-welcome-message" [innerHTML]="settings.welcomeMessage"></div>
           }
           @if (settings.showProgressBar) {
-            <div class="progress-track"><span></span></div>
+            @if (modeRepondant) {
+              <div class="respondent-progress-labels">
+                <span>{{ groupeCourantTitreApercu || 'Questionnaire' }}</span>
+                <span>Question {{ questionCouranteNumeroApercu }} sur {{ questions.length }}</span>
+              </div>
+            }
+            <div
+              class="progress-track"
+              [attr.role]="modeRepondant ? 'progressbar' : null"
+              [attr.aria-label]="modeRepondant ? 'Progression du questionnaire' : null"
+              [attr.aria-valuemin]="modeRepondant ? 0 : null"
+              [attr.aria-valuemax]="modeRepondant ? questions.length : null"
+              [attr.aria-valuenow]="modeRepondant ? questionCouranteNumeroApercu : null"
+            >
+              <span [style.width.%]="modeRepondant ? progressionQuestionApercu : 45"></span>
+            </div>
           }
           @for (group of groupes; track group.id) {
             @if (groupeVisibleApercu(group)) {
-              @if (groupes.length > 1 && group.titre) {
+              @if (groupes.length > 1 && group.titre && !modeRepondant) {
                 <h2 class="preview-group-title">{{ group.titre }}</h2>
               }
               @for (question of group.questions; track question.id) {
                 @if (questionVisibleApercu(question)) {
+                @if (!modeRepondant || question.id === questionCouranteApercu?.id) {
             <article class="live-preview-card" [id]="'survey-preview-question-' + question.id">
-              <strong>{{ questions.indexOf(question) + 1 }}. {{ question.title || 'Question sans titre' }}@if (question.required) { <span class="required-mark">*</span> }</strong>
+              <fieldset class="respondent-question-fieldset">
+                <legend>
+                  {{ questions.indexOf(question) + 1 }}. {{ question.title || 'Question sans titre' }}@if (question.required) { <span class="required-mark">*</span> }
+                </legend>
               @if (question.description) {
                 <span class="preview-help">{{ question.description }}</span>
               }
@@ -558,7 +537,10 @@
                 <div class="preview-options">
                   @for (option of question.options; track option.id; let optionIndex = $index) {
                     <div class="preview-choice-item">
-                      <label class="preview-option">
+                      <label
+                        class="preview-option"
+                        [class.selected]="optionSelectionneeApercu(question.id, option.id)"
+                      >
                         @if (question.type === 'MULTIPLE_CHOICE' || question.type === 'MULTIPLE_CHOICE_COMMENT') {
                           <input
                             type="checkbox"
@@ -592,7 +574,10 @@
                   }
                   @if (typePeutAvoirAutre(question.type) && question.allowOther) {
                     <div class="preview-choice-item">
-                      <label class="preview-option">
+                      <label
+                        class="preview-option"
+                        [class.selected]="autreOptionSelectionnee(question.id)"
+                      >
                         @if (question.type === 'MULTIPLE_CHOICE' || question.type === 'MULTIPLE_CHOICE_COMMENT') {
                           <input
                             type="checkbox"
@@ -767,7 +752,9 @@
                   placeholder="Votre réponse"
                 />
               }
+              </fieldset>
             </article>
+                }
                 }
               }
             }
@@ -775,21 +762,24 @@
           @if (modeRepondant && !questions.length) {
             <p class="preview-help">Ce questionnaire ne contient aucune question à afficher.</p>
           }
-          @if (settings.completionMessage) {
-            <p class="preview-help">{{ settings.completionMessage }}</p>
+          @if (settings.completionMessage && !modeRepondant) {
+            <div class="preview-help" [innerHTML]="settings.completionMessage"></div>
           }
           @if (modeRepondant) {
             @if (erreurApercu) {
               <p class="response-validation-error" role="alert">{{ erreurApercu }}</p>
             }
-            <button
-              type="button"
-              class="button button-primary response-submit"
-              [disabled]="chargement"
-              (click)="envoyerReponseApercu()"
-            >
-              {{ chargement ? 'Enregistrement…' : 'Envoyer mes réponses' }}
-            </button>
+            <div class="respondent-form-footer">
+              <span>Les champs marqués d’un <strong>*</strong> sont obligatoires.</span>
+              <button
+                type="button"
+                class="button button-primary response-submit"
+                [disabled]="chargement || !peutEnvoyerReponseApercu"
+                (click)="continuerQuestionApercu()"
+              >
+                {{ chargement ? 'Enregistrement…' : derniereQuestionVisibleApercu ? 'Envoyer mes réponses' : 'Suivant' }}
+              </button>
+            </div>
           }
         </section>
       }

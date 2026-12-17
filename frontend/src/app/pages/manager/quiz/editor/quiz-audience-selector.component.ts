@@ -15,12 +15,18 @@ import {
   standalone: true,
   imports: [CommonModule, FormsModule],
   templateUrl: './quiz-audience-selector.component.html',
+  host: {
+    '[style.display]': 'modePlanification ? "flex" : "block"',
+    '[style.flex]': 'modePlanification ? "1 1 0%" : null',
+    '[style.min-height]': 'modePlanification ? "0" : null',
+  },
 })
 export class QuizAudienceSelectorComponent implements OnInit {
   @Input({ required: true }) settings!: QuizAudienceSettings;
   @Input() contenu: 'cours' | 'quiz' = 'quiz';
   @Input() modePlanification = false;
   @Input() personnesConnues: Array<{ id: string; matricule: string | null; nom: string }> = [];
+  @Input() listeAgrandie = false;
 
   users: AssignableKeycloakUser[] = [];
   groups: AssignableGroup[] = [];
@@ -50,8 +56,9 @@ export class QuizAudienceSelectorComponent implements OnInit {
     this.loadGroups('', 0);
   }
 
-  searchUsers(): void {
-    const query = this.search.trim();
+  searchUsers(value: string = this.search): void {
+    const query = value.trim();
+    this.search = value;
     if (query && query.length < 2) {
       this.error = 'Saisissez au moins deux caractères pour rechercher un utilisateur.';
       this.changeDetectorRef.markForCheck();
@@ -92,8 +99,18 @@ export class QuizAudienceSelectorComponent implements OnInit {
     this.loadUsers('', this.users.length, true);
   }
 
+  get utilisateursAffiches(): AssignableKeycloakUser[] {
+    return this.users;
+  }
+
+  get groupesAffiches(): AssignableGroup[] {
+    return this.groups;
+  }
+
   private loadUsers(search: string, skip: number, append: boolean): void {
     this.loadingUsers = true;
+    if (!append) this.users = [];
+    this.changeDetectorRef.markForCheck();
     const usersFromGroup = !!this.groupeAfficheId && !search;
     this.usersFromGroup = usersFromGroup;
     const users$ = usersFromGroup

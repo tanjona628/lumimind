@@ -324,7 +324,7 @@ describe('Manager', () => {
     expect(component.classificationPlpf.ligne).toBe('GESTION DES ACHATS');
   });
 
-  it('routes survey creation through PLPF, metadata, and user assignment', () => {
+  it('routes survey creation through PLPF and metadata without requiring recipients', () => {
     component.commencerCreationAssessment('sondage');
     component.processusOptions = [{ id: 'quality', label: 'Qualité' }];
     component.onProcessusChange('quality');
@@ -336,19 +336,13 @@ describe('Manager', () => {
       modeCreation: 'manuelle',
     });
 
-    expect(component.popupAssignationOuvert).toBe(true);
-    expect(component.contexteCreationSondage).toBeNull();
-
-    component.assignationCoursIds = ['user-1'];
-    component.validerAssignation();
-
     expect(component.popupAssignationOuvert).toBe(false);
     expect(component.contexteCreationSondage).toMatchObject({
       titre: 'Retour qualité',
       description: 'Questionnaire de suivi',
       plpf: { processus_id: 'quality' },
-      assignation: { userIds: ['user-1'] },
     });
+    expect(component.creationAssessment).toBeNull();
   });
 
   it('routes test creation from metadata directly to the existing test form', () => {

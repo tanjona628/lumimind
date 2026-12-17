@@ -123,6 +123,8 @@ export class UserComponent implements OnInit {
   ) {}
 
   ngOnInit(): void {
+    const menuActif = this.router.getCurrentNavigation()?.extras.state?.['menuActif'];
+    if (menuActif === 'Sondages') this.menuActif = menuActif;
     this.chargerCours();
   }
 

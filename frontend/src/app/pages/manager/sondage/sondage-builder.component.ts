@@ -28,7 +28,7 @@ import {
   typeSondageMultiChamp,
 } from './question-type-preview/sondage-question-types';
 
-type SurveyEditorTab = 'questions' | 'apercu' | 'parametres';
+type SurveyEditorTab = 'questions' | 'apercu';
 
 @Component({
   selector: 'app-sondage-builder',
@@ -64,9 +64,9 @@ export class SondageBuilderComponent implements OnChanges {
   selecteurTypeOuvert = false;
   readonly optionAutreId = SONDAGE_OTHER_OPTION_ID;
   categorieTypeActive = 'Choix unique';
-  apercuMobile = false;
   reponsesApercu: Record<string, unknown> = {};
   erreurApercu = '';
+  private questionRepondantSelectionneeId: string | null = null;
 
   readonly categoriesTypes = SONDAGE_TYPE_CATEGORIES;
   private readonly iconesTypes: Partial<Record<AssessmentQuestionType, string>> = {
@@ -114,6 +114,7 @@ export class SondageBuilderComponent implements OnChanges {
 
   ngOnChanges(changes: SimpleChanges): void {
     if (changes['groupes']) {
+      this.questionRepondantSelectionneeId = null;
       this.reponsesApercu = calculateSurveyVisibility(
         this.groupes,
         this.modeRepondant ? { ...this.reponsesInitiales } : {},
@@ -417,6 +418,9 @@ export class SondageBuilderComponent implements OnChanges {
   }
 
   definirReponseApercu(questionId: string, value: unknown): void {
+    if (this.modeRepondant && this.questions.some((question) => question.id === questionId)) {
+      this.questionRepondantSelectionneeId = questionId;
+    }
     const answers = { ...this.reponsesApercu, [questionId]: value };
     const question = this.questions.find((item) => item.id === questionId);
     if (
@@ -442,6 +446,94 @@ export class SondageBuilderComponent implements OnChanges {
       .visibleQuestionIds.has(question.id);
   }
 
+  get questionCouranteApercu(): AssessmentQuestionDraft | null {
+    const visibles = this.questions.filter((question) => this.questionVisibleApercu(question));
+    const selectionnee = visibles.find(
+      (question) => question.id === this.questionRepondantSelectionneeId,
+    );
+    if (selectionnee) return selectionnee;
+    return visibles.find((question) => !this.reponseApercueRenseignee(question))
+      ?? visibles[visibles.length - 1]
+      ?? null;
+  }
+
+  get derniereQuestionVisibleApercu(): boolean {
+    const visibles = this.questions.filter((question) => this.questionVisibleApercu(question));
+    return visibles.length > 0 && visibles[visibles.length - 1].id === this.questionCouranteApercu?.id;
+  }
+
+  get questionCouranteNumeroApercu(): number {
+    const question = this.questionCouranteApercu;
+    return question ? this.questions.indexOf(question) + 1 : 0;
+  }
+
+  get progressionQuestionApercu(): number {
+    return this.questions.length
+      ? (this.questionCouranteNumeroApercu / this.questions.length) * 100
+      : 0;
+  }
+
+  get groupeCourantTitreApercu(): string {
+    const question = this.questionCouranteApercu;
+    if (!question) return '';
+    return this.groupes.find((group) => group.questions.some((item) => item.id === question.id))
+      ?.titre ?? '';
+  }
+
+  get peutEnvoyerReponseApercu(): boolean {
+    const question = this.questionCouranteApercu;
+    if (!question) return false;
+    if (
+      question.required &&
+      !['TEXT_DISPLAY', 'EQUATION'].includes(question.type) &&
+      !this.reponseApercueRenseignee(question)
+    ) {
+      return false;
+    }
+    if (question.allowOther && this.autreOptionSelectionnee(question.id)) {
+      const otherAnswer = this.reponsesApercu[this.cleChampApercu(question.id, 'other')];
+      if (typeof otherAnswer !== 'string' || !otherAnswer.trim()) return false;
+    }
+    if (!this.derniereQuestionVisibleApercu) return true;
+    const visibles = this.questions.filter((item) => this.questionVisibleApercu(item));
+    return visibles.every(
+      (item) =>
+        !item.required ||
+        ['TEXT_DISPLAY', 'EQUATION'].includes(item.type) ||
+        this.reponseApercueRenseignee(item),
+    );
+  }
+
+  continuerQuestionApercu(): void {
+    const question = this.questionCouranteApercu;
+    if (!question) return;
+    if (
+      question.required &&
+      !['TEXT_DISPLAY', 'EQUATION'].includes(question.type) &&
+      !this.reponseApercueRenseignee(question)
+    ) {
+      this.erreurApercu = `La question « ${question.title || 'sans titre'} » est obligatoire.`;
+      return;
+    }
+    if (question.allowOther && this.autreOptionSelectionnee(question.id)) {
+      const otherAnswer = this.reponsesApercu[this.cleChampApercu(question.id, 'other')];
+      if (typeof otherAnswer !== 'string' || !otherAnswer.trim()) {
+        this.erreurApercu = `Précisez votre réponse « Autre » pour « ${question.title || 'cette question'} ».`;
+        return;
+      }
+    }
+
+    if (!this.derniereQuestionVisibleApercu) {
+      const visibles = this.questions.filter((item) => this.questionVisibleApercu(item));
+      const index = visibles.findIndex((item) => item.id === question.id);
+      this.questionRepondantSelectionneeId = visibles[index + 1]?.id ?? question.id;
+      this.erreurApercu = '';
+      requestAnimationFrame(() => this.allerAQuestionApercu(this.questionRepondantSelectionneeId ?? undefined));
+      return;
+    }
+    this.envoyerReponseApercu();
+  }
+
   envoyerReponseApercu(): void {
     const missingOther = this.questions.find(
       (question) => {
@@ -460,7 +552,7 @@ export class SondageBuilderComponent implements OnChanges {
         this.questionVisibleApercu(question) &&
         question.required &&
         !['TEXT_DISPLAY', 'EQUATION'].includes(question.type) &&
-        this.reponseVide(this.reponsesApercu[question.id]),
+        !this.reponseApercueRenseignee(question),
     );
     if (missing) {
       this.erreurApercu = `La question « ${missing.title || 'sans titre'} » est obligatoire.`;
@@ -479,6 +571,14 @@ export class SondageBuilderComponent implements OnChanges {
       return Object.values(value as Record<string, unknown>).every((item) => this.reponseVide(item));
     }
     return false;
+  }
+
+  private reponseApercueRenseignee(question: AssessmentQuestionDraft): boolean {
+    const prefix = `${question.id}::`;
+    return Object.entries(this.reponsesApercu).some(
+      ([key, value]) =>
+        (key === question.id || key.startsWith(prefix)) && !this.reponseVide(value),
+    );
   }
 
   cleChampApercu(questionId: string, fieldId: string): string {
@@ -556,6 +656,7 @@ export class SondageBuilderComponent implements OnChanges {
 
   allerAQuestionApercu(questionId: string | undefined): void {
     if (!questionId || typeof document === 'undefined') return;
+    if (this.modeRepondant) this.questionRepondantSelectionneeId = questionId;
     document
       .getElementById(`survey-preview-question-${questionId}`)
       ?.scrollIntoView({ behavior: 'smooth', block: 'center' });

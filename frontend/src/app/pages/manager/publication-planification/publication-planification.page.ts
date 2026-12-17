@@ -384,7 +384,16 @@ export class PublicationPlanificationPage implements OnInit, OnChanges {
       };
       request = this.api.updateCourseSchedule(contenu.id, schedule);
     } else if (contenu.type === 'sondage') {
-      request = this.api.updateSurveySchedule(contenu.id, publication);
+      request = this.api.updateSurveySchedule(contenu.id, {
+        date_publication_prevue: publication,
+        date_fin_publication: contenu.sondage?.settings.availableUntil || null,
+        welcomeMessage: contenu.sondage?.settings.welcomeMessage ?? '',
+        completionMessage: contenu.sondage?.settings.completionMessage ?? '',
+        responseMode: contenu.sondage?.settings.responseMode ?? 'ANONYMOUS',
+        allowSurveyEditingAfterPublication:
+          contenu.sondage?.settings.allowSurveyEditingAfterPublication ?? false,
+        ...this.quizAudienceSettings,
+      });
     } else if (contenu.type === 'test') {
       request = this.api.updateTestSchedule(contenu.id, publication);
     } else {

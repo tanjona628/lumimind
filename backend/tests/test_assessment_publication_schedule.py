@@ -5,7 +5,12 @@ from sqlalchemy.orm import Session
 
 from app.core.base import Base
 from app.models.entities import EvaluationTest, Processus, Survey, User
-from app.services.assessments.assessment_publication_service import publish_due_assessments
+from app.routers.surveys import _survey_has_access
+from app.schemas.entities import PublicationScheduleUpdate
+from app.services.assessments.assessment_publication_service import (
+    publish_due_assessments,
+    update_survey_schedule,
+)
 
 
 def test_due_surveys_and_tests_are_published():
@@ -59,3 +64,58 @@ def test_due_surveys_and_tests_are_published():
 
     Base.metadata.drop_all(engine)
     engine.dispose()
+
+
+def test_survey_can_be_scheduled_without_an_audience_assignment():
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    with Session(engine) as session:
+        user = User(
+            id="survey-schedule-manager",
+            keycloak_subject="survey-schedule-manager",
+            nom="Manager",
+            email="survey-schedule-manager@example.test",
+        )
+        survey = Survey(
+            id="audience-survey",
+            titre="Sondage",
+            settings={"title": "Sondage", "managerCreation": {"classification": {}}},
+            questions=[{"id": "question-1"}],
+            statut="VALIDE_N1",
+            cree_par=user.id,
+        )
+        session.add_all([user, survey])
+        session.commit()
+
+        updated = update_survey_schedule(
+            session,
+            survey.id,
+            user.id,
+            PublicationScheduleUpdate(
+                date_publication_prevue=datetime.now(timezone.utc) + timedelta(days=1),
+            ),
+        )
+        assert updated.statut == "PLANIFIE"
+        assert updated.settings["managerCreation"] == {"classification": {}}
+
+    Base.metadata.drop_all(engine)
+    engine.dispose()
+
+
+def test_survey_without_an_assignment_is_accessible_to_learners():
+    survey = Survey(
+        id="unassigned-survey",
+        titre="Sondage sans assignation",
+        settings={"managerCreation": {"classification": {}}},
+        questions=[],
+        statut="PUBLIE",
+        cree_par="manager",
+    )
+    learner = User(
+        id="survey-learner",
+        keycloak_subject="survey-learner-subject",
+        nom="Apprenant",
+        email="survey-learner@example.test",
+    )
+
+    assert _survey_has_access(None, survey, learner, {})

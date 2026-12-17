@@ -101,6 +101,41 @@ describe('SondageBuilderComponent preview responses', () => {
     component.definirReponseApercu(question.id, question.options[0].id);
     expect(component.reponsesApercu[component.cleChampApercu(question.id, 'other')]).toBeUndefined();
   });
+
+  it('keeps one respondent question active until the learner selects Next', () => {
+    const component = createComponent();
+    const editor = new AssessmentQuestionEditorService();
+    const first = editor.createQuestion('SINGLE_CHOICE', 'SURVEY');
+    const second = editor.createQuestion('SINGLE_CHOICE', 'SURVEY');
+    first.required = true;
+    second.required = true;
+    component.modeRepondant = true;
+    component.onglet = 'apercu';
+    component.groupes = [{
+      id: 'group-1',
+      titre: 'Section 1',
+      description: '',
+      ordre: 0,
+      questions: [first, second],
+    }];
+    vi.stubGlobal('requestAnimationFrame', vi.fn());
+
+    try {
+      expect(component.questionCouranteApercu?.id).toBe(first.id);
+      expect(component.peutEnvoyerReponseApercu).toBe(false);
+
+      component.definirReponseApercu(first.id, first.options[0].id);
+      expect(component.questionCouranteApercu?.id).toBe(first.id);
+      expect(component.peutEnvoyerReponseApercu).toBe(true);
+
+      component.continuerQuestionApercu();
+      expect(component.questionCouranteApercu?.id).toBe(second.id);
+      expect(component.questionCouranteNumeroApercu).toBe(2);
+      expect(component.peutEnvoyerReponseApercu).toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });
 
 describe('SurveyConditionEditorComponent sources', () => {

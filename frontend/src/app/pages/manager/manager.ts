@@ -29,7 +29,6 @@ import { ManagerHeaderComponent } from './components/header/header.component';
 import { ManagerSidebarComponent } from './components/sidebar/sidebar.component';
 import { CoursPage } from './cours/cours.page';
 import { CreationCoursPage } from './creation-cours/creation-cours.page';
-import { PublicationPlanificationPage } from './publication-planification/publication-planification.page';
 import { PlpfSelection } from './shared/plpf-selection.service';
 import { AssessmentCreationContext } from './shared/assessment-creation-context';
 import { QuizPage } from './quiz/quiz.page';
@@ -54,7 +53,6 @@ import { ManagerGlobalSaveAction } from './shared/manager-global-save-action';
     PlpfSelectComponent,
     CoursPage,
     CreationCoursPage,
-    PublicationPlanificationPage,
     SondagePage,
     TestsPage,
     AdminComponent,
@@ -211,7 +209,7 @@ export class ManagerComponent {
 
   get etapesCreationAssessment(): string[] | null {
     if (this.creationAssessment === 'sondage') {
-      return ['Processus', 'Titre et description', 'Utilisateurs', 'Création du sondage'];
+      return ['Processus', 'Titre et description', 'Création du sondage'];
     }
     if (this.creationAssessment === 'test') {
       return ['Processus', 'Titre et description', 'Création du test'];
@@ -723,9 +721,14 @@ export class ManagerComponent {
       this.creationAssessment = null;
       return;
     }
-    if (this.creationAssessment === 'sondage') {
-      this.popupAssignationOuvert = true;
-      this.preparerEtapeAssignation();
+    if (this.creationAssessment === 'sondage' && this.selectionPlpf) {
+      this.contexteCreationSondage = {
+        destination: 'sondage',
+        titre: metadonnees.titre,
+        description: metadonnees.description,
+        plpf: this.selectionPlpf,
+      };
+      this.creationAssessment = null;
       return;
     }
     this.creationCoursOuverte = true;

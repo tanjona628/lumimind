@@ -28,7 +28,7 @@ describe('SondageFacade', () => {
         access: 'LINK',
         responseMode: 'ANONYMOUS',
         oneResponsePerParticipant: true,
-        allowResponseEditing: false,
+        allowSurveyEditingAfterPublication: false,
         randomizeQuestions: false,
         showProgressBar: true,
         responseLimit: null,
@@ -58,5 +58,20 @@ describe('SondageFacade', () => {
         payload: { settings: { title: 'Retour formation' } },
       },
     ]);
+  });
+
+  it('updates participant-facing messages without republishing the survey', () => {
+    const updateSurveyMessages = vi.fn(() => of(survey));
+    const api = { updateSurveyMessages };
+    const facade = new SondageFacade(api as unknown as ApiService);
+
+    facade
+      .updateMessages('survey-1', '<p>Bienvenue.</p>', '<p>Merci.</p>')
+      .subscribe();
+
+    expect(updateSurveyMessages).toHaveBeenCalledWith('survey-1', {
+      welcomeMessage: '<p>Bienvenue.</p>',
+      completionMessage: '<p>Merci.</p>',
+    });
   });
 });

@@ -1,6 +1,14 @@
 
 @if (modePlanification) {
-<section class="mt-[18px] rounded-[12px] border border-[#dfe9e1] bg-[#f8faf8] p-[14px]">
+<section
+  class="mt-[18px] rounded-[12px] border border-[#dfe9e1] bg-[#f8faf8] p-[14px]"
+  [class.flex]="modePlanification"
+  [class.min-h-0]="modePlanification"
+  [class.flex-1]="modePlanification"
+  [class.flex-col]="modePlanification"
+  [style.flex]="modePlanification ? '1 1 0%' : null"
+  [style.min-height]="modePlanification ? '0' : null"
+>
   <div class="flex flex-wrap items-center justify-between gap-[10px]">
     <label class="flex cursor-pointer items-center gap-[9px] text-caption font-bold text-[#34443b]">
       <input
@@ -35,15 +43,23 @@
     </div>
   </div>
 
-  <div class="mt-[12px] grid gap-[12px] lg:grid-cols-2">
-    <section class="min-w-0 rounded-[10px] border border-[#e2e9e3] bg-white p-[12px]" aria-label="Rechercher des destinataires">
+  <div
+    class="mt-[12px] grid items-stretch gap-[12px] lg:grid-cols-2"
+    [class.min-h-0]="modePlanification"
+    [class.flex-1]="modePlanification"
+  >
+    <section class="flex min-h-[350px] min-w-0 flex-col rounded-[10px] border border-[#e2e9e3] bg-white p-[12px]" aria-label="Rechercher des destinataires">
       @if (ongletAudience === 'utilisateurs') {
         <label class="block text-caption font-bold text-[#44524c]">
-          Rechercher un utilisateur
+          <span class="flex items-center justify-between gap-[8px]">
+            <span>Rechercher un utilisateur</span>
+            <span class="text-caption font-normal text-[#718078]">{{ utilisateursAffiches.length }} affiché{{ utilisateursAffiches.length === 1 ? '' : 's' }}</span>
+          </span>
           <span class="mt-[5px] flex gap-[7px]">
             <input
+              #userSearchInput
               [(ngModel)]="search"
-              (keydown.enter)="searchUsers(); $event.preventDefault()"
+              (keydown.enter)="searchUsers(userSearchInput.value); $event.preventDefault()"
               class="min-w-0 flex-1 rounded-[8px] border border-[#dfe9e1] bg-white px-[10px] py-[8px] font-normal"
               placeholder="Nom ou matricule"
             />
@@ -51,12 +67,18 @@
               type="button"
               class="rounded-[8px] border border-[#dfe9e1] bg-white px-[10px] py-[7px] font-bold"
               [disabled]="loadingUsers || (search.trim().length > 0 && search.trim().length < 2)"
-              (click)="searchUsers()"
-            >Rechercher</button>
+              (click)="searchUsers(userSearchInput.value)"
+            >{{ loadingUsers ? 'Recherche…' : 'Rechercher' }}</button>
           </span>
         </label>
-        <div class="mt-[10px] max-h-[310px] min-h-[220px] overflow-y-auto rounded-[8px] border border-[#e6ece7] p-[5px]">
-          @for (user of users; track user.id) {
+        <div
+          class="mt-[10px] max-h-[400px] min-h-[380px] overflow-y-auto rounded-[8px] border border-[#e6ece7] p-[5px]"
+          [class.flex-1]="modePlanification"
+          [class.min-h-0]="modePlanification"
+          [style.max-height.px]="listeAgrandie ? 520 : 400"
+          [style.min-height.px]="modePlanification ? 0 : listeAgrandie ? 420 : 380"
+        >
+          @for (user of utilisateursAffiches; track user.id) {
             <label class="flex cursor-pointer items-start justify-between gap-[10px] rounded-[7px] px-[8px] py-[8px] hover:bg-[#f4faf5]">
               <span class="min-w-0 flex-1">
                 <span class="block break-words text-caption">{{ user.nom }}</span>
@@ -75,17 +97,12 @@
             </p>
           }
         </div>
-        @if (moreUsersAvailable && !search.trim()) {
-          <button
-            type="button"
-            class="mt-[7px] text-caption font-semibold text-[#2e6d4d] underline-offset-2 hover:underline"
-            [disabled]="loadingUsers"
-            (click)="chargerPlusUtilisateurs()"
-          >Charger plus d’utilisateurs</button>
-        }
       } @else {
         <label class="block text-caption font-bold text-[#44524c]">
-          Rechercher un groupe
+          <span class="flex items-center justify-between gap-[8px]">
+            <span>Rechercher un groupe</span>
+            <span class="text-caption font-normal text-[#718078]">{{ groupesAffiches.length }} affiché{{ groupesAffiches.length === 1 ? '' : 's' }}</span>
+          </span>
           <span class="mt-[5px] flex gap-[7px]">
             <input
               [(ngModel)]="groupSearch"
@@ -101,8 +118,8 @@
             >Rechercher</button>
           </span>
         </label>
-        <div class="mt-[10px] max-h-[310px] min-h-[220px] overflow-y-auto rounded-[8px] border border-[#e6ece7] p-[5px]">
-          @for (group of groups; track group.id) {
+        <div class="mt-[10px] max-h-[400px] min-h-[380px] overflow-y-auto rounded-[8px] border border-[#e6ece7] p-[5px]">
+          @for (group of groupesAffiches; track group.id) {
             <div class="flex items-center gap-[8px] rounded-[7px] px-[8px] py-[8px] hover:bg-[#f4faf5]">
               <label class="flex min-w-0 flex-1 cursor-pointer items-center gap-[8px]">
                 <input
@@ -128,7 +145,7 @@
       }
     </section>
 
-    <section class="min-w-0 rounded-[10px] border border-[#e2e9e3] bg-white p-[12px]" aria-label="Destinataires sélectionnés">
+    <section class="flex min-h-[350px] min-w-0 flex-col rounded-[10px] border border-[#e2e9e3] bg-white p-[12px]" aria-label="Destinataires sélectionnés">
       <div class="flex items-center justify-between gap-[8px]">
         <h3 class="m-0 text-caption font-bold text-[#34443b]">Destinataires sélectionnés</h3>
         <span class="shrink-0 text-caption font-semibold text-[#2e6d4d]">{{ audienceCountLabel }}</span>
@@ -143,7 +160,7 @@
           </p>
         }
       } @else if (groupesSelectionnes.length || personnesSelectionnees.length) {
-        <div class="mt-[8px] max-h-[320px] min-h-[220px] space-y-[6px] overflow-y-auto">
+        <div class="mt-[8px] min-h-0 flex-1 space-y-[6px] overflow-y-auto">
           @for (group of groupesSelectionnes; track group.id) {
             <div class="flex items-center justify-between gap-[8px] rounded-[8px] bg-[#eff9f1] px-[10px] py-[8px] text-caption text-[#2e6d4d]">
               <button

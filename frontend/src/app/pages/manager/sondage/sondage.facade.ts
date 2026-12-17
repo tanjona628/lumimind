@@ -3,8 +3,11 @@ import { Observable, map } from 'rxjs';
 
 import {
   ApiService,
+  QuizAudienceSettings,
   SurveyEditorSettings,
   SurveyDraftPayload,
+  SurveyResponseExportData,
+  SurveyResultsSummary,
   SurveyRecord,
 } from '../../../services/api/api.services';
 
@@ -21,6 +24,7 @@ export interface SurveyListItem {
     | 'Archivé';
   commentaireCorrection: string | null;
   updatedAt: string;
+  datePublicationPrevue: string | null;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -45,15 +49,60 @@ export class SondageFacade {
     return this.api.publishSurvey(id).pipe(map((survey) => this.toListItem(survey)));
   }
 
-  submitForValidation(id: string): Observable<SurveyListItem> {
-    return this.api.submitSurveyForValidation(id).pipe(map((survey) => this.toListItem(survey)));
+  updateMessages(
+    id: string,
+    welcomeMessage: string,
+    completionMessage: string,
+  ): Observable<SurveyListItem> {
+    return this.api
+      .updateSurveyMessages(id, { welcomeMessage, completionMessage })
+      .pipe(map((survey) => this.toListItem(survey)));
+  }
+
+  updateSchedule(
+    id: string,
+    datePublication: string | null,
+    dateFinPublication: string | null,
+    welcomeMessage: string,
+    completionMessage: string,
+    responseMode: SurveyEditorSettings['responseMode'],
+    allowSurveyEditingAfterPublication: boolean,
+    audience: QuizAudienceSettings,
+  ): Observable<SurveyListItem> {
+    return this.api
+      .updateSurveySchedule(id, {
+        date_publication_prevue: datePublication,
+        date_fin_publication: dateFinPublication,
+        welcomeMessage,
+        completionMessage,
+        responseMode,
+        allowSurveyEditingAfterPublication,
+        ...audience,
+      })
+      .pipe(map((survey) => this.toListItem(survey)));
   }
 
   delete(id: string): Observable<void> {
     return this.api.deleteSurvey(id);
   }
 
+  getResponseCount(id: string): Observable<SurveyResultsSummary> {
+    return this.api.getSurveyResults(id);
+  }
+
+  exportResponses(id: string): Observable<SurveyResponseExportData> {
+    return this.api.getSurveyResponseExport(id);
+  }
+
   toListItem(survey: SurveyRecord): SurveyListItem {
+    const {
+      allowResponseEditing: legacyEditSetting,
+      ...settings
+    } = survey.settings;
+    const allowSurveyEditingAfterPublication =
+      typeof survey.settings.allowSurveyEditingAfterPublication === 'boolean'
+        ? survey.settings.allowSurveyEditingAfterPublication
+        : legacyEditSetting === true;
     const status =
       survey.statut === 'PUBLIE'
         ? 'Actif'
@@ -74,7 +123,10 @@ export class SondageFacade {
         schemaVersion: survey.schemaVersion,
         standard: survey.standard,
         kind: survey.kind,
-        settings: { ...survey.settings },
+        settings: {
+          ...settings,
+          allowSurveyEditingAfterPublication,
+        },
         questions: survey.questions,
         groups: survey.groups?.map((group) => ({
           ...group,
@@ -92,6 +144,7 @@ export class SondageFacade {
       status,
       commentaireCorrection: survey.commentaire_correction,
       updatedAt: survey.mis_a_jour_le ?? survey.cree_le,
+      datePublicationPrevue: survey.date_publication_prevue ?? null,
     };
   }
 }

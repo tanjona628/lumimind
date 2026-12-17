@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 import json
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -14,8 +14,9 @@ from app.core.base import obtenir_session
 from app.dependencies import RoleChecker, decode_access_token, get_roles
 from app.models.entities import Survey, SurveyCompletion, SurveyResponse, User
 from app.schemas.entities import (
-    PublicationScheduleUpdate,
+    SurveyPublicationScheduleUpdate,
     SurveyDraftCreate,
+    SurveyMessagesUpdate,
     SurveyRead,
     SurveyCorrectionRequest,
     SurveyResponseSubmission,
@@ -60,11 +61,17 @@ def _survey_has_access(
     creation = (survey.settings or {}).get("managerCreation") or {}
     if not isinstance(creation, dict):
         return False
-    assignment = creation.get("assignation") or {}
+    raw_assignment = creation.get("assignation")
+    if raw_assignment is None:
+        return True
+    assignment = raw_assignment
     if not isinstance(assignment, dict):
         return False
     user_ids = {value for value in assignment.get("userIds", []) if isinstance(value, str)}
     excluded_ids = {value for value in assignment.get("excludedUserIds", []) if isinstance(value, str)}
+    group_ids = {value for value in assignment.get("groupIds", []) if isinstance(value, str)}
+    if not assignment.get("allUsers") and not user_ids and not group_ids:
+        return True
     identifiers = {user.id, user.keycloak_subject}
     if user.matricule:
         identifiers.add(user.matricule)
@@ -74,7 +81,6 @@ def _survey_has_access(
         return True
     if identifiers.intersection(user_ids):
         return True
-    group_ids = {value for value in assignment.get("groupIds", []) if isinstance(value, str)}
     token_groups = token.get("groups", [])
     return isinstance(token_groups, list) and bool(
         group_ids.intersection(value for value in token_groups if isinstance(value, str))
@@ -125,6 +131,53 @@ def _has_answer(value: Any) -> bool:
     if isinstance(value, list):
         return any(_has_answer(item) for item in value)
     return True
+
+
+def _format_export_value(value: Any, labels: dict[str, str]) -> str:
+    if value is None or value == "":
+        return ""
+    if isinstance(value, bool):
+        return "Oui" if value else "Non"
+    if isinstance(value, list):
+        return "; ".join(
+            formatted for item in value
+            if (formatted := _format_export_value(item, labels))
+        )
+    if isinstance(value, dict):
+        return "; ".join(
+            f"{labels.get(str(key), str(key))}: {formatted}"
+            for key, item in value.items()
+            if (formatted := _format_export_value(item, labels))
+        )
+    if isinstance(value, str):
+        return labels.get(value, value)
+    if isinstance(value, (int, float)):
+        return str(value)
+    return json.dumps(value, ensure_ascii=False, default=str)
+
+
+def _format_survey_export_answer(
+    question: dict[str, Any],
+    answers: dict[str, Any],
+) -> str:
+    question_id = question["id"]
+    labels: dict[str, str] = {}
+    for collection in ("options", "matrixRows", "matrixColumns", "subQuestions", "formFields"):
+        for item in question.get(collection, []):
+            if isinstance(item, dict) and isinstance(item.get("id"), str):
+                labels[item["id"]] = str(item.get("label") or item["id"])
+    if question.get("allowOther") is True and question.get("type") in OTHER_OPTION_TYPES:
+        labels[OTHER_OPTION_ID] = "Autre"
+
+    formatted = _format_export_value(answers.get(question_id), labels)
+    related = []
+    prefix = f"{question_id}::"
+    for key, value in answers.items():
+        if key.startswith(prefix) and _has_answer(value):
+            field_id = key[len(prefix):]
+            label = labels.get(field_id, "Autre" if field_id == "other" else field_id)
+            related.append(f"{label}: {_format_export_value(value, labels)}")
+    return "; ".join([item for item in [formatted, *related] if item])
 
 
 def _validate_response_answers(
@@ -278,7 +331,7 @@ def _parse_draft(payload: dict[str, Any]) -> SurveyDraftCreate:
         not isinstance(draft.settings.get(name, default), bool)
         for name, default in (
             ("oneResponsePerParticipant", True),
-            ("allowResponseEditing", False),
+            ("allowSurveyEditingAfterPublication", False),
             ("randomizeQuestions", False),
             ("showProgressBar", True),
         )
@@ -447,6 +500,21 @@ def _parse_draft(payload: dict[str, Any]) -> SurveyDraftCreate:
     return draft
 
 
+def _apply_plpf_category(settings: dict[str, Any]) -> None:
+    manager_creation = settings.get("managerCreation")
+    if not isinstance(manager_creation, dict):
+        return
+    classification = manager_creation.get("classification")
+    if not isinstance(classification, dict):
+        return
+    labels = classification.get("libelles")
+    if not isinstance(labels, dict):
+        return
+    processus = labels.get("processus")
+    if isinstance(processus, str) and processus.strip():
+        settings["category"] = processus.strip()
+
+
 def _read(survey: Survey) -> SurveyRead:
     settings = {key: value for key, value in survey.settings.items() if key != "courseId"}
     groups = serialize_groups(survey)
@@ -499,13 +567,14 @@ def create_survey(
 ) -> SurveyRead:
     draft = _parse_draft(payload)
     settings = {key: value for key, value in draft.settings.items() if key != "courseId"}
+    _apply_plpf_category(settings)
     title = str(settings["title"]).strip()
     survey = Survey(
         titre=title,
         description=str(settings.get("description") or ""),
         settings=settings,
         questions=[question.model_dump(mode="json") for question in draft.questions],
-        statut="BROUILLON",
+        statut="VALIDE_N1",
         cree_par=_creator_id(token, db),
     )
     db.add(survey)
@@ -525,15 +594,52 @@ def update_survey(
     survey = db.get(Survey, survey_id)
     if survey is None:
         raise HTTPException(status_code=404, detail="Sondage introuvable.")
-    if survey.statut not in {"BROUILLON", "CORRECTION_REQUISE"}:
-        raise HTTPException(status_code=409, detail="Seuls les brouillons ou sondages à corriger peuvent être modifiés.")
+    if survey.statut not in {"BROUILLON", "CORRECTION_REQUISE", "VALIDE_N1", "PUBLIE"}:
+        raise HTTPException(
+            status_code=409,
+            detail="Seuls les brouillons, les sondages validés, publiés ou ceux à corriger peuvent être modifiés.",
+        )
+    if (
+        survey.statut == "PUBLIE"
+        and (survey.settings or {}).get("allowSurveyEditingAfterPublication") is not True
+    ):
+        raise HTTPException(
+            status_code=409,
+            detail="La modification de ce sondage publié n’est pas autorisée.",
+        )
     draft = _parse_draft(payload)
     settings = {key: value for key, value in draft.settings.items() if key != "courseId"}
+    _apply_plpf_category(settings)
     survey.titre = str(draft.settings["title"]).strip()
     survey.description = str(settings.get("description") or "")
     survey.settings = settings
     _replace_survey_groups(db, survey, draft)
-    survey.statut = "BROUILLON"
+    if survey.statut != "PUBLIE":
+        survey.statut = "VALIDE_N1"
+    db.commit()
+    db.refresh(survey)
+    return _read(survey)
+
+
+@router.put("/{survey_id}/messages", dependencies=[Depends(allow_manager)])
+def update_survey_messages(
+    survey_id: str,
+    payload: SurveyMessagesUpdate,
+    db: Session = Depends(obtenir_session),
+    token: dict[str, Any] = Depends(decode_access_token),
+) -> SurveyRead:
+    survey = db.get(Survey, survey_id)
+    if survey is None or survey.cree_par != _creator_id(token, db):
+        raise HTTPException(status_code=404, detail="Sondage introuvable.")
+    if survey.statut != "PUBLIE":
+        raise HTTPException(
+            status_code=409,
+            detail="Seuls les sondages publiés peuvent modifier leurs messages.",
+        )
+    settings = dict(survey.settings or {})
+    settings["welcomeMessage"] = payload.welcomeMessage
+    settings["completionMessage"] = payload.completionMessage
+    survey.settings = settings
     db.commit()
     db.refresh(survey)
     return _read(survey)
@@ -542,7 +648,7 @@ def update_survey(
 @router.put("/{survey_id}/planification", dependencies=[Depends(allow_manager)])
 def schedule_survey_publication(
     survey_id: str,
-    schedule: PublicationScheduleUpdate,
+    schedule: SurveyPublicationScheduleUpdate,
     db: Session = Depends(obtenir_session),
     token: dict[str, Any] = Depends(decode_access_token),
 ) -> SurveyRead:
@@ -636,13 +742,7 @@ def list_published_surveys(
         )
         settings = survey.settings or {}
         completed = completion is not None
-        can_respond = not completed or (
-            settings.get("oneResponsePerParticipant", True) is False
-            or (
-                settings.get("responseMode") == "IDENTIFIED"
-                and settings.get("allowResponseEditing") is True
-            )
-        )
+        can_respond = not completed or settings.get("oneResponsePerParticipant", True) is False
         result.append(
             {
                 "id": survey.id,
@@ -679,23 +779,10 @@ def get_survey_questionnaire(
             SurveyCompletion.utilisateur_id == user.id,
         )
     )
-    response_mode = (survey.settings or {}).get("responseMode", "ANONYMOUS")
-    allow_editing = (
-        response_mode == "IDENTIFIED"
-        and (survey.settings or {}).get("allowResponseEditing") is True
-    )
-    previous_response = None
-    if completion and allow_editing:
-        previous_response = db.scalar(
-            select(SurveyResponse).where(
-                SurveyResponse.sondage_id == survey.id,
-                SurveyResponse.utilisateur_id == user.id,
-            ).order_by(SurveyResponse.soumise_le.desc())
-        )
     return {
         "survey": _participant_survey_data(survey),
         "completed": completion is not None,
-        "answers": previous_response.reponses if previous_response else None,
+        "answers": None,
     }
 
 
@@ -703,6 +790,7 @@ def get_survey_questionnaire(
 def submit_survey_response(
     survey_id: str,
     payload: SurveyResponseSubmission,
+    request: Request,
     db: Session = Depends(obtenir_session),
     user: User = Depends(current_user),
     token: dict[str, Any] = Depends(decode_access_token),
@@ -727,33 +815,31 @@ def submit_survey_response(
         )
     )
     one_response = settings.get("oneResponsePerParticipant", True) is not False
-    allow_editing = response_mode == "IDENTIFIED" and settings.get("allowResponseEditing") is True
-    existing_response = None
-    if completion and allow_editing:
-        existing_response = db.scalar(
-            select(SurveyResponse).where(
-                SurveyResponse.sondage_id == survey.id,
-                SurveyResponse.utilisateur_id == user.id,
-            ).order_by(SurveyResponse.soumise_le.desc())
-        )
-
-    if completion and one_response and not existing_response:
-        raise HTTPException(status_code=409, detail="Vous avez déjà répondu à ce sondage.")
-    if completion and one_response and not allow_editing:
+    if completion and one_response:
         raise HTTPException(status_code=409, detail="Vous avez déjà répondu à ce sondage.")
 
-    if existing_response is not None:
-        existing_response.reponses = answers
-        existing_response.soumise_le = datetime.now(timezone.utc)
+    submitted_at = datetime.now(timezone.utc)
+    started_at = payload.startedAt or submitted_at
+    if started_at.tzinfo is None:
+        started_at = started_at.replace(tzinfo=timezone.utc)
     else:
-        db.add(
-            SurveyResponse(
-                sondage_id=survey.id,
-                utilisateur_id=user.id if response_mode == "IDENTIFIED" else None,
-                reponses=answers,
-                soumise_le=datetime.now(timezone.utc) if response_mode == "IDENTIFIED" else None,
-            )
+        started_at = started_at.astimezone(timezone.utc)
+    if started_at > submitted_at:
+        raise HTTPException(
+            status_code=422,
+            detail="La date de lancement ne peut pas être postérieure à la soumission.",
         )
+    client_ip = request.client.host if request.client else None
+    db.add(
+        SurveyResponse(
+            sondage_id=survey.id,
+            utilisateur_id=user.id if response_mode == "IDENTIFIED" else None,
+            reponses=answers,
+            date_lancement=started_at,
+            adresse_ip=client_ip,
+            soumise_le=submitted_at,
+        )
+    )
     if completion is None:
         db.add(SurveyCompletion(sondage_id=survey.id, utilisateur_id=user.id))
     try:
@@ -864,6 +950,71 @@ def get_survey_results(
         "responseMode": (survey.settings or {}).get("responseMode", "ANONYMOUS"),
         "responseCount": len(responses),
         "questions": stats,
+    }
+
+
+@router.get(
+    "/{survey_id}/responses/export",
+    dependencies=[Depends(allow_assessment_reader)],
+)
+def export_survey_responses(
+    survey_id: str,
+    db: Session = Depends(obtenir_session),
+) -> dict[str, Any]:
+    survey = db.get(Survey, survey_id)
+    if survey is None:
+        raise HTTPException(status_code=404, detail="Sondage introuvable.")
+
+    response_mode = (survey.settings or {}).get("responseMode", "ANONYMOUS")
+    identified = response_mode == "IDENTIFIED"
+    questions = [
+        question
+        for group in serialize_groups(survey)
+        for question in group.get("questions", [])
+    ]
+    rows = db.execute(
+        select(SurveyResponse, User)
+        .outerjoin(User, User.id == SurveyResponse.utilisateur_id)
+        .where(SurveyResponse.sondage_id == survey.id)
+        .order_by(SurveyResponse.soumise_le.desc())
+    ).all()
+
+    exported_responses = []
+    for response, user in rows:
+        started_at = response.date_lancement
+        submitted_at = response.soumise_le
+        if started_at and started_at.tzinfo is None:
+            started_at = started_at.replace(tzinfo=timezone.utc)
+        if submitted_at and submitted_at.tzinfo is None:
+            submitted_at = submitted_at.replace(tzinfo=timezone.utc)
+        duration_seconds = None
+        if started_at and submitted_at:
+            duration_seconds = max(0, int((submitted_at - started_at).total_seconds()))
+
+        exported_responses.append(
+            {
+                "id": response.id,
+                "startedAt": started_at.isoformat() if started_at else None,
+                "submittedAt": submitted_at.isoformat() if submitted_at else None,
+                "ipAddress": response.adresse_ip,
+                "durationSeconds": duration_seconds,
+                "matricule": user.matricule if identified and user else None,
+                "name": f"{user.prenom or ''} {user.nom}".strip() if identified and user else None,
+                "answers": {
+                    question["id"]: _format_survey_export_answer(question, response.reponses)
+                    for question in questions
+                },
+            }
+        )
+
+    return {
+        "title": survey.titre,
+        "responseMode": response_mode,
+        "questions": [
+            {"id": question["id"], "title": question.get("title", "")}
+            for question in questions
+        ],
+        "responses": exported_responses,
     }
 
 
