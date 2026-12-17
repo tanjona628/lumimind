@@ -51,7 +51,7 @@ type MouvementRognage = 'deplacer' | 'redimensionner' | null;
   selector: 'app-editeur-cours',
   standalone: true,
   imports: [FormsModule, EditorModule, DocxViewerComponent, NgxExtendedPdfViewerModule],
-  providers: [{ provide: TINYMCE_SCRIPT_SRC, useValue: '/tinymce/tinymce.min.js' }],
+  providers: [{ provide: TINYMCE_SCRIPT_SRC, useValue: 'tinymce/tinymce.min.js' }],
   templateUrl: './editeur.component.html',
   styleUrls: ['./editeur.component.scss'],
 })

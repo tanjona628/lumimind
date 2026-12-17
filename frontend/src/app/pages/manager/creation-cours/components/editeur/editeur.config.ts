@@ -48,9 +48,9 @@ export function creerConfigTinyMce(
     min_height: 600,
     menubar: true,
     language: 'fr',
-    language_url: '/tinymce/langs/fr_FR.js',
+    language_url: 'tinymce/langs/fr_FR.js',
     content_language: 'fr',
-    base_url: '/tinymce',
+    base_url: 'tinymce',
     suffix: '.min',
     plugins: [
       'advlist',

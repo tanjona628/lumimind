@@ -293,7 +293,7 @@ describe('creerConfigTinyMce', () => {
   it('charge la langue TinyMCE depuis le bon dossier auto-hébergé', () => {
     const config = creerConfigTinyMce();
 
-    expect(config.language_url).toBe('/tinymce/langs/fr_FR.js');
+    expect(config.language_url).toBe('tinymce/langs/fr_FR.js');
   });
 
   it('conserve la hauteur initiale de TinyMCE', () => {

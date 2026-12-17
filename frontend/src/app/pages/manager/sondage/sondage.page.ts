@@ -28,7 +28,7 @@ import { createSurveyResponseWorkbook, surveyExportFilename } from './survey-res
   selector: 'app-manager-sondage',
   standalone: true,
   imports: [CommonModule, FormsModule, EditorModule, DatePickerComponent, QuizAudienceSelectorComponent, SondageBuilderComponent],
-  providers: [{ provide: TINYMCE_SCRIPT_SRC, useValue: '/tinymce/tinymce.min.js' }],
+  providers: [{ provide: TINYMCE_SCRIPT_SRC, useValue: 'tinymce/tinymce.min.js' }],
   templateUrl: './sondage.page.html',
   styles: [
     `
