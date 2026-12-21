@@ -2,13 +2,15 @@ import { CommonModule } from '@angular/common';
 import { ChangeDetectorRef, Component, EventEmitter, Input, OnChanges, Output, SimpleChanges, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { EditorModule, TINYMCE_SCRIPT_SRC } from '@tinymce/tinymce-angular';
-import { finalize, of, switchMap, take } from 'rxjs';
+import { EMPTY, finalize, of, switchMap, take } from 'rxjs';
 import {
   AssessmentQuestionDraft,
+  AssignableKeycloakUser,
   QuizAudienceSettings,
   SurveyDraftPayload,
   SurveyEditorSettings,
   SurveyGroupDraft,
+  SurveyMatriculeImportResult,
 } from '../../../services/api/api.services';
 import { AssessmentQuestionEditorService } from '../shared/assessment-question-editor.service';
 import { AssessmentCreationContext } from '../shared/assessment-creation-context';
@@ -23,6 +25,12 @@ import {
   typeSondageMultiChamp,
 } from './question-type-preview/sondage-question-types';
 import { createSurveyResponseWorkbook, surveyExportFilename } from './survey-response-export';
+
+interface GroupeSondagesTableau {
+  category: string;
+  sondages: SurveyListItem[];
+  isOpen: boolean;
+}
 
 @Component({
   selector: 'app-manager-sondage',
@@ -68,6 +76,7 @@ export class SondagePage implements OnChanges {
   sondageIdEnCours: string | null = null;
   modificationSondagePublie = false;
   sondages: SurveyListItem[] = [];
+  private readonly categoriesSondagesOuvertes = new Set<string>();
   sondageSettings: SurveyEditorSettings = this.nouveauxParametres();
   groupes: SurveyGroupDraft[] = [];
   sondageAPlanifier: SurveyListItem | null = null;
@@ -80,11 +89,55 @@ export class SondagePage implements OnChanges {
   confidentialiteSondage: SurveyEditorSettings['responseMode'] = 'ANONYMOUS';
   autoriserModificationSondagePublie = false;
   sauvegardePlanificationEnCours = false;
-  publicationImmediateEnCours = false;
   erreurPlanification = '';
+  fichierMatriculesSondage: File | null = null;
+  verificationMatriculesEnCours = false;
+  resultatImportMatricules: SurveyMatriculeImportResult | null = null;
+  erreurImportMatricules = '';
+  modaleErreurImportMatriculesOuverte = false;
+  utilisateursImportesSondage: AssignableKeycloakUser[] = [];
+
+  get nombreErreursImportMatricules(): number {
+    if (this.erreurImportMatricules) return 1;
+    const result = this.resultatImportMatricules;
+    if (!result) return 0;
+    return result.absents.length + result.doublons_fichier.length + result.ambigus.length;
+  }
+
+  get importMatriculesEnErreur(): boolean {
+    return this.nombreErreursImportMatricules > 0;
+  }
 
   get questions(): AssessmentQuestionDraft[] {
     return this.groupes.flatMap((groupe) => groupe.questions);
+  }
+
+  get groupesSondagesTableau(): GroupeSondagesTableau[] {
+    const groupes = new Map<string, SurveyListItem[]>();
+    for (const sondage of this.sondages) {
+      const category = sondage.payload.settings.category?.trim() || 'Sans catégorie';
+      const sondages = groupes.get(category) ?? [];
+      sondages.push(sondage);
+      groupes.set(category, sondages);
+    }
+
+    return [...groupes.entries()]
+      .map(([category, sondages]) => ({
+        category,
+        sondages: [...sondages].sort((a, b) =>
+          a.payload.settings.title.localeCompare(b.payload.settings.title, 'fr'),
+        ),
+        isOpen: this.categoriesSondagesOuvertes.has(category),
+      }))
+      .sort((a, b) => a.category.localeCompare(b.category, 'fr'));
+  }
+
+  toggleCategorieSondages(category: string): void {
+    if (this.categoriesSondagesOuvertes.has(category)) {
+      this.categoriesSondagesOuvertes.delete(category);
+    } else {
+      this.categoriesSondagesOuvertes.add(category);
+    }
   }
 
   get globalSaveAction(): ManagerGlobalSaveAction | null {
@@ -123,6 +176,7 @@ export class SondagePage implements OnChanges {
   chargementNombreReponses = false;
   exportReponsesEnCours = false;
   erreurExportReponses = '';
+  messageExportReponses = '';
 
   private nouveauxParametres(): SurveyEditorSettings {
     return {
@@ -566,6 +620,7 @@ export class SondagePage implements OnChanges {
     this.sondageSelectionne = sondage;
     this.nombreReponsesSondage = null;
     this.erreurExportReponses = '';
+    this.messageExportReponses = '';
     this.chargementNombreReponses = true;
     this.sondageFacade
       .getResponseCount(sondage.id)
@@ -589,14 +644,21 @@ export class SondagePage implements OnChanges {
       });
   }
 
-  exporterReponsesSondage(): void {
-    const survey = this.sondageSelectionne;
-    if (!survey || this.exportReponsesEnCours || !this.nombreReponsesSondage) return;
+  exporterReponsesSondage(survey: SurveyListItem): void {
+    if (this.exportReponsesEnCours) return;
     this.exportReponsesEnCours = true;
     this.erreurExportReponses = '';
+    this.messageExportReponses = '';
     this.sondageFacade
-      .exportResponses(survey.id)
+      .getResponseCount(survey.id)
       .pipe(
+        switchMap(({ responseCount }) => {
+          if (responseCount === 0) {
+            this.messageExportReponses = 'Aucune réponse soumise à exporter.';
+            return EMPTY;
+          }
+          return this.sondageFacade.exportResponses(survey.id);
+        }),
         take(1),
         finalize(() => {
           this.exportReponsesEnCours = false;
@@ -646,6 +708,7 @@ export class SondagePage implements OnChanges {
       allUsers: assignation?.allUsers ?? false,
       excludedUserIds: [...(assignation?.excludedUserIds ?? [])],
     };
+    this.reinitialiserImportMatricules();
     this.erreurPlanification = '';
   }
 
@@ -669,20 +732,82 @@ export class SondagePage implements OnChanges {
     this.confidentialiteSondage = 'ANONYMOUS';
     this.autoriserModificationSondagePublie = false;
     this.erreurPlanification = '';
+    this.reinitialiserImportMatricules();
   }
 
-  confirmerPlanificationSondage(publicationImmediate = false): void {
+  selectionnerFichierMatricules(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    this.fichierMatriculesSondage = input.files?.[0] ?? null;
+    this.resultatImportMatricules = null;
+    this.erreurImportMatricules = '';
+  }
+
+  importerMatriculesSondage(): void {
+    const file = this.fichierMatriculesSondage;
+    if (!file || this.verificationMatriculesEnCours) return;
+    this.verificationMatriculesEnCours = true;
+    this.erreurImportMatricules = '';
+    this.resultatImportMatricules = null;
+    this.sondageFacade
+      .verifyMatricules(file)
+      .pipe(
+        take(1),
+        finalize(() => {
+          this.verificationMatriculesEnCours = false;
+          this.changeDetector.markForCheck();
+        }),
+      )
+      .subscribe({
+        next: (result) => {
+          this.resultatImportMatricules = result;
+          const importedUsers = new Map<string, AssignableKeycloakUser>();
+          for (const user of this.utilisateursImportesSondage) importedUsers.set(user.id, user);
+          for (const user of result.matching_users) importedUsers.set(user.id, user);
+          this.utilisateursImportesSondage = [...importedUsers.values()];
+          const assignedIds = new Set(this.audienceSondage.assignedUserIds);
+          for (const user of result.matching_users) assignedIds.add(user.id);
+          this.audienceSondage.assignedUserIds = [...assignedIds];
+          this.changeDetector.markForCheck();
+        },
+        error: (error) => {
+          this.erreurImportMatricules =
+            error.error?.detail ?? 'Impossible de vérifier les matricules du fichier.';
+          this.changeDetector.markForCheck();
+        },
+      });
+  }
+
+  ouvrirModaleErreurImportMatricules(): void {
+    if (this.importMatriculesEnErreur) {
+      this.modaleErreurImportMatriculesOuverte = true;
+    }
+  }
+
+  fermerModaleErreurImportMatricules(): void {
+    this.modaleErreurImportMatriculesOuverte = false;
+  }
+
+  private reinitialiserImportMatricules(): void {
+    this.fichierMatriculesSondage = null;
+    this.verificationMatriculesEnCours = false;
+    this.resultatImportMatricules = null;
+    this.erreurImportMatricules = '';
+    this.modaleErreurImportMatriculesOuverte = false;
+    this.utilisateursImportesSondage = [];
+  }
+
+  confirmerPlanificationSondage(): void {
     const survey = this.sondageAPlanifier;
     if (!survey || this.sauvegardePlanificationEnCours) return;
     if (this.modeModificationMessages) {
       this.enregistrerMessagesSondage(survey);
       return;
     }
-    if (!publicationImmediate && !this.datePublicationSondage) {
+    if (!this.datePublicationSondage) {
       this.erreurPlanification = 'Choisissez une date de publication.';
       return;
     }
-    if (!publicationImmediate && this.datePublicationSondage < this.dateLocaleActuelle) {
+    if (this.datePublicationSondage < this.dateLocaleActuelle) {
       this.erreurPlanification = 'La date de début doit être aujourd’hui ou une date future.';
       return;
     }
@@ -697,13 +822,11 @@ export class SondagePage implements OnChanges {
     const dateFinPublication = this.dateFinPublicationSondage
       ? this.convertirDateFinPlanification(this.dateFinPublicationSondage)
       : null;
-    const dateReferencePublication = publicationImmediate
-      ? this.dateLocaleActuelle
-      : this.datePublicationSondage;
+    const publicationImmediate = this.datePublicationSondage === this.dateLocaleActuelle;
     if (
       this.dateFinPublicationSondage &&
       (!dateFinPublication ||
-        this.dateFinPublicationSondage < dateReferencePublication)
+        this.dateFinPublicationSondage < this.datePublicationSondage)
     ) {
       this.erreurPlanification =
         'La date de fin doit être égale ou postérieure à la date de publication.';
@@ -718,7 +841,6 @@ export class SondagePage implements OnChanges {
     }
 
     this.sauvegardePlanificationEnCours = true;
-    this.publicationImmediateEnCours = publicationImmediate;
     this.erreurPlanification = '';
     this.sondageFacade
       .updateSchedule(
@@ -738,7 +860,6 @@ export class SondagePage implements OnChanges {
         take(1),
         finalize(() => {
           this.sauvegardePlanificationEnCours = false;
-          this.publicationImmediateEnCours = false;
           this.changeDetector.markForCheck();
         }),
       )
@@ -818,7 +939,6 @@ export class SondagePage implements OnChanges {
     if (!match) return null;
     const date = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
     if (this.versDateSeuleLocale(date) !== value) return null;
-    if (value === this.dateLocaleActuelle) date.setTime(Date.now() + 60_000);
     return date.toISOString();
   }
 
@@ -850,6 +970,7 @@ export class SondagePage implements OnChanges {
     this.sondageSelectionne = null;
     this.nombreReponsesSondage = null;
     this.erreurExportReponses = '';
+    this.messageExportReponses = '';
   }
 
   libelleTypeQuestion(type: string): string {

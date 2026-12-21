@@ -68,7 +68,23 @@
         } @placeholder {
           <p class="m-0 p-[18px] text-body-sm text-muted" role="status">Chargement des tests…</p>
         }
-      } @else if (menuActif === 'Sondages') {
+      } @else if (menuActif === 'Mes Sondages') {
+        @defer {
+          <section class="min-h-0 flex-1 overflow-y-auto bg-[#f6f8f6] px-[18px] py-[26px] sm:px-[30px] lg:px-[38px]">
+            <header class="mb-[22px]">
+              <p class="m-0 text-caption font-bold uppercase tracking-[0.16em] text-[#2e6d4d]">Espace participant</p>
+              <h1 class="mt-[7px] text-hero font-black tracking-[-0.06em] text-[#1E1E1E]">Mes Sondages</h1>
+              <p class="mt-[6px] text-caption leading-6 text-[#607269]">Retrouvez les questionnaires qui vous sont attribués.</p>
+            </header>
+            <app-survey-participant [managerMode]="true" />
+          </section>
+        } @placeholder {
+          <p class="m-0 p-[18px] text-body-sm text-muted" role="status">Chargement de vos sondages…</p>
+        }
+      } @else if (
+        menuActif === 'Sondages' ||
+        menuActif === 'Créer des sondages'
+      ) {
         @defer {
           <app-manager-sondage
             [creationInitiale]="contexteCreationSondage"

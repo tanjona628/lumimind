@@ -403,7 +403,15 @@ export class SurveyResponsePageComponent implements OnInit {
   }
 
   retourAuxSondages(): void {
-    void this.router.navigate(['/apprenant'], { state: { menuActif: 'Sondages' } });
+    const navigationState = window.history.state as {
+      returnUrl?: unknown;
+      menuActif?: unknown;
+    };
+    const returnUrl =
+      typeof navigationState.returnUrl === 'string' ? navigationState.returnUrl : '/apprenant';
+    const menuActif =
+      typeof navigationState.menuActif === 'string' ? navigationState.menuActif : 'Sondages';
+    void this.router.navigate([returnUrl], { state: { menuActif } });
   }
 
   commencerSondage(): void {

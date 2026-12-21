@@ -33,6 +33,7 @@ from app.models.entities import (
     UserRoleAssignment,
 )
 from app.routers import quizzes as quizzes_router
+from app.routers import surveys as surveys_router
 from app.services.assessments.quiz import generation as quiz_generation
 from app.services.assessments.quiz import image_storage as quiz_image_storage
 from app.services.storage import object_storage
@@ -3080,6 +3081,78 @@ def test_survey_is_validated_on_creation_and_can_be_scheduled(assessment_client:
     assert scheduled.json()["settings"]["completionMessage"] == "Merci."
     assert scheduled.json()["settings"]["responseMode"] == "IDENTIFIED"
     assert scheduled.json()["settings"]["allowSurveyEditingAfterPublication"] is True
+
+
+def test_manager_can_access_and_submit_a_survey_assigned_to_them(
+    assessment_client: TestClient,
+):
+    app.dependency_overrides[dependencies.decode_access_token] = lambda: _roles("manager")
+    created = assessment_client.post("/api/surveys", json=_survey_payload())
+    assert created.status_code == 201
+    survey_id = created.json()["id"]
+
+    scheduled = assessment_client.put(
+        f"/api/surveys/{survey_id}/planification",
+        json={
+            "date_publication_prevue": (
+                datetime.now(timezone.utc) + timedelta(days=1)
+            ).isoformat(),
+            "assignedUserIds": ["test-manager"],
+        },
+    )
+    assert scheduled.status_code == 200
+    published = assessment_client.post(f"/api/surveys/{survey_id}/publier")
+    assert published.status_code == 200
+
+    assigned = assessment_client.get("/api/surveys/publies")
+    assert assigned.status_code == 200
+    assert [survey["id"] for survey in assigned.json()] == [survey_id]
+    questionnaire = assessment_client.get(
+        f"/api/surveys/{survey_id}/questionnaire"
+    )
+    assert questionnaire.status_code == 200
+    submitted = assessment_client.post(
+        f"/api/surveys/{survey_id}/responses",
+        json={"answers": {"s-q-1": {"row-1": "col-1", "row-2": "col-2"}}},
+    )
+    assert submitted.status_code == 200
+
+    unassigned_manager = {**_roles("manager"), "sub": "test-learner-subject"}
+    app.dependency_overrides[dependencies.decode_access_token] = lambda: unassigned_manager
+    not_assigned = assessment_client.get("/api/surveys/publies")
+    assert not_assigned.status_code == 200
+    assert not_assigned.json() == []
+
+
+def test_survey_matricule_import_returns_matches_missing_values_and_duplicates(
+    assessment_client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    app.dependency_overrides[dependencies.decode_access_token] = lambda: _roles("manager")
+    app.dependency_overrides[obtenir_session_gpao_optionnelle] = lambda: object()
+    queried: list[list[str]] = []
+
+    def compare(_session: object, matricules: list[str]) -> list[dict[str, str]]:
+        queried.append(matricules)
+        return [{"id": "00123", "matricule": "00123", "nom": "Ada Martin"}]
+
+    monkeypatch.setattr(surveys_router, "comparer_matricules_en_base", compare)
+    response = assessment_client.post(
+        "/api/surveys/verification-matricules",
+        files={"file": ("liste.txt", b"00123\n00123\n00999\n", "text/plain")},
+    )
+
+    assert response.status_code == 200
+    assert queried == [["00123", "00999"]]
+    assert response.json() == {
+        "total_fichier": 2,
+        "presents": ["00123"],
+        "absents": ["00999"],
+        "doublons_fichier": ["00123"],
+        "ambigus": [],
+        "matching_users": [{"id": "00123", "matricule": "00123", "nom": "Ada Martin"}],
+        "resume": {"presents": 1, "absents": 1},
+    }
 
 
 def test_survey_remains_independent_from_courses(assessment_client: TestClient):

@@ -3,8 +3,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 from functools import lru_cache
 
-from sqlalchemy import MetaData, String, Table, cast, func, or_, select
+from sqlalchemy import MetaData, String, Table, bindparam, cast, func, or_, select
 from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Session
 
 
@@ -145,6 +146,67 @@ def list_assignable_users(
 def list_all_assignable_users(session: Session) -> list[dict[str, str | None]]:
     columns = _operator_columns(session)
     return [dict(row) for row in session.execute(_operator_statement(columns)).mappings()]
+
+
+def find_assignable_users_by_matricules(
+    session: Session,
+    matricules: list[str],
+) -> list[dict[str, str]]:
+    """Find all requested active GPAO users with one set-based database query."""
+    normalized = list(dict.fromkeys(value.strip().lower() for value in matricules if value.strip()))
+    if not normalized:
+        return []
+
+    columns = _operator_columns(session)
+    matricule_text = cast(columns.matricule, String)
+    normalized_column = func.lower(func.trim(matricule_text))
+    full_name = func.concat_ws(" ", columns.prenom, columns.nom)
+    selected_columns = (
+        matricule_text.label("id"),
+        matricule_text.label("matricule"),
+        full_name.label("nom"),
+    )
+    active_and_supported = (
+        cast(columns.actifs, String) == "1",
+        matricule_text.op("~")(r"^[0-9]+$"),
+    )
+
+    if len(normalized) > 10_000:
+        requested = func.unnest(
+            bindparam("normalized_matricules", type_=ARRAY(String()))
+        ).table_valued("normalized_matricule").alias("requested")
+        statement = (
+            select(*selected_columns)
+            .select_from(
+                columns.table.join(
+                    requested,
+                    normalized_column == requested.c.normalized_matricule,
+                )
+            )
+            .where(*active_and_supported)
+        )
+        rows = session.execute(
+            statement,
+            {"normalized_matricules": normalized},
+        ).mappings()
+    else:
+        statement = (
+            select(*selected_columns)
+            .where(
+                *active_and_supported,
+                normalized_column.in_(normalized),
+            )
+        )
+        rows = session.execute(statement).mappings()
+
+    return [
+        {
+            "id": str(row["id"]),
+            "matricule": str(row["matricule"]),
+            "nom": str(row["nom"] or ""),
+        }
+        for row in rows
+    ]
 
 
 def is_active_gpao_operator(session: Session, matricule: str) -> bool:

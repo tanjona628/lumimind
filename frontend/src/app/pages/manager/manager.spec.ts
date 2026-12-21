@@ -38,12 +38,14 @@ describe('Manager', () => {
             getAssignableGroups: () => of([]),
             getAssignableGroupUsers: () => of([]),
             getQuizzes: () => of([]),
+            getSurveys: () => of([]),
             getCourses: () => of([]),
             getAssignedCourses: () => of([]),
             getMyManagerScopes: () => of([]),
             getLignesProduction: () => of([]),
             getPlans: () => of([]),
             getFonctions: () => of([]),
+            getPublishedSurveys: () => of([]),
           },
         },
         {
@@ -132,6 +134,16 @@ describe('Manager', () => {
     expect(fixture.nativeElement.querySelector('.submenu')).not.toBeNull();
   });
 
+  it('restores the assigned survey submenu after returning from a questionnaire', () => {
+    fixture.destroy();
+    retourMenu = { menuActif: 'Mes Sondages' };
+    fixture = TestBed.createComponent(ManagerComponent);
+    component = fixture.componentInstance;
+
+    expect(component.menuActif).toBe('Mes Sondages');
+    expect(component.menusOuverts.has('Sondages')).toBe(true);
+  });
+
   it('loads process options only when a creation flow is opened and reuses them', () => {
     const api = TestBed.inject(ApiService);
     expect(api.getProcessus).not.toHaveBeenCalled();
@@ -178,6 +190,33 @@ describe('Manager', () => {
       'Tests',
     ]);
     expect(component.menus[0].children).toEqual(['Mes consignes & QCM', 'Créer des consignes']);
+    expect(component.menus[1].children).toEqual(['Mes Sondages', 'Créer des sondages']);
+  });
+
+  it('opens the assigned survey list from its submenu', async () => {
+    component.selectionnerMenu('Mes Sondages');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(component.menuActif).toBe('Mes Sondages');
+    expect(component.menusOuverts.has('Sondages')).toBe(true);
+    expect(component.popupCreationOuvert).toBe(false);
+    expect(fixture.nativeElement.querySelector('app-survey-participant')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('app-manager-sondage')).toBeNull();
+  });
+
+  it('opens survey management without automatically starting the creation flow', async () => {
+    component.selectionnerMenu('Créer des sondages');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(component.menuActif).toBe('Créer des sondages');
+    expect(component.menusOuverts.has('Sondages')).toBe(true);
+    expect(component.creationAssessment).toBeNull();
+    expect(component.popupCreationOuvert).toBe(false);
+    expect(fixture.nativeElement.querySelector('app-manager-sondage')).not.toBeNull();
   });
 
   it('collapses the active course submenu and allows reopening it', () => {
@@ -239,6 +278,7 @@ describe('Manager', () => {
       'Utilisateurs',
     ]);
     expect(component.menus[0].children).toEqual(['Mes consignes & QCM', 'Créer des consignes']);
+    expect(component.menus[1].children).toEqual(['Mes Sondages', 'Créer des sondages']);
     expect(component.userRoleLabel).toBe('Administrateur / apprenant');
 
     component.sidebarOuvert = true;

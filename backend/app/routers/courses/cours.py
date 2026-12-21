@@ -342,6 +342,7 @@ def _mettre_a_jour_assignations_planification(
 async def get_assignable_course_users(
     search: str = Query("", max_length=100),
     first: int = Query(0, ge=0),
+    limit: int = Query(100, ge=1, le=100),
     gpao: Session = Depends(obtenir_session_gpao_optionnelle),
 ):
     search = search.strip()
@@ -350,7 +351,8 @@ async def get_assignable_course_users(
     if gpao is None:
         raise HTTPException(status_code=503, detail="La base GPAO n'est pas configuree.")
     try:
-        return list_assignable_users(gpao, search, first, 100 if not search else 10)
+        page_limit = limit if not search else min(limit, 10)
+        return list_assignable_users(gpao, search, first, page_limit)
     except (GpaoGroupsConfigurationError, SQLAlchemyError) as error:
         raise HTTPException(status_code=503, detail=str(error)) from error
 

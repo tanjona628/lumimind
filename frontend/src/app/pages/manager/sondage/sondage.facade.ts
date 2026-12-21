@@ -8,6 +8,7 @@ import {
   SurveyDraftPayload,
   SurveyResponseExportData,
   SurveyResultsSummary,
+  SurveyMatriculeImportResult,
   SurveyRecord,
 } from '../../../services/api/api.services';
 
@@ -92,6 +93,10 @@ export class SondageFacade {
 
   exportResponses(id: string): Observable<SurveyResponseExportData> {
     return this.api.getSurveyResponseExport(id);
+  }
+
+  verifyMatricules(file: File): Observable<SurveyMatriculeImportResult> {
+    return this.api.verifySurveyMatricules(file);
   }
 
   toListItem(survey: SurveyRecord): SurveyListItem {

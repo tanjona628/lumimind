@@ -12,6 +12,38 @@ import {
 import { QuizAudienceSelectorComponent } from './quiz-audience-selector.component';
 
 describe('QuizAudienceSelectorComponent', () => {
+  it('charge les utilisateurs du sondage par pages de 50', () => {
+    const users = Array.from({ length: 50 }, (_, index) => ({
+      id: `user-${index}`,
+      matricule: `${index}`,
+      nom: `Utilisateur ${index}`,
+    }));
+    const api = {
+      getAssignableCourseUsers: vi.fn(() => of(users)),
+      getAssignableGroups: vi.fn(() => of([])),
+      getAssignableGroupUsers: vi.fn(() => of(users)),
+    };
+    const component = new QuizAudienceSelectorComponent(
+      api as unknown as ApiService,
+      { markForCheck: vi.fn() } as unknown as ChangeDetectorRef,
+    );
+    component.settings = {
+      assignedUserIds: [],
+      assignedGroupIds: [],
+      allUsers: false,
+      excludedUserIds: [],
+    };
+    component.pageSize = 50;
+
+    component.loadOptions();
+
+    expect(api.getAssignableCourseUsers).toHaveBeenCalledWith('', 0, 50);
+    expect(component.moreUsersAvailable).toBe(true);
+
+    component.afficherMembresDuGroupe('group-1');
+    expect(api.getAssignableGroupUsers).toHaveBeenCalledWith('group-1', '', 0, 50);
+  });
+
   it('affiche immédiatement les groupes et leurs membres avec la détection Angular', () => {
     const group: AssignableGroup = { id: 'group-1', label: 'Équipe maintenance' };
     const member: AssignableKeycloakUser = {
@@ -43,7 +75,7 @@ describe('QuizAudienceSelectorComponent', () => {
 
     expect(api.getAssignableGroups).toHaveBeenLastCalledWith('maintenance', 0, 100);
     expect(component.groups).toEqual([group]);
-    expect(api.getAssignableGroupUsers).toHaveBeenCalledWith(group.id, '', 0);
+    expect(api.getAssignableGroupUsers).toHaveBeenCalledWith(group.id, '', 0, 100);
     expect(component.users).toEqual([member]);
     expect(component.userSelected(member.id)).toBe(true);
     expect(component.settings.assignedGroupIds).toEqual([group.id]);
@@ -78,7 +110,7 @@ describe('QuizAudienceSelectorComponent', () => {
     component.search = '40002';
     component.searchUsers();
 
-    expect(api.getAssignableCourseUsers).toHaveBeenLastCalledWith('40002', 0);
+    expect(api.getAssignableCourseUsers).toHaveBeenLastCalledWith('40002', 0, 100);
     expect(component.users).toEqual([member]);
     expect(component.usersFromGroup).toBe(false);
     expect(component.userSelected(member.id)).toBe(false);
@@ -136,7 +168,7 @@ describe('QuizAudienceSelectorComponent', () => {
 
     expect(component.ongletAudience).toBe('utilisateurs');
     expect(component.settings.assignedGroupIds).toEqual([group.id]);
-    expect(api.getAssignableGroupUsers).toHaveBeenCalledWith(group.id, '', 0);
+    expect(api.getAssignableGroupUsers).toHaveBeenCalledWith(group.id, '', 0, 100);
   });
 
   it('conserve les noms des destinataires du cours même hors de la première page de recherche', () => {

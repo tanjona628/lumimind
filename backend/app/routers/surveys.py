@@ -4,13 +4,14 @@ from datetime import datetime, timezone
 import json
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile, status
 from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.base import obtenir_session
+from app.core.gpao import obtenir_session_gpao_optionnelle
 from app.dependencies import RoleChecker, decode_access_token, get_roles
 from app.models.entities import Survey, SurveyCompletion, SurveyResponse, User
 from app.schemas.entities import (
@@ -28,7 +29,15 @@ from app.services.assessments.assessment_publication_service import (
 from app.routers.survey_structure import router as survey_structure_router
 from app.services.assessments.survey_hierarchy_service import replace_groups, serialize_groups
 from app.services.assessments.survey_logic import validate_condition, visible_survey_items
+from app.services.assessments.survey_matricule_import import (
+    MAX_MATRICULE_FILE_BYTES,
+    MatriculeImportError,
+    comparer_matricules_en_base,
+    formater_resultat_import_matricules,
+    lire_et_nettoyer_fichier_matricules,
+)
 from app.routers.courses.dependencies import current_user
+from app.services.integrations.gpao_groups import GpaoGroupsConfigurationError
 
 router = APIRouter(prefix="/api/surveys", tags=["Sondages"])
 allow_manager = RoleChecker(["manager", "admin", "superadmin"])
@@ -47,9 +56,46 @@ MULTIPLE_CHOICE_TYPES = {"MULTIPLE_CHOICE", "MULTIPLE_CHOICE_COMMENT"}
 OTHER_OPTION_TYPES = SINGLE_CHOICE_TYPES | MULTIPLE_CHOICE_TYPES
 
 
+@router.post(
+    "/verification-matricules",
+    dependencies=[Depends(allow_manager)],
+)
+async def verifier_matricules_sondage(
+    file: UploadFile = File(...),
+    gpao: Session | None = Depends(obtenir_session_gpao_optionnelle),
+) -> dict[str, Any]:
+    if gpao is None:
+        raise HTTPException(
+            status_code=503,
+            detail="La base GPAO n’est pas configurée; impossible de vérifier les matricules.",
+        )
+    try:
+        content = await file.read(MAX_MATRICULE_FILE_BYTES + 1)
+    except OSError as error:
+        raise HTTPException(
+            status_code=400,
+            detail="Impossible de lire le fichier transmis.",
+        ) from error
+
+    try:
+        parsed = lire_et_nettoyer_fichier_matricules(file.filename, content)
+    except MatriculeImportError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+
+    try:
+        users = comparer_matricules_en_base(gpao, parsed.matricules)
+    except (GpaoGroupsConfigurationError, SQLAlchemyError) as error:
+        raise HTTPException(
+            status_code=503,
+            detail="La vérification des matricules dans la base GPAO a échoué.",
+        ) from error
+
+    return formater_resultat_import_matricules(parsed, users)
+
+
 def _require_survey_learner(roles: list[str] = Depends(get_roles)) -> None:
-    if "apprenant" not in roles or PRIVILEGED_ROLES.intersection(roles):
-        raise HTTPException(status_code=403, detail="Cette action est réservée aux apprenants.")
+    if not ({"apprenant"} | PRIVILEGED_ROLES).intersection(roles):
+        raise HTTPException(status_code=403, detail="Cette action est réservée aux participants.")
 
 
 def _survey_has_access(
@@ -67,14 +113,22 @@ def _survey_has_access(
     assignment = raw_assignment
     if not isinstance(assignment, dict):
         return False
-    user_ids = {value for value in assignment.get("userIds", []) if isinstance(value, str)}
-    excluded_ids = {value for value in assignment.get("excludedUserIds", []) if isinstance(value, str)}
+    user_ids = {
+        value.strip().lower()
+        for value in assignment.get("userIds", [])
+        if isinstance(value, str)
+    }
+    excluded_ids = {
+        value.strip().lower()
+        for value in assignment.get("excludedUserIds", [])
+        if isinstance(value, str)
+    }
     group_ids = {value for value in assignment.get("groupIds", []) if isinstance(value, str)}
     if not assignment.get("allUsers") and not user_ids and not group_ids:
         return True
-    identifiers = {user.id, user.keycloak_subject}
+    identifiers = {user.id.strip().lower(), user.keycloak_subject.strip().lower()}
     if user.matricule:
-        identifiers.add(user.matricule)
+        identifiers.add(user.matricule.strip().lower())
     if identifiers.intersection(excluded_ids):
         return False
     if assignment.get("allUsers"):

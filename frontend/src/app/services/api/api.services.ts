@@ -380,10 +380,14 @@ export class ApiService {
     return this.http.get<EvaluationTestRecord[]>(this.endpoint('/tests/mes'));
   }
 
-  getAssignableCourseUsers(search = '', first = 0): Observable<AssignableKeycloakUser[]> {
+  getAssignableCourseUsers(
+    search = '',
+    first = 0,
+    limit = 100,
+  ): Observable<AssignableKeycloakUser[]> {
     return this.http.get<AssignableKeycloakUser[]>(
       this.endpoint('/courses/utilisateurs-assignables'),
-      { params: { search: search.trim(), first } },
+      { params: { search: search.trim(), first, limit } },
     );
   }
 
@@ -606,6 +610,15 @@ export class ApiService {
   getSurveyQuestionnaire(id: string): Observable<SurveyQuestionnaireResponse> {
     return this.http.get<SurveyQuestionnaireResponse>(
       this.endpoint(`/surveys/${id}/questionnaire`),
+    );
+  }
+
+  verifySurveyMatricules(file: File): Observable<SurveyMatriculeImportResult> {
+    const formData = new FormData();
+    formData.append('file', file);
+    return this.http.post<SurveyMatriculeImportResult>(
+      this.endpoint('/surveys/verification-matricules'),
+      formData,
     );
   }
 
@@ -956,6 +969,16 @@ export interface SurveyResponseExportData {
     name: string | null;
     answers: Record<string, string>;
   }>;
+}
+
+export interface SurveyMatriculeImportResult {
+  total_fichier: number;
+  presents: string[];
+  absents: string[];
+  doublons_fichier: string[];
+  ambigus: string[];
+  matching_users: AssignableKeycloakUser[];
+  resume: { presents: number; absents: number };
 }
 
 export interface QuizCreate {

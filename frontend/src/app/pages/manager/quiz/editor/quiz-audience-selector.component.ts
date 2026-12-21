@@ -27,6 +27,7 @@ export class QuizAudienceSelectorComponent implements OnInit {
   @Input() modePlanification = false;
   @Input() personnesConnues: Array<{ id: string; matricule: string | null; nom: string }> = [];
   @Input() listeAgrandie = false;
+  @Input() pageSize = 100;
 
   users: AssignableKeycloakUser[] = [];
   groups: AssignableGroup[] = [];
@@ -114,8 +115,8 @@ export class QuizAudienceSelectorComponent implements OnInit {
     const usersFromGroup = !!this.groupeAfficheId && !search;
     this.usersFromGroup = usersFromGroup;
     const users$ = usersFromGroup
-      ? this.api.getAssignableGroupUsers(this.groupeAfficheId, search, skip)
-      : this.api.getAssignableCourseUsers(search, skip);
+      ? this.api.getAssignableGroupUsers(this.groupeAfficheId, search, skip, this.pageSize)
+      : this.api.getAssignableCourseUsers(search, skip, this.pageSize);
     users$
       .pipe(
         take(1),
@@ -128,7 +129,7 @@ export class QuizAudienceSelectorComponent implements OnInit {
         next: (users) => {
           this.users = append ? [...this.users, ...users] : users;
           for (const user of users) this.utilisateursConnus.set(user.id, user);
-          this.moreUsersAvailable = users.length === 100;
+          this.moreUsersAvailable = users.length === this.pageSize;
           this.changeDetectorRef.markForCheck();
         },
         error: (error) => {

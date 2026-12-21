@@ -36,6 +36,7 @@ import { SondagePage } from './sondage/sondage.page';
 import { TestsPage } from './tests/tests.page';
 import { AdminComponent } from '../admin/admin.component';
 import { UserComponent } from '../apprenant/apprenant';
+import { SurveyParticipantComponent } from '../apprenant/survey-participant.component';
 import { ConfirmationDialogComponent } from '../../shared/confirmation-dialog.component';
 import { LearningActivityComponent } from './learning-activity/learning-activity.component';
 import { AdminUsersPageComponent } from './admin-users/admin-users.page';
@@ -57,6 +58,7 @@ import { ManagerGlobalSaveAction } from './shared/manager-global-save-action';
     TestsPage,
     AdminComponent,
     UserComponent,
+    SurveyParticipantComponent,
     ConfirmationDialogComponent,
     LearningActivityComponent,
     AdminUsersPageComponent,
@@ -75,6 +77,7 @@ export class ManagerComponent {
   panneauOuvert = true;
   menusOuverts = new Set([
     'Consignes & QCM',
+    'Sondages',
     'Contenus',
     'Validations (N1 / N2)',
     'Sessions & Diffusion',
@@ -125,7 +128,7 @@ export class ManagerComponent {
 
   private readonly menusManager = [
     { label: 'Consignes & QCM', icon: 'book-open', children: ['Mes consignes & QCM', 'Créer des consignes'] },
-    { label: 'Sondages', icon: 'clipboard-list' },
+    { label: 'Sondages', icon: 'clipboard-list', children: ['Mes Sondages', 'Créer des sondages'] },
     { label: 'Tests', icon: 'list-checks' },
   ];
 
@@ -133,7 +136,7 @@ export class ManagerComponent {
     if (this.estAdministrateur) {
       return [
         { label: 'Consignes & QCM', icon: 'book-open', children: ['Mes consignes & QCM', 'Créer des consignes'] },
-        { label: 'Sondages', icon: 'clipboard-list' },
+        { label: 'Sondages', icon: 'clipboard-list', children: ['Mes Sondages', 'Créer des sondages'] },
         { label: 'Tests', icon: 'list-checks' },
         { label: 'Utilisateurs', icon: 'archive' },
       ];
@@ -162,7 +165,7 @@ export class ManagerComponent {
   ) {
     this.menuActif = 'Créer des consignes';
     const menuActifRetour = this.router.getCurrentNavigation?.()?.extras.state?.['menuActif'];
-    if (menuActifRetour === 'Mes consignes & QCM') {
+    if (menuActifRetour === 'Mes consignes & QCM' || menuActifRetour === 'Mes Sondages') {
       this.selectionnerMenu(menuActifRetour);
     }
 
@@ -244,7 +247,7 @@ export class ManagerComponent {
         saving: false,
       };
     }
-    if (this.menuActif === 'Sondages') {
+    if (this.menuActif === 'Sondages' || this.menuActif === 'Mes Sondages' || this.menuActif === 'Créer des sondages') {
       return this.sondagePage?.globalSaveAction ?? null;
     }
     return this.coursPage?.globalSaveAction ?? null;
@@ -255,7 +258,7 @@ export class ManagerComponent {
       this.creationCoursPage?.enregistrerGlobalement();
       return;
     }
-    if (this.menuActif === 'Sondages') {
+    if (this.menuActif === 'Sondages' || this.menuActif === 'Mes Sondages' || this.menuActif === 'Créer des sondages') {
       this.sondagePage?.enregistrerGlobalement();
       return;
     }
@@ -326,7 +329,10 @@ export class ManagerComponent {
 
   commencerCreationAssessment(destination: 'sondage' | 'test'): void {
     this.chargerProcessus();
-    this.menuActif = destination === 'sondage' ? 'Sondages' : 'Tests';
+    this.menuActif = destination === 'sondage' ? 'Créer des sondages' : 'Tests';
+    if (destination === 'sondage') {
+      this.menusOuverts.add('Sondages');
+    }
     this.creationAssessment = destination;
     this.contexteCreationSondage = null;
     this.contexteCreationTest = null;

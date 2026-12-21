@@ -48,7 +48,12 @@
     [class.min-h-0]="modePlanification"
     [class.flex-1]="modePlanification"
   >
-    <section class="flex min-h-[350px] min-w-0 flex-col rounded-[10px] border border-[#e2e9e3] bg-white p-[12px]" aria-label="Rechercher des destinataires">
+    <section
+      class="flex min-h-[350px] min-w-0 flex-col rounded-[10px] border border-[#e2e9e3] bg-white p-[12px]"
+      [class.min-h-0]="modePlanification"
+      [style.min-height]="modePlanification ? '0' : null"
+      aria-label="Rechercher des destinataires"
+    >
       @if (ongletAudience === 'utilisateurs') {
         <label class="block text-caption font-bold text-[#44524c]">
           <span class="flex items-center justify-between gap-[8px]">
@@ -118,7 +123,12 @@
             >Rechercher</button>
           </span>
         </label>
-        <div class="mt-[10px] max-h-[400px] min-h-[380px] overflow-y-auto rounded-[8px] border border-[#e6ece7] p-[5px]">
+        <div
+          class="mt-[10px] max-h-[400px] min-h-[380px] overflow-y-auto rounded-[8px] border border-[#e6ece7] p-[5px]"
+          [class.flex-1]="modePlanification"
+          [class.min-h-0]="modePlanification"
+          [style.min-height.px]="modePlanification ? 0 : null"
+        >
           @for (group of groupesAffiches; track group.id) {
             <div class="flex items-center gap-[8px] rounded-[7px] px-[8px] py-[8px] hover:bg-[#f4faf5]">
               <label class="flex min-w-0 flex-1 cursor-pointer items-center gap-[8px]">
@@ -145,7 +155,12 @@
       }
     </section>
 
-    <section class="flex min-h-[350px] min-w-0 flex-col rounded-[10px] border border-[#e2e9e3] bg-white p-[12px]" aria-label="Destinataires sélectionnés">
+    <section
+      class="flex min-h-[350px] min-w-0 flex-col rounded-[10px] border border-[#e2e9e3] bg-white p-[12px]"
+      [class.min-h-0]="modePlanification"
+      [style.min-height]="modePlanification ? '0' : null"
+      aria-label="Destinataires sélectionnés"
+    >
       <div class="flex items-center justify-between gap-[8px]">
         <h3 class="m-0 text-caption font-bold text-[#34443b]">Destinataires sélectionnés</h3>
         <span class="shrink-0 text-caption font-semibold text-[#2e6d4d]">{{ audienceCountLabel }}</span>

@@ -36,7 +36,7 @@ export const routes: Routes = [
       import('./pages/apprenant/survey-response-page.component').then(
         (module) => module.SurveyResponsePageComponent,
       ),
-    canActivate: [roleGuard(['apprenant'])],
+    canActivate: [roleGuard(['apprenant', 'manager', 'admin'])],
   },
   {
     path: 'apprenant/cours/:courseId',

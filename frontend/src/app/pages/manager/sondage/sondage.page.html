@@ -39,59 +39,96 @@
     @if (erreurChargement) { <p
       class="mb-[14px] rounded-[10px] border border-red-200 bg-red-50 px-[12px] py-[10px] text-caption text-red-700"
       role="alert">{{ erreurChargement }}</p> }
+    @if (messageExportReponses) { <p
+      class="mb-[14px] rounded-[10px] border border-[#c8e6d0] bg-[#eff9f1] px-[12px] py-[10px] text-caption text-[#267342]"
+      role="status">{{ messageExportReponses }}</p> }
+    @if (erreurExportReponses) { <p
+      class="mb-[14px] rounded-[10px] border border-red-200 bg-red-50 px-[12px] py-[10px] text-caption text-red-700"
+      role="alert">{{ erreurExportReponses }}</p> }
 
     @if (chargement) {
     <p class="rounded-[14px] bg-white p-[18px] text-body-sm text-[#607269]">Chargement des sondages...</p>
     } @else {
     @if (sondages.length > 0) {
-    <div class="overflow-x-auto rounded-[14px] border border-[#dfe9e1] bg-white shadow-[0_12px_24px_-20px_rgba(30,30,30,0.2)]">
-      <table class="w-full min-w-[820px] border-collapse text-left text-body-sm">
-        <thead class="bg-[#f6f8f6] text-caption uppercase tracking-[0.06em] text-[#607269]">
-          <tr>
-            <th class="px-[16px] py-[13px]">Sondage</th>
-            <th class="px-[16px] py-[13px]">Catégorie</th>
-            <th class="px-[16px] py-[13px]">Questions</th>
-            <th class="px-[16px] py-[13px]">Réponses</th>
-            <th class="px-[16px] py-[13px]">État</th>
-            <th class="px-[16px] py-[13px]">Mis à jour</th>
-            <th class="px-[16px] py-[13px]">Actions</th>
-          </tr>
-        </thead>
-        <tbody>
-          @for (sondage of sondages; track sondage.id) {
-          <tr class="border-t border-[#edf1ef] transition-colors hover:bg-[#f8faf8]">
-            <td class="px-[16px] py-[14px] font-semibold text-[#1E1E1E]">{{ sondage.payload.settings.title }}</td>
-            <td class="px-[16px] py-[14px] text-[#53615c]">{{ sondage.payload.settings.category || 'Sans catégorie' }}</td>
-            <td class="px-[16px] py-[14px] text-[#53615c]">{{ sondage.payload.questions.length }}</td>
-            <td class="px-[16px] py-[14px] text-[#53615c]">{{ sondage.payload.settings.responseMode === 'ANONYMOUS' ? 'Anonyme' : 'Identifié' }}</td>
-            <td class="px-[16px] py-[14px]">
-              <span class="rounded-full px-[9px] py-[5px] text-caption font-bold" [ngClass]="getStatutClass(sondage.status)">{{ sondage.status }}</span>
-            </td>
-            <td class="px-[16px] py-[14px] text-[#607269]">{{ sondage.updatedAt | date: 'dd/MM/yyyy' }}</td>
-            <td class="px-[16px] py-[14px]">
-              <div class="flex flex-wrap gap-[7px]">
-                @if (sondage.status === 'Brouillon' || sondage.status === 'Validé' || (sondage.status === 'Actif' && sondage.payload.settings.allowSurveyEditingAfterPublication)) {
-                <button type="button" class="rounded-[8px] border border-[#dfe9e1] bg-white px-[10px] py-[7px] text-caption font-bold" (click)="ouvrirSondage(sondage)">Modifier</button>
+    <div class="space-y-[20px]">
+      @for (groupe of groupesSondagesTableau; track groupe.category; let index = $index) {
+      <article class="overflow-hidden rounded-[22px] border border-[#e6ece7] bg-white shadow-[0_14px_28px_-22px_rgba(30,30,30,0.28)]">
+        <button
+          type="button"
+          class="flex w-full items-center justify-between gap-[12px] border-b border-[#e6ece7] bg-transparent p-[18px] text-left transition-colors hover:bg-[#f8faf8]"
+          [attr.aria-expanded]="groupe.isOpen"
+          [attr.aria-controls]="'sondages-management-table-' + index"
+          (click)="toggleCategorieSondages(groupe.category)"
+        >
+          <span class="flex items-center gap-[12px]">
+            <span class="flex h-[10px] w-[10px] items-center justify-center rounded-full bg-[#7bb88c] text-caption font-black text-white transition-transform" [class.rotate-180]="!groupe.isOpen">▼</span>
+            <span>
+              <span class="block text-body font-bold text-[#1E1E1E]">{{ groupe.category }}</span>
+              <span class="mt-[2px] block text-caption text-[#53615c]">
+                {{ groupe.sondages.length }} sondage{{ groupe.sondages.length === 1 ? '' : 's' }}
+              </span>
+            </span>
+          </span>
+          <span class="flex h-[28px] w-[28px] shrink-0 items-center justify-center rounded-[10px] bg-[#f0f3f0] text-body-sm font-bold text-[#1E1E1E]/60 transition-transform" [class.rotate-180]="!groupe.isOpen">▼</span>
+        </button>
+
+        <div class="overflow-hidden transition-all duration-300" [class.hidden]="!groupe.isOpen" [id]="'sondages-management-table-' + index">
+          <div class="overflow-x-auto">
+            <table class="w-full min-w-[900px] border-collapse text-left text-body-sm">
+              <thead class="bg-[#f6f8f6] text-caption uppercase tracking-[0.06em] text-[#607269]">
+                <tr>
+                  <th scope="col" class="px-[16px] py-[13px]">Sondage</th>
+                  <th scope="col" class="px-[16px] py-[13px]">Questions</th>
+                  <th scope="col" class="px-[16px] py-[13px]">Réponses</th>
+                  <th scope="col" class="px-[16px] py-[13px]">État</th>
+                  <th scope="col" class="px-[16px] py-[13px]">Mis à jour</th>
+                  <th scope="col" class="px-[16px] py-[13px]">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (sondage of groupe.sondages; track sondage.id) {
+                <tr class="border-t border-[#edf1ef] transition-colors hover:bg-[#f8faf8]">
+                  <td class="px-[16px] py-[14px] font-semibold text-[#1E1E1E]">{{ sondage.payload.settings.title }}</td>
+                  <td class="px-[16px] py-[14px] text-[#53615c]">{{ sondage.payload.questions.length }}</td>
+                  <td class="px-[16px] py-[14px] text-[#53615c]">{{ sondage.payload.settings.responseMode === 'ANONYMOUS' ? 'Anonyme' : 'Identifié' }}</td>
+                  <td class="px-[16px] py-[14px]">
+                    <span class="rounded-full px-[9px] py-[5px] text-caption font-bold" [ngClass]="getStatutClass(sondage.status)">{{ sondage.status }}</span>
+                  </td>
+                  <td class="px-[16px] py-[14px] text-[#607269]">{{ sondage.updatedAt | date: 'dd/MM/yyyy' }}</td>
+                  <td class="px-[16px] py-[14px]">
+                    <div class="flex flex-wrap gap-[7px]">
+                      @if (sondage.status === 'Brouillon' || sondage.status === 'Validé' || (sondage.status === 'Actif' && sondage.payload.settings.allowSurveyEditingAfterPublication)) {
+                      <button type="button" class="rounded-[8px] border border-[#dfe9e1] bg-white px-[10px] py-[7px] text-caption font-bold" (click)="ouvrirSondage(sondage)">Modifier</button>
+                      }
+                      @if (sondage.status === 'Actif') {
+                      <button type="button" class="rounded-[8px] border border-[#dfe9e1] bg-white px-[10px] py-[7px] text-caption font-bold text-[#2e6d4d]" (click)="demanderModificationMessages(sondage)">Modifier les messages</button>
+                      }
+                      @if (sondage.status === 'Brouillon') {
+                      <button type="button" class="rounded-[8px] border border-red-200 bg-white px-[10px] py-[7px] text-caption font-bold text-red-700 disabled:opacity-50" [disabled]="actionEnCours !== null" (click)="supprimerSondage(sondage)">{{ actionEnCours === sondage.id ? 'Suppression…' : 'Supprimer' }}</button>
+                      }
+                      @if (sondage.status === 'Correction requise') {
+                      <button type="button" class="rounded-[8px] border border-[#e7c98d] bg-[#fff8e8] px-[10px] py-[7px] text-caption font-bold text-[#76520b]" (click)="ouvrirSondage(sondage)">Corriger</button>
+                      }
+                      @if (sondage.status === 'Validé' || sondage.status === 'Programmée') {
+                      <button type="button" class="rounded-[8px] border border-[#a7dcb5] bg-[#eff9f1] px-[10px] py-[7px] text-caption font-bold text-[#2e6d4d]" (click)="demanderPlanification(sondage)">{{ sondage.status === 'Programmée' ? 'Modifier la planification' : 'Planifier' }}</button>
+                      }
+                      <button
+                        type="button"
+                        class="rounded-[8px] border border-[#a7dcb5] bg-[#eff9f1] px-[10px] py-[7px] text-caption font-bold text-[#2e6d4d] disabled:cursor-wait disabled:opacity-60"
+                        [disabled]="exportReponsesEnCours"
+                        (click)="exporterReponsesSondage(sondage)"
+                      >{{ exportReponsesEnCours ? 'Préparation…' : 'Exporter Excel' }}</button>
+                      <button type="button" class="rounded-[8px] border border-[#dfe9e1] bg-white px-[10px] py-[7px] text-caption font-bold text-[#1E1E1E] hover:border-[#9fd9b4] hover:bg-[#f4faf5]" (click)="ouvrirSondageApercu(sondage)">Consulter</button>
+                    </div>
+                  </td>
+                </tr>
                 }
-                @if (sondage.status === 'Actif') {
-                <button type="button" class="rounded-[8px] border border-[#dfe9e1] bg-white px-[10px] py-[7px] text-caption font-bold text-[#2e6d4d]" (click)="demanderModificationMessages(sondage)">Modifier les messages</button>
-                }
-                @if (sondage.status === 'Brouillon') {
-                <button type="button" class="rounded-[8px] border border-red-200 bg-white px-[10px] py-[7px] text-caption font-bold text-red-700 disabled:opacity-50" [disabled]="actionEnCours !== null" (click)="supprimerSondage(sondage)">{{ actionEnCours === sondage.id ? 'Suppression…' : 'Supprimer' }}</button>
-                }
-                @if (sondage.status === 'Correction requise') {
-                <button type="button" class="rounded-[8px] border border-[#e7c98d] bg-[#fff8e8] px-[10px] py-[7px] text-caption font-bold text-[#76520b]" (click)="ouvrirSondage(sondage)">Corriger</button>
-                }
-                @if (sondage.status === 'Validé' || sondage.status === 'Programmée') {
-                <button type="button" class="rounded-[8px] border border-[#a7dcb5] bg-[#eff9f1] px-[10px] py-[7px] text-caption font-bold text-[#2e6d4d]" (click)="demanderPlanification(sondage)">{{ sondage.status === 'Programmée' ? 'Modifier la planification' : 'Planifier' }}</button>
-                }
-                <button type="button" class="rounded-[8px] border border-[#dfe9e1] bg-white px-[10px] py-[7px] text-caption font-bold text-[#1E1E1E] hover:border-[#9fd9b4] hover:bg-[#f4faf5]" (click)="ouvrirSondageApercu(sondage)">Consulter</button>
-              </div>
-            </td>
-          </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </article>
           }
-        </tbody>
-      </table>
     </div>
     }
     @if (sondages.length === 0) {
@@ -147,15 +184,8 @@
       @if (chargementNombreReponses) {
       <p class="m-0 text-caption text-[#607269]" role="status">Vérification des réponses…</p>
       } @else if (nombreReponsesSondage !== null && nombreReponsesSondage > 0) {
-      <button
-        type="button"
-        class="rounded-full bg-[#1f5c45] px-[18px] py-[11px] text-caption font-bold text-white disabled:cursor-not-allowed disabled:opacity-60"
-        [disabled]="exportReponsesEnCours"
-        (click)="exporterReponsesSondage()"
-      >
-        {{ exportReponsesEnCours ? 'Préparation…' : 'Exporter les réponses Excel (' + nombreReponsesSondage + ')' }}
-      </button>
-      <p class="m-0 text-caption text-[#607269]">
+      <p class="m-0 text-caption text-[#607269]" role="status">
+        {{ nombreReponsesSondage }} réponse{{ nombreReponsesSondage === 1 ? '' : 's' }} soumise{{ nombreReponsesSondage === 1 ? '' : 's' }}.
         Les adresses IP sont incluses. Les noms et matricules sont exclus si le sondage est anonyme.
       </p>
       } @else if (nombreReponsesSondage === 0) {
@@ -207,13 +237,13 @@
     (click)="fermerPlanificationSondage()"
   >
     <section
-      class="flex h-[97vh] max-h-[97vh] w-[92vw] max-w-none flex-col overflow-y-auto rounded-[20px] border border-[#dfe9e1] bg-white p-[16px] shadow-[0_24px_80px_rgba(0,0,0,0.28)] sm:p-[20px]"
+      class="flex h-[97vh] max-h-[97vh] w-[92vw] max-w-none flex-col overflow-hidden rounded-[20px] border border-[#dfe9e1] bg-white p-[16px] shadow-[0_24px_80px_rgba(0,0,0,0.28)] sm:p-[20px]"
       role="dialog"
       aria-modal="true"
       aria-labelledby="planification-sondage-title"
       (click)="$event.stopPropagation()"
     >
-      <header class="flex items-center justify-between gap-[16px] border-b border-[#edf1ef] pb-[14px]">
+      <header class="flex shrink-0 items-center justify-between gap-[16px] border-b border-[#edf1ef] pb-[14px]">
         <div class="flex min-w-0 items-center gap-[12px]">
           <span class="flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-[11px] bg-[#eff9f1] text-[#2e6d4d]" aria-hidden="true">
             <svg viewBox="0 0 24 24" class="h-[20px] w-[20px]" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
@@ -249,15 +279,15 @@
         </button>
       </header>
 
-      <p class="mb-[14px] mt-[14px] rounded-[9px] bg-[#f2f7f3] px-[12px] py-[10px] text-caption text-[#44524c]">
+      <p class="mb-[14px] mt-[14px] shrink-0 rounded-[9px] bg-[#f2f7f3] px-[12px] py-[10px] text-caption text-[#44524c]">
         Sondage : <strong>{{ sondage.payload.settings.title }}</strong>
       </p>
 
       <div
-        class="grid flex-1 items-stretch gap-[18px]"
+        class="grid min-h-0 flex-1 items-stretch gap-[18px]"
         [ngClass]="modeModificationMessages ? 'grid-cols-1' : 'lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]'"
       >
-        <section class="flex min-h-[60vh] flex-col rounded-[12px] border border-[#dfe9e1] bg-[#f8faf8] p-[16px]" aria-labelledby="parametrage-sondage-title">
+        <section class="flex min-h-0 min-w-0 flex-col rounded-[12px] border border-[#dfe9e1] bg-[#f8faf8] p-[16px]" aria-labelledby="parametrage-sondage-title">
           <h3 id="parametrage-sondage-title" class="m-0 text-body-sm font-bold text-[#24583e]">
             {{ modeModificationMessages ? 'Messages du questionnaire' : 'Paramétrage' }}
           </h3>
@@ -287,10 +317,10 @@
         </section>
 
         @if (!modeModificationMessages) {
-        <section class="flex h-full min-w-0 flex-col" aria-labelledby="planification-sondage-section-title">
+        <section class="flex h-full min-h-0 min-w-0 flex-col" aria-labelledby="planification-sondage-section-title">
           <h3 id="planification-sondage-section-title" class="m-0 text-body-sm font-bold text-[#24583e]">Planification</h3>
-          <div class="mt-[16px] grid gap-[12px] sm:grid-cols-2">
-            <label class="block text-caption font-bold text-[#34443b]">
+          <div class="mt-[16px] grid min-w-0 items-start gap-[12px] sm:grid-cols-2 xl:grid-cols-4">
+            <label class="block min-w-0 text-caption font-bold text-[#34443b]">
               Date de publication (planification)
               <app-date-picker
                 class="mt-[6px]"
@@ -300,10 +330,10 @@
                 ariaLabel="Date de publication du sondage"
               />
               <span class="mt-[4px] block text-caption font-normal text-[#607269]">
-                Utilisez « Publier maintenant » pour le rendre disponible sans délai.
+                En choisissant aujourd’hui, le sondage sera publié immédiatement.
               </span>
             </label>
-            <label class="block text-caption font-bold text-[#34443b]">
+            <label class="block min-w-0 text-caption font-bold text-[#34443b]">
               Date de fin de publication du sondage
               <app-date-picker
                 class="mt-[6px]"
@@ -316,26 +346,61 @@
                 Facultative. Les réponses seront fermées à la fin de la date choisie.
               </span>
             </label>
+
+            <label class="block min-w-0 text-caption font-bold text-[#34443b]" aria-label="Importer des matricules">
+              Importer des matricules (.txt, 5 Mo max)
+              <input
+                type="file"
+                accept=".txt,text/plain"
+                class="mt-[6px] block w-full min-w-0 rounded-[8px] border border-[#dfe9e1] bg-white px-[9px] py-[7px] text-caption font-normal"
+                [disabled]="verificationMatriculesEnCours"
+                (change)="selectionnerFichierMatricules($event)"
+              />
+            </label>
+            <div class="mt-[8px] min-w-0 sm:mt-[22px]">
+              <button
+                type="button"
+                class="rounded-[8px] bg-[#2e6d4d] px-[12px] py-[8px] text-caption font-bold text-white disabled:cursor-not-allowed disabled:opacity-50"
+                [disabled]="!fichierMatriculesSondage || verificationMatriculesEnCours"
+                (click)="importerMatriculesSondage()"
+              >
+                {{ verificationMatriculesEnCours ? 'Vérification…' : 'Importer et sélectionner' }}
+              </button>
+            </div>
+            @if (resultatImportMatricules) {
+              <p class="m-0 text-caption text-[#53615c] sm:col-span-2 xl:col-span-4" role="status">
+                {{ resultatImportMatricules.resume.presents }} matricule{{ resultatImportMatricules.resume.presents === 1 ? '' : 's' }} trouvé{{ resultatImportMatricules.resume.presents === 1 ? '' : 's' }} et sélectionné{{ resultatImportMatricules.resume.presents === 1 ? '' : 's' }}.
+              </p>
+            }
+            @if (importMatriculesEnErreur) {
+              <button
+                type="button"
+                class="w-fit rounded-full border border-red-200 bg-red-50 px-[10px] py-[5px] text-caption font-bold text-red-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-700 sm:col-span-2 xl:col-span-4"
+                (click)="ouvrirModaleErreurImportMatricules()"
+              >Erreur ({{ nombreErreursImportMatricules }})</button>
+            }
           </div>
 
           <app-quiz-audience-selector
             class="flex min-h-0 flex-1 flex-col"
             style="display: flex; flex: 1 1 0%; min-height: 0"
             [settings]="audienceSondage"
+            [personnesConnues]="utilisateursImportesSondage"
             [modePlanification]="true"
             [listeAgrandie]="true"
+            [pageSize]="50"
           />
         </section>
         }
       </div>
 
       @if (erreurPlanification) {
-        <p class="mt-[12px] border border-red-200 bg-red-50 px-[12px] py-[10px] text-caption text-red-700" role="alert">
+        <p class="mt-[12px] shrink-0 border border-red-200 bg-red-50 px-[12px] py-[10px] text-caption text-red-700" role="alert">
           {{ erreurPlanification }}
         </p>
       }
 
-      <footer class="mt-auto flex flex-wrap items-center justify-between gap-[12px] border-t border-[#edf1ef] pt-[12px]">
+      <footer class="mt-auto flex shrink-0 flex-wrap items-center justify-between gap-[12px] border-t border-[#edf1ef] pt-[12px]">
         <div class="flex flex-1 flex-wrap items-center gap-x-[18px] gap-y-[8px]">
           @if (!modeModificationMessages) {
           <label class="flex items-center gap-[10px] text-caption font-bold text-[#34443b]">
@@ -382,15 +447,66 @@
             [disabled]="sauvegardePlanificationEnCours"
             (click)="confirmerPlanificationSondage()"
           >{{ sauvegardePlanificationEnCours ? 'Enregistrement…' : 'Planifier' }}</button>
-          <button
-            type="button"
-            class="rounded-[10px] bg-[#2e6d4d] px-[16px] py-[9px] text-caption font-bold text-white disabled:cursor-wait disabled:opacity-60"
-            [disabled]="sauvegardePlanificationEnCours"
-            (click)="confirmerPlanificationSondage(true)"
-          >{{ publicationImmediateEnCours ? 'Publication…' : 'Publier maintenant' }}</button>
           }
         </div>
       </footer>
     </section>
+    @if (modaleErreurImportMatriculesOuverte) {
+      <div
+        class="fixed inset-0 z-[120] flex items-center justify-center bg-[#1E1E1E]/45 px-[16px] py-[24px]"
+        (click)="fermerModaleErreurImportMatricules()"
+      >
+        <section
+          class="max-h-[80vh] w-full max-w-[560px] overflow-y-auto rounded-[16px] border border-red-100 bg-white p-[20px] shadow-[0_24px_70px_rgba(0,0,0,0.25)]"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="erreur-import-matricules-title"
+          (click)="$event.stopPropagation()"
+        >
+          <header class="flex items-start justify-between gap-[12px]">
+            <div>
+              <p class="m-0 text-caption font-bold uppercase tracking-[0.12em] text-red-700">Import des matricules</p>
+              <h2 id="erreur-import-matricules-title" class="mb-0 mt-[5px] text-h3 font-bold text-[#1E1E1E]">Des éléments nécessitent votre attention</h2>
+            </div>
+            <button
+              type="button"
+              class="rounded-[8px] border border-[#dfe9e1] px-[10px] py-[6px] text-caption font-bold"
+              aria-label="Fermer le détail des erreurs"
+              (click)="fermerModaleErreurImportMatricules()"
+            >×</button>
+          </header>
+          @if (erreurImportMatricules) {
+            <p class="mt-[14px] rounded-[9px] border border-red-100 bg-red-50 px-[12px] py-[10px] text-caption text-red-800" role="alert">
+              {{ erreurImportMatricules }}
+            </p>
+          }
+          @if (resultatImportMatricules; as result) {
+            @if (resultatImportMatricules.absents.length) {
+              <div class="mt-[14px]">
+                <h3 class="m-0 text-body-sm font-bold text-[#34443b]">Introuvables ou non assignables ({{ result.absents.length }})</h3>
+                <ul class="mt-[6px] max-h-[150px] list-disc space-y-[3px] overflow-y-auto pl-[22px] text-caption text-[#53615c]">
+                  @for (matricule of result.absents; track matricule) {
+                    <li>{{ matricule }}{{ result.ambigus.includes(matricule) ? ' — plusieurs utilisateurs correspondent' : '' }}</li>
+                  }
+                </ul>
+              </div>
+            }
+            @if (resultatImportMatricules.doublons_fichier.length) {
+              <div class="mt-[14px]">
+                <h3 class="m-0 text-body-sm font-bold text-[#34443b]">Doublons dans le fichier ({{ result.doublons_fichier.length }})</h3>
+                <ul class="mt-[6px] max-h-[120px] list-disc space-y-[3px] overflow-y-auto pl-[22px] text-caption text-[#53615c]">
+                  @for (matricule of result.doublons_fichier; track matricule) {
+                    <li>{{ matricule }}</li>
+                  }
+                </ul>
+              </div>
+            }
+            <p class="mb-0 mt-[14px] text-caption text-[#53615c]">
+              Les matricules valides ont déjà été sélectionnés. Corrigez la liste ou retirez les destinataires manuellement si nécessaire.
+            </p>
+          }
+        </section>
+      </div>
+    }
   </div>
 }
