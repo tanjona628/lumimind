@@ -11,6 +11,50 @@ describe('PublicationPlanificationPage', () => {
     vi.unstubAllGlobals();
   });
 
+  it('n’autorise pas la planification d’un QCM sans date ni audience', () => {
+    const quiz: Quiz = {
+      id: 'quiz-required-planning',
+      titre: 'QCM à planifier',
+      description: '',
+      cours_id: null,
+      module_id: null,
+      questions: [],
+      niveau: 'INTERMEDIAIRE',
+      langue: 'fr',
+      statut: 'VALIDE_N1',
+      cree_par: 'manager-1',
+      cree_le: '2026-01-01T00:00:00Z',
+    };
+    const api = { updateQuizSchedule: vi.fn() };
+    const page = new PublicationPlanificationPage(
+      api as unknown as ApiService,
+      { markForCheck: vi.fn() } as unknown as ChangeDetectorRef,
+    );
+    page.contenuSelectionne = {
+      id: quiz.id,
+      type: 'quiz',
+      titre: quiz.titre,
+      statut: quiz.statut,
+      datePublication: null,
+      publieLe: null,
+      classification: 'Quiz autonome',
+      quiz,
+    };
+
+    expect(page.peutEnregistrerPlanning).toBe(false);
+    page.enregistrerPlanning();
+    expect(page.erreur).toContain('Choisissez une date');
+
+    page.datePublication = '2030-01-02';
+    expect(page.peutEnregistrerPlanning).toBe(false);
+    page.enregistrerPlanning();
+    expect(page.erreur).toContain('Sélectionnez les personnes');
+
+    page.quizAudienceSettings.assignedUserIds = ['learner-1'];
+    expect(page.peutEnregistrerPlanning).toBe(true);
+    expect(api.updateQuizSchedule).not.toHaveBeenCalled();
+  });
+
   it('enregistre les destinataires et la date pour un quiz autonome', () => {
     const quiz: Quiz = {
       id: 'quiz-1',

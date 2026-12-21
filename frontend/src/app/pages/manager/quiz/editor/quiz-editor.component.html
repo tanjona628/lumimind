@@ -84,7 +84,7 @@
     @if (!modeBanqueQuestions) {
     <div class="mt-[10px]">
       <label class="block text-caption font-bold text-[#44524c]">Points de la question
-        <input type="number" min="0.01" [max]="maxPointsQuestion(question)" step="0.01"
+        <input type="number" min="0.01" [max]="quizSettings.maxScore ?? 20" step="0.01"
           [ngModel]="pointsAttribuesQuestion(question)"
           (ngModelChange)="modifierPointsQuestion(question, $event)"
           class="mt-[4px] w-[130px] rounded-[8px] border border-[#dfe9e1] bg-white px-[9px] py-[7px] font-normal" />

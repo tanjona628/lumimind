@@ -126,7 +126,7 @@ export class QuizEditorComponent {
     return calculerPointsAttribuesQuestion(
       question,
       this.quizSettings.questionPoints,
-      true,
+      this.quizSettings.scoreMode === 'RANDOM',
     );
   }
 
@@ -280,7 +280,7 @@ export class QuizEditorComponent {
     return calculerTotalPointsAttribues(
       this.questions,
       this.quizSettings.questionPoints,
-      true,
+      this.quizSettings.scoreMode === 'RANDOM',
     );
   }
 
@@ -288,18 +288,12 @@ export class QuizEditorComponent {
     const points = Number(value);
     if (!Number.isFinite(points)) return;
     const maxScore = Number(this.quizSettings.maxScore ?? 20);
-    const totalPropose = this.totalPointsAttribues() - this.pointsAttribuesQuestion(question) + points;
-    if (points > maxScore || totalPropose > maxScore + 0.000001) {
-      this.erreurBareme = `Le total des points (${totalPropose.toLocaleString('fr-FR')}) dépasserait la note maximale configurée (${maxScore.toLocaleString('fr-FR')}).`;
+    if (points < 0.01 || points > maxScore) {
+      this.erreurBareme = `Les points d’une question doivent être compris entre 0,01 et la note maximale configurée (${maxScore.toLocaleString('fr-FR')}).`;
       return;
     }
     this.erreurBareme = '';
     this.scoreQuestionChange.emit({ question, points });
-  }
-
-  maxPointsQuestion(question: AssessmentQuestionDraft): number {
-    const maxScore = Number(this.quizSettings.maxScore ?? 20);
-    return Math.max(0.01, maxScore - this.totalPointsAttribues() + this.pointsAttribuesQuestion(question));
   }
 
   definirColonneCorrecte(

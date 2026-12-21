@@ -347,25 +347,16 @@
               </span>
             </label>
 
-            <label class="block min-w-0 text-caption font-bold text-[#34443b]" aria-label="Importer des matricules">
-              Importer des matricules (.txt, 5 Mo max)
-              <input
-                type="file"
-                accept=".txt,text/plain"
-                class="mt-[6px] block w-full min-w-0 rounded-[8px] border border-[#dfe9e1] bg-white px-[9px] py-[7px] text-caption font-normal"
-                [disabled]="verificationMatriculesEnCours"
-                (change)="selectionnerFichierMatricules($event)"
-              />
-            </label>
             <div class="mt-[8px] min-w-0 sm:mt-[22px]">
               <button
                 type="button"
-                class="rounded-[8px] bg-[#2e6d4d] px-[12px] py-[8px] text-caption font-bold text-white disabled:cursor-not-allowed disabled:opacity-50"
-                [disabled]="!fichierMatriculesSondage || verificationMatriculesEnCours"
-                (click)="importerMatriculesSondage()"
+                class="rounded-[8px] border border-[#a7dcb5] bg-[#eff9f1] px-[12px] py-[8px] text-caption font-bold text-[#2e6d4d] disabled:cursor-not-allowed disabled:opacity-50"
+                [disabled]="verificationMatriculesEnCours"
+                (click)="ouvrirModaleSaisieMatricules()"
               >
-                {{ verificationMatriculesEnCours ? 'Vérification…' : 'Importer et sélectionner' }}
+                Accès rapide
               </button>
+              <span class="mt-[4px] block text-caption font-normal text-[#607269]">Saisissez des matricules ligne par ligne.</span>
             </div>
             @if (resultatImportMatricules) {
               <p class="m-0 text-caption text-[#53615c] sm:col-span-2 xl:col-span-4" role="status">
@@ -451,6 +442,67 @@
         </div>
       </footer>
     </section>
+    @if (modaleSaisieMatriculesOuverte) {
+      <div
+        class="fixed inset-0 z-[120] flex items-center justify-center bg-[#1E1E1E]/50 px-[16px] py-[24px]"
+        (click)="fermerModaleSaisieMatricules()"
+      >
+        <section
+          class="w-full max-w-[560px] rounded-[16px] border border-[#dfe9e1] bg-white p-[20px] shadow-[0_24px_70px_rgba(0,0,0,0.25)]"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="saisie-matricules-title"
+          (click)="$event.stopPropagation()"
+        >
+          <header class="flex items-start justify-between gap-[12px]">
+            <div>
+              <p class="m-0 text-caption font-bold uppercase tracking-[0.12em] text-[#2e6d4d]">Accès rapide</p>
+              <h2 id="saisie-matricules-title" class="mb-0 mt-[5px] text-h3 font-bold text-[#1E1E1E]">Importer des matricules</h2>
+            </div>
+            <button
+              type="button"
+              class="rounded-[8px] border border-[#dfe9e1] px-[10px] py-[6px] text-caption font-bold disabled:opacity-50"
+              aria-label="Fermer la saisie des matricules"
+              [disabled]="verificationMatriculesEnCours"
+              (click)="fermerModaleSaisieMatricules()"
+            >×</button>
+          </header>
+          <label for="sondage-matricules-texte" class="mt-[16px] block text-caption font-bold text-[#34443b]">
+            Matricules
+            <textarea
+              id="sondage-matricules-texte"
+              class="mt-[6px] min-h-[220px] w-full resize-y rounded-[9px] border border-[#d4dfd6] bg-white px-[11px] py-[10px] font-mono text-caption font-normal text-[#1E1E1E] outline-none focus:border-[#2e6d4d] focus:ring-2 focus:ring-[#2e6d4d]/15 disabled:bg-[#f3f5f3]"
+              [(ngModel)]="texteMatriculesSondage"
+              [disabled]="verificationMatriculesEnCours"
+              placeholder="Un matricule par ligne"
+              aria-describedby="saisie-matricules-aide"
+            ></textarea>
+          </label>
+          <p id="saisie-matricules-aide" class="mb-0 mt-[6px] text-caption text-[#607269]">
+            Saisissez un matricule par ligne. La taille maximale est de 5 Mo.
+          </p>
+          @if (erreurImportMatricules) {
+            <p class="mt-[12px] rounded-[9px] border border-red-100 bg-red-50 px-[12px] py-[10px] text-caption text-red-800" role="alert">
+              {{ erreurImportMatricules }}
+            </p>
+          }
+          <footer class="mt-[18px] flex justify-end gap-[9px] border-t border-[#edf1ef] pt-[14px]">
+            <button
+              type="button"
+              class="rounded-[10px] border border-[#dfe5df] bg-white px-[15px] py-[9px] text-caption font-semibold text-[#36433c] disabled:opacity-50"
+              [disabled]="verificationMatriculesEnCours"
+              (click)="fermerModaleSaisieMatricules()"
+            >Annuler</button>
+            <button
+              type="button"
+              class="rounded-[10px] bg-[#2e6d4d] px-[16px] py-[9px] text-caption font-bold text-white disabled:cursor-not-allowed disabled:opacity-50"
+              [disabled]="verificationMatriculesEnCours || !texteMatriculesSondage.trim()"
+              (click)="importerMatriculesSondage()"
+            >{{ verificationMatriculesEnCours ? 'Importation…' : 'Importer' }}</button>
+          </footer>
+        </section>
+      </div>
+    }
     @if (modaleErreurImportMatriculesOuverte) {
       <div
         class="fixed inset-0 z-[120] flex items-center justify-center bg-[#1E1E1E]/45 px-[16px] py-[24px]"

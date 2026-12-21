@@ -361,12 +361,7 @@
               <button
                 type="button"
                 class="secondary-action"
-                [disabled]="
-                  sauvegardeEnCours ||
-                  (!publicationPossible &&
-                    !(item.type === 'quiz' && item.statut === 'PUBLIE') &&
-                    !(item.type === 'sondage' && !datePublication))
-                "
+                [disabled]="!peutEnregistrerPlanning"
                 (click)="enregistrerPlanning()"
               >
                 {{ sauvegardeEnCours ? 'Enregistrement…' : 'Enregistrer le programme' }}

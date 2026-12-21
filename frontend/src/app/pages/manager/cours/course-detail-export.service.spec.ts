@@ -104,7 +104,7 @@ function createApplicationTemplate(): Uint8Array {
     'xl/worksheets/sheet3.xml': strToU8(controlSheet),
     'xl/worksheets/sheet4.xml': strToU8(dataSheet),
     'xl/tables/table1.xml': strToU8('<table ref="A1:V4"><autoFilter ref="A1:V4"/></table>'),
-    'xl/tables/table2.xml': strToU8('<table ref="A1:G3"><autoFilter ref="A1:G3"/></table>'),
+    'xl/tables/table2.xml': strToU8('<table ref="A1:G2"><autoFilter ref="A1:G2"/></table>'),
     'xl/tables/table4.xml': strToU8('<table ref="A3:U5"><autoFilter ref="A3:U5"/></table>'),
     'xl/workbook.xml': strToU8('<workbook><calcPr calcId="1"/></workbook>'),
     'xl/charts/chart1.xml': strToU8(
@@ -131,21 +131,23 @@ describe('buildDetailedWorkbook', () => {
     ).toBe(6);
   });
 
-  it('preserves chart series names and hidden legend entries while clearing stale values', () => {
-    const result = unzipSync(
-      buildDetailedWorkbook(createApplicationTemplate(), [], 'Cours', 'QCM'),
-    );
+  it('updates chart ranges while preserving the template series names', () => {
+    const template = createApplicationTemplate();
+    const result = unzipSync(buildDetailedWorkbook(template, [], 'Cours', 'QCM'));
     const chart = strFromU8(result['xl/charts/chart1.xml']);
 
     expect(chart).toContain('Zone rouge_1');
     expect(chart).toContain('<c:delete val="1"/>');
+    expect(chart).toContain("'Données'!$A$4:$A$4");
     expect(chart).not.toContain('numCache');
   });
 
-  it('uses the detailed application template and writes only the selected quiz data', () => {
+  it('fills the detailed and synthesis tables while preserving the rest of the template', () => {
+    const template = createApplicationTemplate();
+    const templateFiles = unzipSync(template);
     const result = unzipSync(
       buildDetailedWorkbook(
-        createApplicationTemplate(),
+        template,
         [
           {
             course: 'Cours publié',
@@ -193,6 +195,7 @@ describe('buildDetailedWorkbook', () => {
     const synthesis = strFromU8(result['xl/worksheets/sheet2.xml']);
     const control = strFromU8(result['xl/worksheets/sheet3.xml']);
     const data = strFromU8(result['xl/worksheets/sheet4.xml']);
+    const chart = strFromU8(result['xl/charts/chart1.xml']);
 
     expect(detail).toContain('QCM choisi');
     expect(detail).toContain('Apprenant Exemple');
@@ -210,23 +213,61 @@ describe('buildDetailedWorkbook', () => {
     expect(xmlCell(detail, 'O2')).toContain('<v>0</v>');
     expect(xmlCell(detail, 'I3')).toContain('En attente');
     expect(xmlCell(detail, 'L3')).not.toContain('<v>0</v>');
+    expect(strFromU8(result['xl/tables/table1.xml'])).toContain('ref="A1:V3"');
+    expect(strFromU8(result['xl/tables/table1.xml'])).toBe(
+      strFromU8(templateFiles['xl/tables/table1.xml']).replace(
+        /A1:V4/g,
+        'A1:V3',
+      ),
+    );
     expect(xmlCell(synthesis, 'A2')).toContain('<v>40001</v>');
-    expect(xmlCell(synthesis, 'E2')).toContain('&apos;Extraction détaillée&apos;!L2');
-    expect(xmlCell(synthesis, 'E3')).toContain('IF(');
-    expect(synthesis).not.toContain('<v>99</v>');
-    expect(xmlCell(control, 'T4')).toContain('<f>COUNT(Synthèse!A:A)</f>');
+    expect(xmlCell(synthesis, 'B2')).toContain('Apprenant Exemple');
+    expect(xmlCell(synthesis, 'E2')).toContain('<v>6</v>');
+    expect(xmlCell(synthesis, 'F2')).toContain('À surveiller');
+    expect(xmlCell(synthesis, 'G2')).toContain('Action N°02');
+    expect(xmlCell(synthesis, 'A3')).toContain('<v>40002</v>');
+    expect(xmlCell(synthesis, 'I2')).toContain('Action N°01');
+    expect(xmlCell(synthesis, 'K2')).toContain('<v>99</v>');
+    expect(strFromU8(result['xl/tables/table2.xml'])).toBe(
+      strFromU8(templateFiles['xl/tables/table2.xml']).replace(
+        /A1:G2/g,
+        'A1:G3',
+      ),
+    );
+    expect(control).toContain('<f>COUNT(Synthèse!A:A)</f>');
+    expect(control).not.toContain('<v>99</v>');
     expect(data).toContain('CARTE DE CONTRÔLE — QCM choisi');
     expect(xmlCell(data, 'A4')).toContain("'Extraction détaillée'!D2");
     expect(xmlCell(data, 'A5')).toBe('');
     expect(xmlCell(data, 'J4')).toContain('<f>ABS(E4-E3)</f>');
-    expect(xmlCell(data, 'J5')).toContain('<f>ABS(E5-E4)</f>');
-    expect(strFromU8(result['xl/tables/table1.xml'])).toContain('ref="A1:V3"');
-    expect(strFromU8(result['xl/tables/table2.xml'])).toContain('ref="A1:G3"');
-    expect(strFromU8(result['xl/tables/table4.xml'])).toContain('ref="A3:U4"');
-    expect(strFromU8(result['xl/charts/chart1.xml'])).toContain('$A$4:$A$4');
-    expect(strFromU8(result['xl/charts/chart1.xml'])).not.toContain('numCache');
-    expect(strFromU8(result['xl/charts/chart1.xml'])).toContain('Zone rouge_1');
-    expect(strFromU8(result['xl/charts/chart1.xml'])).toContain('<c:delete val="1"/>');
+    expect(xmlCell(data, 'J4')).not.toContain('<v>99</v>');
+    expect(strFromU8(result['xl/tables/table4.xml'])).toBe(
+      strFromU8(templateFiles['xl/tables/table4.xml']).replace(
+        /A3:U5/g,
+        'A3:U4',
+      ),
+    );
+    expect(chart).toContain("'Données'!$A$4:$A$4");
+    expect(chart).toContain('Zone rouge_1');
+    expect(chart).not.toContain('numCache');
+    expect(strFromU8(result['xl/workbook.xml'])).toContain('fullCalcOnLoad="1"');
+    expect(Object.keys(result).sort()).toEqual(Object.keys(templateFiles).sort());
+    for (const path of Object.keys(templateFiles)) {
+      if (
+        path === 'xl/worksheets/sheet1.xml' ||
+        path === 'xl/tables/table1.xml' ||
+        path === 'xl/worksheets/sheet2.xml' ||
+        path === 'xl/tables/table2.xml' ||
+        path === 'xl/worksheets/sheet3.xml' ||
+        path === 'xl/worksheets/sheet4.xml' ||
+        path === 'xl/tables/table4.xml' ||
+        path === 'xl/charts/chart1.xml' ||
+        path === 'xl/workbook.xml'
+      ) {
+        continue;
+      }
+      expect(Array.from(result[path])).toEqual(Array.from(templateFiles[path]));
+    }
   });
 
   it('fills the current detailed table and recalculates the control card from real learners', () => {

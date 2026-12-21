@@ -197,6 +197,8 @@ def duplicate_quiz_to_course(
     settings["assignedGroupIds"] = []
     settings["allUsers"] = False
     settings["excludedUserIds"] = []
+    settings.pop("attemptsUsed", None)
+    settings.pop("lastAttempt", None)
     settings["availableFrom"] = ""
     settings["availableUntil"] = ""
     questions = [dict(question) for question in source_quiz.questions]

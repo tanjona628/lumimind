@@ -123,6 +123,26 @@ export class PublicationPlanificationPage implements OnInit, OnChanges {
     );
   }
 
+  get peutEnregistrerPlanning(): boolean {
+    const contenu = this.contenuSelectionne;
+    if (!contenu || this.sauvegardeEnCours) return false;
+
+    const annulationPlanificationSondage =
+      contenu.type === 'sondage' &&
+      !this.datePublication &&
+      Boolean(contenu.datePublication);
+    const statutAutorise =
+      this.publicationPossible ||
+      (contenu.type === 'quiz' && contenu.statut === 'PUBLIE') ||
+      annulationPlanificationSondage;
+    if (!statutAutorise) return false;
+
+    if (contenu.type === 'quiz' || contenu.type === 'cours') {
+      return Boolean(this.datePublication) && this.audienceSelectionnee;
+    }
+    return Boolean(this.datePublication) || annulationPlanificationSondage;
+  }
+
   get dateLocaleActuelle(): string {
     return this.versDateSeuleLocale(new Date());
   }
@@ -309,6 +329,27 @@ export class PublicationPlanificationPage implements OnInit, OnChanges {
   enregistrerPlanning(): void {
     const contenu = this.contenuSelectionne;
     if (!contenu || this.sauvegardeEnCours) return;
+    const annulationPlanificationSondage =
+      contenu.type === 'sondage' &&
+      !this.datePublication &&
+      Boolean(contenu.datePublication);
+    if (
+      !this.datePublication &&
+      !annulationPlanificationSondage
+    ) {
+      this.erreur = 'Choisissez une date de début avant de programmer la publication.';
+      return;
+    }
+    if (
+      (contenu.type === 'quiz' || contenu.type === 'cours') &&
+      !this.audienceSelectionnee
+    ) {
+      this.erreur =
+        contenu.type === 'cours'
+          ? 'Assignez des personnes aux consignes avant de programmer leur publication.'
+          : 'Sélectionnez les personnes qui pourront faire le QCM avant de le programmer.';
+      return;
+    }
     if (this.datePublication && Number.isNaN(Date.parse(this.datePublication))) {
       this.erreur = 'La date de publication choisie est invalide.';
       return;
@@ -353,18 +394,6 @@ export class PublicationPlanificationPage implements OnInit, OnChanges {
       this.erreur = `Le ${this.nomContenu(contenu.type)} doit être validé avant de programmer sa publication.`;
       return;
     }
-    if (
-      (contenu.type === 'quiz' || contenu.type === 'cours') &&
-      publication &&
-      !this.audienceSelectionnee
-    ) {
-      this.erreur =
-        contenu.type === 'cours'
-          ? 'Assignez des personnes aux consignes avant de programmer leur publication.'
-          : 'Sélectionnez les personnes qui pourront faire le QCM avant de le programmer.';
-      return;
-    }
-
     this.sauvegardeEnCours = true;
     this.erreur = '';
     this.message = '';

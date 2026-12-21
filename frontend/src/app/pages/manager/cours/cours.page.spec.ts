@@ -300,6 +300,49 @@ describe('CoursPage', () => {
     );
   });
 
+  it('disables QCM planning until a start date and audience are selected', () => {
+    const course = {
+      id: 'course-planning',
+      titre: 'Cours',
+      statut: 'VALIDE_N1',
+      modules: [],
+      courseModules: [],
+      assignationIds: [],
+      assignationGroupeIds: [],
+      assignerTousUtilisateurs: false,
+      assignationExclueIds: [],
+    } as CoursCatalogue;
+    const quiz: Quiz = {
+      id: 'quiz-planning',
+      titre: 'QCM à planifier',
+      description: '',
+      cours_id: course.id,
+      module_id: null,
+      questions: [],
+      niveau: 'INTERMEDIAIRE',
+      langue: 'fr',
+      statut: 'VALIDE_N1',
+      cree_par: 'manager-1',
+      cree_le: '2026-01-01T00:00:00Z',
+    };
+    component.selectedCourse = course;
+    component.ouvrirPlanificationCours(quiz);
+    fixture.detectChanges();
+
+    const button = Array.from(
+      fixture.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>,
+    ).find((item) => item.textContent?.trim() === 'Planifier');
+    expect(button?.disabled).toBe(true);
+
+    component.datePublicationCours = '2099-01-02';
+    fixture.detectChanges();
+    expect(button?.disabled).toBe(true);
+
+    component.audienceCours.assignedUserIds = ['learner-1'];
+    fixture.detectChanges();
+    expect(button?.disabled).toBe(false);
+  });
+
   it('planifie un quiz lié sans modifier ni republier le cours', () => {
     const course = {
       id: 'c1',

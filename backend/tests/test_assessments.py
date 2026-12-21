@@ -1840,14 +1840,29 @@ def test_quiz_can_be_duplicated_within_its_own_course_using_the_next_position(
     source = assessment_client.post("/api/quizzes", json=payload)
     assert source.status_code == 201, source.text
 
+    session_generator = app.dependency_overrides[obtenir_session]()
+    session = next(session_generator)
+    source_quiz = session.get(Quiz, source.json()["id"])
+    assert source_quiz is not None
+    source_quiz.settings = {
+        **source_quiz.settings,
+        "attemptsUsed": 1,
+        "lastAttempt": {"id": "previous-attempt"},
+    }
+    session.commit()
+    session_generator.close()
+
     duplicated = assessment_client.post(
         f"/api/quizzes/{source.json()['id']}/dupliquer-vers/{course_id}",
     )
 
     assert duplicated.status_code == 201, duplicated.text
+    assert duplicated.json()["id"] != source.json()["id"]
     assert duplicated.json()["cours_id"] == course_id
     assert duplicated.json()["module_id"] == "duplicate-self-module"
     assert duplicated.json()["titre"] == "quiz-cours-source-2"
+    assert "attemptsUsed" not in duplicated.json()["settings"]
+    assert "lastAttempt" not in duplicated.json()["settings"]
 
 
 def test_quiz_rejects_correct_answer_that_is_not_one_of_its_options(

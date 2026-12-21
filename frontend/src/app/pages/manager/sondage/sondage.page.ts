@@ -90,7 +90,8 @@ export class SondagePage implements OnChanges {
   autoriserModificationSondagePublie = false;
   sauvegardePlanificationEnCours = false;
   erreurPlanification = '';
-  fichierMatriculesSondage: File | null = null;
+  texteMatriculesSondage = '';
+  modaleSaisieMatriculesOuverte = false;
   verificationMatriculesEnCours = false;
   resultatImportMatricules: SurveyMatriculeImportResult | null = null;
   erreurImportMatricules = '';
@@ -735,16 +736,30 @@ export class SondagePage implements OnChanges {
     this.reinitialiserImportMatricules();
   }
 
-  selectionnerFichierMatricules(event: Event): void {
-    const input = event.target as HTMLInputElement;
-    this.fichierMatriculesSondage = input.files?.[0] ?? null;
+  ouvrirModaleSaisieMatricules(): void {
+    if (this.verificationMatriculesEnCours) return;
     this.resultatImportMatricules = null;
     this.erreurImportMatricules = '';
+    this.modaleSaisieMatriculesOuverte = true;
+  }
+
+  fermerModaleSaisieMatricules(): void {
+    if (this.verificationMatriculesEnCours) return;
+    this.modaleSaisieMatriculesOuverte = false;
   }
 
   importerMatriculesSondage(): void {
-    const file = this.fichierMatriculesSondage;
-    if (!file || this.verificationMatriculesEnCours) return;
+    if (!this.modaleSaisieMatriculesOuverte || this.verificationMatriculesEnCours) return;
+    const matricules = this.texteMatriculesSondage.trim();
+    if (!matricules) {
+      this.erreurImportMatricules = 'Saisissez au moins un matricule.';
+      return;
+    }
+    const file = new File([matricules], 'matricules.txt', { type: 'text/plain' });
+    if (file.size > 5 * 1024 * 1024) {
+      this.erreurImportMatricules = 'La liste dépasse la taille maximale de 5 Mo.';
+      return;
+    }
     this.verificationMatriculesEnCours = true;
     this.erreurImportMatricules = '';
     this.resultatImportMatricules = null;
@@ -767,6 +782,7 @@ export class SondagePage implements OnChanges {
           const assignedIds = new Set(this.audienceSondage.assignedUserIds);
           for (const user of result.matching_users) assignedIds.add(user.id);
           this.audienceSondage.assignedUserIds = [...assignedIds];
+          this.modaleSaisieMatriculesOuverte = false;
           this.changeDetector.markForCheck();
         },
         error: (error) => {
@@ -788,7 +804,8 @@ export class SondagePage implements OnChanges {
   }
 
   private reinitialiserImportMatricules(): void {
-    this.fichierMatriculesSondage = null;
+    this.texteMatriculesSondage = '';
+    this.modaleSaisieMatriculesOuverte = false;
     this.verificationMatriculesEnCours = false;
     this.resultatImportMatricules = null;
     this.erreurImportMatricules = '';

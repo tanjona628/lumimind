@@ -1085,9 +1085,25 @@ export class CoursPage implements OnInit, OnChanges, OnDestroy {
     this.audiencePlanificationOuverte = true;
   }
 
+  get peutConfirmerAudienceCours(): boolean {
+    const audienceSelectionnee =
+      this.audienceCours.allUsers ||
+      this.audienceCours.assignedUserIds.length > 0 ||
+      this.audienceCours.assignedGroupIds.length > 0;
+    return (
+      !this.sauvegardeAudienceEnCours &&
+      Boolean(this.datePublicationCours) &&
+      audienceSelectionnee
+    );
+  }
+
   confirmerAudienceCours(): void {
     const cours = this.selectedCourse;
     if (!cours || this.sauvegardeAudienceEnCours) return;
+    if (!this.datePublicationCours) {
+      this.erreurAudiencePlanification = 'Choisissez une date de début avant de planifier.';
+      return;
+    }
     if (
       !this.audienceCours.allUsers &&
       !this.audienceCours.assignedUserIds.length &&

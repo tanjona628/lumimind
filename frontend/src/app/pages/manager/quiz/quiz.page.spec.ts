@@ -376,6 +376,42 @@ describe('QuizPage', () => {
     expect(component.quizSettings.passingScore).toBe(6);
   });
 
+  it('recalcule le détecteur après la duplication et conserve les modifications successives', () => {
+    const duplicatedQuestions = quiz.questions.slice(0, 5).map((question) => ({
+      ...question,
+      points: 4,
+    }));
+    const duplicatedQuiz: Quiz = {
+      ...quiz,
+      settings: {
+        scoreMode: 'CUSTOM',
+        maxScore: 20,
+        passingScore: 10,
+        questionPoints: Object.fromEntries(
+          duplicatedQuestions.map((question) => [question.id!, 3.6]),
+        ),
+      },
+      questions: duplicatedQuestions,
+    };
+    component.erreurBareme =
+      'Le total attribué aux questions (18) doit être égal à la note maximale configurée (20).';
+
+    component.modifierQuiz(duplicatedQuiz);
+
+    expect(component.totalPointsAttribues()).toBe(20);
+    expect(component.baremeValide).toBe(true);
+    expect(component.erreurBareme).toBe('');
+
+    component.mettreAJourPointsQuestion(component.questions[4], 6);
+    expect(component.totalPointsAttribues()).toBe(22);
+    expect(component.erreurBareme).toContain('(22)');
+
+    component.mettreAJourPointsQuestion(component.questions[3], 2);
+    expect(component.totalPointsAttribues()).toBe(20);
+    expect(component.baremeValide).toBe(true);
+    expect(component.erreurBareme).toBe('');
+  });
+
   it('ouvre et focalise le formulaire de nouvelle question depuis la préparation du quiz', async () => {
     const banqueQuestionsDemandee = vi.fn();
     const focusDernierEnonce = vi.fn();

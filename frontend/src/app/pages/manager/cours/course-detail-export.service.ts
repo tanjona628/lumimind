@@ -75,7 +75,6 @@ export function buildDetailedWorkbook(
     return buildApplicationDetailedWorkbook(
       files,
       orderAttemptsFirst(rows),
-      courseTitle,
       quizTitle,
     );
   }
@@ -184,14 +183,12 @@ function buildLegacyDetailedWorkbook(
 function buildApplicationDetailedWorkbook(
   files: Record<string, Uint8Array>,
   rows: DetailedExportRow[],
-  courseTitle: string,
   quizTitle: string,
 ): Uint8Array {
-  // Seuls les participants qui ont une note alimentent la carte de contrôle.
-  const attemptCount = rows.filter((row) => row.hasAttempt !== false).length;
   const detailLastRow = Math.max(1, rows.length + 1);
   const summaryLastRow = Math.max(1, rows.length + 1);
-  const dataLastRow = Math.max(3, attemptCount + 3);
+  const attemptCount = rows.filter((row) => row.hasAttempt !== false).length;
+  const dataLastRow = Math.max(4, attemptCount + 3);
 
   files[DETAIL_SHEET_PATH] = strToU8(
     writeApplicationDetailedRows(
@@ -201,9 +198,7 @@ function buildApplicationDetailedWorkbook(
   );
   files[APPLICATION_SUMMARY_SHEET_PATH] = strToU8(
     writeApplicationSynthesisSheet(
-      clearFormulaCaches(
-        strFromU8(requireFile(files, APPLICATION_SUMMARY_SHEET_PATH)),
-      ),
+      strFromU8(requireFile(files, APPLICATION_SUMMARY_SHEET_PATH)),
       rows,
     ),
   );

@@ -37,6 +37,35 @@ describe('QuizEditorComponent', () => {
     expect(component.titreFormulaire).toBe('Nouveau QCM');
   });
 
+  it('emits score edits above the total so the parent can track and validate them', () => {
+    const component = createComponent();
+    component.quizSettings = {
+      scoreMode: 'CUSTOM',
+      maxScore: 20,
+      questionPoints: { 'question-1': 9, 'question-2': 9 },
+    } as QuizEditorSettings;
+    const questionEditor = new AssessmentQuestionEditorService();
+    const first = questionEditor.createQuestion('SINGLE_CHOICE');
+    first.id = 'question-1';
+    first.points = 10;
+    const second = questionEditor.createQuestion('SINGLE_CHOICE');
+    second.id = 'question-2';
+    second.points = 10;
+    component.questions = [first, second];
+    const changed = vi.fn();
+    component.scoreQuestionChange.subscribe(({ question, points }) => {
+      changed(question, points);
+      question.points = points;
+    });
+
+    expect(component.totalPointsAttribues()).toBe(20);
+
+    component.modifierPointsQuestion(first, 12);
+
+    expect(changed).toHaveBeenCalledOnce();
+    expect(component.totalPointsAttribues()).toBe(22);
+  });
+
   it('omits the behavior, grading, and audience settings from the quiz editor', async () => {
     await TestBed.configureTestingModule({
       imports: [QuizEditorComponent],

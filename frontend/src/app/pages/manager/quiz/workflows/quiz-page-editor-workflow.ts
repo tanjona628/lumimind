@@ -40,7 +40,12 @@ export abstract class QuizPageEditorWorkflow extends QuizPageGenerationWorkflow 
       durationMinutes: settings.durationMinutes ?? quiz.duree_minutes ?? null,
     };
     this.questions = questions;
-    this.recalculerRepartitionAleatoire();
+    this.erreurBareme = '';
+    if (this.quizSettings.scoreMode === 'RANDOM') {
+      this.recalculerRepartitionAleatoire();
+    } else {
+      this.verifierTotalBareme();
+    }
     this.quizSelectionne = null;
     this.editeurOuvert = true;
     this.erreur = '';
