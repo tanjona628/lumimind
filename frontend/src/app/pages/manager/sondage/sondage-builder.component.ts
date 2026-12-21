@@ -158,12 +158,18 @@ export class SondageBuilderComponent implements OnChanges {
       this.questions.find((question) => question.id === this.questionSelectionneeId);
   }
 
+  get groupeQuestionActive(): SurveyGroupDraft | undefined {
+    return this.groupes.find((group) =>
+      group.questions.some((question) => question.id === this.questionSelectionneeId),
+    );
+  }
+
   get indexQuestionActive(): number {
     return this.questions.findIndex((question) => question.id === this.questionSelectionneeId);
   }
 
   get indexQuestionGroupeActif(): number {
-    return this.groupeActif?.questions.findIndex(
+    return this.groupeQuestionActive?.questions.findIndex(
       (question) => question.id === this.questionSelectionneeId,
     ) ?? -1;
   }
@@ -314,6 +320,12 @@ export class SondageBuilderComponent implements OnChanges {
     this.questionSelectionneeId = question.id;
   }
 
+  deplacerQuestionSelectionnee(direction: -1 | 1): void {
+    const group = this.groupeQuestionActive;
+    const question = this.questionActive;
+    if (group && question) this.deplacerQuestion(group, question, direction);
+  }
+
   dupliquerQuestion(group: SurveyGroupDraft, source: AssessmentQuestionDraft): void {
     const sourceIndex = group.questions.findIndex((question) => question.id === source.id);
     if (sourceIndex < 0) return;
@@ -323,12 +335,24 @@ export class SondageBuilderComponent implements OnChanges {
     this.questionSelectionneeId = copy.id;
   }
 
+  dupliquerQuestionSelectionnee(): void {
+    const group = this.groupeQuestionActive;
+    const question = this.questionActive;
+    if (group && question) this.dupliquerQuestion(group, question);
+  }
+
   supprimerQuestion(group: SurveyGroupDraft, question: AssessmentQuestionDraft): void {
     const index = group.questions.findIndex((item) => item.id === question.id);
     if (index < 0) return;
     this.questionEditor.removeQuestion(group.questions, index);
     this.groupeSelectionneId = group.id;
     this.questionSelectionneeId = group.questions[Math.min(index, group.questions.length - 1)]?.id ?? null;
+  }
+
+  supprimerQuestionSelectionnee(): void {
+    const group = this.groupeQuestionActive;
+    const question = this.questionActive;
+    if (group && question) this.supprimerQuestion(group, question);
   }
 
   ajouterGroupe(): void {

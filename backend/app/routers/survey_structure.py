@@ -17,6 +17,7 @@ from app.schemas.entities import (
     SurveyGroupUpdate,
     SurveyQuestionOrderUpdate,
 )
+from app.routers.survey_permissions import require_survey_manager_scope
 from app.services.assessments.survey_hierarchy_service import (
     clone_group,
     duplicate_question_content,
@@ -26,7 +27,7 @@ from app.services.assessments.survey_hierarchy_service import (
     sync_legacy_questions,
 )
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(require_survey_manager_scope)])
 allow_manager = RoleChecker(["manager", "admin", "superadmin"])
 allow_reader = RoleChecker(["manager", "admin", "superadmin"])
 

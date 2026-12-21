@@ -27,6 +27,7 @@ from app.services.assessments.assessment_publication_service import (
     update_survey_schedule,
 )
 from app.routers.survey_structure import router as survey_structure_router
+from app.routers.survey_permissions import require_survey_manager_scope
 from app.services.assessments.survey_hierarchy_service import replace_groups, serialize_groups
 from app.services.assessments.survey_logic import validate_condition, visible_survey_items
 from app.services.assessments.survey_matricule_import import (
@@ -38,6 +39,7 @@ from app.services.assessments.survey_matricule_import import (
 )
 from app.routers.courses.dependencies import current_user
 from app.services.integrations.gpao_groups import GpaoGroupsConfigurationError
+from app.services.identity.user_access_service import manager_can_manage_survey
 
 router = APIRouter(prefix="/api/surveys", tags=["Sondages"])
 allow_manager = RoleChecker(["manager", "admin", "superadmin"])
@@ -595,8 +597,18 @@ def _read(survey: Survey) -> SurveyRead:
 
 
 @router.get("", dependencies=[Depends(allow_assessment_reader)])
-def list_surveys(db: Session = Depends(obtenir_session)) -> list[SurveyRead]:
+def list_surveys(
+    db: Session = Depends(obtenir_session),
+    user: User = Depends(current_user),
+    roles: list[str] = Depends(get_roles),
+) -> list[SurveyRead]:
     surveys = db.scalars(select(Survey).order_by(Survey.mis_a_jour_le.desc())).all()
+    if not {"admin", "superadmin"}.intersection(roles):
+        surveys = [
+            survey
+            for survey in surveys
+            if manager_can_manage_survey(db, user.matricule, survey.settings or {})
+        ]
     return [_read(survey) for survey in surveys]
 
 
@@ -604,12 +616,20 @@ def list_surveys(db: Session = Depends(obtenir_session)) -> list[SurveyRead]:
 def list_my_surveys(
     db: Session = Depends(obtenir_session),
     token: dict[str, Any] = Depends(decode_access_token),
+    user: User = Depends(current_user),
+    roles: list[str] = Depends(get_roles),
 ) -> list[SurveyRead]:
     surveys = db.scalars(
         select(Survey)
         .where(Survey.cree_par == _creator_id(token, db))
         .order_by(Survey.mis_a_jour_le.desc())
     ).all()
+    if not {"admin", "superadmin"}.intersection(roles):
+        surveys = [
+            survey
+            for survey in surveys
+            if manager_can_manage_survey(db, user.matricule, survey.settings or {})
+        ]
     return [_read(survey) for survey in surveys]
 
 
@@ -618,10 +638,19 @@ def create_survey(
     payload: dict[str, Any],
     db: Session = Depends(obtenir_session),
     token: dict[str, Any] = Depends(decode_access_token),
+    user: User = Depends(current_user),
+    roles: list[str] = Depends(get_roles),
 ) -> SurveyRead:
     draft = _parse_draft(payload)
     settings = {key: value for key, value in draft.settings.items() if key != "courseId"}
     _apply_plpf_category(settings)
+    if not {"admin", "superadmin"}.intersection(roles) and not manager_can_manage_survey(
+        db, user.matricule, settings
+    ):
+        raise HTTPException(
+            status_code=403,
+            detail="Le sondage doit être classé dans un périmètre PLPF qui vous est attribué.",
+        )
     title = str(settings["title"]).strip()
     survey = Survey(
         titre=title,
@@ -639,11 +668,16 @@ def create_survey(
     return _read(survey)
 
 
-@router.put("/{survey_id}", dependencies=[Depends(allow_manager)])
+@router.put(
+    "/{survey_id}",
+    dependencies=[Depends(allow_manager), Depends(require_survey_manager_scope)],
+)
 def update_survey(
     survey_id: str,
     payload: dict[str, Any],
     db: Session = Depends(obtenir_session),
+    user: User = Depends(current_user),
+    roles: list[str] = Depends(get_roles),
 ) -> SurveyRead:
     survey = db.get(Survey, survey_id)
     if survey is None:
@@ -664,6 +698,13 @@ def update_survey(
     draft = _parse_draft(payload)
     settings = {key: value for key, value in draft.settings.items() if key != "courseId"}
     _apply_plpf_category(settings)
+    if not {"admin", "superadmin"}.intersection(roles) and not manager_can_manage_survey(
+        db, user.matricule, settings
+    ):
+        raise HTTPException(
+            status_code=403,
+            detail="Le sondage doit rester dans un périmètre PLPF qui vous est attribué.",
+        )
     survey.titre = str(draft.settings["title"]).strip()
     survey.description = str(settings.get("description") or "")
     survey.settings = settings
@@ -675,7 +716,10 @@ def update_survey(
     return _read(survey)
 
 
-@router.put("/{survey_id}/messages", dependencies=[Depends(allow_manager)])
+@router.put(
+    "/{survey_id}/messages",
+    dependencies=[Depends(allow_manager), Depends(require_survey_manager_scope)],
+)
 def update_survey_messages(
     survey_id: str,
     payload: SurveyMessagesUpdate,
@@ -699,7 +743,10 @@ def update_survey_messages(
     return _read(survey)
 
 
-@router.put("/{survey_id}/planification", dependencies=[Depends(allow_manager)])
+@router.put(
+    "/{survey_id}/planification",
+    dependencies=[Depends(allow_manager), Depends(require_survey_manager_scope)],
+)
 def schedule_survey_publication(
     survey_id: str,
     schedule: SurveyPublicationScheduleUpdate,
@@ -713,7 +760,10 @@ def schedule_survey_publication(
     return _read(survey)
 
 
-@router.post("/{survey_id}/publier", dependencies=[Depends(allow_manager)])
+@router.post(
+    "/{survey_id}/publier",
+    dependencies=[Depends(allow_manager), Depends(require_survey_manager_scope)],
+)
 def publish_survey(
     survey_id: str,
     db: Session = Depends(obtenir_session),
@@ -726,7 +776,10 @@ def publish_survey(
     return _read(survey)
 
 
-@router.post("/{survey_id}/soumettre-validation", dependencies=[Depends(allow_manager)])
+@router.post(
+    "/{survey_id}/soumettre-validation",
+    dependencies=[Depends(allow_manager), Depends(require_survey_manager_scope)],
+)
 def submit_survey_for_validation(survey_id: str, db: Session = Depends(obtenir_session)) -> SurveyRead:
     survey = db.get(Survey, survey_id)
     if survey is None:
@@ -742,7 +795,10 @@ def submit_survey_for_validation(survey_id: str, db: Session = Depends(obtenir_s
 
 @router.post(
     "/{survey_id}/demander-correction",
-    dependencies=[Depends(RoleChecker(["admin", "superadmin"]))],
+    dependencies=[
+        Depends(RoleChecker(["admin", "superadmin"])),
+        Depends(require_survey_manager_scope),
+    ],
 )
 def request_survey_correction(
     survey_id: str,
@@ -762,7 +818,13 @@ def request_survey_correction(
     return _read(survey)
 
 
-@router.post("/{survey_id}/valider", dependencies=[Depends(RoleChecker(["admin", "superadmin"]))])
+@router.post(
+    "/{survey_id}/valider",
+    dependencies=[
+        Depends(RoleChecker(["admin", "superadmin"])),
+        Depends(require_survey_manager_scope),
+    ],
+)
 def validate_survey(survey_id: str, db: Session = Depends(obtenir_session)) -> SurveyRead:
     survey = db.get(Survey, survey_id)
     if survey is None:
@@ -906,7 +968,10 @@ def submit_survey_response(
 
 @router.get(
     "/{survey_id}/responses/completions",
-    dependencies=[Depends(allow_assessment_reader)],
+    dependencies=[
+        Depends(allow_assessment_reader),
+        Depends(require_survey_manager_scope),
+    ],
 )
 def list_survey_completions(
     survey_id: str,
@@ -933,7 +998,10 @@ def list_survey_completions(
 
 @router.get(
     "/{survey_id}/responses/results",
-    dependencies=[Depends(allow_assessment_reader)],
+    dependencies=[
+        Depends(allow_assessment_reader),
+        Depends(require_survey_manager_scope),
+    ],
 )
 def get_survey_results(
     survey_id: str,
@@ -1009,7 +1077,10 @@ def get_survey_results(
 
 @router.get(
     "/{survey_id}/responses/export",
-    dependencies=[Depends(allow_assessment_reader)],
+    dependencies=[
+        Depends(allow_assessment_reader),
+        Depends(require_survey_manager_scope),
+    ],
 )
 def export_survey_responses(
     survey_id: str,
@@ -1074,7 +1145,10 @@ def export_survey_responses(
 
 @router.get(
     "/{survey_id}/responses/identified",
-    dependencies=[Depends(allow_assessment_reader)],
+    dependencies=[
+        Depends(allow_assessment_reader),
+        Depends(require_survey_manager_scope),
+    ],
 )
 def list_identified_survey_responses(
     survey_id: str,
@@ -1105,7 +1179,11 @@ def list_identified_survey_responses(
     ]
 
 
-@router.delete("/{survey_id}", status_code=status.HTTP_204_NO_CONTENT, dependencies=[Depends(allow_manager)])
+@router.delete(
+    "/{survey_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(allow_manager), Depends(require_survey_manager_scope)],
+)
 def delete_survey(survey_id: str, db: Session = Depends(obtenir_session)) -> None:
     survey = db.get(Survey, survey_id)
     if survey is None:

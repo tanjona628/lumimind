@@ -290,6 +290,20 @@ def _survey_payload() -> dict:
             "availableUntil": "",
             "welcomeMessage": "Merci de participer.",
             "completionMessage": "Merci pour votre retour.",
+            "managerCreation": {
+                "classification": {
+                    "processusId": "test-gpao-processus",
+                    "ligneId": "",
+                    "planId": "",
+                    "fonctionId": "",
+                    "libelles": {
+                        "processus": "Formation",
+                        "ligne": "",
+                        "plan": "",
+                        "fonction": "",
+                    },
+                }
+            },
         },
         "questions": [
             {
@@ -2575,7 +2589,7 @@ def test_survey_create_update_publish_and_delete_are_persisted(
     survey_payload["settings"]["allowSurveyEditingAfterPublication"] = True
     survey_payload["settings"]["managerCreation"] = {
         "classification": {
-            "processusId": "process-development",
+            "processusId": "test-gpao-processus",
             "ligneId": "",
             "planId": "",
             "fonctionId": "",
@@ -3293,3 +3307,59 @@ def test_survey_accepts_all_question_types_in_the_builder_catalog(
 
     assert response.status_code == 201
     assert [question["type"] for question in response.json()["questions"]] == question_types
+
+
+def test_survey_manager_scope_filters_management_and_rejects_out_of_scope(
+    assessment_client: TestClient,
+):
+    manager_token = _roles("manager")
+    app.dependency_overrides[dependencies.decode_access_token] = lambda: manager_token
+
+    outside_payload = _survey_payload()
+    outside_payload["settings"]["managerCreation"]["classification"].update(
+        {
+            "processusId": "test-gpao-production",
+            "ligneId": "test-gpao-production-line-other",
+        }
+    )
+    rejected = assessment_client.post("/api/surveys", json=outside_payload)
+    assert rejected.status_code == 403
+
+    unclassified_payload = _survey_payload()
+    del unclassified_payload["settings"]["managerCreation"]
+    unclassified = assessment_client.post("/api/surveys", json=unclassified_payload)
+    assert unclassified.status_code == 403
+
+    inside_created = assessment_client.post(
+        "/api/surveys", json=_survey_payload()
+    )
+    assert inside_created.status_code == 201
+    inside_id = inside_created.json()["id"]
+
+    app.dependency_overrides[dependencies.decode_access_token] = lambda: _roles("admin")
+    outside_created = assessment_client.post("/api/surveys", json=outside_payload)
+    assert outside_created.status_code == 201
+    outside_id = outside_created.json()["id"]
+    assert len(assessment_client.get("/api/surveys").json()) == 2
+
+    app.dependency_overrides[dependencies.decode_access_token] = lambda: manager_token
+    outside_edit = _survey_payload()
+    outside_edit["settings"]["managerCreation"]["classification"].update(
+        {
+            "processusId": "test-gpao-production",
+            "ligneId": "test-gpao-production-line-other",
+        }
+    )
+    assert assessment_client.put(
+        f"/api/surveys/{inside_id}", json=outside_edit
+    ).status_code == 403
+
+    listed = assessment_client.get("/api/surveys")
+    assert [survey["id"] for survey in listed.json()] == [inside_id]
+    mine = assessment_client.get("/api/surveys/mes")
+    assert [survey["id"] for survey in mine.json()] == [inside_id]
+    assert (
+        assessment_client.get(f"/api/surveys/{outside_id}/responses/results").status_code
+        == 404
+    )
+    assert assessment_client.get(f"/api/surveys/{outside_id}/groups").status_code == 404

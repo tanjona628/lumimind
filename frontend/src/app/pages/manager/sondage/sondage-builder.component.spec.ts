@@ -80,6 +80,49 @@ describe('SondageBuilderComponent preview responses', () => {
     ]);
   });
 
+  it('applies the shared question actions to the selected question only', () => {
+    const component = createComponent();
+    const editor = new AssessmentQuestionEditorService();
+    const firstGroup = {
+      id: 'group-1',
+      titre: 'Section 1',
+      description: '',
+      ordre: 0,
+      questions: [editor.createQuestion('SINGLE_CHOICE', 'SURVEY')],
+    };
+    const selectedQuestions = [
+      editor.createQuestion('SINGLE_CHOICE', 'SURVEY'),
+      editor.createQuestion('SINGLE_CHOICE', 'SURVEY'),
+    ];
+    const secondGroup = {
+      id: 'group-2',
+      titre: 'Section 2',
+      description: '',
+      ordre: 1,
+      questions: selectedQuestions,
+    };
+    component.groupes = [firstGroup, secondGroup];
+    component.groupeSelectionneId = secondGroup.id;
+    component.questionSelectionneeId = selectedQuestions[1].id;
+
+    component.deplacerQuestionSelectionnee(-1);
+    expect(secondGroup.questions.map((question) => question.id)).toEqual([
+      selectedQuestions[1].id,
+      selectedQuestions[0].id,
+    ]);
+
+    component.dupliquerQuestionSelectionnee();
+    const duplicate = secondGroup.questions[1];
+    expect(duplicate.id).not.toBe(selectedQuestions[1].id);
+    expect(firstGroup.questions).toHaveLength(1);
+
+    component.supprimerQuestionSelectionnee();
+    expect(secondGroup.questions.map((question) => question.id)).toEqual([
+      selectedQuestions[1].id,
+      selectedQuestions[0].id,
+    ]);
+  });
+
   it('stores the text attached to an Other choice and clears it when Other is deselected', () => {
     const component = createComponent();
     const editor = new AssessmentQuestionEditorService();

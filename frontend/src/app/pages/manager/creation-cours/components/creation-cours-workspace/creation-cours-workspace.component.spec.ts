@@ -49,6 +49,46 @@ describe('CreationCoursWorkspaceComponent', () => {
     expect(selectionChange).not.toHaveBeenCalled();
   });
 
+  it('permet de sélectionner un sous-chapitre depuis l’éditeur manuel', () => {
+    workspace.modeCreationManuelle = true;
+    workspace.vue = 'editeur';
+    workspace.modulesGestion = [
+      {
+        code: '01',
+        titre: 'Module 1',
+        lecons: [
+          {
+            code: '01.1',
+            titre: 'Chapitre 1',
+            contenu: '',
+            complete: false,
+            sousChapitres: [
+              {
+                code: '01.1.1',
+                titre: 'Sous-chapitre 1',
+                contenu: '',
+                complete: false,
+              },
+            ],
+          },
+        ],
+      },
+    ];
+    workspace.selectionCode = '01.1';
+    const selectionChange = vi.fn();
+    workspace.selectionCodeChange.subscribe((code) => {
+      selectionChange(code);
+      workspace.selectionCode = code;
+    });
+
+    expect(workspace.selectionArborescenceAutorisee).toBe(true);
+    workspace.selectionnerLecon('01.1.1');
+
+    expect(selectionChange).toHaveBeenCalledWith('01.1.1');
+    expect(workspace.leconSelectionnee?.code).toBe('01.1.1');
+    expect(workspace.editeurDisponible).toBe(true);
+  });
+
   it.each(['xlsx', 'pptx'] as const)(
     'ne permet pas de sélectionner les éléments de la table des matières dans l’aperçu %s',
     (vue) => {
