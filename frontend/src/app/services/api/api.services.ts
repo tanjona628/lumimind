@@ -106,6 +106,21 @@ export class ApiService {
     return this.http.get<Course[]>(this.endpoint('/courses/my-courses'), { params: { skip, limit } });
   }
 
+  getReclamations(vue: 'apprenant' | 'gestion'): Observable<Reclamation[]> {
+    return this.http.get<Reclamation[]>(this.endpoint('/reclamations'), { params: { vue } });
+  }
+
+  createReclamation(payload: ReclamationCreate): Observable<Reclamation> {
+    return this.http.post<Reclamation>(this.endpoint('/reclamations'), payload);
+  }
+
+  updateReclamation(
+    id: string,
+    payload: ReclamationUpdate,
+  ): Observable<Reclamation> {
+    return this.http.patch<Reclamation>(this.endpoint(`/reclamations/${id}`), payload);
+  }
+
   updateCourseSchedule(courseId: string, schedule: CourseScheduleUpdate): Observable<Course> {
     return this.http.put<Course>(
       this.endpoint(`/courses/${courseId}/planification`),
@@ -715,6 +730,41 @@ export interface Course {
   modules?: CourseModule[];
   source_modules?: CourseModuleCreate[];
   documents?: CourseDocument[];
+}
+
+export type ReclamationStatus = 'NOUVELLE' | 'EN_COURS' | 'RESOLUE' | 'REJETEE';
+
+export interface Reclamation {
+  id: string;
+  cours_titre: string | null;
+  processus_id: string;
+  processus_label: string;
+  utilisateur_id: string;
+  utilisateur_nom: string;
+  utilisateur_matricule: string | null;
+  type_reclamation: string;
+  titre: string;
+  description: string;
+  statut: ReclamationStatus;
+  reponse: string | null;
+  cree_le: string;
+  modifie_le: string;
+}
+
+export interface ReclamationCreate {
+  processus_id: string;
+  type_reclamation:
+    | 'Conditions de travail'
+    | 'Retour de formation'
+    | 'Relations professionnelles'
+    | 'Organisation et information';
+  titre: string;
+  description: string;
+}
+
+export interface ReclamationUpdate {
+  statut: Exclude<ReclamationStatus, 'NOUVELLE'>;
+  reponse: string;
 }
 
 export interface CourseDocument {

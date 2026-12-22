@@ -1794,7 +1794,7 @@ def test_quiz_can_be_duplicated_only_to_a_course_with_the_same_perimeter(
     assert duplicated.status_code == 201, duplicated.text
     assert duplicated.json()["cours_id"] == target_id
     assert duplicated.json()["module_id"] == "duplicate-target-module"
-    assert duplicated.json()["titre"] == "quiz-cours-cible-1"
+    assert duplicated.json()["titre"] == "QCM_Cours_cible_1"
     assert duplicated.json()["settings"]["assignedUserIds"] == []
 
     duplicated_in_same_course = assessment_client.post(
@@ -1803,7 +1803,7 @@ def test_quiz_can_be_duplicated_only_to_a_course_with_the_same_perimeter(
     assert duplicated_in_same_course.status_code == 201, duplicated_in_same_course.text
     assert duplicated_in_same_course.json()["cours_id"] == source_id
     assert duplicated_in_same_course.json()["module_id"] == "duplicate-source-module"
-    assert duplicated_in_same_course.json()["titre"] == "quiz-cours-source-2"
+    assert duplicated_in_same_course.json()["titre"] == "QCM_Cours_source_2"
 
     invalid_target = assessment_client.post(
         f"/api/quizzes/{source.json()['id']}/dupliquer-vers/{other_perimeter_id}",
@@ -1860,7 +1860,7 @@ def test_quiz_can_be_duplicated_within_its_own_course_using_the_next_position(
     assert duplicated.json()["id"] != source.json()["id"]
     assert duplicated.json()["cours_id"] == course_id
     assert duplicated.json()["module_id"] == "duplicate-self-module"
-    assert duplicated.json()["titre"] == "quiz-cours-source-2"
+    assert duplicated.json()["titre"] == "QCM_Cours_source_2"
     assert "attemptsUsed" not in duplicated.json()["settings"]
     assert "lastAttempt" not in duplicated.json()["settings"]
 

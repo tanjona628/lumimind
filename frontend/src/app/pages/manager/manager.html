@@ -113,6 +113,12 @@
         } @placeholder {
           <p class="m-0 p-[18px] text-body-sm text-muted" role="status">Chargement des utilisateurs…</p>
         }
+      } @else if (menuActif === 'Réclamations') {
+        @defer {
+          <app-reclamations [gestion]="true" />
+        } @placeholder {
+          <p class="m-0 p-[18px] text-body-sm text-muted" role="status">Chargement des réclamations…</p>
+        }
       } @else if (menuActif === 'Validation' && authService.hasRole('admin')) {
         @defer {
           <app-admin />

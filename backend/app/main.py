@@ -8,7 +8,7 @@ from sqlalchemy.exc import OperationalError, ProgrammingError
 
 from app.config import settings
 from app.core.base import sessionLocale
-from app.routers import courses, manager, parametrage, quizzes, surveys, tests_evaluation, user
+from app.routers import courses, manager, parametrage, quizzes, reclamations, surveys, tests_evaluation, user
 from app.services.assessments.assessment_publication_service import publish_due_assessments
 from app.services.assessments.quiz.attempt import finaliser_tentatives_quiz_expirees
 from app.services.assessments.quiz.publication import (
@@ -86,6 +86,7 @@ for router in (
     user.router,
     parametrage.router,
     courses.router,
+    reclamations.router,
     quizzes.router,
     surveys.router,
     tests_evaluation.router,

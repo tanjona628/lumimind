@@ -1,0 +1,333 @@
+<section class="min-h-full bg-[#f6f8f6] px-[18px] py-[26px] sm:px-[30px] lg:px-[38px]">
+  <header class="mb-[22px] flex flex-wrap items-end justify-between gap-[14px]">
+    @if (afficherTitre) {
+      <div>
+        <p class="m-0 text-caption font-bold uppercase tracking-[0.16em] text-[#2e6d4d]">
+          {{ gestion ? 'Suivi et traitement' : 'Espace apprenant' }}
+        </p>
+        <h1 class="mt-[7px] text-hero font-black tracking-[-0.06em] text-[#1E1E1E]">
+          Réclamations
+        </h1>
+        <p class="mt-[6px] text-caption leading-6 text-[#607269]">
+          {{
+            gestion
+              ? 'Consultez et traitez les réclamations de votre périmètre.'
+              : 'Retrouvez vos réclamations et suivez leur prise en charge.'
+          }}
+        </p>
+      </div>
+    }
+    <button
+      type="button"
+      (click)="ouvrirModale()"
+      class="rounded-[11px] bg-[#2e6d4d] px-[16px] py-[11px] text-body-sm font-bold text-white shadow-sm transition hover:bg-[#245c3e] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2e6d4d]"
+    >
+      Faire une réclamation
+    </button>
+  </header>
+
+  @if (erreur && !modaleOuverte) {
+    <p
+      class="mb-[14px] rounded-[10px] border border-red-200 bg-red-50 px-[12px] py-[10px] text-caption text-red-700"
+      role="alert"
+    >
+      {{ erreur }}
+    </p>
+  }
+  @if (succes) {
+    <p
+      class="mb-[14px] rounded-[10px] border border-green-200 bg-green-50 px-[12px] py-[10px] text-caption text-green-800"
+      role="status"
+    >
+      {{ succes }}
+    </p>
+  }
+
+  @if (modaleOuverte) {
+    <div
+      class="fixed inset-0 z-[100] flex items-center justify-center overflow-y-auto bg-[#1E1E1E]/45 px-[14px] py-[20px]"
+      role="presentation"
+      (click)="fermerModale()"
+    >
+      <section
+        class="relative flex max-h-[92vh] min-h-[min(680px,92vh)] w-full max-w-[1180px] flex-col rounded-[20px] border border-[#dfe9e1] bg-[#f7faf8] p-[16px] shadow-[0_28px_80px_rgba(30,30,30,0.22)] sm:p-[24px]"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="reclamation-modal-title"
+        (click)="$event.stopPropagation()"
+      >
+        <header
+          class="flex items-start justify-between gap-[12px] border-b border-[#dfe9e1] pb-[15px]"
+        >
+          <div>
+            <p class="m-0 text-caption font-bold uppercase tracking-[0.14em] text-[#2e6d4d]">
+              {{ etapeModal === 'details' ? 'Nouvelle demande' : 'Destinataire' }}
+            </p>
+            <h2
+              id="reclamation-modal-title"
+              class="mb-0 mt-[5px] text-h3 font-extrabold text-[#1E1E1E]"
+            >
+              {{ etapeModal === 'details' ? 'Faire une réclamation' : 'Adresser à un processus' }}
+            </h2>
+          </div>
+          <button
+            type="button"
+            aria-label="Fermer la fenêtre"
+            [disabled]="enregistrement || chargementProcessus"
+            (click)="fermerModale()"
+            class="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-[9px] border border-[#dfe9e1] bg-white text-h3 text-[#4f5e57] hover:bg-[#f1faf3] disabled:opacity-50"
+          >
+            ×
+          </button>
+        </header>
+
+        @if (erreur) {
+          <p
+            class="mt-[14px] rounded-[9px] border border-red-200 bg-red-50 px-[11px] py-[9px] text-caption text-red-700"
+            role="alert"
+          >
+            {{ erreur }}
+          </p>
+        }
+
+        <form
+          class="mt-[16px] flex min-h-0 flex-1 flex-col"
+          (ngSubmit)="etapeModal === 'details' ? adresserA() : creerReclamation()"
+        >
+          <div
+            class="grid min-h-0 flex-1 grid-cols-1 gap-[16px] md:grid-cols-[minmax(270px,0.82fr)_minmax(0,1.5fr)]"
+          >
+            @if (etapeModal === 'details') {
+              <section
+                class="flex min-h-0 flex-col gap-[14px] rounded-[13px] border border-[#dfe9e1] bg-white p-[15px] sm:p-[18px] md:col-span-2"
+              >
+                <p class="m-0 text-caption leading-5 text-[#607269]">
+                  Renseignez les informations de la réclamation. Vous choisirez le processus après.
+                </p>
+                <label class="grid gap-[6px] text-caption font-semibold text-[#35443b]">
+                  Type de réclamation
+                  <select
+                    name="typeReclamation"
+                    [(ngModel)]="typeReclamation"
+                    required
+                    class="rounded-[10px] border border-[#d8e4da] bg-white px-[12px] py-[10px] text-body-sm outline-none focus:border-[#75ae85]"
+                  >
+                    <option value="" disabled>Sélectionner un type</option>
+                    @for (type of typesReclamation; track type) {
+                      <option [value]="type">{{ type }}</option>
+                    }
+                  </select>
+                </label>
+                <label class="grid gap-[6px] text-caption font-semibold text-[#35443b]">
+                  Sujet
+                  <input
+                    name="titre"
+                    [(ngModel)]="titre"
+                    required
+                    minlength="3"
+                    maxlength="160"
+                    class="rounded-[10px] border border-[#d8e4da] bg-white px-[12px] py-[10px] text-body-sm outline-none focus:border-[#75ae85]"
+                    placeholder="Résumez votre demande"
+                  />
+                </label>
+              </section>
+
+              <label
+                class="flex min-h-[220px] min-w-0 flex-col rounded-[13px] border border-[#dfe9e1] bg-white p-[15px] text-caption font-semibold text-[#35443b] sm:p-[18px] md:min-h-0"
+              >
+                Description de la réclamation
+                <editor
+                  name="description"
+                  class="mt-[8px] block min-h-0 flex-1 overflow-hidden rounded-[9px] border border-[#d4dfd6] bg-white"
+                  [(ngModel)]="description"
+                  [init]="descriptionEditorConfig"
+                />
+              </label>
+            } @else {
+              <section
+                class="flex min-h-0 flex-col gap-[14px] rounded-[13px] border border-[#dfe9e1] bg-white p-[15px] sm:p-[18px] md:col-span-2"
+              >
+                <div>
+                  <p class="m-0 text-caption leading-5 text-[#607269]">
+                    Choisissez le processus auquel adresser cette réclamation.
+                  </p>
+                  <p class="mb-0 mt-[8px] text-caption font-semibold text-[#35443b]">
+                    {{ typeReclamation }} · {{ titre }}
+                  </p>
+                </div>
+                <label class="grid gap-[6px] text-caption font-semibold text-[#35443b]">
+                  Rechercher un processus
+                  <input
+                    type="search"
+                    name="rechercheProcessus"
+                    [(ngModel)]="rechercheProcessus"
+                    class="rounded-[10px] border border-[#d8e4da] bg-white px-[12px] py-[10px] text-body-sm outline-none focus:border-[#75ae85]"
+                    placeholder="Nom du processus"
+                  />
+                </label>
+                <div
+                  class="min-h-0 flex-1 space-y-[6px] overflow-y-auto rounded-[11px] border border-[#e2ebe4] bg-[#f8faf8] p-[7px]"
+                >
+                  @for (processus of processusFiltres; track processus.id) {
+                    <button
+                      type="button"
+                      (click)="processusId = processus.id.toString()"
+                      [attr.aria-pressed]="processusId === processus.id.toString()"
+                      class="w-full rounded-[8px] border px-[11px] py-[10px] text-left text-body-sm transition"
+                      [class.border-[#75ae85]]="processusId === processus.id.toString()"
+                      [class.bg-[#eff8f1]]="processusId === processus.id.toString()"
+                      [class.border-transparent]="processusId !== processus.id.toString()"
+                      [class.hover:bg-[#f4f8f4]]="processusId !== processus.id.toString()"
+                    >
+                      {{ processus.label }}
+                    </button>
+                  } @empty {
+                    <p class="m-0 px-[10px] py-[14px] text-caption text-[#64736a]">
+                      Aucun processus trouvé.
+                    </p>
+                  }
+                </div>
+              </section>
+            }
+          </div>
+
+          <footer
+            class="mt-[14px] flex flex-wrap justify-between gap-[9px] border-t border-[#dfe9e1] pt-[14px]"
+          >
+            @if (etapeModal === 'details') {
+              <span></span>
+              <button
+                type="submit"
+                [disabled]="
+                  chargementProcessus ||
+                  !typeReclamation ||
+                  titre.trim().length < 3 ||
+                  description.trim().length < 10
+                "
+                class="rounded-[10px] bg-[#2e6d4d] px-[17px] py-[10px] text-body-sm font-bold text-white transition hover:bg-[#245c3e] disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {{ chargementProcessus ? 'Chargement des processus…' : 'Adresser à' }}
+              </button>
+            } @else {
+              <button
+                type="button"
+                (click)="etapeModal = 'details'; erreur = ''"
+                class="rounded-[10px] border border-[#d8e4da] bg-white px-[15px] py-[10px] text-body-sm font-semibold text-[#35443b] hover:bg-[#f1faf3]"
+              >
+                Retour
+              </button>
+              <button
+                type="submit"
+                [disabled]="!processusId || enregistrement || description.trim().length < 10"
+                class="rounded-[10px] bg-[#2e6d4d] px-[17px] py-[10px] text-body-sm font-bold text-white transition hover:bg-[#245c3e] disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {{ enregistrement ? 'Envoi…' : 'Envoyer la réclamation' }}
+              </button>
+            }
+          </footer>
+        </form>
+      </section>
+    </div>
+  }
+
+  @if (chargement) {
+    <p class="rounded-[14px] bg-white p-[18px] text-body-sm text-[#607269]" role="status">
+      Chargement des réclamations…
+    </p>
+  } @else if (reclamations.length) {
+    <div class="space-y-[14px]">
+      @for (reclamation of reclamations; track reclamation.id) {
+        <article class="rounded-[16px] border border-[#e2ebe4] bg-white p-[18px] shadow-sm">
+          <div class="flex flex-wrap items-start justify-between gap-[10px]">
+            <div>
+              <p class="m-0 text-caption font-semibold text-[#607269]">
+                {{ reclamation.processus_label }} · {{ reclamation.type_reclamation }}
+              </p>
+              <h2 class="mb-0 mt-[4px] text-body font-bold text-[#1E1E1E]">
+                {{ reclamation.titre }}
+              </h2>
+              @if (gestion) {
+                <p class="mb-0 mt-[4px] text-caption text-[#607269]">
+                  {{ reclamation.utilisateur_nom }}
+                  @if (reclamation.utilisateur_matricule) {
+                    · {{ reclamation.utilisateur_matricule }}
+                  }
+                </p>
+              }
+            </div>
+            <span
+              class="rounded-full bg-[#edf8ef] px-[10px] py-[5px] text-caption font-bold text-[#276342]"
+            >
+              {{ libelleStatut(reclamation.statut) }}
+            </span>
+          </div>
+          <p class="mb-0 mt-[12px] whitespace-pre-wrap text-body-sm leading-6 text-[#35443b]">
+            {{ reclamation.description }}
+          </p>
+          <p class="mb-0 mt-[8px] text-caption text-[#718078]">
+            Déposée le {{ reclamation.cree_le | date: 'short' }}
+          </p>
+
+          @if (gestion && reclamation.statut !== 'RESOLUE' && reclamation.statut !== 'REJETEE') {
+            <div class="mt-[16px] grid gap-[10px] border-t border-[#edf1ef] pt-[14px]">
+              <label class="grid gap-[6px] text-caption font-semibold text-[#35443b]">
+                Réponse
+                <textarea
+                  [name]="'reponse-' + reclamation.id"
+                  [(ngModel)]="reponses[reclamation.id]"
+                  rows="3"
+                  maxlength="5000"
+                  class="resize-y rounded-[10px] border border-[#d8e4da] px-[12px] py-[10px] text-body-sm outline-none focus:border-[#75ae85]"
+                  placeholder="Rédigez une réponse à l’apprenant"
+                ></textarea>
+              </label>
+              <div class="flex flex-wrap items-center gap-[10px]">
+                <select
+                  [name]="'statut-' + reclamation.id"
+                  [(ngModel)]="statuts[reclamation.id]"
+                  class="rounded-[10px] border border-[#d8e4da] bg-white px-[10px] py-[8px] text-caption"
+                >
+                  <option value="EN_COURS">En cours</option>
+                  <option value="RESOLUE">Résolue</option>
+                  <option value="REJETEE">Rejetée</option>
+                </select>
+                <button
+                  type="button"
+                  [disabled]="reclamationEnCours === reclamation.id"
+                  (click)="traiterReclamation(reclamation)"
+                  class="rounded-[10px] bg-[#2e6d4d] px-[14px] py-[9px] text-caption font-bold text-white disabled:opacity-50"
+                >
+                  {{
+                    reclamationEnCours === reclamation.id
+                      ? 'Enregistrement…'
+                      : 'Enregistrer la réponse'
+                  }}
+                </button>
+              </div>
+            </div>
+          } @else if (reclamation.reponse) {
+            <div class="mt-[16px] rounded-[12px] bg-[#f4f8f4] p-[14px]">
+              <p class="m-0 text-caption font-bold text-[#2e6d4d]">Réponse</p>
+              <p class="mb-0 mt-[5px] whitespace-pre-wrap text-body-sm leading-6 text-[#35443b]">
+                {{ reclamation.reponse }}
+              </p>
+            </div>
+          }
+        </article>
+      }
+    </div>
+  } @else {
+    <section
+      class="rounded-[18px] border border-dashed border-[#cddbd0] bg-white px-[20px] py-[40px] text-center"
+    >
+      <h2 class="m-0 text-body font-bold text-[#1e1e1e]">Aucune réclamation</h2>
+      <p class="mb-0 mt-[8px] text-caption text-[#64736a]">
+        {{
+          gestion
+            ? 'Les nouvelles réclamations de votre périmètre apparaîtront ici.'
+            : 'Vos réclamations apparaîtront ici après leur envoi.'
+        }}
+      </p>
+    </section>
+  }
+</section>

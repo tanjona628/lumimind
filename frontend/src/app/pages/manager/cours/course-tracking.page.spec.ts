@@ -133,4 +133,48 @@ describe('CourseTrackingPage', () => {
     expect(component.selectedCycle()).toBe(cycle);
     expect(component.participants()).toEqual([]);
   });
+
+  it('marks a publication cycle finished when all assigned learners have participated', () => {
+    const component = createComponent();
+    const cycle: QuizPublicationCycleTracking = {
+      id: 'cycle-1',
+      numero: 1,
+      titre: 'QCM publié',
+      nombre_questions: 3,
+      publie_le: '2026-12-10T09:00:00Z',
+      depublie_le: null,
+      historique_incomplet: false,
+      nombre_apprenants: 2,
+      participation: 2,
+      en_attente: 0,
+      note_min: 12,
+      note_max: 18,
+      note_moyenne: 15,
+    };
+
+    expect(component.cyclePublicationTermine(cycle)).toBe(true);
+    expect(
+      component.cyclePublicationTermine({
+        ...cycle,
+        participation: 1,
+        en_attente: 1,
+      }),
+    ).toBe(false);
+    expect(
+      component.cyclePublicationTermine({
+        ...cycle,
+        nombre_apprenants: 0,
+        participation: 0,
+        historique_incomplet: true,
+      }),
+    ).toBe(false);
+    expect(
+      component.cyclePublicationTermine({
+        ...cycle,
+        participation: 1,
+        en_attente: 1,
+        depublie_le: '2026-12-11T09:00:00Z',
+      }),
+    ).toBe(true);
+  });
 });

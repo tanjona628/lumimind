@@ -103,6 +103,13 @@ export class CourseTrackingPage implements OnInit, OnDestroy {
       });
   }
 
+  cyclePublicationTermine(cycle: QuizPublicationCycleTracking): boolean {
+    return (
+      cycle.depublie_le !== null ||
+      (cycle.nombre_apprenants > 0 && cycle.participation >= cycle.nombre_apprenants)
+    );
+  }
+
   closePublicationHistory(): void {
     this.publicationCyclesRequest?.unsubscribe();
     this.publicationCyclesRequest = null;

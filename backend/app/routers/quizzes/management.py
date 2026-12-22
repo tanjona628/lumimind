@@ -44,6 +44,41 @@ from app.services.assessments.quiz.validation import (_canonical_request, _creat
 
 router = APIRouter()
 
+
+def _titre_quiz_suivant(titre_cours: str, quizzes: list[Quiz]) -> str:
+    nom_cours = re.sub(
+        r"_+",
+        "_",
+        "".join(character if character.isalnum() else "_" for character in titre_cours.strip()),
+    ).strip("_") or "cours"
+    ancien_nom_cours = re.sub(
+        r"[^a-z0-9]+",
+        "-",
+        unicodedata.normalize("NFKD", titre_cours)
+        .encode("ascii", "ignore")
+        .decode("ascii")
+        .lower(),
+    ).strip("-")
+    prefixes = (
+        f"QCM_{nom_cours}_",
+        f"qcm-{ancien_nom_cours}-",
+        f"quiz-{ancien_nom_cours}-",
+    )
+    numeros_existants = []
+    for quiz in quizzes:
+        titre = quiz.titre.casefold()
+        for prefixe in prefixes:
+            if titre.startswith(prefixe.casefold()):
+                suffixe = quiz.titre[len(prefixe):]
+                if re.fullmatch(r"[0-9]+", suffixe):
+                    numeros_existants.append(int(suffixe))
+                break
+    numero = max([len(quizzes), *numeros_existants]) + 1
+    longueur_cours = 255 - len("QCM_") - len(str(numero)) - 1
+    nom_cours = nom_cours[:longueur_cours].rstrip("_") or "cours"
+    return f"QCM_{nom_cours}_{numero}"
+
+
 @router.get("/", dependencies=[Depends(allow_assessment_reader)])
 def list_quizzes(
     db: Session = Depends(obtenir_session),
@@ -175,22 +210,12 @@ def duplicate_quiz_to_course(
     target_quizzes = db.scalars(
         select(Quiz).where(Quiz.cours_id == target_course.id)
     ).all()
-    target_quiz_count = sum(
-        1
+    target_quizzes = [
+        target_quiz
         for target_quiz in target_quizzes
         if not (target_quiz.settings or {}).get("questionBank")
-    )
-    target_position = target_quiz_count + 1
-    target_course_slug = (
-        unicodedata.normalize("NFKD", target_course.titre)
-        .encode("ascii", "ignore")
-        .decode("ascii")
-        .lower()
-    )
-    target_course_slug = re.sub(r"[^a-z0-9]+", "-", target_course_slug).strip("-") or "cours"
-    suffix = f"quiz--{target_position}"
-    target_course_slug = target_course_slug[: 255 - len(suffix)].rstrip("-")
-    settings["title"] = f"quiz-{target_course_slug}-{target_position}"
+    ]
+    settings["title"] = _titre_quiz_suivant(target_course.titre, target_quizzes)
     settings["courseId"] = target_course.id
     settings["moduleId"] = target_module_id or ""
     settings["assignedUserIds"] = []

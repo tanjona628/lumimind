@@ -41,6 +41,7 @@ import { ConfirmationDialogComponent } from '../../shared/confirmation-dialog.co
 import { LearningActivityComponent } from './learning-activity/learning-activity.component';
 import { AdminUsersPageComponent } from './admin-users/admin-users.page';
 import { ManagerGlobalSaveAction } from './shared/manager-global-save-action';
+import { ReclamationsPageComponent } from '../reclamations/reclamations.page';
 
 @Component({
   selector: 'app-manager',
@@ -62,6 +63,7 @@ import { ManagerGlobalSaveAction } from './shared/manager-global-save-action';
     ConfirmationDialogComponent,
     LearningActivityComponent,
     AdminUsersPageComponent,
+    ReclamationsPageComponent,
   ],
   templateUrl: './manager.html',
   styleUrl: './manager.scss',
@@ -130,6 +132,7 @@ export class ManagerComponent {
     { label: 'Consignes & QCM', icon: 'book-open', children: ['Mes consignes & QCM', 'Créer des consignes'] },
     { label: 'Sondages', icon: 'clipboard-list', children: ['Mes Sondages', 'Créer des sondages'] },
     { label: 'Tests', icon: 'list-checks' },
+    { label: 'Réclamations', icon: 'message-circle' },
   ];
 
   get menus(): Array<{ label: string; icon: string; children?: string[] }> {
@@ -139,6 +142,7 @@ export class ManagerComponent {
         { label: 'Sondages', icon: 'clipboard-list', children: ['Mes Sondages', 'Créer des sondages'] },
         { label: 'Tests', icon: 'list-checks' },
         { label: 'Utilisateurs', icon: 'archive' },
+        { label: 'Réclamations', icon: 'message-circle' },
       ];
     }
     return this.menusManager;

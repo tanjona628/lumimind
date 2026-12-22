@@ -20,6 +20,7 @@ import { SurveyParticipantComponent } from './survey-participant.component';
 import { QuizPreviewComponent } from '../manager/quiz/quiz-preview.component';
 import type { QuizAttemptSubmission } from '../manager/quiz/quiz-preview.component';
 import { CoursCatalogueFacade } from '../manager/cours/cours-catalogue.facade';
+import { ReclamationsPageComponent } from '../reclamations/reclamations.page';
 
 interface ProcessusCoursTable {
   processusId: string;
@@ -49,6 +50,7 @@ interface OptionPlpf {
     ConfirmationDialogComponent,
     CourseQuizzesComponent,
     SurveyParticipantComponent,
+    ReclamationsPageComponent,
     QuizPreviewComponent,
   ],
   templateUrl: './apprenant.html',
@@ -65,6 +67,7 @@ export class UserComponent implements OnInit {
       },
       { label: 'Sondages', icon: 'clipboard-list' },
       { label: 'Tests', icon: 'list-checks' },
+      { label: 'Réclamations', icon: 'message-circle' },
     ];
   }
 
@@ -141,6 +144,8 @@ export class UserComponent implements OnInit {
         return 'Retrouvez les questionnaires qui vous sont proposés.';
       case 'Tests':
         return 'Consultez les évaluations qui vous sont destinées.';
+      case 'Réclamations':
+        return 'Déposez une réclamation et suivez sa prise en charge.';
       default:
         return 'Retrouvez ici les consignes publiées qui vous sont attribuées, ainsi que leur programme et leurs supports.';
     }

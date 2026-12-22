@@ -407,6 +407,8 @@
               }
             }
           }
+        } @else if (menuActif === 'Réclamations') {
+          <app-reclamations [afficherTitre]="false" />
         } @else if (menuActif === 'Sondages') {
           <app-survey-participant />
         } @else {

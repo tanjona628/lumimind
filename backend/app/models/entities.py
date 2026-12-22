@@ -801,3 +801,43 @@ class Notification(Base):
     message: Mapped[str] = mapped_column(Text, nullable=False)
     lu: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     date_envoi: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class Reclamation(Base):
+    __tablename__ = "reclamations"
+    __table_args__ = (
+        CheckConstraint(
+            "statut IN ('NOUVELLE','EN_COURS','RESOLUE','REJETEE')",
+            name="ck_reclamations_statut",
+        ),
+        Index("ix_reclamations_processus_statut", "processus_id", "statut"),
+        Index("ix_reclamations_utilisateur", "utilisateur_id"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uuid_value)
+    cours_id: Mapped[str | None] = mapped_column(
+        ForeignKey("cours.id", ondelete="CASCADE"), nullable=True
+    )
+    processus_id: Mapped[str] = mapped_column(
+        ForeignKey("processus.id", ondelete="RESTRICT"), nullable=False
+    )
+    utilisateur_id: Mapped[str] = mapped_column(
+        ForeignKey("utilisateurs.id", ondelete="CASCADE"), nullable=False
+    )
+    type_reclamation: Mapped[str] = mapped_column(String(80), nullable=False)
+    titre: Mapped[str] = mapped_column(String(160), nullable=False)
+    description: Mapped[str] = mapped_column(Text, nullable=False)
+    statut: Mapped[str] = mapped_column(String(20), default="NOUVELLE", nullable=False)
+    reponse: Mapped[str | None] = mapped_column(Text)
+    traite_par_id: Mapped[str | None] = mapped_column(
+        ForeignKey("utilisateurs.id", ondelete="SET NULL")
+    )
+    cree_le: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    modifie_le: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
+    )
+    cours: Mapped[Course | None] = relationship()
+    processus: Mapped[Processus] = relationship()
+    utilisateur: Mapped[User] = relationship(foreign_keys=[utilisateur_id])

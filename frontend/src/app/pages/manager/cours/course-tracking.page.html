@@ -195,12 +195,12 @@
                 </div>
                 <span
                   class="shrink-0 rounded-full px-[8px] py-[4px] text-caption font-bold"
-                  [class.bg-[#e8f5eb]]="!cycle.depublie_le"
-                  [class.text-[#267342]]="!cycle.depublie_le"
-                  [class.bg-[#eef3ef]]="!!cycle.depublie_le"
-                  [class.text-[#53615c]]="!!cycle.depublie_le"
+                  [class.bg-[#e8f5eb]]="!cyclePublicationTermine(cycle)"
+                  [class.text-[#267342]]="!cyclePublicationTermine(cycle)"
+                  [class.bg-[#eef3ef]]="cyclePublicationTermine(cycle)"
+                  [class.text-[#53615c]]="cyclePublicationTermine(cycle)"
                 >
-                  {{ cycle.depublie_le ? 'Terminé' : 'En cours' }}
+                  {{ cyclePublicationTermine(cycle) ? 'Terminé' : 'En cours' }}
                 </span>
               </div>
               <dl class="mt-[10px] grid grid-cols-2 gap-x-[10px] gap-y-[9px] rounded-[10px] bg-[#f7faf8] px-[12px] py-[9px] sm:grid-cols-4">
