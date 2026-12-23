@@ -63,7 +63,13 @@ def list_published_quizzes(
     visible: list[QuizRead] = []
     for quiz in accessible_quizzes:
         read = _read_quiz(quiz, reveal_answers=False)
-        attempts = attempts_by_quiz.get(quiz.id, [])
+        cycle = cycle_publication_actif(db, quiz)
+        cycle_id = cycle.id if cycle is not None else None
+        attempts = [
+            attempt
+            for attempt in attempts_by_quiz.get(quiz.id, [])
+            if attempt.cycle_publication_id == cycle_id
+        ]
         read.settings["attemptsUsed"] = len(attempts)
         if attempts:
             read.settings["lastAttempt"] = QuizAttemptSubmissionRead.model_validate(
@@ -87,11 +93,14 @@ def get_quiz(
         raise HTTPException(status_code=404, detail="Quiz introuvable.")
     if not _quiz_currently_available(quiz):
         raise HTTPException(status_code=404, detail="Quiz introuvable.")
+    cycle = cycle_publication_actif(db, quiz)
+    cycle_id = cycle.id if cycle is not None else None
     read = _read_quiz(quiz, reveal_answers=False)
     read.settings["attemptsUsed"] = db.scalar(
         select(func.count(QuizAttempt.id)).where(
             QuizAttempt.quiz_id == quiz.id,
             QuizAttempt.utilisateur_id == user.id,
+            QuizAttempt.cycle_publication_id == cycle_id,
         )
     ) or 0
     return read

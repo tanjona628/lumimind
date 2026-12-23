@@ -52,10 +52,15 @@ def _quiz_currently_available(quiz: Quiz) -> bool:
     return True
 
 def _ensure_attempts_remaining(db: Session, quiz: Quiz, user: User) -> None:
+    from app.services.assessments.quiz.publication import cycle_publication_actif
+
+    cycle = cycle_publication_actif(db, quiz)
+    cycle_id = cycle.id if cycle is not None else None
     attempts_used = db.scalar(
         select(func.count(QuizAttempt.id)).where(
             QuizAttempt.quiz_id == quiz.id,
             QuizAttempt.utilisateur_id == user.id,
+            QuizAttempt.cycle_publication_id == cycle_id,
         )
     ) or 0
     attempts_allowed = (quiz.settings or {}).get("attemptsAllowed", 1)

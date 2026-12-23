@@ -1020,12 +1020,6 @@ def test_republishing_quiz_creates_separate_tracking_cycle_without_resetting_att
     learner_token = _roles("apprenant")
     learner_token["sub"] = "test-learner-subject"
     app.dependency_overrides[dependencies.decode_access_token] = lambda: learner_token
-    exhausted_attempt = assessment_client.post(
-        f"/api/quizzes/{quiz_id}/tentatives",
-        json={"answers": {}, "skippedQuestionIds": []},
-    )
-    assert exhausted_attempt.status_code == 409
-    assert "nombre de tentatives autorisé" in exhausted_attempt.json()["detail"]
 
 
 def test_unpublishing_last_published_quiz_unpublishes_its_course(

@@ -379,9 +379,6 @@ class CourseService:
                     Course.autorisations.any(CourseAccess.utilisateur_id == user_id)
                     if user_id
                     else False,
-                    ~Course.assignations.any()
-                    & Course.assignation_matricule.is_(None)
-                    & ~Course.autorisations.any(),
                 ),
             )
             .order_by(Course.cree_le.desc())
