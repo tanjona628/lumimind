@@ -193,6 +193,25 @@ def create_reclamation(
         raise HTTPException(status_code=403, detail="Vous n’êtes pas autorisé à déposer une réclamation.")
 
     processus = db.get(Processus, payload.processus_id)
+    if processus is None:
+        processus = db.scalar(
+            select(Processus).where(Processus.source_gpao_id == payload.processus_id)
+        )
+    if processus is None:
+        try:
+            from app.core.gpao import obtenir_session_gpao_optionnelle
+            from app.services.integrations.plpf_references import sync_reference
+
+            gpao_gen = obtenir_session_gpao_optionnelle()
+            gpao = next(gpao_gen)
+            try:
+                if gpao is not None:
+                    processus = sync_reference(db, gpao, "processus", payload.processus_id)
+                    db.commit()
+            finally:
+                gpao_gen.close()
+        except Exception:
+            processus = None
     if processus is None or not processus.actif:
         raise HTTPException(status_code=404, detail="Processus introuvable ou inactif.")
 

@@ -12,7 +12,7 @@ import {
 import { CoursCatalogue } from './cours-catalogue.facade';
 import { remplirModele, Resultat } from './export-qcm';
 
-const DETAIL_TEMPLATE_URL = 'export/export detaille.xlsx';
+const DETAIL_TEMPLATE_URL = 'export/export_detaille.xlsx';
 
 export function acceptedThresholdForQuiz(quiz: Quiz): number {
   const maxGrade = Number(quiz.settings?.maxScore ?? 20);

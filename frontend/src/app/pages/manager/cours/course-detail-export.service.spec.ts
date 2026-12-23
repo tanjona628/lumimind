@@ -12,7 +12,7 @@ import {
 } from '../../../services/api/api.services';
 import { CoursCatalogue } from './cours-catalogue.facade';
 
-const template = new Uint8Array(readFileSync('public/export/export detaille.xlsx'));
+const template = new Uint8Array(readFileSync('public/export/export_detaille.xlsx'));
 
 function createQuiz(settings: Quiz['settings']): Quiz {
   return {
