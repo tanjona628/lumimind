@@ -275,6 +275,7 @@ class QuizPublicationCycleTrackingRead(ApiModel):
     note_min: float | None = None
     note_max: float | None = None
     note_moyenne: float | None = None
+    settings: dict[str, float] = Field(default_factory=dict)
 
 
 class QuizTrackingQuestionFailureParticipantRead(ApiModel):

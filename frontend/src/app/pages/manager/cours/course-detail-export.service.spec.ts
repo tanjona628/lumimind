@@ -88,7 +88,7 @@ describe('export détaillé des QCM', () => {
       titre: 'Cours test',
       processusLabel: 'Production',
     } as CoursCatalogue;
-    const quiz = createQuiz({ maxScore: 10, passingScore: 5 });
+    const quiz = createQuiz({ maxScore: 20, passingScore: 14 });
     const participant: CourseQuizTrackingParticipant = {
       matricule: '004001',
       nom_complet: 'Apprenant Exemple',
@@ -117,9 +117,9 @@ describe('export détaillé des QCM', () => {
     expect(results).toHaveLength(2);
     expect(results[0]).toMatchObject({
       matricule: 4001,
-      noteQcm: 10,
-      seuil: 5,
-      total: 8,
+      noteQcm: 20,
+      seuil: 14,
+      total: 16,
       questions: [1],
       statut: 'Terminé',
       duree: '00:10:00',
@@ -128,7 +128,7 @@ describe('export détaillé des QCM', () => {
       matricule: 4002,
       statut: 'En attente',
       questions: [0],
-      noteQcm: 10,
+      noteQcm: 20,
       total: 0,
     });
     expect(() =>
@@ -142,11 +142,14 @@ describe('export détaillé des QCM', () => {
     const workbook = await remplirModele(template, [results[0], secondParticipant, results[1]]);
     const zip = await JSZip.loadAsync(workbook);
     const detail = await zip.file('xl/worksheets/sheet1.xml')!.async('string');
-    expect(xmlCell(detail, 'J2')).toContain('<v>10</v>');
-    expect(xmlCell(detail, 'L2')).toContain('<v>8</v>');
-    expect(xmlCell(detail, 'J3')).toContain('<v>10</v>');
-    expect(xmlCell(detail, 'L3')).toContain('<v>8</v>');
-    expect(xmlCell(detail, 'J4')).toContain('<v>10</v>');
+    expect(xmlCell(detail, 'J2')).toContain('<v>20</v>');
+    expect(xmlCell(detail, 'K2')).toContain('<v>14</v>');
+    expect(xmlCell(detail, 'L2')).toContain('<v>16</v>');
+    expect(xmlCell(detail, 'J3')).toContain('<v>20</v>');
+    expect(xmlCell(detail, 'K3')).toContain('<v>14</v>');
+    expect(xmlCell(detail, 'L3')).toContain('<v>16</v>');
+    expect(xmlCell(detail, 'J4')).toContain('<v>20</v>');
+    expect(xmlCell(detail, 'K4')).toContain('<v>14</v>');
     expect(xmlCell(detail, 'L4')).toContain('<v>0</v>');
   });
 

@@ -9,12 +9,15 @@ import {
   CourseQuizTrackingParticipant,
   Quiz,
 } from '../../../services/api/api.services';
-import { CoursCatalogue } from './cours-catalogue.facade';
+import type { CoursCatalogue } from './cours-catalogue.facade';
 import { remplirModele, Resultat } from './export-qcm';
 
 const DETAIL_TEMPLATE_URL = 'export/export_detaille.xlsx';
 
-export function acceptedThresholdForQuiz(quiz: Quiz): number {
+export type CourseDetailExportCourse = Pick<CoursCatalogue, 'id' | 'titre' | 'processusLabel'>;
+export type CourseDetailExportQuiz = Pick<Quiz, 'id' | 'titre' | 'questions' | 'settings'>;
+
+export function acceptedThresholdForQuiz(quiz: CourseDetailExportQuiz): number {
   const maxGrade = Number(quiz.settings?.maxScore ?? 20);
   const configuredThreshold = quiz.settings?.passingScore;
   const passingScore =
@@ -63,8 +66,8 @@ function formaterDuree(seconds: number | null | undefined): string {
 }
 
 export function convertirResultats(
-  course: CoursCatalogue,
-  quiz: Quiz,
+  course: CourseDetailExportCourse,
+  quiz: CourseDetailExportQuiz,
   participants: CourseQuizTrackingParticipant[],
   pendingParticipants: CourseQuizPendingParticipant[],
 ): Resultat[] {
@@ -131,7 +134,11 @@ export class CourseDetailExportService {
     private readonly http: HttpClient,
   ) {}
 
-  export(course: CoursCatalogue, quiz: Quiz, cycleId?: string): Observable<void> {
+  export(
+    course: CourseDetailExportCourse,
+    quiz: CourseDetailExportQuiz,
+    cycleId?: string,
+  ): Observable<void> {
     const templateUrl = new URL(DETAIL_TEMPLATE_URL, this.document.baseURI).toString();
     return forkJoin({
       participants: this.api.getCourseQuizTrackingParticipants(course.id, quiz.id, cycleId),

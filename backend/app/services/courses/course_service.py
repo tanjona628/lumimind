@@ -1,6 +1,6 @@
 from typing import Any, Optional
 
-from sqlalchemy import delete, or_, select
+from sqlalchemy import and_, delete, or_, select
 from sqlalchemy.orm import Session
 
 from app.models.entities import (
@@ -382,6 +382,7 @@ class CourseService:
                     and_(
                         Course.assignation_matricule.is_(None),
                         ~Course.assignations.any(),
+                        ~Course.autorisations.any(),
                     ),
                 ),
             )

@@ -1,4 +1,5 @@
 import '@angular/compiler';
+import type { HttpClient } from '@angular/common/http';
 import { of } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -9,6 +10,7 @@ import type {
   CourseQuizTrackingRow,
   QuizPublicationCycleTracking,
 } from '../../../services/api/api.services';
+import type { CourseDetailExportService } from './course-detail-export.service';
 import { CourseTrackingPage } from './course-tracking.page';
 
 describe('CourseTrackingPage', () => {
@@ -132,6 +134,54 @@ describe('CourseTrackingPage', () => {
     );
     expect(component.selectedCycle()).toBe(cycle);
     expect(component.participants()).toEqual([]);
+  });
+
+  it('uses the publication cycle threshold in the detailed export', () => {
+    const cycle: QuizPublicationCycleTracking = {
+      id: 'cycle-14',
+      numero: 1,
+      titre: 'QCM publié',
+      nombre_questions: 2,
+      publie_le: '2026-12-10T09:00:00Z',
+      depublie_le: null,
+      historique_incomplet: false,
+      nombre_apprenants: 2,
+      participation: 1,
+      en_attente: 1,
+      note_min: 12,
+      note_max: 12,
+      note_moyenne: 12,
+      settings: { maxScore: 20, passingScore: 14, passingGrade: 70 },
+    };
+    const exportDetail = vi.fn(() => of(undefined));
+    const api = {
+      getCourse: vi.fn(() => of({ processus_label: 'Production' })),
+    } as unknown as ApiService;
+    const exportService = { export: exportDetail } as unknown as CourseDetailExportService;
+    const component = new CourseTrackingPage(api, exportService, {} as HttpClient);
+    component.courseId = 'course-1';
+    component.courseTitle = 'Cours test';
+    component.historyQuiz.set({
+      quiz_id: 'quiz-1',
+      titre: 'QCM test',
+      nombre_questions: 2,
+      nombre_apprenants: 2,
+      participation: 1,
+      en_attente: 1,
+      note_min: 12,
+      note_max: 12,
+      note_moyenne: 12,
+    });
+
+    component.exporterCycle(cycle);
+
+    expect(exportDetail).toHaveBeenCalledWith(
+      { id: 'course-1', titre: 'Cours test', processusLabel: 'Production' },
+      expect.objectContaining({
+        settings: { maxScore: 20, passingScore: 14, passingGrade: 70 },
+      }),
+      cycle.id,
+    );
   });
 
   it('marks a publication cycle finished when all assigned learners have participated', () => {

@@ -13,6 +13,10 @@ import {
   QuizPublicationCycleTracking,
 } from '../../../services/api/api.services';
 import { CourseDetailExportService } from './course-detail-export.service';
+import type {
+  CourseDetailExportCourse,
+  CourseDetailExportQuiz,
+} from './course-detail-export.service';
 
 @Component({
   selector: 'app-manager-course-tracking',
@@ -122,12 +126,12 @@ export class CourseTrackingPage implements OnInit, OnDestroy {
       .pipe(
         take(1),
         switchMap((course) => {
-          const coursCatalogue = {
+          const coursCatalogue: CourseDetailExportCourse = {
             id: this.courseId,
             titre: this.courseTitle,
             processusLabel: course.processus_label ?? '',
-          } as any;
-          const quizObj = {
+          };
+          const quizObj: CourseDetailExportQuiz = {
             id: quiz.quiz_id,
             titre: quiz.titre,
             questions: Array.from({ length: quiz.nombre_questions }, (_, i) => ({
@@ -137,8 +141,8 @@ export class CourseTrackingPage implements OnInit, OnDestroy {
               propositions: [],
               points: 1,
             })),
-            settings: { maxScore: 20, passingScore: 10 },
-          } as any;
+            settings: cycle.settings ?? {},
+          };
           return this.courseDetailExport.export(coursCatalogue, quizObj, cycle.id);
         }),
         finalize(() => this.exportDetailCycleId.set(null)),

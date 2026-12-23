@@ -911,6 +911,8 @@ def test_republishing_quiz_creates_separate_tracking_cycle_without_resetting_att
 
     payload = _quiz_payload()
     payload["settings"]["courseId"] = course_id
+    payload["settings"]["maxScore"] = 20
+    payload["settings"]["passingScore"] = 14
     payload["settings"]["attemptsAllowed"] = 1
     created = assessment_client.post("/api/quizzes", json=payload)
     assert created.status_code == 201, created.text
@@ -966,7 +968,11 @@ def test_republishing_quiz_creates_separate_tracking_cycle_without_resetting_att
     quiz.questions = [
         {**quiz.questions[0], "title": "Question version modifiée"}
     ]
-    quiz.settings = {**quiz.settings, "gradingMethod": "FIRST"}
+    quiz.settings = {
+        **quiz.settings,
+        "gradingMethod": "FIRST",
+        "passingScore": 12,
+    }
     session.commit()
     session_generator.close()
 
@@ -981,9 +987,11 @@ def test_republishing_quiz_creates_separate_tracking_cycle_without_resetting_att
     assert len(cycles) == 2
     assert cycles[0]["numero"] == 2
     assert cycles[0]["titre"] == "QCM version modifiée"
+    assert cycles[0]["settings"]["passingScore"] == 12
     assert cycles[0]["participation"] == 0
     assert cycles[1]["numero"] == 1
     assert cycles[1]["titre"] == original_title
+    assert cycles[1]["settings"]["passingScore"] == 14
     assert cycles[1]["nombre_questions"] == 1
     assert cycles[1]["participation"] == 1
     assert cycles[1]["depublie_le"] is not None

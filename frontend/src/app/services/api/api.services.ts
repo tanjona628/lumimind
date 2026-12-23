@@ -1161,6 +1161,11 @@ export interface QuizPublicationCycleTracking {
   note_min: number | null;
   note_max: number | null;
   note_moyenne: number | null;
+  settings?: {
+    maxScore?: number;
+    passingScore?: number;
+    passingGrade?: number;
+  };
 }
 
 export interface CourseQuizQuestionFailure {

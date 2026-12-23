@@ -198,13 +198,19 @@ def get_course_quiz_publication_cycles(
 
     result = []
     for cycle in cycles:
-        grading_method = (cycle.settings or {}).get("gradingMethod", "HIGHEST")
+        cycle_settings = cycle.settings or {}
+        grading_method = cycle_settings.get("gradingMethod", "HIGHEST")
         grades = [
             _effective_quiz_grade(user_attempts, grading_method)[0]
             for user_attempts in attempts_by_cycle_user.get(cycle.id, {}).values()
         ]
         participants = len(grades)
         audience = len(cycle.assignations)
+        score_settings = {
+            key: cycle_settings[key]
+            for key in ("maxScore", "passingScore", "passingGrade")
+            if key in cycle_settings
+        }
         result.append(
             QuizPublicationCycleTrackingRead(
                 id=cycle.id,
@@ -222,6 +228,7 @@ def get_course_quiz_publication_cycles(
                 note_moyenne=round(sum(grades) / participants, 2)
                 if participants
                 else None,
+                settings=score_settings,
             )
         )
     return result
