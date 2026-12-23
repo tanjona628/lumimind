@@ -42,6 +42,8 @@ import { LearningActivityComponent } from './learning-activity/learning-activity
 import { AdminUsersPageComponent } from './admin-users/admin-users.page';
 import { ManagerGlobalSaveAction } from './shared/manager-global-save-action';
 import { ReclamationsPageComponent } from '../reclamations/reclamations.page';
+import { PlanActionPageComponent } from '../reclamations/plan-action.page';
+import { TypesReclamationPageComponent } from '../reclamations/types-reclamation.page';
 
 @Component({
   selector: 'app-manager',
@@ -64,6 +66,8 @@ import { ReclamationsPageComponent } from '../reclamations/reclamations.page';
     LearningActivityComponent,
     AdminUsersPageComponent,
     ReclamationsPageComponent,
+    PlanActionPageComponent,
+    TypesReclamationPageComponent,
   ],
   templateUrl: './manager.html',
   styleUrl: './manager.scss',
@@ -128,28 +132,61 @@ export class ManagerComponent {
   fonctions: ParametrageOption[] = [];
   chargementPlpf: 'processus' | 'ligne' | 'plan' | 'fonction' | null = null;
 
-  private readonly menusManager = [
-    { label: 'Consignes & QCM', icon: 'book-open', children: ['Mes consignes & QCM', 'Créer des consignes'] },
-    { label: 'Sondages', icon: 'clipboard-list', children: ['Mes Sondages', 'Créer des sondages'] },
-    { label: 'Tests', icon: 'list-checks' },
-    { label: 'Réclamations', icon: 'message-circle' },
-  ];
-
   get menus(): Array<{ label: string; icon: string; children?: string[] }> {
+    const reclamationMenu = {
+      label: 'Réclamations',
+      icon: 'message-circle',
+      children: this.reclamationChildren,
+    };
     if (this.estAdministrateur) {
       return [
         { label: 'Consignes & QCM', icon: 'book-open', children: ['Mes consignes & QCM', 'Créer des consignes'] },
         { label: 'Sondages', icon: 'clipboard-list', children: ['Mes Sondages', 'Créer des sondages'] },
         { label: 'Tests', icon: 'list-checks' },
         { label: 'Utilisateurs', icon: 'archive' },
-        { label: 'Réclamations', icon: 'message-circle' },
+        reclamationMenu,
       ];
     }
-    return this.menusManager;
+    if (this.estResponsableReclamationSeul) {
+      return [reclamationMenu];
+    }
+    return [
+      { label: 'Consignes & QCM', icon: 'book-open', children: ['Mes consignes & QCM', 'Créer des consignes'] },
+      { label: 'Sondages', icon: 'clipboard-list', children: ['Mes Sondages', 'Créer des sondages'] },
+      { label: 'Tests', icon: 'list-checks' },
+      reclamationMenu,
+    ];
+  }
+
+  get reclamationChildren(): string[] {
+    const children = ['Mes réclamations'];
+    if (this.peutVoirPlanAction) {
+      children.push("Plan d'action");
+    }
+    if (this.peutGererTypesReclamation) {
+      children.push('Types de réclamation');
+    }
+    return children;
+  }
+
+  get peutVoirPlanAction(): boolean {
+    return this.estAdministrateur || this.authService.hasRole('reclamation_responsable');
+  }
+
+  get peutGererTypesReclamation(): boolean {
+    return this.estAdministrateur;
   }
 
   get estAdministrateur(): boolean {
     return this.authService.hasRole('admin') || this.authService.hasRole('superadmin');
+  }
+
+  get estResponsableReclamationSeul(): boolean {
+    return (
+      this.authService.hasRole('reclamation_responsable') &&
+      !this.estAdministrateur &&
+      !this.authService.hasRole('manager')
+    );
   }
 
   get peutAfficherEspaceApprenant(): boolean {
@@ -167,9 +204,14 @@ export class ManagerComponent {
     private readonly changeDetectorRef: ChangeDetectorRef,
     private readonly router: Router,
   ) {
-    this.menuActif = 'Créer des consignes';
+    this.menuActif = this.estResponsableReclamationSeul
+      ? 'Mes réclamations'
+      : 'Créer des consignes';
     const menuActifRetour = this.router.getCurrentNavigation?.()?.extras.state?.['menuActif'];
-    if (menuActifRetour === 'Mes consignes & QCM' || menuActifRetour === 'Mes Sondages') {
+    if (
+      !this.estResponsableReclamationSeul &&
+      (menuActifRetour === 'Mes consignes & QCM' || menuActifRetour === 'Mes Sondages')
+    ) {
       this.selectionnerMenu(menuActifRetour);
     }
 
@@ -1061,6 +1103,7 @@ export class ManagerComponent {
 
   get userRoleLabel(): string {
     if (this.estAdministrateur) return 'Administrateur / apprenant';
+    if (this.estResponsableReclamationSeul) return 'Responsable réclamation / apprenant';
     return 'Manager / apprenant';
   }
 

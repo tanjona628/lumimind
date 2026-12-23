@@ -69,7 +69,8 @@ backend avant le premier lancement : `DEBUG`, `DATABASE_URL`, `GPAO_DATABASE_URL
 `KEYCLOAK_ADMIN_CLIENT_ID`, `KEYCLOAK_ADMIN_CLIENT_SECRET`,
 `KEYCLOAK_GROUP_APPRENANT`, `KEYCLOAK_GROUP_MANAGER` et
 `KEYCLOAK_GROUP_SUPERADMIN`. Ajoutez aussi `GROQ_API_KEY` pour la génération
-de quiz. `GPAO_DATABASE_URL` doit permettre à l'API de lire
+de quiz, ainsi que `MAIL_API_URL`, `MAIL_TIMEOUT_SECONDS` et `MAIL_FROM_NAME`
+pour les notifications de réclamations. `GPAO_DATABASE_URL` doit permettre à l'API de lire
 `public.processus` et `geo.vue_activite_geo`, utilisés pour le paramétrage PLPF.
 Les valeurs du fichier `.env` local ne sont plus chargées par l'application.
 
@@ -262,6 +263,16 @@ python -m pytest tests\test_assessments.py -q
 La génération de quiz utilise l’API Groq. Ajoutez `GROQ_API_KEY` aux secrets de l’environnement Infisical `dev`; la clé reste côté backend et n’est jamais renvoyée au frontend. Le modèle par défaut est `openai/gpt-oss-120b`. L’API Groq applique des limites d’utilisation et une tarification selon le modèle et le compte; consultez les tarifs et les limites en vigueur sur GroqCloud.
 
 Le backend utilise `GROQ_MODEL` (par défaut `openai/gpt-oss-120b`) et `GROQ_TIMEOUT_SECONDS` (par défaut `60`). La génération transmet uniquement le texte enregistré du module, de ses chapitres et sous-chapitres, avec une réponse JSON structurée. Les PDF/DOCX et leurs images ne sont pas analysés. Le contenu textuel complet est limité à 24 000 caractères et aucun chapitre n’est tronqué silencieusement. La génération renvoie un brouillon non persisté; le quiz n’est créé qu’après l’enregistrement explicite de l’enseignant.
+
+### Notifications par email
+
+La création d’une réclamation notifie par email les utilisateurs porteurs du
+rôle `reclamation_responsable` pour le processus concerné. L’envoi passe par
+`MAIL_API_URL` (par défaut
+`http://192.168.12.170/luminess-emailing/api`) via l’endpoint `sendmail` en
+multipart/form-data. Un échec d’envoi est journalisé mais n’annule pas la
+création de la réclamation. Les variables sont `MAIL_API_URL`,
+`MAIL_TIMEOUT_SECONDS` (défaut `5`) et `MAIL_FROM_NAME`.
 
 ## Tests
 

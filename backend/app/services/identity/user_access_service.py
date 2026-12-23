@@ -32,6 +32,21 @@ def manager_scopes(db: Session, matricule: str | None) -> list[UserRoleAssignmen
     )
 
 
+def reclamation_responsable_scopes(
+    db: Session, matricule: str | None
+) -> list[UserRoleAssignment]:
+    if not matricule:
+        return []
+    return list(
+        db.scalars(
+            select(UserRoleAssignment).where(
+                UserRoleAssignment.matricule == matricule,
+                UserRoleAssignment.role_code == "reclamation_responsable",
+            )
+        ).all()
+    )
+
+
 def manager_scope_requires_line(process: Processus) -> bool:
     return process.libelle.strip().casefold() in {"production", "administration"}
 

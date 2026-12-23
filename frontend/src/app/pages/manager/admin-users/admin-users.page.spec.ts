@@ -19,6 +19,7 @@ describe('AdminUsersPageComponent', () => {
     nom: 'Utilisateur GPAO',
     roles: [],
     manager_scopes: [],
+    reclamation_processes: [],
   };
   const perimetre: ManagerPlpfScope = {
     processus_id: 'process-1',
@@ -134,7 +135,34 @@ describe('AdminUsersPageComponent', () => {
     expect(updateAccess).toHaveBeenCalledWith('40059', {
       roles: ['admin', 'manager'],
       manager_scopes: [perimetre],
+      reclamation_processes: [],
     });
     expect(component.message).toContain('40059');
+  });
+
+  it('saves complaint responsibility for the selected process', () => {
+    const responsibility = {
+      processus_id: 'process-1',
+      processus_label: 'Développement',
+    };
+    updateAccess.mockReturnValue(
+      of({
+        ...utilisateur,
+        roles: ['reclamation_responsable'],
+        reclamation_processes: [responsibility],
+      }),
+    );
+    component.utilisateurSelectionne = utilisateur;
+    component.processusOptions = [{ id: 'process-1', label: 'Développement' }];
+    component.processusResponsableDraft = 'process-1';
+
+    component.ajouterProcessusResponsable();
+    component.sauvegarderAcces();
+
+    expect(updateAccess).toHaveBeenCalledWith('40059', {
+      roles: ['reclamation_responsable'],
+      manager_scopes: [],
+      reclamation_processes: [{ processus_id: 'process-1' }],
+    });
   });
 });

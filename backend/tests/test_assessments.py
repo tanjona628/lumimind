@@ -8,7 +8,7 @@ from fastapi import HTTPException
 from fastapi.testclient import TestClient
 import httpx
 from pydantic import ValidationError
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -1863,6 +1863,18 @@ def test_quiz_can_be_duplicated_within_its_own_course_using_the_next_position(
     assert duplicated.json()["titre"] == "QCM_Cours_source_2"
     assert "attemptsUsed" not in duplicated.json()["settings"]
     assert "lastAttempt" not in duplicated.json()["settings"]
+    session_generator = app.dependency_overrides[obtenir_session]()
+    session = next(session_generator)
+    bank_and_quizzes = session.scalars(
+        select(Quiz).where(Quiz.cours_id == course_id)
+    ).all()
+    question_banks = [
+        item for item in bank_and_quizzes if item.settings.get("questionBank") is True
+    ]
+    assert len(question_banks) == 1
+    assert question_banks[0].titre == "QCM_Cours_source"
+    assert question_banks[0].questions == session.get(Quiz, source.json()["id"]).questions
+    session_generator.close()
 
 
 def test_quiz_rejects_correct_answer_that_is_not_one_of_its_options(

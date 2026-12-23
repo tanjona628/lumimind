@@ -110,8 +110,14 @@ def get_roles(
     ]
     roles.extend(assigned_roles(db, matricule_from_payload(payload)))
 
-    recognized_roles = {"admin", "superadmin", "manager", "apprenant"}
-    privileged_roles = {"admin", "superadmin", "manager"}
+    recognized_roles = {
+        "admin",
+        "superadmin",
+        "manager",
+        "reclamation_responsable",
+        "apprenant",
+    }
+    privileged_roles = {"admin", "superadmin", "manager", "reclamation_responsable"}
     if not recognized_roles.intersection(roles) or privileged_roles.intersection(roles):
         roles.append("apprenant")
 

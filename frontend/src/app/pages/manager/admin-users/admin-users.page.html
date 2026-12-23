@@ -3,7 +3,7 @@
     <p class="m-0 text-caption font-extrabold uppercase tracking-[0.15em] text-[#2e6d4d]">Administration</p>
     <h1 class="mb-0 mt-[6px] text-hero font-black tracking-[-0.04em] text-[#1E1E1E]">Utilisateurs GPAO</h1>
     <p class="mb-0 mt-[8px] max-w-[760px] text-body-sm leading-6 text-[#5b6860]">
-      Attribuez les rôles administrateur ou manager et définissez le périmètre PLPF de chaque manager.
+      Attribuez les rôles administrateur ou manager, les responsables de réclamation et leurs processus.
       Tous les utilisateurs conservent aussi leur accès apprenant.
     </p>
   </header>
@@ -72,7 +72,13 @@
                     <div class="flex flex-wrap gap-[5px]">
                       @for (role of utilisateur.roles; track role) {
                         <span class="rounded-full bg-[#edf6ef] px-[8px] py-[4px] text-caption font-semibold text-[#245c3e]">
-                          {{ role === 'admin' ? 'Administrateur' : 'Manager' }}
+                          {{
+                            role === 'admin'
+                              ? 'Administrateur'
+                              : role === 'manager'
+                                ? 'Manager'
+                                : 'Responsable réclamation'
+                          }}
                         </span>
                       }
                     </div>
@@ -149,6 +155,38 @@
             Fermer
           </button>
         </div>
+        <nav class="mt-[14px] flex gap-[6px] border-b border-[#e7eee8]" role="tablist" aria-label="Gestion de l’utilisateur">
+          <button
+            type="button"
+            role="tab"
+            id="admin-access-tab"
+            aria-controls="admin-access-panel"
+            [attr.aria-selected]="ongletActif === 'acces'"
+            class="border-b-2 px-[12px] py-[9px] text-caption font-bold"
+            [class.border-[#2e6d4d]]="ongletActif === 'acces'"
+            [class.text-[#245c3e]]="ongletActif === 'acces'"
+            [class.border-transparent]="ongletActif !== 'acces'"
+            [class.text-[#68766e]]="ongletActif !== 'acces'"
+            (click)="ongletActif = 'acces'"
+          >
+            Accès utilisateur
+          </button>
+          <button
+            type="button"
+            role="tab"
+            id="admin-reclamation-tab"
+            aria-controls="admin-reclamation-panel"
+            [attr.aria-selected]="ongletActif === 'reclamations'"
+            class="border-b-2 px-[12px] py-[9px] text-caption font-bold"
+            [class.border-[#2e6d4d]]="ongletActif === 'reclamations'"
+            [class.text-[#245c3e]]="ongletActif === 'reclamations'"
+            [class.border-transparent]="ongletActif !== 'reclamations'"
+            [class.text-[#68766e]]="ongletActif !== 'reclamations'"
+            (click)="ongletActif = 'reclamations'"
+          >
+            Responsable de réclamation
+          </button>
+        </nav>
         @if (erreur) {
           <p class="mt-[14px] rounded-[12px] border border-red-200 bg-red-50 px-[14px] py-[11px] text-body-sm text-red-800" role="alert">
             {{ erreur }}
@@ -164,6 +202,8 @@
             {{ message }}
           </p>
         }
+        @if (ongletActif === 'acces') {
+        <div id="admin-access-panel" role="tabpanel" aria-labelledby="admin-access-tab">
         <fieldset class="mt-[16px] space-y-[10px]">
           <legend class="mb-[8px] text-caption font-bold uppercase tracking-[0.1em] text-[#43534a]">Rôles applicatifs</legend>
           <label class="flex cursor-pointer items-start gap-[10px] rounded-[11px] border border-[#e5ece6] bg-[#fbfdfb] p-[11px]">
@@ -255,6 +295,60 @@
               </button>
             </div>
           </div>
+        }
+        </div>
+        } @else {
+        <section id="admin-reclamation-panel" role="tabpanel" aria-labelledby="admin-reclamation-tab" class="mt-[16px]">
+          <h3 class="m-0 text-body-sm font-extrabold text-[#1E1E1E]">Responsable de réclamation</h3>
+          <p class="mb-0 mt-[4px] text-caption leading-5 text-[#68766e]">
+            Attribuez cet utilisateur aux processus dont il prendra en charge les réclamations.
+          </p>
+          <div class="mt-[12px] flex flex-col gap-[8px] sm:flex-row">
+            <label class="flex-1 text-caption font-semibold text-[#43534a]">
+              Processus
+              <select
+                [(ngModel)]="processusResponsableDraft"
+                class="mt-[5px] w-full rounded-[9px] border border-[#d8e4da] bg-white px-[10px] py-[9px] text-body-sm outline-none focus:border-[#75ae85]"
+              >
+                <option value="">Choisir un processus</option>
+                @for (option of processusOptions; track option.id) {
+                  <option [value]="option.id">{{ option.label }}</option>
+                }
+              </select>
+            </label>
+            <button
+              type="button"
+              class="self-end rounded-[9px] border border-[#9fc8a8] bg-[#f5faf6] px-[12px] py-[9px] text-caption font-bold text-[#245c3e] hover:bg-[#eaf5ec] disabled:opacity-50"
+              [disabled]="!processusResponsableDraft"
+              (click)="ajouterProcessusResponsable()"
+            >
+              Ajouter
+            </button>
+          </div>
+          @if (reclamationProcesses.length) {
+            <ul class="mt-[12px] space-y-[7px] p-0">
+              @for (scope of reclamationProcesses; track $index) {
+                <li class="flex items-center justify-between gap-[8px] rounded-[10px] bg-[#f2f8f3] px-[10px] py-[9px]">
+                  <span class="text-caption font-semibold text-[#33463a]">
+                    {{ scope.processus_label || scope.processus_id }}
+                  </span>
+                  <button
+                    type="button"
+                    class="shrink-0 rounded px-[6px] py-[2px] text-caption font-bold text-red-700 hover:bg-red-50"
+                    [attr.aria-label]="'Retirer le processus ' + (scope.processus_label || scope.processus_id)"
+                    (click)="supprimerProcessusResponsable($index)"
+                  >
+                    Retirer
+                  </button>
+                </li>
+              }
+            </ul>
+          } @else {
+            <p class="mt-[12px] rounded-[9px] bg-[#f6faf7] px-[10px] py-[9px] text-caption text-[#68766e]">
+              Aucun processus attribué à cet utilisateur.
+            </p>
+          }
+        </section>
         }
 
         <div class="mt-[20px] flex flex-wrap justify-end gap-[8px] border-t border-[#e7eee8] pt-[14px]">

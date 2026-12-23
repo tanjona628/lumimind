@@ -348,12 +348,22 @@ export abstract class QuizPageBankWorkflow extends QuizPageState {
         })) ?? [];
       });
     }
-    return this.coursModules.flatMap((module) =>
+    const banqueDuCours = this.quizsBanqueDuCours()
+      .filter((quiz) => this.idModuleQuiz(quiz) === null)
+      .flatMap((quiz) => {
+        const questions = this.quizFacade.toDraftQuestions(quiz, TYPES_QUESTION_SUPPORTES);
+        return questions?.map((question) => ({
+          key: `${quiz.id}:${question.id}`,
+          question,
+        })) ?? [];
+      });
+    const banquesDesModules = this.coursModules.flatMap((module) =>
       this.questionsDisponiblesDuModule(module.id).map((entry) => ({
         ...entry,
         moduleTitle: module.titre,
       })),
     );
+    return [...banqueDuCours, ...banquesDesModules];
   }
   questionsDisponiblesPourQuiz(): QuestionBanqueEntry[] {
     if (this.creationQuizCoursOuverte) return this.questionsDisponiblesDuCours();

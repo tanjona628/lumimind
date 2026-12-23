@@ -24,6 +24,10 @@ class Parametres(BaseSettings):
     groq_api_key: str = ""
     groq_model: str = "openai/gpt-oss-120b"
     groq_timeout_seconds: float = 60
+    mail_api_url: str = "http://192.168.12.170/luminess-emailing/api"
+    mail_timeout_seconds: float = 5.0
+    mail_from_name: str = "Réclamations LumiMind"
+    mail_test_destinataire: str | None = None
     object_storage_endpoint_url: str = ""
     object_storage_bucket: str = ""
     object_storage_access_key: str = ""

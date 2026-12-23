@@ -40,10 +40,20 @@ def _role_assignment_view(
     assignments: list[UserRoleAssignment],
 ) -> dict:
     scopes = []
+    reclamation_processes = []
     for assignment in assignments:
+        process = db.get(Processus, assignment.processus_id)
+        if assignment.role_code == "reclamation_responsable":
+            if process is not None:
+                reclamation_processes.append(
+                    {
+                        "processus_id": process.source_gpao_id,
+                        "processus_label": process.libelle,
+                    }
+                )
+            continue
         if assignment.role_code != "manager":
             continue
-        process = db.get(Processus, assignment.processus_id)
         line = db.get(LigneProduction, assignment.ligne_id) if assignment.ligne_id else None
         scopes.append(
             {
@@ -59,6 +69,7 @@ def _role_assignment_view(
         "nom": operator.get("nom") or "",
         "roles": sorted({assignment.role_code for assignment in assignments}),
         "manager_scopes": scopes,
+        "reclamation_processes": reclamation_processes,
     }
 
 
@@ -263,6 +274,7 @@ def update_gpao_user_access(
         )
 
     scopes: list[tuple[str, str | None]] = []
+    reclamation_processes: list[str] = []
     try:
         for requested_scope in assignment.manager_scopes:
             process = CourseService._resolve_reference(
@@ -291,11 +303,29 @@ def update_gpao_user_access(
                     "Une ligne est obligatoire pour les périmètres Production et Administration."
                 )
             scopes.append((process.id, line.id if line else None))
+        for requested_process in assignment.reclamation_processes:
+            process = CourseService._resolve_reference(
+                db,
+                gpao,
+                Processus,
+                "processus",
+                requested_process.processus_id,
+            )
+            if process is None or not process.actif:
+                raise ValueError("Le processus de réclamation est introuvable ou inactif.")
+            reclamation_processes.append(process.id)
     except ValueError as error:
         db.rollback()
         raise HTTPException(status_code=422, detail=str(error)) from error
 
     scopes = list(dict.fromkeys(scopes))
+    reclamation_processes = list(dict.fromkeys(reclamation_processes))
+    roles = set(assignment.roles)
+    if ("reclamation_responsable" in roles) != bool(reclamation_processes):
+        raise HTTPException(
+            status_code=422,
+            detail="Le rôle de responsable de réclamation exige au moins un processus attribué.",
+        )
     db.execute(
         delete(UserRoleAssignment).where(
             UserRoleAssignment.matricule == normalized_matricule
@@ -318,6 +348,15 @@ def update_gpao_user_access(
             affecte_par_id=administrator.id,
         )
         for processus_id, ligne_id in scopes
+    )
+    db.add_all(
+        UserRoleAssignment(
+            matricule=normalized_matricule,
+            role_code="reclamation_responsable",
+            processus_id=processus_id,
+            affecte_par_id=administrator.id,
+        )
+        for processus_id in reclamation_processes
     )
     db.commit()
     operators = [

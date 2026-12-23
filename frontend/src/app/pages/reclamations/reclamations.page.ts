@@ -8,12 +8,12 @@ import { finalize, take, TimeoutError, timeout } from 'rxjs';
 import { ApiService, Reclamation, ReclamationStatus } from '../../services/api/api.services';
 import { ParametrageOption } from '../../core/models/parametrage.model';
 
-const TYPES_RECLAMATION = [
+const TYPES_RECLAMATION_DEFAUTS = [
   'Conditions de travail',
   'Retour de formation',
   'Relations professionnelles',
   'Organisation et information',
-] as const;
+];
 
 @Component({
   selector: 'app-reclamations',
@@ -24,8 +24,8 @@ const TYPES_RECLAMATION = [
 })
 export class ReclamationsPageComponent implements OnInit {
   readonly descriptionEditorConfig = {
-    height: 180,
-    min_height: 150,
+    height: 520,
+    min_height: 440,
     menubar: false,
     plugins: 'lists link',
     toolbar:
@@ -41,9 +41,9 @@ export class ReclamationsPageComponent implements OnInit {
   @Input() afficherTitre = true;
 
   reclamations: Reclamation[] = [];
-  readonly typesReclamation = TYPES_RECLAMATION;
+  typesReclamation: string[] = [...TYPES_RECLAMATION_DEFAUTS];
   processusOptions: ParametrageOption[] = [];
-  typeReclamation: (typeof TYPES_RECLAMATION)[number] | '' = '';
+  typeReclamation = '';
   titre = '';
   description = '';
   processusId = '';
@@ -66,6 +66,29 @@ export class ReclamationsPageComponent implements OnInit {
 
   ngOnInit(): void {
     this.chargerReclamations();
+    this.chargerTypes();
+  }
+
+  chargerTypes(): void {
+    this.api
+      .getReclamationTypes()
+      .pipe(
+        timeout({ first: 15_000 }),
+        take(1),
+        finalize(() => this.changeDetectorRef.markForCheck()),
+      )
+      .subscribe({
+        next: (types) => {
+          this.typesReclamation = types
+            .filter((type) => type.actif)
+            .map((type) => type.libelle);
+          this.changeDetectorRef.markForCheck();
+        },
+        error: () => {
+          this.typesReclamation = [...TYPES_RECLAMATION_DEFAUTS];
+          this.changeDetectorRef.markForCheck();
+        },
+      });
   }
 
   get processusFiltres(): ParametrageOption[] {

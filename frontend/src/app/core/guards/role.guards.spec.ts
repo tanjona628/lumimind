@@ -8,6 +8,7 @@ describe('dashboardUrlForRoles', () => {
 
   it('sends managers and learners to their dashboards', () => {
     expect(dashboardUrlForRoles(['manager'])).toBe('/manager');
+    expect(dashboardUrlForRoles(['reclamation_responsable'])).toBe('/manager');
     expect(dashboardUrlForRoles(['apprenant'])).toBe('/apprenant');
   });
 

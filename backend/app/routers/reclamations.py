@@ -1,35 +1,37 @@
 from __future__ import annotations
 
+import logging
 from datetime import datetime, timezone
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, ConfigDict, Field, field_validator
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, joinedload
 
 from app.core.base import obtenir_session
 from app.dependencies import get_roles
-from app.models.entities import Processus, Reclamation, User
+from app.env.env import parametres
+from app.models.entities import Processus, Reclamation, TypeReclamation, User
 from app.routers.courses.dependencies import allow_user, current_user
-from app.services.identity.user_access_service import manager_scopes
+from app.services.identity.user_access_service import (
+    manager_scopes,
+    reclamation_responsable_scopes,
+)
+from app.services.notifications.reclamation import notifier_responsable
 
 router = APIRouter(prefix="/api/reclamations", tags=["Réclamations"])
+logger = logging.getLogger(__name__)
 
 ReclamationStatus = Literal["EN_COURS", "RESOLUE", "REJETEE"]
-ReclamationType = Literal[
-    "Conditions de travail",
-    "Retour de formation",
-    "Relations professionnelles",
-    "Organisation et information",
-]
 
 
 class ReclamationCreate(BaseModel):
     processus_id: str = Field(min_length=1, max_length=36)
-    type_reclamation: ReclamationType
+    type_reclamation: str = Field(min_length=3, max_length=80)
     titre: str = Field(min_length=3, max_length=160)
     description: str = Field(min_length=10, max_length=5000)
+    responsable_matricule: str | None = None
 
     @field_validator("titre")
     @classmethod
@@ -45,6 +47,14 @@ class ReclamationCreate(BaseModel):
         value = value.strip()
         if len(value) < 10:
             raise ValueError("La description doit contenir au moins 10 caractères.")
+        return value
+
+    @field_validator("type_reclamation")
+    @classmethod
+    def type_reclamation_non_vide(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Le type de réclamation est requis.")
         return value
 
 
@@ -76,6 +86,7 @@ class ReclamationRead(BaseModel):
     description: str
     statut: str
     reponse: str | None
+    responsable_matricule: str | None
     cree_le: datetime
     modifie_le: datetime
 
@@ -96,9 +107,78 @@ def _read_reclamation(item: Reclamation) -> dict[str, object]:
         "description": item.description,
         "statut": item.statut,
         "reponse": item.reponse,
+        "responsable_matricule": item.responsable_matricule,
         "cree_le": item.cree_le,
         "modifie_le": item.modifie_le,
     }
+
+
+class TypeReclamationCreate(BaseModel):
+    libelle: str = Field(min_length=3, max_length=80)
+
+    @field_validator("libelle")
+    @classmethod
+    def libelle_non_vide(cls, value: str) -> str:
+        value = value.strip()
+        if len(value) < 3:
+            raise ValueError("Le libellé doit contenir au moins 3 caractères.")
+        return value
+
+
+class TypeReclamationRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    libelle: str
+    actif: bool
+    cree_le: datetime
+
+
+@router.get("/types", response_model=list[TypeReclamationRead])
+def list_types_reclamation(
+    db: Session = Depends(obtenir_session),
+    user: User = Depends(current_user),
+    roles: list[str] = Depends(get_roles),
+    _: None = Depends(allow_user),
+):
+    return db.scalars(
+        select(TypeReclamation)
+        .where(TypeReclamation.actif.is_(True))
+        .order_by(TypeReclamation.libelle)
+    ).all()
+
+
+@router.post(
+    "/types",
+    response_model=TypeReclamationRead,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_type_reclamation(
+    payload: TypeReclamationCreate,
+    db: Session = Depends(obtenir_session),
+    user: User = Depends(current_user),
+    roles: list[str] = Depends(get_roles),
+    _: None = Depends(allow_user),
+):
+    if not {"admin", "superadmin"}.intersection(roles):
+        raise HTTPException(status_code=403, detail="Accès réservé aux administrateurs.")
+
+    existe = db.scalar(
+        select(TypeReclamation).where(
+            func.lower(TypeReclamation.libelle) == payload.libelle.lower()
+        )
+    )
+    if existe is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Ce type de réclamation existe déjà.",
+        )
+
+    item = TypeReclamation(libelle=payload.libelle, actif=True)
+    db.add(item)
+    db.commit()
+    db.refresh(item)
+    return item
 
 
 @router.post("", response_model=ReclamationRead, status_code=status.HTTP_201_CREATED)
@@ -116,22 +196,45 @@ def create_reclamation(
     if processus is None or not processus.actif:
         raise HTTPException(status_code=404, detail="Processus introuvable ou inactif.")
 
+    type_reclamation = db.scalar(
+        select(TypeReclamation).where(
+            func.lower(TypeReclamation.libelle) == payload.type_reclamation.lower(),
+            TypeReclamation.actif.is_(True),
+        )
+    )
+    if type_reclamation is None:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Ce type de réclamation n'est pas disponible.",
+        )
+
     item = Reclamation(
         processus_id=processus.id,
         utilisateur_id=user.id,
-        type_reclamation=payload.type_reclamation,
+        type_reclamation=type_reclamation.libelle,
         titre=payload.titre.strip(),
         description=payload.description.strip(),
+        responsable_matricule=payload.responsable_matricule,
     )
     db.add(item)
     db.commit()
     db.refresh(item)
+    try:
+        notifier_responsable(
+            db,
+            item,
+            destinataire_force=parametres.mail_test_destinataire,
+        )
+    except Exception:
+        logger.exception(
+            "Échec de l'email de notification pour la réclamation %s", item.id
+        )
     return _read_reclamation(item)
 
 
 @router.get("", response_model=list[ReclamationRead])
 def list_reclamations(
-    vue: Literal["apprenant", "gestion"] = Query("apprenant"),
+    vue: Literal["apprenant", "gestion", "responsable"] = Query("apprenant"),
     db: Session = Depends(obtenir_session),
     user: User = Depends(current_user),
     roles: list[str] = Depends(get_roles),
@@ -150,13 +253,27 @@ def list_reclamations(
         if not {"apprenant", "manager", "admin", "superadmin"}.intersection(roles):
             raise HTTPException(status_code=403, detail="Accès réservé aux utilisateurs connectés.")
         statement = statement.where(Reclamation.utilisateur_id == user.id)
+    elif vue == "responsable":
+        if not {"admin", "superadmin", "reclamation_responsable"}.intersection(roles):
+            raise HTTPException(status_code=403, detail="Accès réservé aux responsables.")
+        if not {"admin", "superadmin"}.intersection(roles):
+            statement = statement.where(Reclamation.responsable_matricule == user.matricule)
     else:
-        if not {"manager", "admin", "superadmin"}.intersection(roles):
+        if not {
+            "manager",
+            "admin",
+            "superadmin",
+            "reclamation_responsable",
+        }.intersection(roles):
             raise HTTPException(status_code=403, detail="Accès réservé aux gestionnaires.")
         if not {"admin", "superadmin"}.intersection(roles):
             process_ids = {
                 scope.processus_id for scope in manager_scopes(db, user.matricule)
             }
+            process_ids.update(
+                scope.processus_id
+                for scope in reclamation_responsable_scopes(db, user.matricule)
+            )
             if process_ids:
                 statement = statement.where(
                     or_(
@@ -179,7 +296,12 @@ def update_reclamation(
     roles: list[str] = Depends(get_roles),
     _: None = Depends(allow_user),
 ):
-    if not {"manager", "admin", "superadmin"}.intersection(roles):
+    if not {
+        "manager",
+        "admin",
+        "superadmin",
+        "reclamation_responsable",
+    }.intersection(roles):
         raise HTTPException(status_code=403, detail="Accès réservé aux gestionnaires.")
 
     item = db.scalar(
@@ -198,6 +320,10 @@ def update_reclamation(
     manager_process_ids = {
         scope.processus_id for scope in manager_scopes(db, user.matricule)
     }
+    manager_process_ids.update(
+        scope.processus_id
+        for scope in reclamation_responsable_scopes(db, user.matricule)
+    )
     if not is_admin and item.processus_id not in manager_process_ids:
         raise HTTPException(status_code=403, detail="Cette réclamation est hors de votre périmètre.")
 

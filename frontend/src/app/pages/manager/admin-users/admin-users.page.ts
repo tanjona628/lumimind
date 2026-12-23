@@ -8,6 +8,7 @@ import {
   GpaoUserAccess,
   ManagerPlpfScope,
   ParametrageOption,
+  ReclamationProcessResponsibility,
   UserRoleAssignmentPayload,
 } from '../../../services/api/api.services';
 
@@ -21,6 +22,7 @@ export class AdminUsersPageComponent implements OnInit {
   readonly limite = 10;
   utilisateurs: GpaoUserAccess[] = [];
   utilisateurSelectionne: GpaoUserAccess | null = null;
+  ongletActif: 'acces' | 'reclamations' = 'acces';
   processusOptions: ParametrageOption[] = [];
   lignesOptions: ParametrageOption[] = [];
   readonly scopeDraft: ManagerPlpfScope = {
@@ -28,6 +30,8 @@ export class AdminUsersPageComponent implements OnInit {
     ligne_id: '',
   };
   managerScopes: ManagerPlpfScope[] = [];
+  reclamationProcesses: ReclamationProcessResponsibility[] = [];
+  processusResponsableDraft = '';
   rolesAdmin = false;
   rolesManager = false;
   recherche = '';
@@ -125,12 +129,17 @@ export class AdminUsersPageComponent implements OnInit {
 
   modifierUtilisateur(utilisateur: GpaoUserAccess): void {
     this.utilisateurSelectionne = utilisateur;
+    this.ongletActif = 'acces';
     this.rolesAdmin = utilisateur.roles.includes('admin');
     this.rolesManager = utilisateur.roles.includes('manager');
     this.managerScopes = utilisateur.manager_scopes.map((scope) => ({ ...scope }));
+    this.reclamationProcesses = (utilisateur.reclamation_processes ?? []).map((scope) => ({
+      ...scope,
+    }));
     this.erreur = '';
     this.message = '';
     this.reinitialiserScopeDraft();
+    this.processusResponsableDraft = '';
   }
 
   choisirProcessus(processusId: string): void {
@@ -201,6 +210,39 @@ export class AdminUsersPageComponent implements OnInit {
     this.managerScopes = this.managerScopes.filter((_, position) => position !== index);
   }
 
+  ajouterProcessusResponsable(): void {
+    if (!this.processusResponsableDraft) {
+      this.erreur = 'Sélectionnez un processus pour attribuer la responsabilité des réclamations.';
+      return;
+    }
+    if (
+      this.reclamationProcesses.some(
+        (scope) => scope.processus_id === this.processusResponsableDraft,
+      )
+    ) {
+      this.erreur = 'Cet utilisateur est déjà responsable des réclamations de ce processus.';
+      return;
+    }
+    const option = this.processusOptions.find(
+      (item) => String(item.id) === this.processusResponsableDraft,
+    );
+    this.reclamationProcesses = [
+      ...this.reclamationProcesses,
+      {
+        processus_id: this.processusResponsableDraft,
+        processus_label: option?.label ?? undefined,
+      },
+    ];
+    this.processusResponsableDraft = '';
+    this.erreur = '';
+  }
+
+  supprimerProcessusResponsable(index: number): void {
+    this.reclamationProcesses = this.reclamationProcesses.filter(
+      (_, position) => position !== index,
+    );
+  }
+
   sauvegarderAcces(): void {
     if (!this.utilisateurSelectionne || this.sauvegardeEnCours) return;
     if (this.rolesManager && (!this.managerScopes.length || this.hasInvalidManagerScopes)) {
@@ -220,8 +262,14 @@ export class AdminUsersPageComponent implements OnInit {
       roles: [
         ...(this.rolesAdmin ? (['admin'] as const) : []),
         ...(this.rolesManager ? (['manager'] as const) : []),
+        ...(this.reclamationProcesses.length
+          ? (['reclamation_responsable'] as const)
+          : []),
       ],
       manager_scopes: this.rolesManager ? managerScopes : [],
+      reclamation_processes: this.reclamationProcesses.map(({ processus_id }) => ({
+        processus_id,
+      })),
     };
     this.sauvegardeEnCours = true;
     this.erreur = '';
@@ -240,7 +288,9 @@ export class AdminUsersPageComponent implements OnInit {
           this.utilisateurs = this.utilisateurs.map((item) =>
             item.matricule === utilisateur.matricule ? utilisateur : item,
           );
+          const ongletActif = this.ongletActif;
           this.modifierUtilisateur(utilisateur);
+          this.ongletActif = ongletActif;
           this.message = `Les accès de ${utilisateur.nom} (${utilisateur.matricule}) ont été enregistrés.`;
         },
         error: (error) => {
@@ -253,6 +303,9 @@ export class AdminUsersPageComponent implements OnInit {
   annulerModification(): void {
     this.utilisateurSelectionne = null;
     this.managerScopes = [];
+    this.reclamationProcesses = [];
+    this.processusResponsableDraft = '';
+    this.ongletActif = 'acces';
     this.rolesAdmin = false;
     this.rolesManager = false;
     this.erreurPlpf = '';

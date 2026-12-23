@@ -13,7 +13,7 @@ A_VIDER = [
     "evaluations_tentatives", "tests_evaluation", "generations_ia", "notifications",
     "progressions", "inscriptions", "sessions_formation", "sondages",
     'sondage_completions', 'sondage_groupes', 'sondage_questions', 'sondage_reponses',
-    'quiz_cycles_publication', 'quiz_cycles_publication_assignations'
+    'quiz_cycles_publication', 'quiz_cycles_publication_assignations', 'reclamations'
 ]
 A_CONSERVER = {
     "utilisateurs", "roles", "utilisateur_roles", "processus",

@@ -10,6 +10,9 @@ export function dashboardUrlForRoles(roles: readonly string[]): string {
   if (roles.includes('manager')) {
     return '/manager';
   }
+  if (roles.includes('reclamation_responsable')) {
+    return '/manager';
+  }
   if (roles.includes('apprenant')) {
     return '/apprenant';
   }

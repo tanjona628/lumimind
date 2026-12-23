@@ -980,6 +980,24 @@ describe('QuizPage', () => {
     expect(component.questionsDisponiblesDuCours()[0].moduleTitle).toBeUndefined();
   });
 
+  it('utilise une banque du cours même quand les questions sont organisées par module', () => {
+    component.coursContextuelId = 'course-1';
+    component.coursContextuelTitre = 'Cours complet';
+    component.banqueQuestionsParModule = true;
+    component.quizs = [
+      {
+        ...quiz,
+        id: 'course-bank',
+        titre: 'QCM_Cours_complet',
+        cours_id: 'course-1',
+        module_id: null,
+        settings: { questionBank: true, courseId: 'course-1' } as Quiz['settings'],
+      },
+    ];
+
+    expect(component.questionsDisponiblesDuCours()).toHaveLength(10);
+  });
+
   it('sélectionne et désélectionne toutes les questions disponibles dans la banque', () => {
     component.coursContextuelId = 'course-1';
     component.banqueQuestionsParModule = false;

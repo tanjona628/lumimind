@@ -21,17 +21,24 @@ export interface ManagerPlpfScopeAssignment {
   ligne_id?: string | null;
 }
 
+export interface ReclamationProcessResponsibility {
+  processus_id: string;
+  processus_label?: string;
+}
+
 export interface GpaoUserAccess {
   id: string;
   matricule: string;
   nom: string;
-  roles: Array<'admin' | 'manager'>;
+  roles: Array<'admin' | 'manager' | 'reclamation_responsable'>;
   manager_scopes: ManagerPlpfScope[];
+  reclamation_processes: ReclamationProcessResponsibility[];
 }
 
 export interface UserRoleAssignmentPayload {
-  roles: Array<'admin' | 'manager'>;
+  roles: Array<'admin' | 'manager' | 'reclamation_responsable'>;
   manager_scopes: ManagerPlpfScopeAssignment[];
+  reclamation_processes: ReclamationProcessResponsibility[];
 }
 
 export interface GlobalContentExportRow {
@@ -106,8 +113,16 @@ export class ApiService {
     return this.http.get<Course[]>(this.endpoint('/courses/my-courses'), { params: { skip, limit } });
   }
 
-  getReclamations(vue: 'apprenant' | 'gestion'): Observable<Reclamation[]> {
+  getReclamations(vue: 'apprenant' | 'gestion' | 'responsable'): Observable<Reclamation[]> {
     return this.http.get<Reclamation[]>(this.endpoint('/reclamations'), { params: { vue } });
+  }
+
+  getReclamationTypes(): Observable<TypeReclamation[]> {
+    return this.http.get<TypeReclamation[]>(this.endpoint('/reclamations/types'));
+  }
+
+  createReclamationType(libelle: string): Observable<TypeReclamation> {
+    return this.http.post<TypeReclamation>(this.endpoint('/reclamations/types'), { libelle });
   }
 
   createReclamation(payload: ReclamationCreate): Observable<Reclamation> {
@@ -747,17 +762,21 @@ export interface Reclamation {
   description: string;
   statut: ReclamationStatus;
   reponse: string | null;
+  responsable_matricule: string | null;
   cree_le: string;
   modifie_le: string;
 }
 
+export interface TypeReclamation {
+  id: string;
+  libelle: string;
+  actif: boolean;
+  cree_le: string;
+}
+
 export interface ReclamationCreate {
   processus_id: string;
-  type_reclamation:
-    | 'Conditions de travail'
-    | 'Retour de formation'
-    | 'Relations professionnelles'
-    | 'Organisation et information';
+  type_reclamation: string;
   titre: string;
   description: string;
 }

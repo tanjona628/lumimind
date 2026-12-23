@@ -9,7 +9,13 @@ const CLE_DEMO = 'lumimind_demo_mode';
 const CLE_CACHE_ROLES_SESSION = 'lumimind_effective_roles';
 const DUREE_CACHE_ROLES_MS = 5 * 60 * 1000;
 const DELAI_CHARGEMENT_ROLES_MS = 2_500;
-const ROLES_RECONNUS = new Set(['admin', 'superadmin', 'manager', 'apprenant']);
+const ROLES_RECONNUS = new Set([
+  'admin',
+  'superadmin',
+  'manager',
+  'reclamation_responsable',
+  'apprenant',
+]);
 
 interface CacheRolesSession {
   sujet: string;
@@ -159,7 +165,12 @@ export class AuthService {
 
   private rolesAvecApprenant(roles: string[]): string[] {
     const resultat = [...new Set(roles)];
-    const rolesPrivilegies = ['admin', 'superadmin', 'manager'];
+    const rolesPrivilegies = [
+      'admin',
+      'superadmin',
+      'manager',
+      'reclamation_responsable',
+    ];
     if (
       rolesPrivilegies.some((role) => resultat.includes(role)) ||
       !resultat.some((role) => ROLES_RECONNUS.has(role))
@@ -204,6 +215,9 @@ export class AuthService {
     }
     if (roles.includes('manager')) {
       return 'manager';
+    }
+    if (roles.includes('reclamation_responsable')) {
+      return 'reclamation_responsable';
     }
     if (roles.includes('apprenant')) {
       return 'apprenant';

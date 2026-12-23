@@ -50,7 +50,7 @@
       (click)="fermerModale()"
     >
       <section
-        class="relative flex max-h-[92vh] min-h-[min(680px,92vh)] w-full max-w-[1180px] flex-col rounded-[20px] border border-[#dfe9e1] bg-[#f7faf8] p-[16px] shadow-[0_28px_80px_rgba(30,30,30,0.22)] sm:p-[24px]"
+        class="relative flex max-h-[96vh] min-h-[min(780px,96vh)] w-full max-w-[1440px] flex-col rounded-[20px] border border-[#dfe9e1] bg-[#f7faf8] p-[16px] shadow-[0_28px_80px_rgba(30,30,30,0.22)] sm:p-[24px]"
         role="dialog"
         aria-modal="true"
         aria-labelledby="reclamation-modal-title"
@@ -95,11 +95,11 @@
           (ngSubmit)="etapeModal === 'details' ? adresserA() : creerReclamation()"
         >
           <div
-            class="grid min-h-0 flex-1 grid-cols-1 gap-[16px] md:grid-cols-[minmax(270px,0.82fr)_minmax(0,1.5fr)]"
+            class="grid min-h-0 flex-1 items-stretch grid-cols-1 gap-[16px] md:grid-cols-[minmax(270px,0.82fr)_minmax(0,1.5fr)]"
           >
             @if (etapeModal === 'details') {
               <section
-                class="flex min-h-0 flex-col gap-[14px] rounded-[13px] border border-[#dfe9e1] bg-white p-[15px] sm:p-[18px] md:col-span-2"
+                class="flex h-full min-h-0 flex-col gap-[14px] rounded-[13px] border border-[#dfe9e1] bg-white p-[15px] sm:p-[18px]"
               >
                 <p class="m-0 text-caption leading-5 text-[#607269]">
                   Renseignez les informations de la réclamation. Vous choisirez le processus après.
@@ -133,12 +133,12 @@
               </section>
 
               <label
-                class="flex min-h-[220px] min-w-0 flex-col rounded-[13px] border border-[#dfe9e1] bg-white p-[15px] text-caption font-semibold text-[#35443b] sm:p-[18px] md:min-h-0"
+                class="flex h-full min-h-[420px] min-w-0 flex-col rounded-[13px] border border-[#dfe9e1] bg-white p-[15px] text-caption font-semibold text-[#35443b] sm:p-[18px] md:min-h-0"
               >
                 Description de la réclamation
                 <editor
                   name="description"
-                  class="mt-[8px] block min-h-0 flex-1 overflow-hidden rounded-[9px] border border-[#d4dfd6] bg-white"
+                  class="mt-[8px] block min-h-[440px] overflow-hidden rounded-[9px] border border-[#d4dfd6] bg-white"
                   [(ngModel)]="description"
                   [init]="descriptionEditorConfig"
                 />

@@ -45,12 +45,16 @@ from app.services.assessments.quiz.validation import (_canonical_request, _creat
 router = APIRouter()
 
 
-def _titre_quiz_suivant(titre_cours: str, quizzes: list[Quiz]) -> str:
-    nom_cours = re.sub(
+def _nom_quiz_du_cours(titre_cours: str) -> str:
+    return re.sub(
         r"_+",
         "_",
         "".join(character if character.isalnum() else "_" for character in titre_cours.strip()),
     ).strip("_") or "cours"
+
+
+def _titre_quiz_suivant(titre_cours: str, quizzes: list[Quiz]) -> str:
+    nom_cours = _nom_quiz_du_cours(titre_cours)
     ancien_nom_cours = re.sub(
         r"[^a-z0-9]+",
         "-",
@@ -77,6 +81,27 @@ def _titre_quiz_suivant(titre_cours: str, quizzes: list[Quiz]) -> str:
     longueur_cours = 255 - len("QCM_") - len(str(numero)) - 1
     nom_cours = nom_cours[:longueur_cours].rstrip("_") or "cours"
     return f"QCM_{nom_cours}_{numero}"
+
+
+def _est_banque_questions(quiz: Quiz, titre_cours: str) -> bool:
+    if (quiz.settings or {}).get("questionBank") is True:
+        return True
+    if quiz.module_id is not None:
+        return False
+    ancien_nom_cours = re.sub(
+        r"[^a-z0-9]+",
+        "-",
+        unicodedata.normalize("NFKD", titre_cours)
+        .encode("ascii", "ignore")
+        .decode("ascii")
+        .lower(),
+    ).strip("-")
+    titre = quiz.titre.strip().casefold()
+    return titre.startswith("banque ·") or titre in {
+        f"QCM_{_nom_quiz_du_cours(titre_cours)}".casefold(),
+        f"qcm-{ancien_nom_cours}-".rstrip("-").casefold(),
+        f"quiz-{ancien_nom_cours}-".rstrip("-").casefold(),
+    }
 
 
 @router.get("/", dependencies=[Depends(allow_assessment_reader)])
@@ -207,13 +232,16 @@ def duplicate_quiz_to_course(
         )
         target_module_id = matching_module.id if matching_module else None
 
-    target_quizzes = db.scalars(
+    quizzes_for_target = db.scalars(
         select(Quiz).where(Quiz.cours_id == target_course.id)
     ).all()
     target_quizzes = [
-        target_quiz
-        for target_quiz in target_quizzes
-        if not (target_quiz.settings or {}).get("questionBank")
+        target_quiz for target_quiz in quizzes_for_target
+        if not _est_banque_questions(target_quiz, target_course.titre)
+    ]
+    target_banks = [
+        target_quiz for target_quiz in quizzes_for_target
+        if _est_banque_questions(target_quiz, target_course.titre)
     ]
     settings["title"] = _titre_quiz_suivant(target_course.titre, target_quizzes)
     settings["courseId"] = target_course.id
@@ -231,6 +259,33 @@ def duplicate_quiz_to_course(
     _validate_quiz_settings(settings, questions)
     quiz = _create_quiz(settings, questions, _user_id(token, db))
     db.add(quiz)
+    if questions and not any(bank.questions for bank in target_banks):
+        empty_bank = next((bank for bank in target_banks if not bank.questions), None)
+        if empty_bank is None:
+            bank_settings = dict(settings)
+            bank_settings["title"] = f"QCM_{_nom_quiz_du_cours(target_course.titre)}"[:255]
+            bank_settings["questionBank"] = True
+            bank_settings["moduleId"] = ""
+            bank = _create_quiz(
+                bank_settings,
+                [dict(question) for question in questions],
+                _user_id(token, db),
+            )
+            db.add(bank)
+        else:
+            bank_settings = dict(empty_bank.settings or {})
+            bank_settings.update(
+                {
+                    "title": empty_bank.titre or f"QCM_{_nom_quiz_du_cours(target_course.titre)}",
+                    "courseId": target_course.id,
+                    "moduleId": "",
+                    "questionBank": True,
+                }
+            )
+            empty_bank.titre = str(bank_settings["title"])[:255]
+            empty_bank.settings = bank_settings
+            empty_bank.questions = [dict(question) for question in questions]
+            empty_bank.statut = "BROUILLON"
     db.commit()
     db.refresh(quiz)
     return _read_quiz(quiz, reveal_answers=True)

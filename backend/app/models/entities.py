@@ -49,20 +49,22 @@ class UserRoleAssignment(Base, TimestampMixin):
     __tablename__ = "utilisateur_roles_plpf"
     __table_args__ = (
         CheckConstraint(
-            "role_code IN ('admin', 'manager')",
+            "role_code IN ('admin', 'manager', 'reclamation_responsable')",
             name="ck_utilisateur_roles_plpf_role",
         ),
         CheckConstraint(
             "(role_code = 'admin' AND processus_id IS NULL AND ligne_id IS NULL "
             "AND plan_id IS NULL AND fonction_id IS NULL) OR "
-            "(role_code = 'manager' AND processus_id IS NOT NULL)",
+            "(role_code = 'manager' AND processus_id IS NOT NULL) OR "
+            "(role_code = 'reclamation_responsable' AND processus_id IS NOT NULL "
+            "AND ligne_id IS NULL AND plan_id IS NULL AND fonction_id IS NULL)",
             name="ck_utilisateur_roles_plpf_scope",
         ),
         Index("ix_utilisateur_roles_plpf_matricule_role", "matricule", "role_code"),
     )
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uuid_value)
     matricule: Mapped[str] = mapped_column(String(100), nullable=False)
-    role_code: Mapped[str] = mapped_column(String(20), nullable=False)
+    role_code: Mapped[str] = mapped_column(String(30), nullable=False)
     processus_id: Mapped[str | None] = mapped_column(ForeignKey("processus.id", ondelete="RESTRICT"))
     ligne_id: Mapped[str | None] = mapped_column(ForeignKey("lignes_production.id", ondelete="RESTRICT"))
     plan_id: Mapped[str | None] = mapped_column(ForeignKey("plans.id", ondelete="RESTRICT"))
@@ -829,6 +831,7 @@ class Reclamation(Base):
     description: Mapped[str] = mapped_column(Text, nullable=False)
     statut: Mapped[str] = mapped_column(String(20), default="NOUVELLE", nullable=False)
     reponse: Mapped[str | None] = mapped_column(Text)
+    responsable_matricule: Mapped[str | None] = mapped_column(String(100), nullable=True)
     traite_par_id: Mapped[str | None] = mapped_column(
         ForeignKey("utilisateurs.id", ondelete="SET NULL")
     )
@@ -837,7 +840,21 @@ class Reclamation(Base):
     )
     modifie_le: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
-    )
+)
     cours: Mapped[Course | None] = relationship()
     processus: Mapped[Processus] = relationship()
     utilisateur: Mapped[User] = relationship(foreign_keys=[utilisateur_id])
+
+
+class TypeReclamation(Base):
+    __tablename__ = "types_reclamation"
+    __table_args__ = (
+        UniqueConstraint("libelle", name="uq_types_reclamation_libelle"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uuid_value)
+    libelle: Mapped[str] = mapped_column(String(80), nullable=False)
+    actif: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    cree_le: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
