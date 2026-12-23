@@ -1,7 +1,8 @@
 import { CommonModule } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
+import { HttpClient } from '@angular/common/http';
 import { Component, EventEmitter, Input, OnDestroy, OnInit, Output, signal } from '@angular/core';
-import { Subscription, finalize, take, timeout } from 'rxjs';
+import { Subscription, finalize, switchMap, take, timeout } from 'rxjs';
 
 import {
   ApiService,
@@ -11,6 +12,7 @@ import {
   CourseQuizTrackingRow,
   QuizPublicationCycleTracking,
 } from '../../../services/api/api.services';
+import { CourseDetailExportService } from './course-detail-export.service';
 
 @Component({
   selector: 'app-manager-course-tracking',
@@ -45,13 +47,19 @@ export class CourseTrackingPage implements OnInit, OnDestroy {
   readonly publicationCyclesLoading = signal(false);
   readonly publicationCyclesError = signal('');
   readonly selectedCycle = signal<QuizPublicationCycleTracking | null>(null);
+  readonly exportDetailCycleId = signal<string | null>(null);
+  readonly exportDetailError = signal('');
 
   private participantsRequest: Subscription | null = null;
   private pendingParticipantsRequest: Subscription | null = null;
   private questionFailuresRequest: Subscription | null = null;
   private publicationCyclesRequest: Subscription | null = null;
 
-  constructor(private readonly api: ApiService) {}
+  constructor(
+    private readonly api: ApiService,
+    private readonly courseDetailExport: CourseDetailExportService,
+    private readonly http: HttpClient,
+  ) {}
 
   ngOnInit(): void {
     this.loadTracking();
@@ -100,6 +108,47 @@ export class CourseTrackingPage implements OnInit, OnDestroy {
           this.publicationCyclesError.set(
             this.errorMessage(error, 'Impossible de charger l’historique des publications.'),
           ),
+      });
+  }
+
+  exporterCycle(cycle: QuizPublicationCycleTracking): void {
+    const quiz = this.historyQuiz();
+    if (!quiz || this.exportDetailCycleId()) return;
+    this.exportDetailCycleId.set(cycle.id);
+    this.exportDetailError.set('');
+
+    this.api
+      .getCourse(this.courseId)
+      .pipe(
+        take(1),
+        switchMap((course) => {
+          const coursCatalogue = {
+            id: this.courseId,
+            titre: this.courseTitle,
+            processusLabel: course.processus_label ?? '',
+          } as any;
+          const quizObj = {
+            id: quiz.quiz_id,
+            titre: quiz.titre,
+            questions: Array.from({ length: quiz.nombre_questions }, (_, i) => ({
+              id: `q-${i}`,
+              enonce: '',
+              type_question: 'SINGLE_CHOICE',
+              propositions: [],
+              points: 1,
+            })),
+            settings: { maxScore: 20, passingScore: 10 },
+          } as any;
+          return this.courseDetailExport.export(coursCatalogue, quizObj, cycle.id);
+        }),
+        finalize(() => this.exportDetailCycleId.set(null)),
+      )
+      .subscribe({
+        error: (error: unknown) => {
+          this.exportDetailError.set(
+            error instanceof Error ? error.message : 'Impossible d’exporter les résultats détaillés.',
+          );
+        },
       });
   }
 

@@ -131,11 +131,11 @@ export class CourseDetailExportService {
     private readonly http: HttpClient,
   ) {}
 
-  export(course: CoursCatalogue, quiz: Quiz): Observable<void> {
+  export(course: CoursCatalogue, quiz: Quiz, cycleId?: string): Observable<void> {
     const templateUrl = new URL(DETAIL_TEMPLATE_URL, this.document.baseURI).toString();
     return forkJoin({
-      participants: this.api.getCourseQuizTrackingParticipants(course.id, quiz.id),
-      pendingParticipants: this.api.getCourseQuizPendingParticipants(course.id, quiz.id),
+      participants: this.api.getCourseQuizTrackingParticipants(course.id, quiz.id, cycleId),
+      pendingParticipants: this.api.getCourseQuizPendingParticipants(course.id, quiz.id, cycleId),
     }).pipe(
       switchMap(({ participants, pendingParticipants }) => {
         const results = convertirResultats(course, quiz, participants, pendingParticipants);

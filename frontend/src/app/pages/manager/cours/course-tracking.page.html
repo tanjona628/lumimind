@@ -152,9 +152,11 @@
         </button>
       </header>
 
-      <p class="mb-0 mt-[12px] border-l-2 border-[#a7dcb5] pl-[9px] text-caption text-[#607269]">
-        Les tentatives sont cumulées entre les publications.
-      </p>
+      @if (exportDetailError()) {
+        <div class="mb-[12px] rounded-[10px] border border-red-200 bg-red-50 px-[12px] py-[9px] text-body-sm text-red-800" role="alert">
+          {{ exportDetailError() }}
+        </div>
+      }
 
       @if (publicationCyclesLoading()) {
         <p class="py-[24px] text-center text-body-sm text-[#607269]" role="status">
@@ -245,11 +247,12 @@
                 </button>
                 <button
                   type="button"
-                  class="rounded-[7px] px-[8px] py-[6px] text-caption font-semibold text-[#2e6d4d] transition hover:bg-[#f1faf3]"
-                  [attr.aria-label]="'Voir les échecs par question du cycle ' + cycle.numero"
-                  (click)="openCycleQuestionFailures(cycle)"
+                  class="rounded-[7px] px-[8px] py-[6px] text-caption font-semibold text-[#2e6d4d] transition hover:bg-[#f1faf3] disabled:opacity-50"
+                  [disabled]="exportDetailCycleId() === cycle.id"
+                  [attr.aria-label]="'Exporter les résultats détaillés du cycle ' + cycle.numero"
+                  (click)="exporterCycle(cycle)"
                 >
-                  Échecs par question
+                  {{ exportDetailCycleId() === cycle.id ? 'Export…' : 'Exporter' }}
                 </button>
               </div>
             </li>

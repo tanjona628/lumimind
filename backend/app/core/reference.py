@@ -5,23 +5,24 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.config import settings
-from app.core.base import resolve_database_url
+from app.core.database import normalize_database_url
 
 reference_database_url = settings.reference_database_url.strip()
-resolved_reference_database_url = (
-    resolve_database_url(reference_database_url) if reference_database_url else None
-)
-reference_engine = None
-if resolved_reference_database_url:
+if reference_database_url:
+    if reference_database_url.startswith("postgresql"):
+        reference_database_url = normalize_database_url(reference_database_url)
     reference_engine = create_engine(
-        resolved_reference_database_url,
+        reference_database_url,
         pool_pre_ping=True,
         connect_args=(
             {"check_same_thread": False}
-            if resolved_reference_database_url.startswith("sqlite")
+            if reference_database_url.startswith("sqlite")
             else {}
         ),
     )
+else:
+    reference_engine = None
+
 SessionReference = (
     sessionmaker(bind=reference_engine, autoflush=False, autocommit=False)
     if reference_engine

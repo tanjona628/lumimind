@@ -18,7 +18,7 @@ A_VIDER = [
 A_CONSERVER = {
     "utilisateurs", "roles", "utilisateur_roles", "processus",
     "lignes_production", "plans", "fonctions", "alembic_version",
-    "profils_apprenant", "profils_manager", 'utilisateur_roles_plpf'
+    "profils_apprenant", "profils_manager", 'utilisateur_roles_plpf', "types_reclamation"
 }
 
 e = sa.create_engine(os.environ["DATABASE_URL"])

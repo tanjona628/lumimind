@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session, joinedload
 from app.core.base import obtenir_session
 from app.dependencies import get_roles
 from app.env.env import parametres
-from app.models.entities import Processus, Reclamation, TypeReclamation, User
+from app.models.entities import Processus, Reclamation, TypeReclamation, User, UserRoleAssignment
 from app.routers.courses.dependencies import allow_user, current_user
 from app.services.identity.user_access_service import (
     manager_scopes,
@@ -227,13 +227,24 @@ def create_reclamation(
             detail="Ce type de réclamation n'est pas disponible.",
         )
 
+    responsable_matricule = payload.responsable_matricule
+    if not responsable_matricule:
+        scope = db.scalar(
+            select(UserRoleAssignment).where(
+                UserRoleAssignment.role_code == "reclamation_responsable",
+                UserRoleAssignment.processus_id == processus.id,
+            )
+        )
+        if scope is not None:
+            responsable_matricule = scope.matricule
+
     item = Reclamation(
         processus_id=processus.id,
         utilisateur_id=user.id,
         type_reclamation=type_reclamation.libelle,
         titre=payload.titre.strip(),
         description=payload.description.strip(),
-        responsable_matricule=payload.responsable_matricule,
+        responsable_matricule=responsable_matricule,
     )
     db.add(item)
     db.commit()

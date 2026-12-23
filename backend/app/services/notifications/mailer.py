@@ -35,6 +35,7 @@ def envoyer_email(
     corps_html: str,
     *,
     from_name: str | None = None,
+    body_type: str = "html",
 ) -> None:
     url = parametres.mail_api_url.strip()
     if not url:
@@ -48,7 +49,7 @@ def envoyer_email(
             "to": destinataire,
             "subject": sujet,
             "body": corps_html,
-            "body_type": "html",
+            "body_type": body_type,
             "from_name": from_name or parametres.mail_from_name,
         }
     )
