@@ -131,7 +131,7 @@ def _publish_associated_course(
         return
 
     course = db.get(Course, str(course_id))
-    if course is None or course.statut not in {"VALIDE_N1", "PLANIFIE"}:
+    if course is None or course.statut in {"PUBLIE", "ARCHIVE"}:
         return
 
     course.statut = "PUBLIE"
