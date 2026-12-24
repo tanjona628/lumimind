@@ -1,6 +1,6 @@
 from typing import Any, Optional
 
-from sqlalchemy import and_, delete, or_, select
+from sqlalchemy import delete, or_, select
 from sqlalchemy.orm import Session
 
 from app.models.entities import (
@@ -379,11 +379,6 @@ class CourseService:
                     Course.autorisations.any(CourseAccess.utilisateur_id == user_id)
                     if user_id
                     else False,
-                    and_(
-                        Course.assignation_matricule.is_(None),
-                        ~Course.assignations.any(),
-                        ~Course.autorisations.any(),
-                    ),
                 ),
             )
             .order_by(Course.cree_le.desc())

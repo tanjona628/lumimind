@@ -823,6 +823,16 @@ def test_publishing_a_course_quiz_also_publishes_and_exposes_the_course(
 
     payload = _quiz_payload()
     payload["settings"]["courseId"] = course_id
+    with assessment_client.test_sessions() as session:
+        session.add(
+            CourseAssignment(
+                cours_id=course_id,
+                utilisateur_id="test-learner",
+                matricule="test-matricule",
+                nom="Learner",
+            )
+        )
+        session.commit()
     created = assessment_client.post("/api/quizzes", json=payload)
     assert created.status_code == 201, created.text
 
@@ -838,6 +848,15 @@ def test_publishing_a_course_quiz_also_publishes_and_exposes_the_course(
     visible_quizzes = assessment_client.get("/api/quizzes/publies")
     assert visible_quizzes.status_code == 200, visible_quizzes.text
     assert created.json()["id"] in {quiz["id"] for quiz in visible_quizzes.json()}
+
+    unassigned_token = _roles("apprenant")
+    unassigned_token["sub"] = "unassigned-learner-subject"
+    app.dependency_overrides[dependencies.decode_access_token] = lambda: unassigned_token
+    assert assessment_client.get("/api/courses/assigned-courses").json() == []
+    assert assessment_client.get(f"/api/courses/{course_id}").status_code == 404
+    assert created.json()["id"] not in {
+        quiz["id"] for quiz in assessment_client.get("/api/quizzes/publies").json()
+    }
 
 
 def test_expired_quiz_is_hidden_from_learners_before_background_unpublishing(

@@ -29,7 +29,7 @@ def learner_has_course_access(course: Course, user: User) -> bool:
                 )
             )
         )
-    return True
+    return False
 
 
 def module_is_open(module: CourseModule, now: datetime | None = None) -> bool:

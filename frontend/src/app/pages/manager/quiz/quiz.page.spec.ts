@@ -15,6 +15,7 @@ import { QuizPage } from './quiz.page';
 describe('QuizPage', () => {
   let component: QuizPage;
   let quiz: Quiz;
+  let markForCheck: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
     quiz = {
@@ -44,10 +45,11 @@ describe('QuizPage', () => {
       ),
       getQuizzes: vi.fn(() => of([quiz])),
     };
+    markForCheck = vi.fn();
     component = new QuizPage(
       new QuizFacade(api as unknown as ApiService),
       new AssessmentQuestionEditorService(),
-      { markForCheck: vi.fn() } as unknown as ChangeDetectorRef,
+      { markForCheck } as unknown as ChangeDetectorRef,
     );
   });
 
@@ -530,6 +532,7 @@ describe('QuizPage', () => {
   });
 
   it('demande confirmation avant de supprimer une question de la banque', () => {
+    markForCheck.mockClear();
     component.modePage = 'banque';
     component.coursContextuelId = 'course-1';
     component.questions = [{
@@ -555,17 +558,43 @@ describe('QuizPage', () => {
     component.traiterActionEditeur({ type: 'delete-question', index: 0 });
 
     expect(component.questionSuppressionEnAttente).toBe(0);
+    expect(markForCheck).toHaveBeenCalledOnce();
     expect(component.questions).toHaveLength(1);
     expect(component.messageSuppressionQuestion).toContain('Question à supprimer');
 
     component.annulerSuppressionQuestion();
     expect(component.questions).toHaveLength(1);
 
+    markForCheck.mockClear();
     component.traiterActionEditeur({ type: 'delete-question', index: 0 });
+    expect(markForCheck).toHaveBeenCalledOnce();
+    markForCheck.mockClear();
     component.confirmerSuppressionQuestion();
 
     expect(component.questionSuppressionEnAttente).toBeNull();
     expect(component.questions).toHaveLength(0);
+    expect(markForCheck).toHaveBeenCalledOnce();
+  });
+
+  it('marque la vue après une demande de suppression dans un QCM', () => {
+    markForCheck.mockClear();
+    component.modePage = 'quiz';
+    component.questions = [new AssessmentQuestionEditorService().createQuestion()];
+
+    component.traiterActionEditeur({ type: 'delete-question', index: 0 });
+
+    expect(component.actionSuppressionEnAttente).toEqual({
+      type: 'delete-question',
+      index: 0,
+    });
+    expect(markForCheck).toHaveBeenCalledOnce();
+
+    markForCheck.mockClear();
+    component.confirmerSuppressionAction();
+
+    expect(component.questions).toHaveLength(0);
+    expect(component.actionSuppressionEnAttente).toBeNull();
+    expect(markForCheck).toHaveBeenCalledOnce();
   });
 
   it('répartit le total aléatoire de manière équilibrée entre les questions', () => {

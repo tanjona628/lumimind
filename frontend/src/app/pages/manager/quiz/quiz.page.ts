@@ -74,6 +74,7 @@ export class QuizPage extends QuizPageManagementWorkflow implements OnChanges {
   override traiterActionEditeur(action: QuizEditorAction): void {
     if (action.type === 'delete-question' && this.editionBanqueQuestions) {
       this.questionSuppressionEnAttente = action.index;
+      this.changeDetector.markForCheck();
       return;
     }
     if (
@@ -82,6 +83,7 @@ export class QuizPage extends QuizPageManagementWorkflow implements OnChanges {
       || action.type === 'delete-matrix-element'
     ) {
       this.actionSuppressionEnAttente = action;
+      this.changeDetector.markForCheck();
       return;
     }
     super.traiterActionEditeur(action);
@@ -133,12 +135,14 @@ export class QuizPage extends QuizPageManagementWorkflow implements OnChanges {
 
   annulerSuppressionAction(): void {
     this.actionSuppressionEnAttente = null;
+    this.changeDetector.markForCheck();
   }
 
   confirmerSuppressionAction(): void {
     const action = this.actionSuppressionEnAttente;
     this.actionSuppressionEnAttente = null;
     if (action) super.traiterActionEditeur(action);
+    this.changeDetector.markForCheck();
   }
 
   get messageSuppressionQuestion(): string {
@@ -150,12 +154,17 @@ export class QuizPage extends QuizPageManagementWorkflow implements OnChanges {
 
   annulerSuppressionQuestion(): void {
     this.questionSuppressionEnAttente = null;
+    this.changeDetector.markForCheck();
   }
 
   confirmerSuppressionQuestion(): void {
     const index = this.questionSuppressionEnAttente;
     this.questionSuppressionEnAttente = null;
-    if (index === null || !this.questions[index]) return;
+    if (index === null || !this.questions[index]) {
+      this.changeDetector.markForCheck();
+      return;
+    }
     super.traiterActionEditeur({ type: 'delete-question', index });
+    this.changeDetector.markForCheck();
   }
 }

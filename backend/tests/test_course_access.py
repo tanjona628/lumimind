@@ -185,6 +185,13 @@ def test_course_access_grants_restrict_content_and_can_be_revoked(access_client:
     course_id = _create_published_course(access_client)
     assert access_client.get(f"/api/courses/{course_id}").status_code == 200
 
+    _set_identity(access_client, "access-learner-sub", "apprenant")
+    assert access_client.get("/api/courses").json() == []
+    assert access_client.get(f"/api/courses/{course_id}").status_code == 404
+    assert access_client.get(f"/api/courses/{course_id}/lessons").status_code == 404
+    assert access_client.get("/api/quizzes/publies").json() == []
+
+    _set_identity(access_client, "access-manager-sub", "manager")
     added = access_client.post(
         f"/api/courses/{course_id}/autorisations",
         json={"matricule": "E100"},
@@ -246,10 +253,8 @@ def test_course_access_grants_restrict_content_and_can_be_revoked(access_client:
     )
     assert deleted.status_code == 200
     _set_identity(access_client, "access-other-sub", "apprenant")
-    assert [course["id"] for course in access_client.get("/api/courses").json()] == [
-        course_id
-    ]
-    assert access_client.get(f"/api/courses/{course_id}").status_code == 200
+    assert access_client.get("/api/courses").json() == []
+    assert access_client.get(f"/api/courses/{course_id}").status_code == 404
 
 
 def test_learners_only_see_published_courses_assigned_to_their_matricule(
@@ -257,6 +262,7 @@ def test_learners_only_see_published_courses_assigned_to_their_matricule(
 ):
     course_id = _create_published_course(access_client)
     legacy_course_id = _create_published_course(access_client)
+    unassigned_course_id = _create_published_course(access_client)
     with access_client.test_sessions() as session:
         session.add(
             CourseAssignment(
@@ -278,9 +284,11 @@ def test_learners_only_see_published_courses_assigned_to_their_matricule(
         course_id,
         legacy_course_id,
     }
+    assert unassigned_course_id not in {course["id"] for course in response.json()}
 
     _set_identity(access_client, "access-other-sub", "apprenant")
     assert access_client.get("/api/courses/assigned-courses").json() == []
+    assert access_client.get(f"/api/courses/{unassigned_course_id}").status_code == 404
 
     with access_client.test_sessions() as session:
         course = session.get(Course, course_id)
