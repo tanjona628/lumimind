@@ -823,16 +823,6 @@ def test_publishing_a_course_quiz_also_publishes_and_exposes_the_course(
 
     payload = _quiz_payload()
     payload["settings"]["courseId"] = course_id
-    with assessment_client.test_sessions() as session:
-        session.add(
-            CourseAssignment(
-                cours_id=course_id,
-                utilisateur_id="test-learner",
-                matricule="test-matricule",
-                nom="Learner",
-            )
-        )
-        session.commit()
     created = assessment_client.post("/api/quizzes", json=payload)
     assert created.status_code == 201, created.text
 
@@ -845,6 +835,12 @@ def test_publishing_a_course_quiz_also_publishes_and_exposes_the_course(
     visible_courses = assessment_client.get("/api/courses/assigned-courses")
     assert visible_courses.status_code == 200, visible_courses.text
     assert course_id in {course["id"] for course in visible_courses.json()}
+    with assessment_client.test_sessions() as session:
+        course = session.get(Course, course_id)
+        assert course is not None
+        assert [assignment.matricule for assignment in course.assignations] == [
+            "test-matricule"
+        ]
     visible_quizzes = assessment_client.get("/api/quizzes/publies")
     assert visible_quizzes.status_code == 200, visible_quizzes.text
     assert created.json()["id"] in {quiz["id"] for quiz in visible_quizzes.json()}

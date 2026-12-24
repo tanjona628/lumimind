@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.models.entities import (
     Course,
+    CourseAssignment,
     Quiz,
     QuizAssignment,
     QuizPublicationCycle,
@@ -131,12 +132,64 @@ def _publish_associated_course(
         return
 
     course = db.get(Course, str(course_id))
-    if course is None or course.statut not in {"VALIDE_N1", "PLANIFIE"}:
+    if course is None or course.statut not in {"VALIDE_N1", "PLANIFIE", "PUBLIE"}:
         return
 
+    _synchroniser_assignations_cours_quiz(db, course, quiz, include_quiz=True)
+    if course.statut == "PUBLIE":
+        return
     course.statut = "PUBLIE"
     course.publie_le = published_at
     course.date_publication_prevue = None
+
+
+def _synchroniser_assignations_cours_quiz(
+    db: Session,
+    course: Course,
+    quiz: Quiz,
+    *,
+    include_quiz: bool,
+) -> None:
+    quizzes = db.scalars(
+        select(Quiz).where(Quiz.statut == "PUBLIE", Quiz.id != quiz.id)
+    ).all()
+    if include_quiz:
+        quizzes.append(quiz)
+
+    assignations: dict[str, QuizAssignment] = {}
+    for associated_quiz in quizzes:
+        associated_course_id = associated_quiz.cours_id or (
+            associated_quiz.settings or {}
+        ).get("courseId")
+        if str(associated_course_id or "") != course.id:
+            continue
+        for assignation in associated_quiz.assignations:
+            assignations.setdefault(assignation.utilisateur_id, assignation)
+
+    ordered_assignations = sorted(
+        assignations.values(),
+        key=lambda item: (item.nom, item.matricule or "", item.utilisateur_id),
+    )
+    course.assignations = [
+        CourseAssignment(
+            cours_id=course.id,
+            utilisateur_id=assignation.utilisateur_id,
+            matricule=assignation.matricule,
+            nom=assignation.nom,
+        )
+        for assignation in ordered_assignations
+    ]
+    course.autorisations.clear()
+    course.assignation_utilisateur_ids = [
+        assignation.utilisateur_id for assignation in ordered_assignations
+    ]
+    course.assignation_groupe_ids = []
+    course.assigner_tous_utilisateurs = False
+    course.assignation_exclue_ids = []
+    primary = ordered_assignations[0] if ordered_assignations else None
+    course.assignation_id = primary.utilisateur_id if primary else None
+    course.assignation_matricule = primary.matricule if primary else None
+    course.assignation_nom = primary.nom if primary else None
 
 
 def _unpublish_associated_course_if_no_published_quizzes(
@@ -147,6 +200,13 @@ def _unpublish_associated_course_if_no_published_quizzes(
     if not course_id:
         return
 
+    course = db.get(Course, str(course_id))
+    if course is None:
+        return
+
+    if course.statut == "PUBLIE":
+        _synchroniser_assignations_cours_quiz(db, course, quiz, include_quiz=False)
+
     has_published_quiz = any(
         str(other.cours_id or (other.settings or {}).get("courseId")) == str(course_id)
         for other in db.scalars(
@@ -156,8 +216,7 @@ def _unpublish_associated_course_if_no_published_quizzes(
     if has_published_quiz:
         return
 
-    course = db.get(Course, str(course_id))
-    if course is not None and course.statut == "PUBLIE":
+    if course.statut == "PUBLIE":
         course.statut = "VALIDE_N1"
         course.publie_le = None
         course.date_publication_prevue = None
@@ -274,6 +333,7 @@ def unpublish_quiz(db: Session, quiz_id: str) -> Quiz:
     quiz.date_publication_prevue = None
     quiz.date_fin_publication = None
     _terminer_cycle_publication(db, quiz, datetime.now(timezone.utc))
+    db.flush()
     _unpublish_associated_course_if_no_published_quizzes(db, quiz)
     db.commit()
     db.refresh(quiz)
@@ -317,6 +377,7 @@ def unpublish_expired_quizzes(db: Session, now: datetime | None = None) -> int:
         quiz.date_publication_prevue = None
         quiz.date_fin_publication = None
         _terminer_cycle_publication(db, quiz, unpublished_at)
+    db.flush()
     for quiz in quizzes:
         _unpublish_associated_course_if_no_published_quizzes(db, quiz)
     db.commit()

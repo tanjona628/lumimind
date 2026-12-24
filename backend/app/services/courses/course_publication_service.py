@@ -18,16 +18,14 @@ def learner_has_course_access(course: Course, user: User) -> bool:
         return False
     if course.autorisations:
         return any(access.utilisateur_id == user.id for access in course.autorisations)
-    if course.assignation_matricule or course.assignations:
-        return bool(
+    if course.assignation_id or course.assignation_matricule or course.assignations:
+        return course.assignation_id == user.id or bool(
             user.matricule
-            and (
-                course.assignation_matricule == user.matricule
-                or any(
-                    assignment.matricule == user.matricule
-                    for assignment in course.assignations
-                )
-            )
+            and course.assignation_matricule == user.matricule
+        ) or any(
+            assignment.utilisateur_id == user.id
+            or (user.matricule and assignment.matricule == user.matricule)
+            for assignment in course.assignations
         )
     return False
 

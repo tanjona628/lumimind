@@ -376,6 +376,9 @@ class CourseService:
                 or_(
                     Course.assignation_matricule == matricule,
                     Course.assignations.any(CourseAssignment.matricule == matricule),
+                    Course.assignations.any(CourseAssignment.utilisateur_id == user_id)
+                    if user_id
+                    else False,
                     Course.autorisations.any(CourseAccess.utilisateur_id == user_id)
                     if user_id
                     else False,
