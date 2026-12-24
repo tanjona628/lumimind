@@ -1,7 +1,7 @@
 import { ChangeDetectorRef } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
-import { of } from 'rxjs';
+import { NEVER, of } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
@@ -13,6 +13,27 @@ import { SurveyParticipantComponent } from './survey-participant.component';
 import { SurveyResponsePageComponent } from './survey-response-page.component';
 
 describe('learner survey navigation', () => {
+  it('stops the loading state and reports a timeout if the survey list never responds', () => {
+    vi.useFakeTimers();
+    try {
+      const component = new SurveyParticipantComponent(
+        { getPublishedSurveys: () => NEVER } as unknown as ApiService,
+        { markForCheck: vi.fn() } as unknown as ChangeDetectorRef,
+        { navigate: vi.fn() } as never,
+      );
+
+      component.ngOnInit();
+      expect(component.chargement).toBe(true);
+
+      vi.advanceTimersByTime(20_000);
+
+      expect(component.chargement).toBe(false);
+      expect(component.erreur).toContain('chargement des sondages a expiré');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('shows surveys in collapsible category tables', async () => {
     const surveys: PublishedSurveySummary[] = [
       {

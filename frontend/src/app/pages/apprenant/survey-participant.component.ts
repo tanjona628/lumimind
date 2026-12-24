@@ -1,7 +1,7 @@
 import { CommonModule } from '@angular/common';
 import { ChangeDetectorRef, Component, Input, OnInit } from '@angular/core';
 import { Router } from '@angular/router';
-import { finalize, take } from 'rxjs';
+import { finalize, take, timeout } from 'rxjs';
 
 import { ApiService, PublishedSurveySummary } from '../../services/api/api.services';
 
@@ -175,6 +175,7 @@ export class SurveyParticipantComponent implements OnInit {
       .getPublishedSurveys()
       .pipe(
         take(1),
+        timeout({ first: 20_000 }),
         finalize(() => {
           this.chargement = false;
           this.changeDetector.markForCheck();
@@ -186,7 +187,11 @@ export class SurveyParticipantComponent implements OnInit {
           this.changeDetector.markForCheck();
         },
         error: (error) => {
-          this.erreur = error.error?.detail ?? 'Impossible de charger les sondages.';
+          this.erreur =
+            (error.name === 'TimeoutError' &&
+              'Le chargement des sondages a expiré. Vérifiez votre connexion puis réessayez.') ||
+            error.error?.detail ||
+            'Impossible de charger les sondages.';
           this.changeDetector.markForCheck();
         },
       });

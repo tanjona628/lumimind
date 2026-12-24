@@ -2724,6 +2724,10 @@ def test_survey_create_update_publish_and_delete_are_persisted(
         json={"answers": answers},
     )
     assert first_submission.status_code == 200
+    refreshed_surveys = assessment_client.get("/api/surveys/publies")
+    assert refreshed_surveys.status_code == 200
+    assert refreshed_surveys.json()[0]["completed"] is True
+    assert refreshed_surveys.json()[0]["canRespond"] is False
     second_submission = assessment_client.post(
         f"/api/surveys/{survey['id']}/responses",
         json={"answers": {"s-q-1": {"row-1": "col-3", "row-2": "col-3"}}},
