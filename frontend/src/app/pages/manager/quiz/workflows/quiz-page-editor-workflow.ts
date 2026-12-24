@@ -174,6 +174,7 @@ export abstract class QuizPageEditorWorkflow extends QuizPageGenerationWorkflow 
   }
   supprimerQuestion(index: number): void {
     this.questionEditor.removeQuestion(this.questions, index);
+    this.questions = [...this.questions];
   }
   changerTypeQuestion(question: AssessmentQuestionDraft): void {
     this.questionEditor.changeQuestionType(question, 'QUIZ');

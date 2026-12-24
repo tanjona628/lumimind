@@ -16,6 +16,7 @@ describe('QuizPage', () => {
   let component: QuizPage;
   let quiz: Quiz;
   let markForCheck: ReturnType<typeof vi.fn>;
+  let detectChanges: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
     quiz = {
@@ -46,10 +47,11 @@ describe('QuizPage', () => {
       getQuizzes: vi.fn(() => of([quiz])),
     };
     markForCheck = vi.fn();
+    detectChanges = vi.fn();
     component = new QuizPage(
       new QuizFacade(api as unknown as ApiService),
       new AssessmentQuestionEditorService(),
-      { markForCheck } as unknown as ChangeDetectorRef,
+      { markForCheck, detectChanges } as unknown as ChangeDetectorRef,
     );
   });
 
@@ -569,11 +571,13 @@ describe('QuizPage', () => {
     component.traiterActionEditeur({ type: 'delete-question', index: 0 });
     expect(markForCheck).toHaveBeenCalledOnce();
     markForCheck.mockClear();
+    const questionsAvantSuppression = component.questions;
     component.confirmerSuppressionQuestion();
 
     expect(component.questionSuppressionEnAttente).toBeNull();
     expect(component.questions).toHaveLength(0);
-    expect(markForCheck).toHaveBeenCalledOnce();
+    expect(component.questions).not.toBe(questionsAvantSuppression);
+    expect(detectChanges).toHaveBeenCalledOnce();
   });
 
   it('marque la vue après une demande de suppression dans un QCM', () => {
@@ -589,12 +593,12 @@ describe('QuizPage', () => {
     });
     expect(markForCheck).toHaveBeenCalledOnce();
 
-    markForCheck.mockClear();
+    detectChanges.mockClear();
     component.confirmerSuppressionAction();
 
     expect(component.questions).toHaveLength(0);
     expect(component.actionSuppressionEnAttente).toBeNull();
-    expect(markForCheck).toHaveBeenCalledOnce();
+    expect(detectChanges).toHaveBeenCalledOnce();
   });
 
   it('répartit le total aléatoire de manière équilibrée entre les questions', () => {

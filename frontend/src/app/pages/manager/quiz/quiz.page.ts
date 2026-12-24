@@ -142,7 +142,7 @@ export class QuizPage extends QuizPageManagementWorkflow implements OnChanges {
     const action = this.actionSuppressionEnAttente;
     this.actionSuppressionEnAttente = null;
     if (action) super.traiterActionEditeur(action);
-    this.changeDetector.markForCheck();
+    this.changeDetector.detectChanges();
   }
 
   get messageSuppressionQuestion(): string {
@@ -161,10 +161,10 @@ export class QuizPage extends QuizPageManagementWorkflow implements OnChanges {
     const index = this.questionSuppressionEnAttente;
     this.questionSuppressionEnAttente = null;
     if (index === null || !this.questions[index]) {
-      this.changeDetector.markForCheck();
+      this.changeDetector.detectChanges();
       return;
     }
     super.traiterActionEditeur({ type: 'delete-question', index });
-    this.changeDetector.markForCheck();
+    this.changeDetector.detectChanges();
   }
 }
