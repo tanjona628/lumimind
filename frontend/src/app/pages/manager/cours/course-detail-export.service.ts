@@ -146,14 +146,11 @@ export class CourseDetailExportService {
     }).pipe(
       switchMap(({ participants, pendingParticipants }) => {
         const results = convertirResultats(course, quiz, participants, pendingParticipants);
-        if (results.length < 2) {
-          throw new Error('Il faut au moins 2 participants pour créer l’export Excel.');
-        }
         if (quiz.questions.length < 1) {
           throw new Error('Il faut au moins 1 question pour créer l’export Excel.');
         }
-        if (results.filter((result) => result.statut !== 'En attente').length < 2) {
-          throw new Error('Il faut au moins 2 participants pour créer l’export Excel.');
+        if (!participants.length) {
+          throw new Error('Il faut au moins 1 participant ayant terminé le QCM pour créer l’export Excel.');
         }
         return this.http
           .get(templateUrl, { responseType: 'arraybuffer' })

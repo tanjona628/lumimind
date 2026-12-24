@@ -197,10 +197,26 @@ describe('export détaillé des QCM', () => {
     }
   });
 
-  it('rejects fewer than two participants, zero questions, and inconsistent question counts', async () => {
-    await expect(remplirModele(template, [createResultat(1, 1)])).rejects.toThrow(
-      'Il faut au moins 2 participants',
+  it('exports results for a single completed participant', async () => {
+    const output = await remplirModele(template, [createResultat(1, 1)]);
+    const zip = await JSZip.loadAsync(output);
+    const detail = await zip.file('xl/worksheets/sheet1.xml')!.async('string');
+    const chart = await zip.file('xl/charts/chart1.xml')!.async('string');
+    const table4 = await zip.file('xl/tables/table4.xml')!.async('string');
+
+    expect(detail).toContain('Participant 1');
+    expect(detail).toContain('<dimension ref="A1:M2"/>');
+    expect(chart).toContain('Données!$A$4:$A$4');
+    expect(table4).toContain('ref="A3:U4"');
+  });
+
+  it('rejects exports without completed participants, zero questions, or consistent question counts', async () => {
+    await expect(remplirModele(template, [])).rejects.toThrow(
+      'Il faut au moins 1 participant ayant terminé le QCM',
     );
+    await expect(
+      remplirModele(template, [{ ...createResultat(1, 1), statut: 'En attente' }]),
+    ).rejects.toThrow('Il faut au moins 1 participant ayant terminé le QCM');
     await expect(
       remplirModele(template, [createResultat(1, 0), createResultat(2, 0)]),
     ).rejects.toThrow('Il faut au moins 1 question');
@@ -222,8 +238,12 @@ describe('export détaillé des QCM', () => {
     expect(detail).toContain('En attente');
     expect(chart).toContain('Données!$A$4:$A$5');
     expect(table4).toContain('ref="A3:U5"');
-    await expect(remplirModele(template, [completed[0], pending])).rejects.toThrow(
-      'Il faut au moins 2 participants',
-    );
+    const singleCompletedOutput = await remplirModele(template, [completed[0], pending]);
+    const singleCompletedZip = await JSZip.loadAsync(singleCompletedOutput);
+    const singleCompletedDetail = await singleCompletedZip
+      .file('xl/worksheets/sheet1.xml')!
+      .async('string');
+    expect(singleCompletedDetail).toContain('Participant 1');
+    expect(singleCompletedDetail).toContain('Participant 3');
   });
 });

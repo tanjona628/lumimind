@@ -173,7 +173,7 @@ export async function remplirModele(
 ): Promise<Uint8Array> {
   const participantCount = donnees.length;
   const observationCount = donnees.filter((resultat) => resultat.statut !== 'En attente').length;
-  if (observationCount < 2) throw new Error('Il faut au moins 2 participants.');
+  if (observationCount < 1) throw new Error('Il faut au moins 1 participant ayant terminé le QCM.');
 
   const questionCount = donnees[0].questions.length;
   if (questionCount < 1) throw new Error('Il faut au moins 1 question.');
